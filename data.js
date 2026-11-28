@@ -5545,7 +5545,7 @@ function renderBarcodeChips() {
     box.innerHTML = formBarcodes.map((b, i) => `<span class="bc-chip" dir="ltr" title="${escapeHtml(b)}"><span class="bc-t">${i === 0 ? '★ ' : ''}${escapeHtml(b.length > 18 ? b.slice(0, 9) + '…' + b.slice(-6) : b)}</span><button type="button" aria-label="حذف" onclick="removeFormBarcode(${i})">✕</button></span>`).join('');
 }
 function removeFormBarcode(i) { formBarcodes.splice(i, 1); renderBarcodeChips(); }
-async function addFormBarcode(code) {
+async function addFormBarcode(code, fromScan) {
     const f = document.getElementById('fBarcode');
     const c = cleanBarcode(code !== undefined ? code : (f ? f.value : ''));
     if (!c) return;
@@ -5558,6 +5558,7 @@ async function addFormBarcode(code) {
     }
     formBarcodes.push(c); if (f) f.value = '';
     renderBarcodeChips();
+    if (fromScan) { try { Swal.fire({ icon: 'success', title: 'أُضيف الباركود (' + formBarcodes.length + ')', toast: true, position: 'top', showConfirmButton: false, timer: 1200 }); } catch (e) { /* تجاهل */ } }
 }
 
 // ---------- باركود غير معروف: صنف جديد أو ربطه بمادة موجودة (يمكن ربط أكثر من باركود بنفس المادة) ----------
@@ -5641,7 +5642,7 @@ function scanBarcodeToSearch() {
 
 // من نموذج الصنف: امسح باركوداً لتعبئة الحقل
 function scanBarcodeToForm() {
-    openBarcodeScanner(code => addFormBarcode(code));
+    openBarcodeScanner(code => addFormBarcode(code, true), { keep: true });   // الكاميرا تبقى مفتوحة لمسح أكثر من باركود للمادة
 }
 
 // ---------------- تثبيت التطبيق ----------------
