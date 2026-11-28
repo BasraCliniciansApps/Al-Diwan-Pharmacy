@@ -1,4 +1,4 @@
-// اختبار: ظهور أجزاء المادة في قائمة الجرد بعد تعديلها. التشغيل: python3 -m http.server 8765 ثم NODE_PATH=$(npm root -g) node tools/test-count-parts.js
+// اختبار: ظهور أجزاء المادة والمواد الجديدة في قائمة الجرد. التشغيل: python3 -m http.server 8765 ثم NODE_PATH=$(npm root -g) node tools/test-count-parts.js
 const { chromium } = require('playwright');
 let fails=0; const ok=(n,c,x)=>{console.log((c?'PASS ':'FAIL ')+n+(x!==undefined?'  '+JSON.stringify(x):''));if(!c)fails++;};
 (async () => { const b = await chromium.launch(); const p = await (await b.newContext()).newPage(); const errs=[]; p.on('pageerror', e => errs.push(String(e).slice(0,200)));
@@ -22,10 +22,19 @@ let fails=0; const ok=(n,c,x)=>{console.log((c?'PASS ':'FAIL ')+n+(x!==undefined
     const P3 = products.find(x => !x.arch && !hasRetail(x) && x.id !== P.id && x.id !== P2.id); P3.qty = 7; P3.loose = 0; delete P3.sellMode;
     cnCur.rows.push({ id: 'r3', gid: '', pid: P3.id, unit: 'pack', cnt: '', price: 1, ts: 3 });
     P3.subCount = 5; P3.subType = 'قرص'; P3.subPrice = 200; P3.loose = 2; cnLiveSync(); out.d = cnCur.rows.filter(r => r.pid === P3.id).map(r => r.unit + ':' + JSON.stringify(r.cnt));
+    // 5) مادة جديدة أُنشئت من شاشة الجرد: الكمية والأجزاء (حتى 0) تظهر مباشرة
+    const N = { id: 987654, name: 'NEWDRUG', price: 5000, qty: 12, loose: 0, counted: true, subCount: 4, subType: 'قرص', subPrice: 1250, sellMode: 'both' }; products.unshift(N);
+    cnCur.rows = []; cnAddProduct(N.id, true); out.e = cnCur.rows.map(r => r.unit + ':' + r.cnt + ':p' + r.price);
+    const M = { id: 987655, name: 'NEWDRUG2', price: 3000, qty: 5, loose: 3, subCount: 4, subType: 'قرص', subPrice: 750, sellMode: 'both' }; products.unshift(M);
+    cnAddProduct(M.id, true); out.f = cnCur.rows.filter(r => r.pid === M.id).map(r => r.unit + ':' + r.cnt);
+    const Z = { id: 987656, name: 'OLDDRUG', price: 1000, qty: 9, loose: 0 }; products.unshift(Z); cnAddProduct(Z.id); out.g = cnCur.rows.filter(r => r.pid === Z.id).map(r => r.unit + ':' + JSON.stringify(r.cnt));
     return out; });
   console.log(JSON.stringify(r));
   ok('1 part row appears with the saved loose count', r.a.includes('part:3') && r.a.includes('pack:10'), r.a);
   ok('2 later change 3->2 follows', r.b.includes('part:2'), r.b);
-  ok('3 part row empty while loose=0, fills when parts added', r.c1.includes('part:""') && r.c2.includes('part:4'), [r.c1, r.c2]);
+  ok('3 part row shows 0 while loose=0, fills when parts added', r.c1.includes('part:"0"') && r.c2.includes('part:4'), [r.c1, r.c2]);
   ok('4 uncounted item stays empty', r.d.every(x => x.endsWith(':""')), r.d);
+  ok('5 new product from count screen: counts seeded, parts 0 shown as 0', r.e.some(x => /^pack:12/.test(x)) && r.e.some(x => /^part:0/.test(x)), r.e);
+  ok('6 new product with parts 3 -> both filled', r.f.sort().join() === 'pack:5,part:3', r.f);
+  ok('7 ordinary add of existing product (no seed) stays empty = awaiting count', r.g.every(x => x.endsWith(':""')), r.g);
   console.log(errs); await b.close(); process.exit(fails?1:0); })();

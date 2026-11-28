@@ -188,7 +188,7 @@ function cnSyncParts(l) {
         want.forEach(u => {
             if (mine.some(r => r.unit === u)) return;
             // مادة مجرودة سابقاً وقائمة تتبع المخزن: وحدة جديدة (مثل الأجزاء بعد تفعيل التجزئة) تظهر كميتها فوراً بدل سطر فارغ
-            const sys = u === 'part' ? cnInt(p.loose) : cnInt(p.qty), seed = l.apply !== false && sys > 0 && mine.some(r => r.cnt !== '');
+            const sys = u === 'part' ? cnInt(p.loose) : cnInt(p.qty), seed = l.apply !== false && mine.some(r => r.cnt !== '');
             l.rows.splice(l.rows.indexOf(mine[mine.length - 1]) + 1, 0, { id: cnId(), gid: base.gid, pid, unit: u, cnt: seed ? String(sys) : '', price: cnDefPrice(p, u) || '', ts, auto: 1, ...(seed ? { sq: sys } : {}) }); ch = true;
         });
         const gone = l.rows.filter(r => r.pid === pid && !want.includes(r.unit) && r.cnt === ''); if (gone.length) { cnTrash(l, gone); ch = true; }
@@ -200,7 +200,7 @@ function cnSyncParts(l) {
 // ---------- الإضافة والبحث ----------
 function cnUnits(p) { const m = sellMode(p); return m === 'partOnly' ? ['part'] : m === 'packOnly' || !hasRetail(p) ? ['pack'] : m === 'part' || sellAutoPart(p) ? ['part', 'pack'] : ['pack', 'part']; }
 function cnDefPrice(p, unit) { return unit === 'part' ? subPriceOf(p) : (parseFloat(p.price) || 0); }
-function cnAddProduct(pid) {
+function cnAddProduct(pid, seed) {   // seed: مادة جديدة أُنشئت للتو من شاشة الجرد، فالكميات المدخلة في النموذج تُعدّ مجرودة (والأجزاء 0 تظهر 0)
     const p = products.find(x => x.id === pid); if (!p || !cnCur) return;
     if (cnCur.rows.length >= 5000) { Swal.fire({ icon: 'warning', title: 'بلغت القائمة الحد الأقصى (5000 سطر)', text: 'أنشئ قائمة جديدة للمتابعة.', confirmButtonColor: '#0f1c38' }); return; }
     const units = cnUnits(p), tgt = cnSel.size === 1 ? ([...cnSel][0] === '_' ? '' : [...cnSel][0]) : cnTarget;
@@ -212,6 +212,7 @@ function cnAddProduct(pid) {
         focusId = (have.find(r => r.unit === 'pack') || have[0]).id; if (!cnInView(have[0].gid)) cnSel = new Set();
     } else {
         const rows = units.map(u => ({ id: cnId(), gid: tgt, pid, unit: u, cnt: '', price: cnDefPrice(p, u) || '', ts: Date.now() }));
+        if (seed) rows.forEach(r => { const v = cnSysOf(r); if (v !== null) { r.cnt = String(v); r.sq = v; } });
         cnCur.rows.push(...rows); focusId = rows[0].id; cnTouch();
     }
     const q = document.getElementById('cnQ'); if (q) q.value = ''; cnFound = [];
@@ -234,12 +235,12 @@ function cnResults(show) {
 }
 function cnNewItem() {
     const q = document.getElementById('cnQ'); if (q) q.value = ''; cnResults();
-    if (typeof catPrice === 'function') catPrice(0, {}, p2 => { if (p2) cnAddProduct(p2.id); });
+    if (typeof catPrice === 'function') catPrice(0, {}, p2 => { if (p2) cnAddProduct(p2.id, true); });
 }
 function cnByCode(code) {
     const p = findByBarcode(code);
     if (p) { cnAddProduct(p.id); return true; }
-    offerUnknownBarcode(code, p2 => { cnAddProduct(p2.id); });
+    offerUnknownBarcode(code, p2 => { cnAddProduct(p2.id, true); });
     return false;
 }
 function cnEnter() {
