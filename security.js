@@ -76,13 +76,14 @@ async function resolveRole(user) {
     if (user.uid === OWNER_UID) { userRole = 'owner'; userName = 'المدير'; window.userOrd = 1; setTimeout(() => { userEnsureOrds().catch(() => { }); }, 4000); return true; }
     let doc = null, failed = false;
     const RK = 'diwanRoleCache';
-    try { const s = await db.collection('pharmacy_users').doc(user.uid).get(); doc = s.exists ? s.data() : null; } catch (e) { failed = true; }
+    try { const s = await Promise.race([db.collection('pharmacy_users').doc(user.uid).get(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 6000))]); doc = s.exists ? s.data() : null; } catch (e) { failed = true; }   // مهلة 6 ثوانٍ: واي فاي بلا إنترنت يعلّق الطلب طويلاً
     if (failed) {   // لا اتصال: نعتمد آخر صلاحيات حُفظت على هذا الجهاز لنفس الحساب (تتحدّث وتُتحقق من السحابة عند توفر الإنترنت)
         try { const c = JSON.parse(localStorage.getItem(RK)); if (c && c.uid === user.uid && c.doc && c.doc.active !== false) { userPerms = c.doc.perms || {}; userName = c.doc.name || ''; window.userOrd = parseInt(c.doc.ord) || 0; return true; } } catch (e) { /* تجاهل */ }
-        currentUser = null; document.body.classList.remove('admin-mode', 'role-staff');
-        showView('login');
-        const er = document.getElementById('gateError'); if (er) { er.innerText = 'تعذّر التحقق من صلاحيات الحساب بدون إنترنت. سجّل الدخول مرة واحدة مع اتصال.'; er.style.display = 'block'; }
-        return false;
+        // لا نسخة صلاحيات محفوظة (حساب لم يدخل من قبل بهذه النسخة): المستخدم مسجَّل أصلاً في Firebase، فلا نطرده بسبب انقطاع الإنترنت.
+        // نمنحه صلاحية البائع الدنيا مؤقتاً (البيع والعرض) ولا تُحفظ، والقواعد في السحابة هي التي تفرض الصلاحيات الحقيقية، ويُعاد التحقق فور رجوع الإنترنت.
+        userPerms = { sell: true, stockView: true }; userName = user.displayName || ''; window.__roleProvisional = true;
+        if (!window.__roleRetry) { window.__roleRetry = true; const again = async () => { if (!navigator.onLine || !auth.currentUser) return; window.removeEventListener('online', again); window.__roleRetry = false; try { const ok = await resolveRole(auth.currentUser); if (ok) { window.__roleProvisional = false; applyRoleUI(); } } catch (e) { window.__roleRetry = false; } }; window.addEventListener('online', again); setTimeout(() => { if (window.__roleRetry && navigator.onLine) again(); }, 20000); }
+        return true;
     }
     if (doc && doc.active !== false) { try { localStorage.setItem(RK, JSON.stringify({ uid: user.uid, doc: { name: doc.name || '', perms: doc.perms || {}, ord: doc.ord || 0, active: true } })); } catch (e) { /* تجاهل */ } }
     else { try { localStorage.removeItem(RK); } catch (e) { /* تجاهل */ } }
