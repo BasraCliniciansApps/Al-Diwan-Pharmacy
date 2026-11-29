@@ -16,22 +16,33 @@ const InvDB = (() => {
     const tsOf = x => String(x.editedAt || x.cancelledAt || x.issuedTs || '');
     const tx = (mode, fn) => open().then(d => new Promise((ok, no) => { const t = d.transaction('inv', mode), s = t.objectStore('inv'); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }));
     const on = () => typeof invOwnOnly !== 'function' || !invOwnOnly();
+    let sigDone = Promise.resolve(), touched = new Set(), lastLite = 0;
+    const tick = () => new Promise(r => setTimeout(r, 0));
     async function load() {   // يدمج المخزن في billAll (الأحدث تعديلاً يفوز)
         if (!on()) return 0;
-        let rows = []; try { rows = (await tx('readonly', s => s.getAll())) || []; } catch (e) { return 0; }
+        const t0 = performance.now(); let rows = []; try { rows = (await tx('readonly', s => s.getAll())) || []; } catch (e) { return 0; }
         const m = new Map(); (billAll || []).forEach(x => x && x.id && m.set(x.id, x));
-        rows.forEach(x => { if (!x || !x.id) return; SIG.set(x.id, sigOf(x)); CH.set(x.id, { l: lite(x) }); const c = m.get(x.id); if (!c || tsOf(x) > tsOf(c)) m.set(x.id, x); });
+        rows.forEach(x => { if (!x || !x.id) return; const c = m.get(x.id); if (!c || tsOf(x) > tsOf(c)) m.set(x.id, x); });
         billAll = [...m.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));
-        loaded = true; lastFull = Date.now();
+        const loadMs = Math.round(performance.now() - t0); window.__invBoot = { n: rows.length, loadMs, sigMs: 0, done: false };
+        // التواقيع تُحسب على دفعات في الخلفية فلا تتجمّد الشاشة؛ الحفظ ينتظر اكتمالها
+        sigDone = (async () => {
+            const t1 = performance.now(); let k = 0;
+            for (const x of rows) { if (!x || !x.id) continue; SIG.set(x.id, sigOf(x)); CH.set(x.id, { l: lite(x) }); if (++k % 4000 === 0) await tick(); }
+            loaded = true; lastFull = Date.now(); window.__invBoot.sigMs = Math.round(performance.now() - t1); window.__invBoot.done = true;
+            try { const L = JSON.parse(localStorage.getItem('diwanBootLog') || '[]'); L.unshift({ at: new Date().toISOString(), n: rows.length, loadMs, sigMs: window.__invBoot.sigMs, open: Math.round(performance.now()) }); localStorage.setItem('diwanBootLog', JSON.stringify(L.slice(0, 8))); } catch (e) { /* تجاهل */ }
+        })();
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* تجاهل */ }
         return rows.length;
     }
+    function touch(id) { if (id) touched.add(id); }
     async function save() {   // يحفظ المتغيّر فقط؛ لا يحذف شيئاً (الحذف صريح)
-        if (!on() || !loaded) return 0;
-        // الفحص الكامل (JSON.stringify لكل فاتورة) يبطؤ مع مئات الآلاف: نفحص بتوقيع خفيف لكل الفواتير + فحصاً كاملاً لأحدث 300 فقط،
-        // ويُجرى الفحص الكامل لكل شيء مرة كل 5 دقائق وعند إخفاء التطبيق، فلا يضيع أي تعديل
-        const full = Date.now() - lastFull > 300000 || document.visibilityState === 'hidden'; if (full) lastFull = Date.now();
-        const ch = []; (billAll || []).forEach((x, i) => { if (!x || !x.id) return; const s = (full || i < 300) ? sigOf(x) : cheapOf(x, SIG.get(x.id)); if (SIG.get(x.id) !== s) ch.push([x, s]); });
+        if (!on()) return 0; await sigDone; if (!loaded) return 0;
+        // مع مئات الآلاف: لكل بيع نفحص فحصاً كاملاً أحدث 300 فاتورة + ما وُسم صراحة (touch)،
+        // والبقية بتوقيع خفيف مرة كل 20 ثانية، وفحصاً كاملاً لكل شيء كل 5 دقائق وعند إخفاء التطبيق، فلا يضيع أي تعديل
+        const now = Date.now(), full = now - lastFull > 300000 || document.visibilityState === 'hidden', lite20 = full || now - lastLite > 20000; if (full) lastFull = now; if (lite20) lastLite = now;
+        const ch = []; (billAll || []).forEach((x, i) => { if (!x || !x.id) return; const hot = i < 300 || touched.has(x.id); if (!hot && !lite20) return; const s = (full || hot) ? sigOf(x) : cheapOf(x, SIG.get(x.id)); if (SIG.get(x.id) !== s) ch.push([x, s]); });
+        touched.clear();
         if (!ch.length) return 0;
         try { await tx('readwrite', s => { ch.forEach(([x]) => s.put(x)); }); ch.forEach(([x, s]) => { SIG.set(x.id, s); CH.set(x.id, { l: lite(x) }); }); } catch (e) { return 0; }
         return ch.length;
@@ -42,7 +53,7 @@ const InvDB = (() => {
         if (!on() || !loaded) return; const keep = new Set((billAll || []).map(x => x && x.id));
         for (const id of [...SIG.keys()]) if (!keep.has(id)) await del(id);
     }
-    return { load, save, del, known, prune, isLoaded: () => loaded };
+    return { load, save, del, known, prune, touch, ready: () => sigDone, isLoaded: () => loaded };
 })();
 let invDbP = null;
 function invDbLoad() { return invDbP || (invDbP = InvDB.load().catch(() => 0)); }
@@ -52,7 +63,7 @@ function invDbSave() { return InvDB.save().catch(() => 0); }
     const core = loadInvoices;
     loadInvoices = async function (ttl) {
         await invDbLoad();
-        const before = InvDB.known();
+        await InvDB.ready(); const before = InvDB.known();
         const r = await core(ttl);
         if (before.size) { const now = new Set((billAll || []).map(x => x && x.id)); for (const id of before) if (!now.has(id)) await InvDB.del(id); }
         await invDbSave();

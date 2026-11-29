@@ -1,0 +1,9 @@
+// تعديل فاتورة قديمة (بعيدة عن أحدث 300) بلا editedAt عبر saveInvoiceRecord يجب أن يُحفظ ويبقى بعد إعادة التحميل
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), p = await (await b.newContext()).newPage(); await p.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(2500);
+  await p.evaluate(async () => { const db = await new Promise(ok => { const r = indexedDB.open('diwanInv', 1); r.onupgradeneeded = () => r.result.createObjectStore('inv', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); }); await new Promise(ok => { const t = db.transaction('inv', 'readwrite'), s = t.objectStore('inv'); for (let i = 0; i < 3000; i++) s.put({ id: 'e' + i, date: '2025-01-01', issued: true, issuedTs: '2025-01-01T10:' + String(i % 60).padStart(2, '0') + ':' + String(Math.floor(i / 60)).padStart(2, '0') + '.000Z', items: [{ name: 'x', qty: 1, price: 1000 }], customer: 'c' + i }); t.oncomplete = ok; }); });
+  await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof billAll !== 'undefined' && billAll.length >= 3000, null, { timeout: 30000 }); await p.evaluate(() => InvDB.ready());
+  const id = await p.evaluate(async () => { const x = JSON.parse(JSON.stringify(billAll[2000])); x.items[0].qty = 7; x.customer = 'EDITED'; await saveInvoiceRecord(x); await new Promise(r => setTimeout(r, 800)); await InvDB.save(); return x.id; });
+  await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof billAll !== 'undefined' && billAll.length >= 3000, null, { timeout: 30000 });
+  const r = await p.evaluate(id => { const x = billAll.find(y => y.id === id); return [x.customer, x.items[0].qty]; }, id);
+  console.log(r[0] === 'EDITED' && r[1] === 7 ? 'PASS old-invoice edit persisted' : 'FAIL ' + JSON.stringify(r)); await b.close(); })();

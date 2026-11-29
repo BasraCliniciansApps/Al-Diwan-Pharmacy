@@ -734,7 +734,7 @@ async function saveInvoiceRecord(b) {
     try { list = JSON.parse(lsGet(BILL_LS.list)) || []; } catch (e) { list = []; }
     list = list.filter(x => x.id !== rec.id); list.unshift(rec);
     lsSet(BILL_LS.list, JSON.stringify(list.slice(0, 300)));
-    billAll = billAll.filter(x => x.id !== rec.id); billAll.unshift(rec); try { if (typeof invDbSave === 'function') invDbSave(); if (typeof exOpenFlag !== 'undefined' && exOpenFlag && ['need', 'need2', 'xf'].includes(exTab)) exRender(); } catch (e) { /* تجاهل */ }
+    billAll = billAll.filter(x => x.id !== rec.id); billAll.unshift(rec); try { if (typeof InvDB !== 'undefined') InvDB.touch(rec.id); if (typeof invDbSave === 'function') invDbSave(); if (typeof exOpenFlag !== 'undefined' && exOpenFlag && ['need', 'need2', 'xf'].includes(exTab)) exRender(); } catch (e) { /* تجاهل */ }
     try { if (window.WA && WA.tapRecord) WA.tapRecord('invoice', rec); } catch (e) { /* تجاهل */ }
     if (window.LAN && LAN.active()) { LAN.captureRecord('invoice', rec); return; }
     if (cloudReady() && (navigator.onLine || persistenceOn)) {

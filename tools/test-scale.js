@@ -17,7 +17,7 @@ const { chromium } = require('playwright'); const N = parseInt(process.argv[2]) 
   await p.waitForFunction(() => typeof billAll !== 'undefined' && billAll.length > 1000, null, { timeout: 120000 }).catch(() => { }); const coldMs = Date.now() - t1; await p.waitForTimeout(1500);
   const R = await p.evaluate(async () => {
     userRole = 'owner'; const out = {}, T = (k, f) => { const t = performance.now(); let r; try { r = f(); } catch (e) { r = 'ERR ' + e.message; } out[k] = Math.round(performance.now() - t); return r; };
-    out.count = billAll.length; out.heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
+    out.count = billAll.length; out.boot = window.__invBoot; await InvDB.ready(); out.heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
     T('deadScan', () => deadScan()); T('smartpo_spoSold', () => spoSold({ weeks: 8 })); T('customers_cuGroups', () => cuGroups()); T('ledger_salesByMonth', () => lgSalesByMonth(new Date().getFullYear()));
     T('sort_billAll', () => billAll.slice().sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt))));
     T('sigOf_all(JSON.stringify per inv)', () => billAll.forEach(x => JSON.stringify(x).length));

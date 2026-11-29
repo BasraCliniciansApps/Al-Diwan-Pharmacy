@@ -533,6 +533,8 @@ function showSyncStatus(opts) {
         if (ratio > .8) w.push('مساحة المتصفح شبه ممتلئة.'); if (lsr > .7) w.push('الذاكرة الصغيرة (localStorage) شبه ممتلئة.'); if (d.failed) w.push('تعذّر استعمال مخزن القوائم الكبيرة، وتُحفظ في الذاكرة الصغيرة.');
         el.innerHTML = '<div>مساحة التخزين: <b>' + mb(d.usage) + '</b> من <b>' + mb(d.quota) + '</b> ميغابايت</div><div>الذاكرة الصغيرة: <b>' + mb(d.lsBytes) + '</b> من 5 ملايين حرف</div>' + (nat ? '' : '<div>الحماية من المسح: <b>' + (d.persisted === true ? 'مفعّلة' : d.persisted === false ? 'غير مفعّلة' : 'غير معروفة') + '</b></div>') + w.map(x => '<div class="ss-warn">' + x + '</div>').join('');
     }).catch(() => { });
+    try { const L = JSON.parse(localStorage.getItem('diwanBootLog') || '[]'), el = document.getElementById('ssStore'), hm = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : 0;
+        if (el && (L.length || hm)) setTimeout(() => { const e2 = document.getElementById('ssStore'); if (!e2 || e2.querySelector('.ss-boot')) return; const sec = n => (n / 1000).toFixed(1), l = L[0]; e2.insertAdjacentHTML('beforeend', '<div class="ss-boot">آخر تحميل للفواتير: <b>' + (l ? fmtNum(l.n) + ' فاتورة خلال ' + sec(l.loadMs + l.sigMs) + ' ثانية' : '—') + '</b>' + (L.length > 1 ? ' • المتوسط: <b>' + sec(L.reduce((a, x) => a + x.loadMs + x.sigMs, 0) / L.length) + '</b> ثانية' : '') + (hm ? ' • ذاكرة التطبيق: <b>' + hm + '</b> ميغابايت' : '') + '</div>'); }, 400); } catch (e) { /* تجاهل */ }
     appVersionTxt().then(v => { const el = document.getElementById('ssVer'); if (el) el.textContent = 'رقم نسخة التطبيق: ' + (v || 'غير معروف'); }).catch(() => { });
 }
 async function netCycle() {
