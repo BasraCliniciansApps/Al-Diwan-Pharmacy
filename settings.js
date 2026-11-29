@@ -80,7 +80,7 @@ async function shStatusFill() {
     if (d) { h += bar('مساحة التخزين (م.ب)', Math.round(d.usage / 1048576), Math.max(1, Math.round(d.quota / 1048576))) + bar('الذاكرة الصغيرة (حرف)', d.lsBytes, d.lsLimit, 'حدّها نحو 5 ملايين حرف'); }
     const pu = ok(() => puAll.length), sup = ok(() => puSuppliers.length), lg = ok(() => lgAll.length), cn = ok(() => cnLists.length), bl = ok(() => billAll.length), pr = ok(() => products.length), ms = ok(() => fmLocal().length);
     h += H('حجم البيانات مقابل حدود القراءة من السحابة');
-    if (pu != null) h += bar('قوائم الوارد', pu, 1000, 'القراءة الكاملة من السحابة تقف عند 1000 سجل');
+    if (pu != null) h += bar('قوائم الوارد (مرجع 1000)', pu, 1000, 'تُقرأ الواردات كلها على صفحات؛ لا حد صارم');
     if (sup != null) h += bar('المذاخر', sup, 500, 'حد القراءة الكاملة 500');
     if (lg != null) h += bar('سجلات الدفتر', lg, 3000, 'حد القراءة الكاملة 3000');
     if (cn != null) h += bar('قوائم الجرد', cn, 100, 'حد القراءة الكاملة 100');

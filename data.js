@@ -390,7 +390,17 @@ function cloudDeltaDue(key, ttlMin, haveLocal) {
     let lastTry = 0, stampOK = true; try { lastTry = +localStorage.getItem('diwanLd_' + key) || 0; stampOK = localStorage.getItem('diwanNoStamp') !== '1'; } catch (e) { /* تجاهل */ }
     return !(haveLocal && Date.now() - lastTry < (stampOK ? ttlMin : 60) * 60000);
 }
-async function cloudDelta(key, coll, haveLocal, ttlMin, fullHours, fullQuery) {
+// قراءة مجموعة كاملة على صفحات (500 لكل صفحة) بدل limit ثابت: لا تُقطع المجموعة عند 1000 سجل. للقراءة فقط، لا تغيّر أي بيانات
+async function fsGetAllPaged(coll, size) {
+    size = size || 500; const docs = []; let last = null;
+    for (let i = 0; i < 200; i++) {
+        let q = db.collection(coll).limit(size); if (last) q = q.startAfter(last);
+        const s = await q.get(); s.forEach(x => docs.push(x));
+        if (s.size < size) break; last = s.docs[s.docs.length - 1];
+    }
+    return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f) };
+}
+async function cloudDelta(key, coll, haveLocal, ttlMin, fullHours, fullQuery, paged) {
     const g = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, st = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) { /* تجاهل */ } };
     const now = Date.now(), force = window.__forceCloud > 0, stampOK = g('diwanNoStamp') !== '1';
     const lastTry = +g('diwanLd_' + key) || 0, lastFull = +g('diwanFull_' + key) || 0, cur = +g('diwanCur_' + key) || 0;
@@ -400,7 +410,7 @@ async function cloudDelta(key, coll, haveLocal, ttlMin, fullHours, fullQuery) {
     const startMs = trustedNow();
     try {
         const q = full ? fullQuery(db.collection(coll)) : db.collection(coll).where('_su', '>', firebase.firestore.Timestamp.fromMillis(Math.max(0, cur - 120000))).limit(1000);
-        const snap = await q.get();
+        const snap = (full && paged) ? await fsGetAllPaged(coll) : await q.get();
         let mx = 0; snap.forEach(d => { const x = d.data(), t = x && x._su && x._su.toMillis ? x._su.toMillis() : 0; if (t > mx) mx = t; });
         if (full) { st('diwanFull_' + key, now); st('diwanCur_' + key, Math.max(mx, startMs - 300000)); }
         else if (mx > cur) st('diwanCur_' + key, mx);

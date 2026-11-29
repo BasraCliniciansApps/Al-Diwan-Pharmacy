@@ -50,7 +50,7 @@ async function puLoad(ttl) {   // ttl: مهلة إعادة الجلب بالدق
     const smap = new Map(sup.map(s => [s.id, s]));
     if (cloudReady() && navigator.onLine) {
         try {
-            const r1 = await cloudDelta('pu', 'pharmacy_purchases', map.size > 0, TT, 24, c => c.limit(1000)); if (!r1) throw { skip: 1 };
+            const r1 = await cloudDelta('pu', 'pharmacy_purchases', map.size > 0, TT, 24, c => c.limit(1000), true); if (!r1) throw { skip: 1 };
             const snap = r1.snap, cloud = new Map();
             snap.forEach(d => { const x = d.data(); if (x && x.id) cloud.set(x.id, x); });
             // حماية من التكرار: سجل محلي فقط (غير موجود بالسحابة) له نفس المذخر والرقم والتاريخ لسجل سحابي بمعرّف مختلف = نسخة مكررة، فلا نبقيها ولا نرسلها
@@ -863,7 +863,7 @@ async function syncLocalRecords(auto) {
     try {
         try { n += await pushLocalInvoices(); } catch (e) { /* القواعد */ }
         try {
-            const snap = await db.collection('pharmacy_purchases').limit(1000).get(); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
+            const snap = await fsGetAllPaged('pharmacy_purchases'); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
             const hk = new Set([...have.values()].map(c => puKey(c.supplier) + '|' + puKey(c.no) + '|' + String(c.date || '')));
             for (const r of puLocalList()) { const c = have.get(r.id); if (!c && hk.has(puKey(r.supplier) + '|' + puKey(r.no) + '|' + String(r.date || ''))) continue; /* نسخة مكررة: لا تُرسل للسحابة */ if (!c || (!!r.cancelled && !c.cancelled) || String(r.editedAt || '') > String(c.editedAt || '') || (r.payments || []).length > (c.payments || []).length) { await fsSet(db.collection('pharmacy_purchases').doc(r.id), JSON.parse(JSON.stringify(r))); n++; } }
             const ss = await db.collection('pharmacy_suppliers').limit(500).get(); const sh = new Set(); ss.forEach(d => sh.add(d.id));
