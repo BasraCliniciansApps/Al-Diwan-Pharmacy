@@ -14,7 +14,7 @@ const { chromium } = require('playwright'); const N = parseInt(process.argv[2]) 
       t.oncomplete = ok; t.onerror = () => no(t.error); }); db.close(); return Math.round(performance.now() - t0); }, N);
   console.log('seed', N, 'invoices in', seedMs, 'ms');
   const t1 = Date.now(); await p.reload({ waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => window.billAll && billAll.length > 1000, null, { timeout: 120000 }).catch(() => { }); const coldMs = Date.now() - t1; await p.waitForTimeout(1500);
+  await p.waitForFunction(() => typeof billAll !== 'undefined' && billAll.length > 1000, null, { timeout: 120000 }).catch(() => { }); const coldMs = Date.now() - t1; await p.waitForTimeout(1500);
   const R = await p.evaluate(async () => {
     userRole = 'owner'; const out = {}, T = (k, f) => { const t = performance.now(); let r; try { r = f(); } catch (e) { r = 'ERR ' + e.message; } out[k] = Math.round(performance.now() - t); return r; };
     out.count = billAll.length; out.heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
@@ -22,7 +22,7 @@ const { chromium } = require('playwright'); const N = parseInt(process.argv[2]) 
     T('sort_billAll', () => billAll.slice().sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt))));
     T('sigOf_all(JSON.stringify per inv)', () => billAll.forEach(x => JSON.stringify(x).length));
     const t = performance.now(); await InvDB.save(); out['InvDB.save_noChange'] = Math.round(performance.now() - t);
-    const t2 = performance.now(); const rec = { ...billAll[0], id: 'new1', issuedTs: new Date().toISOString() }; try { await saveInvoiceRecord(rec); } catch (e) { out.saveErr = e.message; } out['saveInvoiceRecord(1 sale)'] = Math.round(performance.now() - t2);
+    const tb = performance.now(); await InvDB.save(); out['InvDB.save_2nd'] = Math.round(performance.now() - tb); const t2 = performance.now(); const rec = { ...billAll[0], id: 'new1', issuedTs: new Date().toISOString() }; try { await saveInvoiceRecord(rec); } catch (e) { out.saveErr = e.message; } out['saveInvoiceRecord(1 sale)'] = Math.round(performance.now() - t2);
     T('billSearch_filter_by_name', () => billAll.filter(x => String(x.customer || '').includes('سارة')).length);
     try { T('desktop_signature', () => billAll.length); } catch (e) { }
     return out; });

@@ -10,6 +10,9 @@ const InvDB = (() => {
         try { const r = indexedDB.open('diwanInv', 1); r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('inv')) d.createObjectStore('inv', { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); }
     }));
     const sigOf = x => String(x.editedAt || x.cancelledAt || x.issuedTs || '') + '|' + (x.cancelled ? 1 : 0) + '|' + JSON.stringify(x).length;
+    let lastFull = 0, CH = new Map();   // CH: توقيع خفيف (يغطي التعديل/الإلغاء/عدد الأصناف/المدفوع) ← التوقيع الكامل المحفوظ
+    const lite = x => String(x.editedAt || x.cancelledAt || x.issuedTs || '') + '|' + (x.cancelled ? 1 : 0) + '|' + ((x.items || []).length) + '|' + (x.paid == null ? '' : x.paid) + '|' + (x.discount || '');
+    function cheapOf(x, prevFull) { const l = lite(x), c = CH.get(x.id); if (c && c.l === l && prevFull) return prevFull; return sigOf(x); }
     const tsOf = x => String(x.editedAt || x.cancelledAt || x.issuedTs || '');
     const tx = (mode, fn) => open().then(d => new Promise((ok, no) => { const t = d.transaction('inv', mode), s = t.objectStore('inv'); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); }));
     const on = () => typeof invOwnOnly !== 'function' || !invOwnOnly();
@@ -17,17 +20,20 @@ const InvDB = (() => {
         if (!on()) return 0;
         let rows = []; try { rows = (await tx('readonly', s => s.getAll())) || []; } catch (e) { return 0; }
         const m = new Map(); (billAll || []).forEach(x => x && x.id && m.set(x.id, x));
-        rows.forEach(x => { if (!x || !x.id) return; SIG.set(x.id, sigOf(x)); const c = m.get(x.id); if (!c || tsOf(x) > tsOf(c)) m.set(x.id, x); });
+        rows.forEach(x => { if (!x || !x.id) return; SIG.set(x.id, sigOf(x)); CH.set(x.id, { l: lite(x) }); const c = m.get(x.id); if (!c || tsOf(x) > tsOf(c)) m.set(x.id, x); });
         billAll = [...m.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));
-        loaded = true;
+        loaded = true; lastFull = Date.now();
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* تجاهل */ }
         return rows.length;
     }
     async function save() {   // يحفظ المتغيّر فقط؛ لا يحذف شيئاً (الحذف صريح)
         if (!on() || !loaded) return 0;
-        const ch = []; (billAll || []).forEach(x => { if (!x || !x.id) return; const s = sigOf(x); if (SIG.get(x.id) !== s) ch.push([x, s]); });
+        // الفحص الكامل (JSON.stringify لكل فاتورة) يبطؤ مع مئات الآلاف: نفحص بتوقيع خفيف لكل الفواتير + فحصاً كاملاً لأحدث 300 فقط،
+        // ويُجرى الفحص الكامل لكل شيء مرة كل 5 دقائق وعند إخفاء التطبيق، فلا يضيع أي تعديل
+        const full = Date.now() - lastFull > 300000 || document.visibilityState === 'hidden'; if (full) lastFull = Date.now();
+        const ch = []; (billAll || []).forEach((x, i) => { if (!x || !x.id) return; const s = (full || i < 300) ? sigOf(x) : cheapOf(x, SIG.get(x.id)); if (SIG.get(x.id) !== s) ch.push([x, s]); });
         if (!ch.length) return 0;
-        try { await tx('readwrite', s => { ch.forEach(([x]) => s.put(x)); }); ch.forEach(([x, s]) => SIG.set(x.id, s)); } catch (e) { return 0; }
+        try { await tx('readwrite', s => { ch.forEach(([x]) => s.put(x)); }); ch.forEach(([x, s]) => { SIG.set(x.id, s); CH.set(x.id, { l: lite(x) }); }); } catch (e) { return 0; }
         return ch.length;
     }
     async function del(id) { try { await tx('readwrite', s => { s.delete(id); }); SIG.delete(id); } catch (e) { /* تجاهل */ } }
