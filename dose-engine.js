@@ -1,0 +1,142 @@
+// =====================================================================
+// محرك حساب الجرعات (دوال نقية بلا واجهة، تعمل في المتصفح وفي node للاختبار).
+// القاعدة (rule) تصف جرعة لفئة مرضى؛ والمحرك يطابق المريض ويحسب الجرعة ويحوّلها إلى مل/حبات بتركيز المنتج مع التقريب والسقوف والتحذيرات.
+// اتفاقية الحدود: [من، إلى) أي الحد الأدنى مشمول والأعلى غير مشمول (العمر بالأشهر، الوزن كغ، CrCl مل/د).
+// =====================================================================
+(function (root) {
+    'use strict';
+    const MASS = { mcg: 1, mg: 1e3, g: 1e6 };                                   // أساسها mcg
+    const OPAQUE = ['IU', 'mEq', 'mmol'];                                       // وحدات لا تُحوَّل لغيرها
+    const PUNITS = ['mL', 'tab', 'cap', 'sachet', 'supp', 'amp', 'vial', 'drop', 'puff', 'patch'];   // وحدات المنتج
+    const DOSE_UNITS = Object.keys(MASS).concat(OPAQUE, PUNITS);
+    const LIM = { ageMmax: 1440, wMin: 0.3, wMax: 300, crMax: 400 };
+    const fam = u => MASS[u] ? 'mass' : OPAQUE.includes(u) ? u : PUNITS.includes(u) ? 'p:' + u : '';
+    const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,\s،]/g, '')); return isFinite(n) ? n : NaN; };
+    const has = v => v !== undefined && v !== null && v !== '' && isFinite(num(v));
+    const r2 = n => Math.round(n * 100) / 100;
+    const fmt = n => { if (!isFinite(n)) return '—'; const a = Math.abs(n); return String(a >= 100 ? Math.round(n * 10) / 10 : a >= 10 ? Math.round(n * 100) / 100 : Math.round(n * 1000) / 1000).replace(/\.0+$/, ''); };
+    function toBase(amount, unit) { return MASS[unit] ? amount * MASS[unit] : amount; }
+    function sameFam(a, b) { return fam(a) && fam(a) === fam(b); }
+    function conv(amount, from, to) { if (from === to) return amount; if (MASS[from] && MASS[to]) return amount * MASS[from] / MASS[to]; return NaN; }
+    const ageMonths = (v, unit) => { const n = num(v); if (!isFinite(n)) return NaN; return unit === 'y' ? n * 12 : unit === 'w' ? n * 12 / 52.1775 : unit === 'd' ? n * 12 / 365.25 : n; };
+
+    // ---------- التحقق من المدخلات والقواعد ----------
+    function checkPatient(pt) {
+        const e = [];
+        if (has(pt.ageM) && (num(pt.ageM) < 0 || num(pt.ageM) > LIM.ageMmax)) e.push('age');
+        if (has(pt.wKg) && (num(pt.wKg) < LIM.wMin || num(pt.wKg) > LIM.wMax)) e.push('weight');
+        if (has(pt.crcl) && (num(pt.crcl) < 0 || num(pt.crcl) > LIM.crMax)) e.push('crcl');
+        return e;
+    }
+    function freqN(f) { if (!f) return null; if (f.type === 'everyh') { const h = num(f.h); return h > 0 ? { min: 24 / h, max: 24 / h } : null; } const a = num(f.min), b = has(f.max) ? num(f.max) : a; return a > 0 && b >= a ? { min: a, max: b } : null; }
+    function validateRule(rule) {
+        const e = [], d = rule && rule.dose, p = (rule && rule.pop) || {};
+        if (!d || !DOSE_UNITS.includes(d.unit)) e.push('وحدة الجرعة غير صالحة');
+        if (!d || !(num(d.min) > 0)) e.push('الجرعة يجب أن تكون أكبر من صفر');
+        if (d && has(d.max) && num(d.max) < num(d.min)) e.push('الحد الأعلى للجرعة أقل من الأدنى');
+        if (d && d.kind === 'perkg' && !(MASS[d.unit] || OPAQUE.includes(d.unit))) e.push('الجرعة لكل كغ يجب أن تكون بوحدة كتلة (mg وغيرها)');
+        const f = freqN(rule && rule.freq); if (!f) e.push('التكرار غير صالح');
+        if (d && d.basis === 'day' && f && f.min !== f.max) e.push('الجرعة اليومية تحتاج تكراراً ثابتاً (بلا مدى)');
+        [['age', p.ageMinM, p.ageMaxM], ['weight', p.wMin, p.wMax], ['crcl', p.crMin, p.crMax]].forEach(([k, a, b]) => { if (has(a) && has(b) && num(b) <= num(a)) e.push('حدّ الفئة غير منطقي (' + k + ')'); });
+        ['maxDose', 'maxDay'].forEach(k => { const c = rule[k]; if (c && has(c.amt)) { if (!(num(c.amt) > 0)) e.push('سقف غير صالح'); else if (d && !sameFam(c.unit, d.unit) && !(d.kind === 'perkg' && sameFam(c.unit, d.unit))) e.push('وحدة السقف لا تطابق وحدة الجرعة'); } });
+        return e;
+    }
+    function validStrength(s) { return !!(s && num(s.a) > 0 && num(s.per) > 0 && (MASS[s.au] || OPAQUE.includes(s.au)) && PUNITS.includes(s.pu)); }
+
+    // ---------- مطابقة القاعدة ----------
+    function ruleMatch(rule, pt) {
+        const p = rule.pop || {}, miss = [];
+        let ok = true;
+        const chk = (key, val, lo, hi) => { if (!has(lo) && !has(hi)) return; if (!has(val)) { if (!miss.includes(key)) miss.push(key); return; } const v = num(val); if (has(lo) && v < num(lo)) ok = false; if (has(hi) && v >= num(hi)) ok = false; };
+        chk('age', pt.ageM, p.ageMinM, p.ageMaxM); chk('weight', pt.wKg, p.wMin, p.wMax); chk('crcl', pt.crcl, p.crMin, p.crMax);
+        if (rule.dose && rule.dose.kind === 'perkg' && !has(pt.wKg) && !miss.includes('weight')) miss.push('weight');
+        if (p.sex === 'M' || p.sex === 'F') { if (!pt.sex) { if (!miss.includes('sex')) miss.push('sex'); } else if (pt.sex !== p.sex) ok = false; }
+        return { ok, miss: ok ? miss : [] };
+    }
+
+    // ---------- التقريب والتحويل إلى وحدة المنتج ----------
+    function stepFor(pu, qty, strength) { if (pu === 'mL') return qty >= 10 ? 0.5 : 0.1; if (pu === 'tab') return (strength && strength.split === false) ? 1 : 0.5; return 1; }
+    function roundTo(q, step) { return parseFloat((Math.round(q / step + 1e-9) * step).toFixed(4)); }
+    function toProductQty(amount, unit, st) {   // amount بوحدة unit → كمية بوحدة المنتج
+        if (PUNITS.includes(unit)) return st && st.pu === unit ? { q: amount, same: true } : { err: 'unit' };
+        if (!validStrength(st)) return { err: 'strength' };
+        if (!sameFam(unit, st.au)) return { err: 'family' };
+        const perUnit = toBase(num(st.a), st.au) / num(st.per);   // كمية الفعّال (أساس) لكل وحدة منتج
+        return { q: toBase(amount, unit) / perUnit };
+    }
+    const FREQ_TXT = f => f.type === 'everyh' ? 'every ' + fmt(num(f.h)) + ' h' : (has(f.max) && num(f.max) !== num(f.min) ? fmt(num(f.min)) + '–' + fmt(num(f.max)) : fmt(num(f.min))) + ' time' + (num(f.max || f.min) === 1 ? '' : 's') + '/day';
+
+    // ---------- حساب قاعدة واحدة ----------
+    function sameConc(a, b) { if (!a || !b || a.pu !== b.pu || !sameFam(a.au, b.au)) return false; const x = toBase(num(a.a), a.au) / num(a.per), y = toBase(num(b.a), b.au) / num(b.per); return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x)); }
+    function calcRule(rule, pt, st, srcSt) {
+        const d = rule.dose, W = []; const out = { ruleId: rule.id, label: rule.label || '', route: rule.route || '', status: rule.status === 'verified' ? 'verified' : 'draft', ref: rule.ref || null, notes: rule.notes || '', duration: rule.duration || '', warnings: W, formula: [] };
+        const fr = freqN(rule.freq); out.freqText = FREQ_TXT(rule.freq); out.freq = fr;
+        // 1) الجرعة الخام (بوحدة القاعدة)
+        const kg = d.kind === 'perkg' ? num(pt.wKg) : 1, lo = num(d.min) * kg, hi = (has(d.max) ? num(d.max) : num(d.min)) * kg;
+        let a = lo, b = hi;
+        out.formula.push(d.kind === 'perkg' ? fmt(num(d.min)) + (has(d.max) && num(d.max) !== num(d.min) ? '–' + fmt(num(d.max)) : '') + ' ' + d.unit + '/kg' + (d.basis === 'day' ? '/day' : '') + ' × ' + fmt(kg) + ' kg = ' + fmt(lo) + (hi !== lo ? '–' + fmt(hi) : '') + ' ' + d.unit + (d.basis === 'day' ? '/day' : '') : fmt(num(d.min)) + (has(d.max) && num(d.max) !== num(d.min) ? '–' + fmt(num(d.max)) : '') + ' ' + d.unit + (d.basis === 'day' ? '/day' : ' per dose'));
+        // 2) إلى جرعة واحدة
+        if (d.basis === 'day') { a = lo / fr.min; b = hi / fr.min; out.formula.push('÷ ' + fmt(fr.min) + ' doses/day = ' + fmt(a) + (b !== a ? '–' + fmt(b) : '') + ' ' + d.unit + ' per dose'); }
+        // 3) السقوف
+        const capMax = rule.maxDose && has(rule.maxDose.amt) ? rule.maxDose : null, capDay = rule.maxDay && has(rule.maxDay.amt) ? rule.maxDay : null;
+        if (capMax && sameFam(capMax.unit, d.unit)) { const c = conv(num(capMax.amt), capMax.unit, d.unit); if (isFinite(c) && b > c) { b = c; if (a > c) a = c; W.push({ k: 'cap-dose', t: 'Capped at max single dose ' + fmt(num(capMax.amt)) + ' ' + capMax.unit }); } }
+        if (capDay && sameFam(capDay.unit, d.unit)) { const c = conv(num(capDay.amt), capDay.unit, d.unit), perMax = c / fr.max; if (isFinite(perMax) && b > perMax + 1e-9) { b = perMax; if (a > perMax) a = perMax; W.push({ k: 'cap-day', t: 'Limited so the daily total does not exceed ' + fmt(num(capDay.amt)) + ' ' + capDay.unit }); } }
+        out.dose = { min: a, max: b, unit: d.unit };
+        out.daily = { min: a * fr.min, max: b * fr.max, unit: d.unit };
+        // 4) إلى وحدة المنتج + التقريب
+        const blocked = srcSt && PUNITS.includes(d.unit) && !sameConc(srcSt, st);   // قاعدة بوحدة المنتج منقولة من منتج بتركيز مختلف: لا تحويل
+        const qa = blocked ? { err: 'unit' } : toProductQty(a, d.unit, st), qb = blocked ? { err: 'unit' } : toProductQty(b, d.unit, st);
+        if (qa.err || qb.err) { out.product = null; out.productErr = qa.err || qb.err; if (qa.err === 'strength') W.push({ k: 'no-strength', t: 'Concentration not set for this product; showing the dose only' }); else if (qa.err === 'unit') W.push({ k: 'unit-mismatch', t: 'Rule is written in a different product unit; cannot convert' }); else W.push({ k: 'family', t: 'Dose unit is incompatible with the product strength unit' }); }
+        else {
+            const pu = st && PUNITS.includes(d.unit) ? d.unit : st.pu, step = stepFor(pu, qb.q, st);
+            let ra = roundTo(qa.q, step), rb = roundTo(qb.q, step);
+            if (ra <= 0) { ra = step; W.push({ k: 'tiny', t: 'Dose is below the smallest measurable amount (' + fmt(step) + ' ' + pu + ')' }); }
+            if (rb < ra) rb = ra;
+            const perUnit = PUNITS.includes(d.unit) ? null : toBase(num(st.a), st.au) / num(st.per);
+            const dev = perUnit ? Math.max(Math.abs(ra * perUnit - toBase(a, d.unit)) / toBase(a, d.unit), Math.abs(rb * perUnit - toBase(b, d.unit)) / toBase(b, d.unit)) * 100 : 0;
+            out.product = { unit: pu, min: qa.q, max: qb.q, rMin: ra, rMax: rb, step, devPct: Math.round(dev * 10) / 10 };
+            if (dev > 10) W.push({ k: 'rounding', t: 'Rounding changes the dose by ' + fmt(dev) + '%; consider a different product strength' });
+            if (perUnit && PUNITS.includes(pu)) { out.delivered = { min: fromBase(ra * perUnit, d.unit), max: fromBase(rb * perUnit, d.unit), unit: d.unit }; }
+            out.formula.push('÷ (' + fmt(num(st.a)) + ' ' + st.au + ' / ' + fmt(num(st.per)) + ' ' + st.pu + ') = ' + fmt(qa.q) + (qb.q !== qa.q ? '–' + fmt(qb.q) : '') + ' ' + pu + ' → ' + fmt(ra) + (rb !== ra ? '–' + fmt(rb) : '') + ' ' + pu + ' (rounded to ' + fmt(step) + ')');
+        }
+        if (out.status !== 'verified') W.unshift({ k: 'draft', t: 'UNVERIFIED rule (draft)' });
+        return out;
+    }
+    function fromBase(v, unit) { return MASS[unit] ? v / MASS[unit] : v; }
+
+    // ---------- حساب منتج كامل ----------
+    // item = { strength, rules } (بعد حلّ الربط)؛ opts.onlyVerified لإخفاء المسودات عن غير المدير
+    function calc(item, pt, opts) {
+        opts = opts || {}; const res = { results: [], needs: [], errors: checkPatient(pt || {}), skipped: 0 };
+        if (res.errors.length) return res;
+        (item.rules || []).forEach(rule => {
+            if (validateRule(rule).length) { res.skipped++; return; }
+            if (opts.onlyVerified && rule.status !== 'verified') { res.skipped++; return; }
+            const m = ruleMatch(rule, pt);
+            if (m.miss.length) m.miss.forEach(k => { if (!res.needs.includes(k)) res.needs.push(k); });
+            if (m.ok && !m.miss.length) res.results.push(calcRule(rule, pt, item.strength, item.srcStrength));
+        });
+        return res;
+    }
+    // الحقول التي تحتاجها قواعد المنتج (لعرض خانات الإدخال المناسبة فقط)
+    function fieldsNeeded(rules) {
+        const s = new Set();
+        (rules || []).forEach(r => { const p = r.pop || {}; if (has(p.ageMinM) || has(p.ageMaxM)) s.add('age'); if (has(p.wMin) || has(p.wMax) || (r.dose && r.dose.kind === 'perkg')) s.add('weight'); if (has(p.crMin) || has(p.crMax)) s.add('crcl'); if (p.sex === 'M' || p.sex === 'F') s.add('sex'); });
+        return [...s];
+    }
+    // هل يمكن ربط منتج بقواعد منتج آخر؟ القواعد المكتوبة بوحدة المنتج (مل/حبة) لا تنتقل لمنتج بتركيز مختلف
+    function canLink(targetItem, ownStrength) {
+        const bad = [], ts = targetItem && targetItem.strength;
+        (targetItem && targetItem.rules || []).forEach(r => { if (r.dose && PUNITS.includes(r.dose.unit) && !sameConc(ts, ownStrength)) bad.push(r.label || r.id); });
+        return bad;
+    }
+    // كوكرافت-غولت: العمر بالسنوات، الوزن كغ، الكرياتينين mg/dL (أو µmol/L)
+    function crcl(o) {
+        const age = num(o.ageY), w = num(o.wKg); let scr = num(o.scr); if (o.scrUnit === 'umol') scr = scr / 88.4;
+        if (!(age >= 18 && age <= 120) || !(w >= 20 && w <= 300) || !(scr >= 0.2 && scr <= 20) || (o.sex !== 'M' && o.sex !== 'F')) return NaN;
+        const v = (140 - age) * w / (72 * scr) * (o.sex === 'F' ? 0.85 : 1);
+        return Math.max(0, Math.round(v * 10) / 10);
+    }
+    const api = { sameConc, MASS, OPAQUE, PUNITS, DOSE_UNITS, LIM, fam, num, has, fmt, ageMonths, checkPatient, validateRule, validStrength, ruleMatch, calcRule, calc, fieldsNeeded, canLink, crcl, freqN, FREQ_TXT, r2 };
+    if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DoseEngine = api;
+})(typeof window !== 'undefined' ? window : this);

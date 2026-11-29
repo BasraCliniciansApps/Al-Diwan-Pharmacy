@@ -29,6 +29,7 @@ function buildFullBackup() {
         ledger: typeof lgAll !== 'undefined' ? lgAll : [],
         trash: lsJson(LS_TRASH, []),
         invoiceSettings: bkInvExtras(),
+        doseRules: (function () { try { return JSON.parse(lsGet('diwanDoseRules') || 'null'); } catch (e) { return null; } })(),
         counts: { products: products.length, purchases: (typeof puAll !== 'undefined' ? puAll : []).length, suppliers: (typeof puSuppliers !== 'undefined' ? puSuppliers : []).length, invoices: (typeof billAll !== 'undefined' ? billAll : []).length, ledger: (typeof lgAll !== 'undefined' ? lgAll : []).length }
     });
 }
@@ -94,6 +95,7 @@ async function bkApplyPlan(plan) {
     }
 }
 function bkApplyExtras(data) {
+    try { if (data.doseRules && data.doseRules.items && !lsGet('diwanDoseRules')) { lsSet('diwanDoseRules', JSON.stringify(data.doseRules)); if (typeof dcReload === 'function') dcReload(); } } catch (e) { /* تجاهل */ }
     const s = data.invoiceSettings; if (!s || typeof s !== 'object') return;
     if (s.seq !== undefined) { const a = parseInt(lsGet(BILL_LS.seq)) || 0, b = parseInt(s.seq) || 0; if (b > a) lsSet(BILL_LS.seq, String(s.seq)); }
     ['meta', 'sig', 'stamp'].forEach(k => { if (s[k] && !lsGet(BILL_LS[k])) lsSet(BILL_LS[k], s[k]); });

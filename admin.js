@@ -4,7 +4,7 @@
 let currentView = 'splash';
 let splashTimer = null;
 
-const VIEW_PERM = { bill: 'sell', stock: 'stockView', purch: 'purchases', alerts: 'stockView', catalog: 'catalog', scan: 'scan' };
+const VIEW_PERM = { bill: 'sell', stock: 'stockView', purch: 'purchases', alerts: 'stockView', catalog: 'catalog', scan: 'scan', dose: 'doseCalc' };
 function showView(v) {
     if (VIEW_PERM[v] && typeof can === 'function' && !can(VIEW_PERM[v])) v = 'home';
     const _vs = window.__viewStack = window.__viewStack || [];
@@ -22,6 +22,7 @@ function showView(v) {
     else if (v === 'purch') { onShowPurch(); }
     else if (v === 'alerts') { renderAlerts(); }
     else if (v === 'catalog') { renderCatalog(); }
+    else if (v === 'dose') { if (typeof dcInit === 'function') dcInit(); }
     else if (v === 'scan') { if (typeof scInit === 'function') scInit(); }
     if (_back) { const y = _vsc[v]; [0, 90, 280].forEach(ms => setTimeout(() => { if (currentView === v) window.scrollTo({ top: y, behavior: 'instant' }); }, ms)); }   // الرجوع: نعود لنفس الموضع
 }
