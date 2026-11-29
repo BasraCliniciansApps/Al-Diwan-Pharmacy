@@ -843,9 +843,16 @@ function billCardHtml(b, extra) {
         ${extra || (b.cancelled && invCanOwn(b, 'deleteOwn') ? `<button type="button" class="bill-tb-btn bill-danger" onclick="deleteInvoicePermanently('${b.id}')">🗑 حذف</button>` : '')}
     </div>`;
 }
+const _bhs = new WeakMap();
+function billHay(b) {   // نص البحث لكل فاتورة (مطبَّع كبحث المخزن) يُحسب مرة ويُعاد استعماله حتى تتغير الفاتورة
+    const k = String(b.editedAt || '') + '|' + (b.items || []).length + '|' + (b.to || '') + (b.customer || ''); let c = _bhs.get(b); if (c && c.k === k) return c.h;
+    const h = normSearch([b.no, b.to, b.customer, b.doctor, b.by, b.date, b.total].concat((b.items || []).map(l => l.name)).filter(x => x != null && x !== '').join(' ')); _bhs.set(b, { k, h }); return h;
+}
+let _bhT = 0;
+function renderIssuedListSoon() { clearTimeout(_bhT); _bhT = setTimeout(renderIssuedList, 150); }
 function renderIssuedList() {
-    const q = ($b('billListSearch').value || '').trim().toLowerCase();
-    const arr = billAll.filter(b => !q || [b.no, b.to, b.customer, b.doctor].some(x => String(x || '').toLowerCase().includes(q)) || (b.items || []).some(l => String(l.name || '').toLowerCase().includes(q)));
+    const qn = normSearch(($b('billListSearch').value || '').trim()), toks = qn ? qn.split(' ').filter(Boolean) : [];
+    const arr = !toks.length ? billAll : billAll.filter(b => { const h = billHay(b); return toks.every(t => h.includes(t)); });   // كل كلمة مكتوبة يجب أن توجد في الفاتورة (بأي ترتيب)
     $b('billList').innerHTML = arr.map(b => billCardHtml(b)).join('') || '<div class="bill-none">لا توجد فواتير صادرة بعد.</div>';
     const nt = document.getElementById('billOlderNote'); if (nt) nt.textContent = 'المعروض ' + arr.length + ' فاتورة' + (billAll.length >= 300 ? ' — القائمة الافتراضية آخر 300 فاتورة، ولعرض الأقدم اختر تاريخاً.' : '.');
 }
