@@ -74,10 +74,10 @@ async function shStatusFill() {
     const H = x => '<h5 class="ss-h">' + x + '</h5>';
     const u = ok(() => usageGet()) || { r: 0, w: 0 }, cr = ok(() => usageCap('r')) || 0, cw = ok(() => usageCap('w')) || 0;
     let h = H('حدود السحابة (Firebase)') + bar('القراءات اليوم (هذا الجهاز)', u.r, cr || 25000) + bar('الكتابات اليوم (هذا الجهاز)', u.w, cw || 3000)
-        + bar('حصة المشروع المجانية للقراءات (مشتركة بين الأجهزة)', u.r, 50000, 'يُحتسب هنا استهلاك هذا الجهاز فقط') + bar('حصة المشروع المجانية للكتابات (مشتركة بين الأجهزة)', u.w, 20000, 'يُحتسب هنا استهلاك هذا الجهاز فقط');
+        + bar('حصة المشروع للقراءات', u.r, 50000, 'حصة مجانية مشتركة بين الأجهزة، والمعروض استهلاك هذا الجهاز فقط') + bar('حصة المشروع للكتابات', u.w, 20000, 'حصة مجانية مشتركة بين الأجهزة، والمعروض استهلاك هذا الجهاز فقط');
     let d = null; try { if (window.BigStore) d = await BigStore.diag(); } catch (e) { /* تجاهل */ }
     h += H('مساحة الجهاز');
-    if (d) { h += bar('مساحة التخزين (ميغابايت)', Math.round(d.usage / 1048576), Math.max(1, Math.round(d.quota / 1048576))) + bar('الذاكرة الصغيرة localStorage (حرف)', d.lsBytes, d.lsLimit, 'حدّها نحو 5 ملايين حرف'); }
+    if (d) { h += bar('مساحة التخزين (م.ب)', Math.round(d.usage / 1048576), Math.max(1, Math.round(d.quota / 1048576))) + bar('الذاكرة الصغيرة (حرف)', d.lsBytes, d.lsLimit, 'حدّها نحو 5 ملايين حرف'); }
     const pu = ok(() => puAll.length), sup = ok(() => puSuppliers.length), lg = ok(() => lgAll.length), cn = ok(() => cnLists.length), bl = ok(() => billAll.length), pr = ok(() => products.length), ms = ok(() => fmLocal().length);
     h += H('حجم البيانات مقابل حدود القراءة من السحابة');
     if (pu != null) h += bar('قوائم الوارد', pu, 1000, 'القراءة الكاملة من السحابة تقف عند 1000 سجل');
