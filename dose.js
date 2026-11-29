@@ -10,7 +10,7 @@
     const owner = () => typeof userRole !== 'undefined' && userRole === 'owner';
     const prod = id => (typeof products !== 'undefined' ? products : []).find(p => p.id === id);
     const nameOf = id => { const p = prod(id); return p ? dispName(p) : '#' + id; };
-    let db = null, tab = 'calc', selC = 0, selR = 0, ed = null, pt = { age: '', ageU: 'y', w: '', sex: '', cr: '' };
+    let db = null, tab = 'calc', selC = 0, selR = 0, ed = null, pt = { age: '', ageU: 'y', w: '', sex: '' };
     const toast = (t, icon) => { try { Swal.fire({ icon: icon || 'error', title: t, toast: true, position: 'bottom', showConfirmButton: false, timer: 2600 }); } catch (e) { /* تجاهل */ } };
 
     // ---------- التخزين ----------
@@ -51,7 +51,6 @@
         if (E.has(p.ageMinM) || E.has(p.ageMaxM)) a.push('Age ' + (E.has(p.ageMinM) ? ageTxt(p.ageMinM) : '0') + ' – ' + (E.has(p.ageMaxM) ? '<' + ageTxt(p.ageMaxM) : '∞'));
         if (E.has(p.wMin) || E.has(p.wMax)) a.push('Wt ' + (E.has(p.wMin) ? E.fmt(+p.wMin) : '0') + ' – ' + (E.has(p.wMax) ? '<' + E.fmt(+p.wMax) : '∞') + ' kg');
         if (p.sex === 'M' || p.sex === 'F') a.push(p.sex === 'M' ? 'Male' : 'Female');
-        if (E.has(p.crMin) || E.has(p.crMax)) a.push('CrCl ' + (E.has(p.crMin) ? E.fmt(+p.crMin) : '0') + ' – ' + (E.has(p.crMax) ? '<' + E.fmt(+p.crMax) : '∞'));
         return a.join(' · ') || 'All patients';
     }
     function doseTxt(r) { const d = r.dose, f = E.FREQ_TXT(r.freq); return E.fmt(+d.min) + (E.has(d.max) && +d.max !== +d.min ? '–' + E.fmt(+d.max) : '') + ' ' + d.unit + (d.kind === 'perkg' ? '/kg' : '') + (d.basis === 'day' ? '/day' : ' per dose') + ' · ' + f; }
@@ -73,7 +72,7 @@
     window.dcScan = function (k) {
         openBarcodeScanner(code => { const p = findByBarcode(code); if (!p || p.arch) { toast('لا توجد مادة بهذا الباركود'); return; } window.dcChoose(k, p.id); }, {});
     };
-    window.dcChoose = function (k, id) { if (k === 'c') { selC = id; pt = { age: '', ageU: 'y', w: '', sex: '', cr: '' }; } else { selR = id; ed = null; } render(); };
+    window.dcChoose = function (k, id) { if (k === 'c') { selC = id; pt = { age: '', ageU: 'y', w: '', sex: '' }; } else { selR = id; ed = null; } render(); };
     window.dcClear = function (k) { if (k === 'c') selC = 0; else { selR = 0; ed = null; } render(); };
     window.dcTab = function (t) { tab = t; ed = null; render(); };
 
@@ -98,14 +97,13 @@
             if (need.includes('age')) h += fld('العمر', '<div class="dc-two">' + inp('dcAge', pt.age, '0', 'oninput="dcCalc()"') + sel('dcAgeU', [['y', 'سنة'], ['m', 'شهر'], ['w', 'أسبوع'], ['d', 'يوم']], pt.ageU, 'onchange="dcCalc()"') + '</div>');
             if (need.includes('weight')) h += fld('الوزن (كغ)', inp('dcW', pt.w, 'kg', 'oninput="dcCalc()"'));
             if (need.includes('sex')) h += fld('الجنس', sel('dcSex', [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']], pt.sex, 'onchange="dcCalc()"'));
-            if (need.includes('crcl')) h += fld('تصفية الكرياتينين CrCl (مل/د)', '<div class="dc-two">' + inp('dcCr', pt.cr, 'mL/min', 'oninput="dcCalc()"') + '<button type="button" class="dc-btn" onclick="dcCg()">Cockcroft-Gault</button></div>');
             h += '</div><div id="dcRes"></div></div>';
         }
         host.innerHTML = h; if (usable.length) calcRender();
     }
     function readPt() {
-        const v = id => ($(id) ? $(id).value : ''); pt = { age: v('dcAge'), ageU: v('dcAgeU') || 'y', w: v('dcW'), sex: v('dcSex'), cr: v('dcCr') };
-        const o = {}; if (E.has(pt.age)) o.ageM = E.ageMonths(pt.age, pt.ageU); if (E.has(pt.w)) o.wKg = E.num(pt.w); if (pt.sex) o.sex = pt.sex; if (E.has(pt.cr)) o.crcl = E.num(pt.cr); return o;
+        const v = id => ($(id) ? $(id).value : ''); pt = { age: v('dcAge'), ageU: v('dcAgeU') || 'y', w: v('dcW'), sex: v('dcSex') };
+        const o = {}; if (E.has(pt.age)) o.ageM = E.ageMonths(pt.age, pt.ageU); if (E.has(pt.w)) o.wKg = E.num(pt.w); if (pt.sex) o.sex = pt.sex; return o;
     }
     const WTXT = { 'draft': 'قاعدة غير معتمدة (مسودة)', 'cap-dose': 'قُيِّدت بالحد الأعلى للجرعة الواحدة', 'cap-day': 'قُلِّصت الجرعة كي لا يتجاوز المجموع اليومي الحد الأعلى', 'rounding': 'التقريب يغيّر الجرعة بأكثر من 10%؛ فكّر بتركيز آخر', 'tiny': 'الجرعة أقل من أصغر كمية قابلة للقياس', 'no-strength': 'تركيز المنتج غير محدد؛ تُعرض الجرعة فقط', 'unit-mismatch': 'القاعدة بوحدة المنتج ومصدرها تركيز مختلف؛ لا يمكن التحويل', 'family': 'وحدة الجرعة لا تتوافق مع وحدة تركيز المنتج' };
     const WRED = ['no-strength', 'unit-mismatch', 'family'];
@@ -123,7 +121,7 @@
     function calcRender() {
         const box = $('dcRes'); if (!box || !selC) return; const r = resolve(selC), o = readPt();
         const res = E.calc({ strength: r.strength, rules: r.rules, srcStrength: r.srcStrength }, o, { onlyVerified: !owner() });
-        const NAMES = { age: 'العمر', weight: 'الوزن', sex: 'الجنس', crcl: 'CrCl' }; let h = '';
+        const NAMES = { age: 'العمر', weight: 'الوزن', sex: 'الجنس' }; let h = '';
         if (res.errors.length) h = '<div class="dc-warn red">قيمة غير منطقية: ' + res.errors.map(k => NAMES[k] || k).join('، ') + '. راجع الإدخال.</div>';
         else if (res.results.length) h = res.results.map(resCard).join('');
         else if (res.needs.length) h = '<div class="dc-hint">أدخل: ' + res.needs.map(k => NAMES[k] || k).join('، ') + '</div>';
@@ -131,16 +129,6 @@
         box.innerHTML = h + '<div class="dc-disc">أداة مساعدة لقرار الصيدلاني؛ تُراجع النتيجة مع المرجع المذكور قبل الصرف.</div>';
     }
     window.dcCalc = calcRender;
-    window.dcCg = function () {
-        const ageY = E.has(pt.age) ? E.ageMonths(pt.age, pt.ageU) / 12 : '', w = pt.w || '';
-        Swal.fire({
-            title: 'Cockcroft-Gault', showCancelButton: true, confirmButtonText: 'استخدام القيمة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
-            html: '<div class="dc-cg" dir="rtl">' + fld('العمر (سنة، 18 فأكثر)', inp('cgA', ageY ? E.fmt(ageY) : '', 'years')) + fld('الوزن (كغ)', inp('cgW', w, 'kg')) + fld('الكرياتينين', '<div class="dc-two">' + inp('cgS', '', 'SCr') + sel('cgU', [['mg', 'mg/dL'], ['umol', 'µmol/L']], 'mg') + '</div>') + fld('الجنس', sel('cgX', [['M', 'ذكر'], ['F', 'أنثى']], pt.sex || 'M')) + '<div id="cgOut" class="dc-cgout">—</div></div>',
-            didOpen: () => { const run = () => { const v = E.crcl({ ageY: $('cgA').value, wKg: $('cgW').value, scr: $('cgS').value, scrUnit: $('cgU').value, sex: $('cgX').value }); $('cgOut').textContent = isNaN(v) ? 'أدخل قيماً صحيحة' : 'CrCl = ' + v + ' mL/min'; $('cgOut').dataset.v = isNaN(v) ? '' : v; }; ['cgA', 'cgW', 'cgS', 'cgU', 'cgX'].forEach(i => $(i).addEventListener('input', run)); $('cgU').addEventListener('change', run); $('cgX').addEventListener('change', run); run(); },
-            preConfirm: () => { const v = $('cgOut').dataset.v; if (!v) { Swal.showValidationMessage('أدخل قيماً صحيحة'); return false; } return v; }
-        }).then(r => { if (r.isConfirmed && $('dcCr')) { $('dcCr').value = r.value; calcRender(); } });
-    };
-
     // ---------- شاشة إدخال القواعد ----------
     function parseStrength(p) {
         const n = dispName(p).replace(/,/g, ''); let m = /(\d+(?:\.\d+)?)\s*(mg|mcg|µg|ug|g|iu)\s*\/\s*(\d+(?:\.\d+)?)?\s*(ml)/i.exec(n);
@@ -208,7 +196,6 @@
             + fld('العمر: من', '<div class="dc-two">' + inp('dcF-ageMin', cv(p.ageMinM), '') + sel('dcF-ageU', [['y', 'سنة'], ['m', 'شهر']], ageU) + '</div>') + fld('العمر: إلى (أقل من)', inp('dcF-ageMax', cv(p.ageMaxM), ''))
             + fld('الوزن من (كغ)', inp('dcF-wMin', p.wMin, '')) + fld('الوزن إلى (أقل من)', inp('dcF-wMax', p.wMax, ''))
             + fld('الجنس', sel('dcF-sex', [['any', 'الكل'], ['M', 'ذكر'], ['F', 'أنثى']], p.sex || 'any')) + fld('', '')
-            + fld('CrCl من (مل/د)', inp('dcF-crMin', p.crMin, '')) + fld('CrCl إلى (أقل من)', inp('dcF-crMax', p.crMax, ''))
             + '</div><div class="dc-sec"><b>الجرعة</b></div><div class="dc-grid">'
             + fld('النوع', sel('dcF-kind', [['perkg', 'لكل كغ'], ['fixed', 'جرعة ثابتة']], d.kind)) + fld('الأساس', sel('dcF-basis', [['dose', 'لكل جرعة'], ['day', 'لكل يوم (مقسومة)']], d.basis))
             + fld('الجرعة (من)', inp('dcF-dmin', d.min, '')) + fld('إلى (اختياري)', inp('dcF-dmax', d.max, ''))
@@ -229,7 +216,7 @@
     function readForm(old) {
         const v = id => ($(id) ? $(id).value.trim() : ''), n = id => (E.has(v(id)) ? E.num(v(id)) : ''), au = v('dcF-ageU');
         const mo = id => { const x = n(id); return x === '' ? '' : (au === 'y' ? x * 12 : x); };
-        const pop = {}; const ps = { ageMinM: mo('dcF-ageMin'), ageMaxM: mo('dcF-ageMax'), wMin: n('dcF-wMin'), wMax: n('dcF-wMax'), crMin: n('dcF-crMin'), crMax: n('dcF-crMax') };
+        const pop = {}; const ps = { ageMinM: mo('dcF-ageMin'), ageMaxM: mo('dcF-ageMax'), wMin: n('dcF-wMin'), wMax: n('dcF-wMax') };
         Object.keys(ps).forEach(k => { if (ps[k] !== '') pop[k] = ps[k]; }); if (v('dcF-sex') === 'M' || v('dcF-sex') === 'F') pop.sex = v('dcF-sex');
         const ft = v('dcF-ftype'), freq = ft === 'everyh' ? { type: 'everyh', h: n('dcF-fh') } : { type: 'perday', min: n('dcF-fmin'), max: n('dcF-fmax') === '' ? n('dcF-fmin') : n('dcF-fmax') };
         const cap = id => (n('dcF-' + id + 'A') === '' ? null : { amt: n('dcF-' + id + 'A'), unit: v('dcF-' + id + 'U') });
