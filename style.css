@@ -5363,3 +5363,6 @@ body.dark .of-h b, body.dark .of-k b { color: #e2e8f0; } body.dark .of-k div { b
 
 /* «سريع» معطّل حالياً: يُخفى التبويب وزر التسعير السريع */
 .no-quick .fm-tabs, .no-quick .pcd-edit { display: none !important; }
+.fmx-q { width: 100%; box-sizing: border-box; margin: 6px 0; height: 40px; }
+.fmx-all .fmx-l2 { display: flex; gap: 6px; flex-wrap: nowrap; }
+.fmx-all .cu-av { font-weight: 800; }

@@ -359,7 +359,7 @@ async function fuAfterPurchase(rec) {
 // التخزين: pharmacy_missed (مستند لكل طلب) + نسخة محلية. القرار: عدد الطلبات وأيامها وزبائنها وقبول البديل.
 // ============================================================================
 const FM_LS = 'diwanMissed', FM_COLL = 'pharmacy_missed';
-let fmAll = [], fmPer = 30, fmView = 'call';
+let fmAll = [], fmPer = 30, fmView = 'all';
 const FM_ALT = { none: 'غادر دون شراء', accepted: 'قبل بديلاً', other: 'اشترى من مكان آخر' };
 const fmId = () => 'fm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // ---- هوية موحّدة للمادة المطلوبة: مادة الكتالوج إن عُرفت، وإلا اسم مطبَّع؛ مع جدول مرادفات يُبنى عند الدمج ----
@@ -535,9 +535,23 @@ async function fmCallAct(id, a) {
     }
     if (fuOpenFlag && fuScr === 'list') fuListRender();
 }
+function fmAllHtml() {
+    const sv = fmPer; fmPer = 0; let gs; try { gs = fmGroups(); } finally { fmPer = sv; }
+    const row = g => {
+        const p = g.pid ? products.find(x => x.id === g.pid) : null, st = !p ? ['غير مسجلة بالكتالوج', 'n'] : isInStock(p) ? ['متوفرة الآن', 'ok'] : ['غير متوفرة', 'bad'];
+        const wait = g.rows.filter(r => r.phone && r.status === 'open').length;
+        return `<div class="cu-row fu-row fmx-all" data-q="${fuEsc(String(g.name).toLowerCase())}" onclick="fmDetail(decodeURIComponent('${fmEnc(g.key)}'))"><div class="cu-av fu-av ${g.verdict[1]}">${fmtNum(g.n)}</div>
+        <div><b dir="ltr">${fuEsc(g.name)}</b><small>طُلبت ${fmPl(g.n, 'مرة واحدة', 'مرتين', 'مرات', 'مرة')} • آخر طلب: ${fuEsc(fmShortDate(g.last))}</small>
+        <small class="fmx-l2"><span class="fm-chip ${st[1]}">${st[0]}</span>${wait ? `<span class="fm-chip wb">☎ ${fmPl(wait, 'زبون ينتظر', 'زبونان ينتظران', 'زبائن ينتظرون', 'زبوناً ينتظر')}</span>` : ''}</small></div>
+        <div class="fmx-side"><div class="fu-st ${g.verdict[1]}">${g.verdict[1] ? g.verdict[0] : ''}</div></div></div>`;
+    };
+    const srch = `<input type="search" class="fu-in fmx-q" placeholder="بحث في المواد المطلوبة" aria-label="بحث" oninput="const q=this.value.trim().toLowerCase();document.querySelectorAll('.fmx-all').forEach(e=>{e.style.display=(!q||e.dataset.q.includes(q))?'':'none'})">`;
+    return gs.length ? srch + gs.map(row).join('') : '<div class="cu-none">لا توجد طلبات مسجّلة بعد. اضغط «+ تسجيل طلب غير متوفر» لإضافة أول مادة.</div>';
+}
 function fmBodyHtml() {
-    const nOpen = fmCalls('open').length, ch = [['call', 'للاتصال' + (nOpen ? ' (' + fmtNum(nOpen) + ')' : '')], ['done', 'تم الاتصال'], ['stats', 'الإحصاء']];
+    const nOpen = fmCalls('open').length, ch = [['all', 'الكل'], ['call', 'بانتظار الاتصال' + (nOpen ? ' (' + fmtNum(nOpen) + ')' : '')], ['done', 'تم الاتصال'], ['stats', 'الإحصاء']];
     const bar = `<button type="button" class="cn-new" onclick="fmQuick(null,'')">+ تسجيل طلب غير متوفر</button><div class="cn-chips fu-chips">${ch.map(([k, l]) => `<button type="button" class="cn-chip ${fmView === k ? 'on' : ''}" onclick="fmView='${k}';fuListRender()">${l}</button>`).join('')}</div>`;
+    if (fmView === 'all') return bar + fmAllHtml();
     if (fmView === 'call' || fmView === 'done') {
         const rows = fmCalls(fmView === 'call' ? 'open' : 'done');
         return bar + (rows.map(fmCallRow).join('') || `<div class="cu-none">${fmView === 'call' ? 'لا توجد طلبات بانتظار الاتصال. أدخل رقم الزبون عند التسجيل لتظهر هنا.' : 'لا توجد طلبات منتهية.'}</div>`);
@@ -638,7 +652,7 @@ function fmStatsHtml() {
     const tr = fmTrials(), trHtml = tr.length ? `<div class="fmx-sec wb">قيد التجربة <b>${fmtNum(tr.length)}</b></div>` + tr.map(t => { const s = fmTrialStat(t); return `<div class="cu-row fu-row" onclick="fmTrialOpen('${t.id}')"><div class="cu-av fu-av ${s.v[1] === 'bad' ? '' : s.v[1]}">⏱</div><div><b dir="ltr">${fuEsc(t.name)}</b><small>اليوم ${fmtNum(Math.min(s.days, 30))} من 30 • بيع ${fmtNum(s.sold)} من ${fmtNum(s.need)} عبوة</small></div><div class="fu-st ${s.v[1]}">${s.v[0]}</div></div>`; }).join('') : '';
     const cand = gs.slice(0, 60), pairs = []; for (let i = 0; i < cand.length && pairs.length < 4; i++) for (let j = i + 1; j < cand.length && pairs.length < 4; j++) if (fmSim(cand[i].name, cand[j].name) >= .72) pairs.push([cand[i], cand[j]]);
     const mg = pairs.length ? `<div class="fmx-sec wb">أسماء قد تكون مكررة <b>${fmtNum(pairs.length)}</b></div>` + pairs.map(([a, b]) => `<div class="fm-dup"><span dir="ltr">${fuEsc(a.name)}</span><span dir="ltr">${fuEsc(b.name)}</span><button type="button" class="fm-add" onclick="fmMergePair(decodeURIComponent('${fmEnc(a.key)}'),decodeURIComponent('${fmEnc(b.key)}'))">دمج</button></div>`).join('') : '';
-    return `${perSel}${sum}${trHtml}${sec('ok', 'يستحق التوفير', gs.filter(g => g.verdict[1] === 'ok'))}${sec('wb', 'راقب', gs.filter(g => g.verdict[1] === 'wb'))}${sec('', 'طلبات عابرة', gs.filter(g => !g.verdict[1]), true)}${mg}
+    return `${perSel}${sum}${trHtml}${sec('ok', 'يستحق التوفير', gs.filter(g => g.verdict[1] === 'ok'))}${sec('wb', 'راقب', gs.filter(g => g.verdict[1] === 'wb'))}${sec('', 'طلبات عابرة', gs.filter(g => !g.verdict[1]))}${mg}
         ${gs.length ? '' : '<div class="cu-none">لا توجد طلبات مسجّلة في هذه المدة.</div>'}
         <details class="fm-note fm-how"><summary>كيف يُحسب التقييم؟</summary><div>• «يستحق التوفير»: ${(fmPer === 0 || fmPer >= 90) ? '4' : '3'} طلبات فأكثر في ${(fmPer === 0 || fmPer >= 90) ? '4' : '3'} أيام مختلفة، وقبول البديل لا يتجاوز النصف، ومن أكثر من زبون إن سُجّلت الأسماء.</div><div>• السهم (بعد 3 طلبات): ↑ الطلب يتزايد، ↓ يتناقص، → ثابت، مقارنةً بنصف المدة الأقدم.</div><div>• المبيعات الضائعة تقدير: سعر البيع × الكمية المطلوبة، دون الطلبات التي قبل صاحبها البديل.</div><div>• القرار النهائي بحسب الربح والصلاحية.</div></details>`;
 }
