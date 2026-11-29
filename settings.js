@@ -64,6 +64,46 @@ async function shAboutFill() {
     rows.push(['بيئة التشغيل', D && D.isDesktop ? 'برنامج الحاسوب' : (C && C.isNativePlatform && C.isNativePlatform() ? 'تطبيق الهاتف' : 'المتصفح')]);
     box.innerHTML = rows.map(r => '<div class="qk-row"><div><b>' + r[0] + '</b></div><span dir="ltr" style="font-weight:700">' + r[1] + '</span></div>').join('');
 }
+
+// «الحالة والحدود» داخل «عن التطبيق»: كل الأرقام تُحسب من الجهاز فقط (بلا أي قراءة من السحابة)
+async function shStatusFill() {
+    const host = document.getElementById('aboutStatusBody'), det = document.getElementById('aboutStatus'); if (!host || !det || !det.open) return;
+    const N = n => (typeof fmtNum === 'function' ? fmtNum(n) : String(n)), ok = f => { try { return f(); } catch (e) { return null; } }, mb = n => (n / 1048576).toFixed(1);
+    const bar = (label, n, cap, note) => { const pc = Math.min(100, Math.round(n / Math.max(1, cap) * 100)); return '<div class="ss-use"><div class="ss-ut"><span>' + label + '</span><b>' + N(n) + ' من ' + N(cap) + '</b></div><div class="ss-bar"><i class="' + (pc >= 90 ? 'hi' : pc >= 70 ? 'mid' : '') + '" style="width:' + pc + '%"></i></div>' + (note ? '<small class="ss-bn">' + note + '</small>' : '') + '</div>'; };
+    const row = (l, v) => '<div class="qk-row"><div><b>' + l + '</b></div><span style="font-weight:700">' + v + '</span></div>';
+    const H = x => '<h5 class="ss-h">' + x + '</h5>';
+    const u = ok(() => usageGet()) || { r: 0, w: 0 }, cr = ok(() => usageCap('r')) || 0, cw = ok(() => usageCap('w')) || 0;
+    let h = H('حدود السحابة (Firebase)') + bar('القراءات اليوم (هذا الجهاز)', u.r, cr || 25000) + bar('الكتابات اليوم (هذا الجهاز)', u.w, cw || 3000)
+        + bar('حصة المشروع المجانية للقراءات (مشتركة بين الأجهزة)', u.r, 50000, 'يُحتسب هنا استهلاك هذا الجهاز فقط') + bar('حصة المشروع المجانية للكتابات (مشتركة بين الأجهزة)', u.w, 20000, 'يُحتسب هنا استهلاك هذا الجهاز فقط');
+    let d = null; try { if (window.BigStore) d = await BigStore.diag(); } catch (e) { /* تجاهل */ }
+    h += H('مساحة الجهاز');
+    if (d) { h += bar('مساحة التخزين (ميغابايت)', Math.round(d.usage / 1048576), Math.max(1, Math.round(d.quota / 1048576))) + bar('الذاكرة الصغيرة localStorage (حرف)', d.lsBytes, d.lsLimit, 'حدّها نحو 5 ملايين حرف'); }
+    const pu = ok(() => puAll.length), sup = ok(() => puSuppliers.length), lg = ok(() => lgAll.length), cn = ok(() => cnLists.length), bl = ok(() => billAll.length), pr = ok(() => products.length), ms = ok(() => fmLocal().length);
+    h += H('حجم البيانات مقابل حدود القراءة من السحابة');
+    if (pu != null) h += bar('قوائم الوارد', pu, 1000, 'القراءة الكاملة من السحابة تقف عند 1000 سجل');
+    if (sup != null) h += bar('المذاخر', sup, 500, 'حد القراءة الكاملة 500');
+    if (lg != null) h += bar('سجلات الدفتر', lg, 3000, 'حد القراءة الكاملة 3000');
+    if (cn != null) h += bar('قوائم الجرد', cn, 100, 'حد القراءة الكاملة 100');
+    h += H('أعداد وإحصاءات');
+    const yr = String(new Date().getFullYear());
+    if (pr != null) h += row('المواد في الكتالوج', N(pr));
+    if (bl != null) h += row('الفواتير على هذا الجهاز', N(bl)) + row('فواتير هذه السنة', N(ok(() => billAll.filter(b => b && b.issued && !b.cancelled && String(b.date || '').slice(0, 4) === yr).length) || 0));
+    if (pu != null) h += row('واردات هذه السنة', N(ok(() => puAll.filter(r => r && !r.cancelled && String(r.date || '').slice(0, 4) === yr).length) || 0));
+    if (ms != null) h += row('الطلبات غير المتوفرة المسجّلة', N(ms));
+    h += H('المزامنة والإرسال');
+    h += row('الاتصال', navigator.onLine ? 'متصل' : 'بدون إنترنت') + row('حفظ بدون إنترنت', ok(() => persistenceOn) ? 'مفعّل' : 'غير مفعّل');
+    h += row('كتابات بانتظار الإرسال', N(ok(() => pendingOps) || 0)) + row('فواتير لم تصل للسحابة', N(ok(() => (window.INV_UNSENT || []).length) || 0));
+    if (window.WA) h += row('مبيعات لم تُرسل عبر واتساب', N(ok(() => WA.pendingCount()) || 0));
+    const ls = ok(() => lastSyncAt); h += row('آخر مزامنة ناجحة', ls ? (ok(() => new Date(ls).toLocaleString('en-GB')) || ls) : 'غير معروف');
+    h += H('الأداء');
+    let L = []; try { L = JSON.parse(localStorage.getItem('diwanBootLog') || '[]'); } catch (e) { /* تجاهل */ }
+    const sec = n => (n / 1000).toFixed(1) + ' ث';
+    if (L.length) { const l = L[0]; h += row('آخر تحميل للفواتير', N(l.n) + ' فاتورة خلال ' + sec(l.loadMs + l.sigMs)) + row('متوسط آخر ' + L.length + ' مرات', sec(L.reduce((a, x) => a + x.loadMs + x.sigMs, 0) / L.length)); }
+    if (performance.memory) h += row('ذاكرة التطبيق', mb(performance.memory.usedJSHeapSize) + ' ميغابايت');
+    h += '<small class="ss-bn">كل هذه الأرقام محسوبة من الجهاز ولا تستهلك أي قراءة من السحابة.</small>';
+    host.innerHTML = h;
+}
+setInterval(() => { const det = document.getElementById('aboutStatus'); if (det && det.open) shStatusFill(); }, 4000);
 setInterval(() => { const m = document.getElementById('catModal'); if (m && m.style.display && m.style.display !== 'none') shAboutFill(); }, 2500);
 window.addEventListener('load', () => setTimeout(shAboutFill, 2000));
 let shCur = null, shHubY = 0, shHubQ = '';

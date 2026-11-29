@@ -5366,3 +5366,5 @@ body.dark .of-h b, body.dark .of-k b { color: #e2e8f0; } body.dark .of-k div { b
 .fmx-q { width: 100%; box-sizing: border-box; margin: 6px 0; height: 40px; }
 .fmx-all .fmx-l2 { display: flex; gap: 6px; flex-wrap: nowrap; }
 .fmx-all .cu-av { font-weight: 800; }
+.ss-bn { display: block; margin-top: 3px; font-size: .74rem; color: #64748b; line-height: 1.6; }
+#aboutStatus { margin-top: 10px; }
