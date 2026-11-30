@@ -5541,4 +5541,4 @@ label.bill-field:has(> input[type=checkbox]) { min-height: 44px; }
 }
 
 /* مفاتيح التبديل: صف أفقي دائماً (حتى داخل نوافذ SweetAlert ذات الأعمدة) */
-.cn-sw, .pu-chk { flex-direction: row; align-items: center; justify-content: flex-start; width: 100%; }
+label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-rx { flex-direction: row; align-items: center; justify-content: flex-start; width: 100%; }
