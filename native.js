@@ -239,7 +239,7 @@
                 ${sw('natBio', c.bio, 'قفل التطبيق بالبصمة أو قفل الشاشة')}
                 ${sw('natRem', c.remind, 'تذكير يومي الساعة 9 صباحاً بالمواد المنتهية والقريبة من الانتهاء')}
                 <button type="button" class="icon-btn" id="natPrnSet" style="margin-top:10px;width:100%">🖨️ إعدادات الطباعة</button>
-                <p style="font-size:.74rem;color:var(--text-sub);margin-top:10px">تُحفظ الملفات تلقائياً في: Documents/${ROOT}</p></div>`,
+                <p style="font-size:.75rem;color:var(--text-sub);margin-top:10px">تُحفظ الملفات تلقائياً في: Documents/${ROOT}</p></div>`,
             didOpen: () => {
                 const g = id => document.getElementById(id);
                 g('natBio').onchange = async e => { const ok = await NAT.setBio(e.target.checked); if (!ok) e.target.checked = !e.target.checked; };
