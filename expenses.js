@@ -182,6 +182,7 @@ async function exEdit(id) {
     try {
         exAll = exAll.filter(e => e.id !== rec.id); exAll.unshift(rec); exStore();
         const cs = exCats(); if (!cs.includes(rec.cat)) { cs.push(rec.cat); exCatsSave(cs); }
+        if (exOpenFlag) exRender();   // تظهر فوراً من الذاكرة المحلية ثم تُرفع بالخلفية
         if (cloudReady()) await fsSet(db.collection('pharmacy_expenses').doc(rec.id), rec);
         h.ok('تم الحفظ');
     } catch (e) { h.fail('حُفظ على هذا الجهاز فقط', 'أضف قاعدة pharmacy_expenses إلى قواعد Firestore. ' + (e.message || '')); }
@@ -192,7 +193,7 @@ async function exDel(id) {
     const c = await Swal.fire({ icon: 'warning', title: 'حذف المصروف؟', html: `${escapeHtml(cur.cat || '')} — <b>${fmtNum(cur.amount)} د.ع</b><br>لا يمكن التراجع عن الحذف.`, showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'نعم، احذف', cancelButtonText: 'إلغاء', reverseButtons: true });
     if (!c.isConfirmed) return;
     const h = Prog.start('حذف المصروف', { text: 'جارٍ الحذف...' });
-    try { exAll = exAll.filter(e => e.id !== id); exStore(); if (cloudReady()) await fsWrite(db.collection('pharmacy_expenses').doc(id).delete()); h.ok('تم الحذف'); } catch (e) { h.fail('تعذر الحذف من السحابة', e.message || String(e)); }
+    try { exAll = exAll.filter(e => e.id !== id); exStore(); if (exOpenFlag) exRender(); if (cloudReady()) await fsWrite(db.collection('pharmacy_expenses').doc(id).delete()); h.ok('تم الحذف'); } catch (e) { h.fail('تعذر الحذف من السحابة', e.message || String(e)); }
     if (exOpenFlag) exRender();
 }
 async function exCatsManage() {

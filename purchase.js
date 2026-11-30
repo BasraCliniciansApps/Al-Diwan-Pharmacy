@@ -73,14 +73,15 @@ async function puSaveRecord(r) {
     try { if (window.WA && WA.tapRecord) WA.tapRecord('purchase', r); } catch (e) { /* تجاهل */ }
     if (window.LAN && LAN.active()) { LAN.captureRecord('purchase', r); return; }
     if (cloudReady() && (navigator.onLine || persistenceOn)) {
-        try { await fsSet(db.collection('pharmacy_purchases').doc(r.id), JSON.parse(JSON.stringify(r))); }
-        catch (e) { lsSet('diwanNeedsPush', '1'); Swal.fire({ icon: 'warning', title: 'حُفظ الوارد على هذا الجهاز فقط', text: 'أضف قاعدة pharmacy_purchases إلى قواعد Firestore لتُحفظ في السحابة أيضاً. ستُعاد المحاولة تلقائياً.', confirmButtonColor: '#0f1c38' }); }
+        // محلي أولاً: النسخة المحلية كُتبت أعلاه، والسحابة تُرفع بالخلفية فلا تنتظرها الشاشة (الفشل يُعلَّم للإعادة التلقائية ويُنبَّه عليه)
+        const _payload = JSON.parse(JSON.stringify(r));
+        fsSet(db.collection('pharmacy_purchases').doc(r.id), _payload).catch(e => { lsSet('diwanNeedsPush', '1'); Swal.fire({ icon: 'warning', title: 'حُفظ الوارد على هذا الجهاز فقط', text: 'أضف قاعدة pharmacy_purchases إلى قواعد Firestore لتُحفظ في السحابة أيضاً. ستُعاد المحاولة تلقائياً.', confirmButtonColor: '#0f1c38' }); });
     } else lsSet('diwanNeedsPush', '1');
 }
 async function puSaveSupplierRec(s) {
     puSuppliers = puSuppliers.filter(x => x.id !== s.id); puSuppliers.push(s);
     lsSet(PU_LS.sup, JSON.stringify(puSuppliers));
-    if (cloudReady() && (navigator.onLine || persistenceOn)) { try { await fsSet(db.collection('pharmacy_suppliers').doc(s.id), s); } catch (e) { lsSet('diwanNeedsPush', '1'); } } else lsSet('diwanNeedsPush', '1');
+    if (cloudReady() && (navigator.onLine || persistenceOn)) { fsSet(db.collection('pharmacy_suppliers').doc(s.id), s).catch(() => lsSet('diwanNeedsPush', '1')); } else lsSet('diwanNeedsPush', '1');   // محلي أولاً والسحابة بالخلفية
 }
 async function puUpsertSupplier(name) {
     name = String(name || '').trim(); if (!name) return;
@@ -636,13 +637,14 @@ async function puDeletePermanently(id) {
     const c = await Swal.fire({ icon: 'warning', title: 'حذف وارد ' + escapeHtml(r.supplier) + ' (' + escapeHtml(r.no) + ') نهائياً؟', html: 'سيُحذف من هذا الجهاز ومن السحابة ولا يمكن استرجاعه.<br>لا يتأثر المخزون ولا مستحقات المذاخر (فهو ملغى أصلاً).', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'احذف نهائياً', cancelButtonText: 'تراجع' });
     if (!c.isConfirmed) return;
     if (cloudReady() && !navigator.onLine && !persistenceOn) { Swal.fire({ icon: 'error', title: 'لا يوجد اتصال', text: 'الحذف النهائي يحتاج اتصالاً حتى لا يعود الوارد من السحابة.', confirmButtonColor: '#0f1c38' }); return; }
+    const _was = puAll.slice();
+    puAll = puAll.filter(x => x.id !== r.id);   // يختفي فوراً، ويُعاد إن رفضت السحابة الحذف
+    lsSet(PU_LS.list, JSON.stringify(puAll));
+    if (typeof renderPuLog === 'function' && $b('puLogList')) renderPuLog();
     try {
         if (cloudReady()) await fsWrite(db.collection('pharmacy_purchases').doc(r.id).delete());
-        puAll = puAll.filter(x => x.id !== r.id);
-        lsSet(PU_LS.list, JSON.stringify(puAll));
-        if (typeof renderPuLog === 'function' && $b('puLogList')) renderPuLog();
         Swal.fire({ icon: 'success', title: 'حُذف الوارد نهائياً', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
-    } catch (e) { Swal.fire({ icon: 'error', title: 'تعذر الحذف', text: e.message || String(e), confirmButtonColor: '#0f1c38' }); }
+    } catch (e) { puAll = _was; lsSet(PU_LS.list, JSON.stringify(puAll)); if (typeof renderPuLog === 'function' && $b('puLogList')) renderPuLog(); Swal.fire({ icon: 'error', title: 'تعذر الحذف', text: e.message || String(e), confirmButtonColor: '#0f1c38' }); }
 }
 // ترقيم القوائم الشهري (عمود «ت» في الإكسل): يبدأ من 1 كل شهر ويتبع الإدخال، ويمكن تعديله بالنقر عليه
 function puMonthRecs(m) { return puAll.filter(r => !puIsBonusOnly(r) && !r.cash && puMonthOf(r) === m); }

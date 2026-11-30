@@ -35,11 +35,11 @@ async function lgSave(ev) {
     lgAll = lgAll.filter(x => x.id !== ev.id); lgAll.push(ev);
     lsSet(LG_LS.list, JSON.stringify(lgAll));
     if (cloudReady() && (navigator.onLine || persistenceOn)) {
-        try { await fsSet(db.collection('pharmacy_ledger').doc(ev.id), JSON.parse(JSON.stringify(ev))); }
-        catch (e) {
+        // محلي أولاً: النسخة المحلية كُتبت أعلاه، والسحابة بالخلفية فلا تنتظرها الشاشة؛ الفشل يُعلَّم للإعادة التلقائية ويُنبَّه عليه
+        fsSet(db.collection('pharmacy_ledger').doc(ev.id), JSON.parse(JSON.stringify(ev))).catch(e => {
             lsSet('diwanNeedsPush', '1');
             if (!lgWarned) { lgWarned = true; Swal.fire({ icon: 'warning', title: 'حُفظ السجل على هذا الجهاز فقط', text: 'أضف قاعدة pharmacy_ledger إلى قواعد Firestore (للصيدلي فقط) ثم أعد المحاولة.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); }
-        }
+        });
     } else lsSet('diwanNeedsPush', '1');
 }
 async function lgSyncLocal() {
