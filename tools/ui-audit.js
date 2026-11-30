@@ -30,6 +30,7 @@ const EXT = [
  ['x_swal_input', () => Swal.fire({ title: 'إدخال', input: 'text', inputPlaceholder: 'اكتب هنا', showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء' })],
 ];
 const EXT2 = [
+ ['z_bill_lines', () => { showView('bill'); billTab('new'); billAddProduct(770001); billAddProduct(770002); billAddBlank(); }],
  ['y_addform', () => goAddProduct()], ['y_editform', () => { showView('stock'); openEditForm ? openEditForm(770003) : editProduct(770003); }], ['y_sglog', () => sgLogOpen()], ['y_hdmore', () => hdMore()], ['y_hdsearch', () => hdSearch()],
  ['y_plshow', () => plShow()], ['y_sp', () => spOpen()], ['y_taxseed', () => taxSeed()], ['y_wa', () => WA.importFlow()], ['y_lan', () => LAN.pairUi()], ['y_abrestore', () => abRestore()], ['y_shrestore', () => shRestore()],
  ['y_count', () => openCountDialog(770003)], ['y_catprice', () => catPrice(770003)], ['y_pz', () => pzOpen(770003)], ['y_scanner', () => hdScan()], ['y_rxnew', () => { rxOpen(); rxNew && rxNew(); }], ['y_lgHub', () => { showView('purch'); lgHubInit && lgHubInit(); }],
