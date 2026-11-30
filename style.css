@@ -5502,7 +5502,7 @@ label.bill-field:has(> input[type=checkbox]) { min-height: 44px; }
 
 /* ===== المرحلة 4: الشاشات ===== */
 /* رأس الفاتورة: سطر الهاتف لا ينكسر */
-.bill-ph-line { white-space: nowrap; }
+@media screen { body:not(.capturing-bill):not(.printing-bill) .bill-ph-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 .bill-ph { min-width: 0; }
 /* لوحة الإجماليات تثبت أسفل الشاشة فقط حين يتسع الارتفاع (لا تغطي جدول المواد على الشاشات القصيرة) */
 @media screen and (max-height: 759px) { #billSheet .bill-bottom { position: static; box-shadow: var(--ds-shadow-none, none); } }
