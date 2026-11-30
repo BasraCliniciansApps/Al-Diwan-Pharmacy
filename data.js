@@ -737,7 +737,8 @@ function initSu() {   // المزامنة الموفِّرة للقراءات (s
     SU.installStamp(F);
     // مطابقة كاملة كل 48 ساعة تعالج أي مستند فاته الختم (جهاز بنسخة قديمة مثلاً) أو حذفٌ لم يُسجَّل
     const recon = () => { try { if (SU.needRecon() && navigator.onLine && !usagePaused && document.visibilityState === 'visible') { const h = Prog.start('تحديث الأصناف الدوري', { text: 'جاري القراءة من السحابة...' }); SU.reconcile(h).catch(() => h.fail('تعذر التحديث')); } } catch (e) { /* تجاهل */ } };
-    setTimeout(recon, 90000); setInterval(recon, 6 * 3600e3);
+    try { if (!localStorage.getItem('diwanSuFix947')) { localStorage.setItem('diwanSuFix947', '1'); localStorage.setItem('diwanSuFull', '0'); } } catch (e) { /* تجاهل */ }   // مرة واحدة: مطابقة كاملة تُرجع أي مادة اختفت بسبب خلل الحذف الوهمي
+    setTimeout(recon, 20000); setInterval(recon, 6 * 3600e3);
 }
 async function initFirebase() {
     if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "PUT_YOUR_API_KEY_HERE") {
