@@ -82,7 +82,9 @@ service cloud.firestore {
 
     // ---- حركات المخزون (سجل ثابت يمنع تكرار العملية الواحدة) ----
     match /pharmacy_moves/{id} {
-      allow read: if isOwner();
+      // get بالمعرّف مسموح لأي حساب مفعّل ليتحقق من أن العملية سُجّلت (عند إعادة الإرسال)؛ القائمة الكاملة للمدير فقط
+      allow get: if isOwner() || isStaff();
+      allow list: if isOwner();
       allow create: if isOwner() || isStaff();
       allow update: if false;   // لا يُعدَّل سجل حركة أبداً: كتابة مؤجلة بنفس المفتاح تفشل كاملة فلا يتضاعف الخصم ولا الإضافة
       allow delete: if isOwner();

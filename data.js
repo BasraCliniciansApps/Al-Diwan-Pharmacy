@@ -3359,7 +3359,9 @@ async function saveProductsDelta(entries, op) {
             catch (e1) {
                 if (useMoves && e1 && e1.code === 'permission-denied') {
                     // رفض الإذن قد يعني أن الحركة موجودة أصلاً (القواعد تمنع تعديلها): تحقق قبل أن نكتب بلا سجل حتى لا يتضاعف الخصم
-                    try { const d1 = await db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#' + (i / 15) : '')).get(); if (d1 && d1.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; throw ae; } } catch (e2) { if (e2 && e2.code === 'already-exists') throw e2; }
+                    let _known = false;
+                    try { const d1 = await db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#' + (i / 15) : '')).get(); _known = true; if (d1 && d1.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; throw ae; } } catch (e2) { if (e2 && e2.code === 'already-exists') throw e2; }
+                    if (op.retry && !_known) throw e1;   // إعادة إرسال لا نستطيع التحقق فيها من وجود العملية (البائع لا يقرأ حركات المخزون): لا نكتب بلا سجل حتى لا يتضاعف الخصم
                     useMoves = false; try { localStorage.setItem('diwanMovesOff', String(Date.now())); } catch (x) { /* تجاهل */ } await fsCommit(build(false)); }   // قواعد حركات المخزون لم تُنشر بعد: نكمل بدونها
                 else throw e1;
             }

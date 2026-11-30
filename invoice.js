@@ -1038,7 +1038,7 @@ async function invIssuingApply(j, force) {   // يرسل خصم الفاتورة
         if (force || (parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
         ents.push({ p, dq: x.dq, dl: x.dl });
     });
-    const ok = ents.length ? await saveProductsDelta(ents, { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no }) : true;
+    const ok = ents.length ? await saveProductsDelta(ents, { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no, retry: true }) : true;
     if (!ok) undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; });
     return !!ok;
 }
