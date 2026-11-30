@@ -32,7 +32,7 @@
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const norm = s => String(s || '').toLowerCase().replace(/[ً-ٟ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
     const CH = '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>';
-    const num = n => fmtNum(n);
+    const num = n => (typeof fmtNum === 'function' ? fmtNum(n) : Number(n || 0).toLocaleString('en-US'));
     // عدد المحدد (للشارة)
     window.tfCount = sel => sel.d.size + sel.c.size;
     // هل المادة مطابقة (dkeys: أقسامها، ckeys: تصنيفاتها)
