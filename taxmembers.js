@@ -62,9 +62,10 @@ function taxMembers(kind, ref) {
 async function tmSave(kind, p, key, to) {
     const before = JSON.stringify([p.department, p.extraDepartments, p.category, p.extraCategories, p.type, p.extraTypes, p.form, p.formOther, p.subType]);
     tmApply(kind, p, key, to);
+    try { renderManagerLists(); renderAll(); } catch (e) { /* تجاهل */ }   // تظهر النقلة فوراً ثم تُحفظ بالسحابة
     const h = Prog.start('حفظ التغيير', { text: 'جاري الحفظ...' });
     const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]);
-    if (!ok) { const o = JSON.parse(before);['department', 'extraDepartments', 'category', 'extraCategories', 'type', 'extraTypes', 'form', 'formOther', 'subType'].forEach((k, i) => { p[k] = o[i]; }); h.fail('لم يُحفظ التغيير', 'أُعيدت القيمة السابقة'); return; }
+    if (!ok) { const o = JSON.parse(before);['department', 'extraDepartments', 'category', 'extraCategories', 'type', 'extraTypes', 'form', 'formOther', 'subType'].forEach((k, i) => { p[k] = o[i]; }); h.fail('لم يُحفظ التغيير', 'أُعيدت القيمة السابقة'); try { renderManagerLists(); renderAll(); } catch (e) { /* تجاهل */ } return; }
     h.ok(to ? 'نُقلت المادة' : 'أُزيلت المادة من التصنيف');
     try { logAction('edit', p, [{ f: 'التصنيف (' + TM[kind].t + ')', from: String(key), to: to ? String(TM[kind].list().find(x => x[0] === to)?.[1] || to) : '—' }]); } catch (e) { /* تجاهل */ }
     try { renderManagerLists(); renderAll(); } catch (e) { /* تجاهل */ }

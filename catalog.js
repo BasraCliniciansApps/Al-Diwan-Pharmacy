@@ -75,7 +75,8 @@ async function catArchiveOne(id, on) {
     const p = products.find(x => x.id === id); if (!p || !writesAllowed() || !can('stockEdit')) return;
     if (on && !(await askSure('أرشفة المادة؟', 'ستخرج «' + p.name + '» من سجل الأدوية وتُعدّ غير متوفرة، وترجع تلقائيًا عند إدخالها في فاتورة وارد جديدة.', 'نعم، أرشفة'))) return;
     const old = !!p.arch; p.arch = on;
-    if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) { p.arch = old; return; }
+    renderCatalog();   // التحديث فوراً ثم الحفظ بالسحابة؛ عند الفشل نرجع
+    if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) { p.arch = old; renderCatalog(); return; }
     logAction('edit', p, [{ f: 'الأرشفة', from: old ? 'مؤرشفة' : 'ظاهرة', to: on ? 'مؤرشفة' : 'ظاهرة' }]);
     renderCatalog();
     Swal.fire({ icon: 'success', title: on ? 'أُرشفت المادة' : 'أُلغيت أرشفة المادة', toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 });
@@ -175,8 +176,9 @@ async function catAddCode(p, code) {
     const old = { barcodes: p.barcodes, barcode: p.barcode };
     const list = barcodesOf(p); if (!list.includes(c)) list.push(c);
     p.barcodes = list; p.barcode = list[0];
+    renderCatalog();
     const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]);
-    if (!ok) { p.barcodes = old.barcodes; p.barcode = old.barcode; return; }
+    if (!ok) { p.barcodes = old.barcodes; p.barcode = old.barcode; renderCatalog(); return; }
     logAction('edit', p, [{ f: 'باركود', from: '', to: c }]);
     renderCatalog();
     Swal.fire({ icon: 'success', title: 'رُبط الباركود', toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 });
@@ -191,7 +193,8 @@ async function catBarcode(id) {
     if (r.isConfirmed) catScan(id);
     else if (r.isDenied) {
         const old = { barcodes: p.barcodes, barcode: p.barcode }; p.barcodes = []; p.barcode = '';
-        if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) { p.barcodes = old.barcodes; p.barcode = old.barcode; return; }
+        renderCatalog();
+        if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) { p.barcodes = old.barcodes; p.barcode = old.barcode; renderCatalog(); return; }
         logAction('edit', p, [{ f: 'باركود', from: list.join(' | '), to: '' }]); renderCatalog();
     }
 }
@@ -354,12 +357,15 @@ async function quickImgUpload(id, file) {
         const blob = await (await fetch('data:image/jpeg;base64,' + b64)).blob();
         await ImgStore.localPut(url, blob);
         h.set(70, 'حفظ رابط الصورة في المادة...');
+        await ImgStore.enqueue(path, b64);   // طابور الرفع محلي (فوري)
         const old = p.img; p.img = url;
-        if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) { p.img = old; h.fail('لم يُحفظ رابط الصورة', 'جرّب مرة ثانية'); return; }
-        await ImgStore.enqueue(path, b64);
         logAction('edit', p, [{ f: 'الصورة', from: old || '', to: p.img }]);
-        renderAll(); if (typeof dhImgDone === 'function' && dhImgDone(p.id)) { /* من مركز التجهيز */ } else { try { openSheet(p.id); } catch (e) { /* تجاهل */ } }
+        const viaHub = typeof dhImgDone === 'function' && dhImgDone(p.id);
+        renderAll(); if (!viaHub) { try { openSheet(p.id); } catch (e) { /* تجاهل */ } }   // تظهر الصورة فوراً من ذاكرة الجهاز دون انتظار السحابة
         h.ok(old ? 'تم تبديل الصورة' : 'تمت إضافة الصورة');
+        saveProductsDelta([{ p, dq: 0, dl: 0 }]).then(ok => {   // الحفظ في السحابة بالخلفية؛ عند الفشل نرجع الصورة السابقة
+            if (ok === false) { p.img = old; try { saveLocal(); } catch (e) { /* تجاهل */ } renderAll(); if (!viaHub) { try { openSheet(p.id); } catch (e) { /* تجاهل */ } } try { Swal.fire({ icon: 'warning', title: 'لم يُحفظ رابط الصورة', text: 'أُعيدت الصورة السابقة. جرّب مرة ثانية.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); } catch (e) { /* تجاهل */ } }
+        }).catch(() => { /* أخطاء السحابة تُعرض من دالة الحفظ نفسها */ });
     } catch (e) { h.fail('تعذر رفع الصورة', (e && e.message) || String(e)); }
 }
 
@@ -513,8 +519,9 @@ async function catPrice(id, pre, cb) {
     if (v.btsChanged) btApply(p, v.bts.map((b, i) => ({ e: b.e, q: b.q, pr: b.pr, l: i === 0 ? nn.l : 0 })).concat(btDateRows(v.dateOnly)));   // تعديل الدفعات من نافذة التسعير
     const bcs = barcodesOf(p).filter(b => b !== v.bc); if (v.bc) bcs.unshift(v.bc);
     p.barcodes = v.bc ? bcs : barcodesOf(old); p.barcode = p.barcodes[0] || '';
+    renderAll(); renderCatalog();   // تظهر القيم الجديدة فوراً ثم يُحفظ بالسحابة (ويُرجع عند الفشل)
     const ok = await saveProductsDelta([{ p, dq: nn.q - oldQty, dl: nn.l - oldLoose, cost: p.costPrice, mark: nn.q !== oldQty || nn.l !== oldLoose }]);
-    if (!ok) { Object.assign(p, old); renderCatalog(); return; }
+    if (!ok) { Object.assign(p, old); renderAll(); renderCatalog(); return; }
     const ch = diffProduct(old, p); if (ch.length) logAction('edit', p, ch);
     renderAll(); renderCatalog();
     Swal.fire({ icon: 'success', title: 'تم الحفظ', toast: true, position: 'bottom', showConfirmButton: false, timer: 1400 });
@@ -548,8 +555,10 @@ async function openCountDialog(id) {
     const nq = r.value.q, nl = sc ? r.value.l : (parseInt(p.loose) || 0), oldLabel = stockLabel(p);
     if (nq === q0 && nl === l0 && !setupSkip(p)) return;   // في وضع التأسيس التأكيد بنفس العدد يعتمد المادة كمجرودة
     p.qty = nq; p.loose = nl;
+    renderAll(); try { if (document.getElementById('catList')) renderCatalog(); } catch (e) { /* تجاهل */ }
+    if (typeof currentOpenId !== 'undefined' && currentOpenId === id) { try { openSheet(id); } catch (e) { /* تجاهل */ } }
     const ok = await saveProductsDelta([{ p, dq: nq - q0, dl: nl - l0, mark: true }]);
-    if (!ok) { p.qty = q0; p.loose = l0; return; }
+    if (!ok) { p.qty = q0; p.loose = l0; renderAll(); try { if (document.getElementById('catList')) renderCatalog(); } catch (e) { /* تجاهل */ } if (typeof currentOpenId !== 'undefined' && currentOpenId === id) { try { openSheet(id); } catch (e) { /* تجاهل */ } } return; }
     logAction('qty', p, [{ f: 'الكمية', from: oldLabel, to: stockLabel(p) }]);
     renderAll(); try { if (document.getElementById('catList')) renderCatalog(); } catch (e) { /* تجاهل */ }
     if (typeof currentOpenId !== 'undefined' && currentOpenId === id) { try { openSheet(id); } catch (e) { /* تجاهل */ } }

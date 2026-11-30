@@ -131,6 +131,20 @@
         el.textContent = 'محفوظة على الجهاز: ' + cached + ' من ' + prodUrls().length + (q ? ' • بانتظار الرفع: ' + q : '') + (needToken ? ' • مفتاح GitHub مطلوب' : '') + (last.at ? ' • آخر ملف: ' + new Date(last.at).toLocaleDateString('ar-IQ') : '');
     }
 
+
+    // ---------- إعادة محاولة تحميل صور المواد ----------
+    // الجهاز الآخر يستلم رابط الصورة قبل أن ينتهي رفعها إلى GitHub: بدل مسح الصورة عند أول فشل نعيد المحاولة بفواصل متدرجة (والرابط الأصلي نفسه يبقى الاسم المحفوظ)
+    const RETRY = [4000, 10000, 25000, 60000, 120000];
+    document.addEventListener('error', function (e) {
+        const im = e.target; if (!im || im.tagName !== 'IMG') return;
+        const src = im.getAttribute('src') || ''; if (!src.startsWith(RAW)) return;
+        const base = src.split('?')[0], n = +(im.dataset.rt || 0);
+        if (n >= RETRY.length) return;   // استنفدنا المحاولات: يعمل معالج onerror الأصلي (يخفي الصورة)
+        e.stopImmediatePropagation();
+        im.dataset.rt = String(n + 1);
+        setTimeout(() => { if (im.isConnected) im.src = base + '?r=' + (n + 1) + '_' + Date.now().toString(36); }, RETRY[n]);
+    }, true);
+
     window.ImgStore = { localPut, localGet, enqueue, queueRun, saveBackup, restoreFromFile, restoreAuto, render, RAW };
     window.imgSaveBackup = () => saveBackup({ manual: true });
     window.imgRestoreFromFile = restoreFromFile;

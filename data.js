@@ -5631,10 +5631,10 @@ async function attachBarcodePick(id) {
     const old = { barcodes: p.barcodes, barcode: p.barcode };
     const list = barcodesOf(p); if (!list.includes(code)) list.push(code);
     p.barcodes = list; p.barcode = list[0];
-    const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]);
-    if (!ok) { p.barcodes = old.barcodes; p.barcode = old.barcode; return; }
-    logAction('edit', p, [{ f: 'باركود', from: '', to: code }]);
     renderAll();
+    const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]);
+    if (!ok) { p.barcodes = old.barcodes; p.barcode = old.barcode; renderAll(); return; }
+    logAction('edit', p, [{ f: 'باركود', from: '', to: code }]);
     Swal.fire({ icon: 'success', title: 'رُبط الباركود بـ ' + p.name, text: 'عدد باركودات المادة: ' + list.length, toast: true, position: 'bottom', showConfirmButton: false, timer: 2500 });
     if (typeof after === 'function') after(p);
 }

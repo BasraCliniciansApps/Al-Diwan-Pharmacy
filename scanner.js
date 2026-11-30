@@ -126,6 +126,7 @@ async function scDelExp(pid, ym) {
     if (!r.isConfirmed) return;
     const snap = { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: (p.expiryDates || []).slice(), expiryDate: p.expiryDate, lastPurchase: p.lastPurchase };
     const left = getProductExpiryDates(p).filter(e => e !== ym); p.expiryDates = left; p.expiryDate = left[0] || '';
+    scRender();
     const ok = await saveProductsDelta([deltaFromSnap(p, snap)]);
     if (ok) { logAction('expdel', p, [{ f: 'حذف تاريخ نفاذ', from: scFmtD(ym), to: '—' }]); scRender(); Swal.fire({ icon: 'success', title: 'تم حذف التاريخ', toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 }); }
     else { Object.assign(p, snap); scRender(); }

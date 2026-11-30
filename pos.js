@@ -242,8 +242,9 @@ async function posStockOpen(pid) {
     p.qty = v.q; p.loose = retail ? v.l : 0;
     if (v.hasRows || p.bt) { const dk = btDateOnly(p); p.bt = btFromArr(v.rows); const cur = getBatches(p); btApply(p, cur.concat(btDateRows(dk).filter(x => !cur.some(a => a.e === x.e)))); }
     if (v.pr !== (parseFloat(p.price) || 0)) { p.price = v.pr; p.pricing = 'manual'; p.markupPct = null; if (retail && !p.subManual) p.subPrice = subPriceCalc(v.pr, subCountOf(p)); priceChanged = true; }
+    try { renderAll(); } catch (e) { /* تجاهل */ } posRender();   // تظهر الأرقام الجديدة فوراً ثم يُحفظ بالسحابة
     const ok = await saveProductsDelta([{ p, dq: v.q - from.qty, dl: p.loose - from.loose, mark: true, priceFields: priceChanged }]);
-    if (!ok) { p.qty = snap.qty; p.loose = snap.loose; p.bt = snap.bt; p.expiryDates = snap.ed; p.expiryDate = snap.e1; p.price = snap.price; p.pricing = snap.pricing; p.markupPct = snap.mk; p.subPrice = snap.sp; saveLocal(); return; }
+    if (!ok) { p.qty = snap.qty; p.loose = snap.loose; p.bt = snap.bt; p.expiryDates = snap.ed; p.expiryDate = snap.e1; p.price = snap.price; p.pricing = snap.pricing; p.markupPct = snap.mk; p.subPrice = snap.sp; saveLocal(); try { renderAll(); } catch (e) { /* تجاهل */ } posRender(); return; }
     p.counted = true;
     try { logAction('qty', p, [{ f: 'الكمية (شاشة البيع)', from: stockTxt(p, from), to: stockTxt(p, { qty: p.qty, loose: p.loose }) }]); } catch (e) { /* تجاهل */ }
     // إعادة توزيع سطور هذه المادة على دفعاتها بعد التعديل (الأقرب انتهاءً أولاً)
