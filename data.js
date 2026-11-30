@@ -3373,7 +3373,7 @@ async function saveProductsDelta(entries, op) {
                     let _known = false;
                     try { const d1 = await db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#' + (i / 15) : '')).get(); _known = true; if (d1 && d1.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; throw ae; } } catch (e2) { if (e2 && e2.code === 'already-exists') throw e2; }
                     if (op.retry && !_known) throw e1;   // إعادة إرسال لا نستطيع التحقق فيها من وجود العملية (البائع لا يقرأ حركات المخزون): لا نكتب بلا سجل حتى لا يتضاعف الخصم
-                    useMoves = false; try { localStorage.setItem('diwanMovesOff', String(Date.now())); } catch (x) { /* تجاهل */ } try { console.warn('سجل حركات المخزون متوقف ساعة بسبب رفض الإذن'); setSyncText('⚠️ سجل الحركات متوقف مؤقتاً'); } catch (x) { /* تجاهل */ } const _p2 = build(false).commit(); await fsWrite(_p2); commits.push(_p2); }   // قواعد حركات المخزون لم تُنشر بعد: نكمل بدونها
+                    useMoves = false; try { localStorage.setItem('diwanMovesOff', String(Date.now())); } catch (x) { /* تجاهل */ } try { console.warn('سجل حركات المخزون متوقف ساعة بسبب رفض الإذن'); Swal.fire({ icon: 'warning', title: 'سجل حركات المخزون متوقف مؤقتاً', text: 'رُفضت كتابة سجل الحركة بسبب الصلاحيات، فتُحفظ الكميات دون سجل لمدة ساعة. حدّث التطبيق أو راجع المدير.', toast: true, position: 'bottom', showConfirmButton: false, timer: 6000 }); } catch (x) { /* تجاهل */ } const _p2 = build(false).commit(); await fsWrite(_p2); commits.push(_p2); }   // قواعد حركات المخزون لم تُنشر بعد: نكمل بدونها
                 else throw e1;
             }
             progTick(Math.min(i + 15, entries.length), entries.length, 'حُفظ ' + fmtNum(Math.min(i + 15, entries.length)) + ' من ' + fmtNum(entries.length));
@@ -3811,9 +3811,10 @@ async function applyBackupData(data) {
             const c2 = await Swal.fire({ icon: 'warning', title: 'تأكيد الاسترجاع الكامل', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">ستُستبدل كميات وكلفة ودفعات كل الأصناف بما في النسخة، ثم تُعاد حركات المخزون اللاحقة لتاريخها.<br>قبل ذلك تُنزَّل نسخة أمان من وضعك الحالي.</div>', showCancelButton: true, confirmButtonColor: '#b45309', confirmButtonText: 'نعم، استرجاع كامل', cancelButtonText: 'إلغاء', reverseButtons: true });
             if (!c2.isConfirmed) return;
         }
-        const estW = (stockMode ? 3 : 1) * data.products.length + ['purchases', 'invoices', 'ledger', 'suppliers'].reduce((s, k) => s + (Array.isArray(data[k]) ? data[k].length : 0), 0);   // تقدير الكتابات (حصة الخطة المجانية 20 ألف يومياً)
+        const ceN = (data.cloudExtras && data.cloudExtras.colls) ? Object.keys(data.cloudExtras.colls).reduce((t, k) => t + (k === 'pharmacy_users' ? 0 : (data.cloudExtras.colls[k] || []).length), 0) + ((data.cloudExtras.moves || []).length) : 0;
+        const estW = (isImp || stockMode ? 3 : 1) * Math.max(data.products.length, stockMode ? products.length : 0) + ['purchases', 'invoices', 'ledger', 'suppliers'].reduce((t, k) => t + (Array.isArray(data[k]) ? data[k].length : 0), 0) + ceN;   // تقدير الكتابات (حصة الخطة المجانية 20 ألفاً يومياً؛ يُضاف نحو الضعف للقراءات)
         if (estW > 12000) {
-            const q = await Swal.fire({ icon: 'warning', title: 'استرجاع كبير', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">يُقدَّر أن يحتاج هذا الاسترجاع نحو <b>' + fmtNum(estW) + '</b> عملية كتابة، والحد اليومي في الخطة المجانية 20 ألفاً مشتركة مع عمل الصيدلية. قد يتوقف جزء منها فتبقى في الطابور وتُرسل لاحقاً عند توفر الحصة.</div>', showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', reverseButtons: true });
+            const q = await Swal.fire({ icon: 'warning', title: isImp ? 'استيراد كبير' : 'استرجاع كبير', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">يُقدَّر أن يحتاج هذا ' + (isImp ? 'الاستيراد' : 'الاسترجاع') + ' نحو <b>' + fmtNum(estW) + '</b> عملية كتابة، إضافة إلى قراءات للتحقق. الحد اليومي في الخطة المجانية 20 ألف كتابة و50 ألف قراءة، مشتركة مع عمل الصيدلية. قد يتوقف جزء منها فتبقى في الطابور وتُرسل لاحقاً عند توفر الحصة.</div>', showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', reverseButtons: true });
             if (!q.isConfirmed) return;
         }
         PH = Prog.start(isImp ? 'استيراد الأصناف' : 'استرجاع النسخة الاحتياطية', { text: 'بدء...' });
@@ -3875,6 +3876,7 @@ async function applyBackupData(data) {
         if (typeof bkRestoreRest === 'function') restRep = await bkRestoreRest(data);
         renderAll();
         if (replayed) { try { await Swal.fire({ icon: 'info', title: 'راجع الدفعات وتواريخ الصلاحية', text: 'أُعيدت حركات المخزون على الكميات الكلية فقط، لعدد ' + replayed + ' صنف. قد لا تطابق الدفعات وتواريخ الصلاحية الكمية الكلية، فراجعها من الجرد للأصناف المتأثرة.', confirmButtonColor: '#0f1c38' }); } catch (e) { /* تجاهل */ } }
+        PH.set && PH.set(99, 'التحقق من وصول الكتابات للخادم...');
         let queued = false; try { queued = await Promise.race([db.waitForPendingWrites().then(() => false), new Promise(r => setTimeout(() => r(true), 20000))]); } catch (e) { /* تجاهل */ }   // هل وصلت الكتابات للخادم فعلاً؟
         if (queued) { try { lsSet('diwanNeedsPush', '1'); } catch (e) { /* تجاهل */ } restRep = (restRep ? restRep + '\n' : '') + 'تنبيه: بعض الكتابات ما زالت في الطابور المحلي وستُرسل تلقائياً عند توفر الاتصال والحصة.'; }
         PH.ok((isImp ? 'تم الاستيراد' : 'تم الاسترجاع') + ' — ' + fmtNum(data.products.length) + ' صنف' + (replayed ? ' + ' + fmtNum(replayed) + ' صنف أُعيد تطبيق حركاته' : ''));

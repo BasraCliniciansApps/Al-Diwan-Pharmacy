@@ -51,6 +51,7 @@ const { chromium } = require('playwright');
     db = { collection: () => ({ limit: () => ({ get: async () => ({ empty: true }) }), doc: () => ({ get: async () => { docGets++; return { exists: false }; } }) }) };
     const plan2 = [{ c: { coll: 'pharmacy_purchases', label: 'وارد', key: 'purchases', ts: r => '' }, add: [{ id: 'a' }, { id: 'b' }], upd: [], keep: 0, total: 2 }];
     await bkDropCloudExisting(plan2); out.emptySkipsReads = docGets === 0 && plan2[0].add.length === 2;
+    out.labelsArabic = BK_LOCAL_KEYS.every(k => /[\u0600-\u06FF]/.test(bkLbl(k)));
     // ---- الحدود: عدّ الخادم يغلب التقدير المحلي ----
     window.__bkCloud = { at: new Date().toISOString(), colls: {}, docs: {}, moves: [], truncated: [], cnt: { invoices: 500, purchases: 3, ledger: 1 } };
     const ba = billAll; billAll = new Array(300).fill({ id: 1 }); out.limitedServer = bkLimited().includes('الفواتير');

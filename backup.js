@@ -29,7 +29,7 @@ function bkLocalExtras() {   // نصوص خام كما هي في التخزين 
     try { if (typeof scExport === 'function') o.scan = JSON.stringify(scExport()); } catch (e) { /* تجاهل */ }
     return o;
 }
-const BK_LBL = { diwanExpenses: 'المصروفات', diwanFollowups: 'المتابعات', diwanCountLists: 'قوائم الجرد', diwanMissed: 'الطلبات غير المتوفرة', pharmacy_expenses: 'المصروفات', pharmacy_followups: 'المتابعات', pharmacy_missed: 'الطلبات غير المتوفرة', pharmacy_counts: 'قوائم الجرد', pharmacy_search_misses: 'سجل البحث الفاشل', pharmacy_moves: 'حركات المخزون', pharmacy_users: 'المستخدمون' };
+const BK_LBL = { diwanExpenses: 'المصروفات', diwanFollowups: 'المتابعات', diwanCountLists: 'قوائم الجرد', diwanMissed: 'الطلبات غير المتوفرة', diwanExpCats: 'فئات المصروفات', diwanFuDays: 'أيام المتابعة', diwanMissedAlias: 'مرادفات الطلبات غير المتوفرة', diwanNeedState: 'حالة الاحتياجات', diwanNeedOrders: 'طلبيات الاحتياجات', diwanNeedNo: 'ترقيم الاحتياجات', diwanTaxCustom: 'تصنيفات الضريبة المخصصة', diwanTaxRv: 'مراجعة الضريبة', diwanQuick: 'الأزرار السريعة', diwanPoSmart: 'إعدادات الطلبية الذكية', diwanLabelCfg: 'إعدادات الملصقات', diwanLblSeq: 'ترقيم الملصقات', diwanPuWindow: 'نافذة الوارد', diwanIssuing: 'سجل الإصدار', diwanIssuingQ: 'طابور الإصدار', scan: 'بيانات المسح', pharmacy_expenses: 'المصروفات', pharmacy_followups: 'المتابعات', pharmacy_missed: 'الطلبات غير المتوفرة', pharmacy_counts: 'قوائم الجرد', pharmacy_search_misses: 'سجل البحث الفاشل', pharmacy_moves: 'حركات المخزون', pharmacy_users: 'المستخدمون' };
 const bkLbl = k => BK_LBL[k] || String(k).replace('pharmacy_', '').replace('diwan', '');
 const BK_CLOUD_COLLS = ['pharmacy_users', 'pharmacy_expenses', 'pharmacy_followups', 'pharmacy_missed', 'pharmacy_counts', 'pharmacy_search_misses'];
 const BK_CLOUD_DOCS = ['pharmacy/doctor', 'pharmacy/taxreview'];
@@ -224,7 +224,7 @@ async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً �
         try {   // الحركات: المفقود فقط، بصمت
             const mm = await missing('pharmacy_moves', ce.moves || []); let n = 0;
             let bad = 0;
-            for (let i = 0; i < mm.length; i += 400) { const part = mm.slice(i, i + 400), b = db.batch(); part.forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data)); try { await b.commit(); n += part.length; } catch (e) { for (const x of part) { try { await db.collection('pharmacy_moves').doc(x.id).set(x.data); n++; } catch (e2) { bad++; } } } }   // فشل الدفعة: نكتب كل حركة وحدها لنعزل المرفوضة
+            for (let i = 0; i < mm.length; i += 400) { const part = mm.slice(i, i + 400), b = db.batch(); part.forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data)); try { await fsWrite(b.commit()); n += part.length; } catch (e) { for (const x of part) { try { await fsWrite(db.collection('pharmacy_moves').doc(x.id).set(x.data)); n++; } catch (e2) { bad++; } } } }   // fsWrite لا يعلّق عند بطء الشبكة (تبقى الكتابة في الطابور)؛ فشل الدفعة: نكتب كل حركة وحدها لنعزل المرفوضة
             if (n) rep.push('حركات مخزون: +' + n);
             if (bad) rep.push('تعذّر استرجاع ' + bad + ' حركة مخزون (رُفضت من القواعد)');
         } catch (e) { /* تجاهل */ }
