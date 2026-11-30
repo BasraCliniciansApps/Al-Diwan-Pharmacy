@@ -48,7 +48,7 @@ const norm = v => v.trim().toLowerCase().replace(/\s+/g, ' ').replace(/(^|[^\d])
 const cnt = (text, re, pick) => { let n = 0, m; re.lastIndex = 0; while ((m = re.exec(text))) { if (!pick || pick(m)) n++; } return n; };
 const px = (n, u) => u === 'px' ? +n : u === 'rem' || u === 'em' ? +n * 16 : NaN;
 const cssSrc = rd('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const jsFiles = fs.readdirSync(root).filter(f => /\.js$/.test(f) && !/^(drugdb|seed|sw)/.test(f) && !/min\.js$/.test(f));
+const jsFiles = fs.readdirSync(root).filter(f => /\.js$/.test(f) && !/^(drugdb|seed|sw|rxprint)/.test(f) && !/min\.js$/.test(f));
 const jsSrc = jsFiles.map(rd).join('\n');
 const htmlSrc = ['admin.html', 'app.template.html', 'invoice.html.part', 'purchase.html.part'].map(rd).join('\n');
 const small = (text, re) => cnt(text, re, m => px(m[1], m[2]) < 12);

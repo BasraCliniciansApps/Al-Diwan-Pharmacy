@@ -20,7 +20,7 @@
 .tf-dn{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;color:inherit;font:800 .86rem inherit;font-family:inherit;text-align:start;cursor:pointer;padding:8px 2px}
 .tf-dn span{flex:1;min-width:0;overflow-wrap:anywhere}.tf-dn svg{width:16px;height:16px;flex:0 0 auto;transition:transform .2s;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .tf-dn.op svg{transform:rotate(-90deg)}
-.tf-dn em,.tf-c em{font-style:normal;font-size:.7rem;font-weight:700;color:var(--sub,#64748b)}
+.tf-dn em,.tf-c em{font-style:normal;font-size:.75rem;font-weight:700;color:var(--sub,#64748b)}
 .tf-cs{display:flex;flex-direction:column;gap:2px;padding:2px 22px 4px 0}
 .tf-c{cursor:pointer;border:0;background:transparent;color:inherit;font:600 .83rem inherit;font-family:inherit;text-align:start;width:100%;padding:6px}
 .tf-c span.t{flex:1;min-width:0;overflow-wrap:anywhere}

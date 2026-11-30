@@ -3088,7 +3088,7 @@ function buildLowStockSection() {
             </div>
             <div style="text-align:left; flex-shrink:0;">
                 <div style="font-size:0.78rem; font-weight:800; color:#c2410c;">الكمية: ${p.qty}</div>
-                <div style="font-size:0.72rem; font-weight:700; color:#334155;">الحد: ${getMinQty(p)}</div>
+                <div style="font-size:.75rem; font-weight:700; color:#334155;">الحد: ${getMinQty(p)}</div>
             </div>
         </div>
     `).join('');
@@ -5066,8 +5066,8 @@ function openExpiryModal() {
                     <div style="font-size:0.75rem; color:#475569;">الشركة: ${escapeHtml(product.brand)} | العدد: ${Number(product.qty) || 0}</div>
                 </div>
                 <div style="text-align:left; flex-shrink:1; max-width:46%; word-break:break-word;">
-                    <div style="font-size:0.74rem; font-weight:800; color:${status.color};">${status.label}</div>
-                    <div style="font-size:0.72rem; font-weight:700; color:#334155;" dir="ltr">📅 ${date}</div>
+                    <div style="font-size:.75rem; font-weight:800; color:${status.color};">${status.label}</div>
+                    <div style="font-size:.75rem; font-weight:700; color:#334155;" dir="ltr">📅 ${date}</div>
                 </div>
             </div>`).join('');
     }
