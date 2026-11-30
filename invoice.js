@@ -333,7 +333,7 @@ async function billClearImages() { if (!(await askSure('إزالة الصورت�
 
 // ---------- فتح الصفحات ----------
 function billTab(name) {
-    if (typeof userRole !== 'undefined' && userRole !== 'owner' && !['new', 'issued'].includes(name)) name = 'new';
+    if (typeof userRole !== 'undefined' && userRole !== 'owner' && !['new', 'issued', 'sync'].includes(name)) name = 'new';
     currentBillTab = name;
     document.querySelectorAll('#billTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.bill-pane').forEach(p => { p.classList.toggle('active', p.id === 'billPane-' + name); p.classList.remove('print-active'); });
@@ -341,6 +341,7 @@ function billTab(name) {
     if (name === 'new') initBillEditor();
     else if (name === 'settings') initBillSettings();
     else if (name === 'po') renderPO();
+    else if (name === 'sync') invSyncRender();
     else {   // عرض فوري من المخزن المحلي ثم تحديث من السحابة بالخلفية (يُعاد الرسم فقط إن تغيّرت البيانات)
         const draw = () => { if (name === 'issued') renderIssuedList(); else if (name === 'debt') renderDebt(); else if (name === 'reports') renderReport(); };
         const sig = () => (billAll || []).map(b => b.id + '|' + (b.editedAt || b.cancelledAt || b.issuedTs || '') + '|' + (b.paid || 0) + '|' + (b.cancelled ? 1 : 0)).join(',');
@@ -836,14 +837,15 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
 }
 function billCardHtml(b, extra) {
     const rem = invRemaining(b);
-    const tags = (b.cancelled ? '<em class="tg bad">ملغاة</em>' : '') + (rem > 0 ? `<em class="tg warn">آجل ${fmtNum(rem)}</em>` : '');
+    const sk = invSyncKind(b);
+    const tags = (b.cancelled ? '<em class="tg bad">ملغاة</em>' : '') + (rem > 0 ? `<em class="tg warn">آجل ${fmtNum(rem)}</em>` : '') + (sk === 'deduct' ? '<em class="tg bad">لم تنخصم من مخزن السحابة</em>' : sk === 'upload' ? '<em class="tg warn">لم تُرفع للسحابة</em>' : '');
     return `<div class="bill-card ${b.cancelled ? 'cancelled' : ''}">
         <div class="bill-card-main" onclick="billOpenSaved('${b.id}')">
             <b dir="ltr">${escapeHtml(b.no || '')}</b> <span>${escapeHtml(b.to || b.customer || 'بدون اسم')}</span> ${tags}
             <small>${escapeHtml(fmtDateDMY(b.date))} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
         </div>
         <div class="bill-card-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></div>
-        ${extra || (b.cancelled && invCanOwn(b, 'deleteOwn') ? `<button type="button" class="bill-tb-btn bill-danger" onclick="deleteInvoicePermanently('${b.id}')">🗑 حذف</button>` : '')}
+        ${extra || (sk ? `<button type="button" class="bill-tb-btn" onclick="billTab('sync')">معالجة</button>` : '') || (b.cancelled && invCanOwn(b, 'deleteOwn') ? `<button type="button" class="bill-tb-btn bill-danger" onclick="deleteInvoicePermanently('${b.id}')">🗑 حذف</button>` : '')}
     </div>`;
 }
 const _bhs = new WeakMap();
@@ -1027,13 +1029,13 @@ function invIssuingJ() { try { return JSON.parse(lsGet('diwanIssuing') || 'null'
 function invIssuingDone(id, ok) {
     const j = invIssuingJ(); if (!j || !j.bill || j.bill.id !== id) return;
     if (ok) { lsDel('diwanIssuing'); return; }
-    j.tries = (j.tries || 0) + 1; try { lsSet('diwanIssuing', JSON.stringify(j)); } catch (e) { /* تجاهل */ }   // فشل: يعيد invRecoverIssuing المحاولة
+    j.tries = (j.tries || 0) + 1; j.err = (window.__lastWriteErr && window.__lastWriteErr.code) || j.err || ''; try { lsSet('diwanIssuing', JSON.stringify(j)); } catch (e) { /* تجاهل */ }   // فشل: يعيد invRecoverIssuing المحاولة
 }
-async function invIssuingApply(j) {   // يرسل خصم الفاتورة (بنفس مفتاح العملية) ويرجع true عند النجاح
+async function invIssuingApply(j, force) {   // يرسل خصم الفاتورة (بنفس مفتاح العملية) ويرجع true عند النجاح
     const b = j.bill, ents = [], undo = [];
     (j.ents || []).forEach(x => {
         const p = products.find(q => String(q.id) === String(x.pid)); if (!p) return;
-        if ((parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
+        if (force || (parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
         ents.push({ p, dq: x.dq, dl: x.dl });
     });
     const ok = ents.length ? await saveProductsDelta(ents, { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no }) : true;
@@ -1051,7 +1053,8 @@ async function invRecoverIssuing() {
         const b = j.bill, have = (billAll || []).some(x => x.id === b.id);
         if ((j.tries || 0) >= 3) {   // تعذّر الإرسال مراراً (غالباً رفض صلاحيات): نوقف ونُنبّه مرة واحدة
             lsDel('diwanIssuing');
-            if (have) { const rec = billAll.find(x => x.id === b.id); if (rec) { rec.deductFailed = true; saveInvoiceRecord(rec).catch(() => { /* تجاهل */ }); } }
+            if (have) { const rec = billAll.find(x => x.id === b.id); if (rec) { rec.deductFailed = true; rec.syncIssue = { kind: 'deduct', code: j.err || '', at: new Date().toISOString(), tries: j.tries || 0, ents: j.ents || [] }; saveInvoiceRecord(rec).catch(() => { /* تجاهل */ }); } }
+            try { invSyncBadge(); } catch (e) { /* تجاهل */ }
             try {
                 const canWa = !!(window.WA && typeof WA.exportSales === 'function');
                 Swal.fire({ icon: 'warning', title: 'تعذّر خصم مخزن فاتورة ' + escapeHtml(b.no), html: 'الفاتورة محفوظة على هذا الجهاز، لكن خصم الكميات لم يصل السحابة.' + (canWa ? '<br>أرسل مبيعاتك للمدير عبر واتساب ليُطبّق الخصم من جهازه.' : '<br>أبلغ المدير ليراجع كميات موادها.'), showCancelButton: canWa, confirmButtonColor: '#0f1c38', confirmButtonText: canWa ? '📤 إرسال مبيعاتي للمدير' : 'حسناً', cancelButtonText: 'لاحقاً' })
@@ -1068,3 +1071,94 @@ async function invRecoverIssuing() {
     window.__invRec = false;
 }
 setTimeout(invRecoverIssuing, 9000); setInterval(invRecoverIssuing, 45000); window.addEventListener('online', () => setTimeout(invRecoverIssuing, 3000));
+
+// ---------- تبويب «لم تُزامن»: فواتير لم ينخصم مخزنها من السحابة أو لم تُرفع ----------
+function invSyncKind(b) {
+    if (!b) return '';
+    if (b.syncIssue && b.syncIssue.kind === 'deduct') return 'deduct';
+    if ((window.INV_UNSENT || []).some(x => x.id === b.id)) return 'upload';
+    return '';
+}
+function invSyncWhy(code) {
+    const c = String(code || '');
+    if (/permission/i.test(c)) return 'رفض الخادم الكتابة (الصلاحيات أو قواعد Firestore)';
+    if (/unauth/i.test(c)) return 'انتهت الجلسة؛ سجّل الدخول من جديد';
+    if (/unavailable|deadline|network|timeout/i.test(c)) return 'تعذّر الاتصال بالخادم';
+    if (/not-found/i.test(c)) return 'مادة غير موجودة في السحابة';
+    return c ? 'سبب غير مصنّف (' + c + ')' : 'سبب غير معروف';
+}
+function invSyncItems() {
+    const out = [], seen = new Set();
+    (billAll || []).forEach(b => { const k = invSyncKind(b); if (k && !seen.has(b.id)) { seen.add(b.id); out.push({ b, k }); } });
+    const j = invIssuingJ(); if (j && j.bill && !seen.has(j.bill.id) && (j.tries || 0) > 0) out.unshift({ b: j.bill, k: 'pending', j });   // ما زالت تُعاد تلقائياً
+    return out;
+}
+function invSyncBadge() {
+    const n = invSyncItems().filter(x => x.k !== 'pending').length, el = document.getElementById('billSyncN');
+    if (el) { el.textContent = n ? String(n) : ''; el.style.display = n ? '' : 'none'; }
+    return n;
+}
+function invSyncMine(b) { const me = invMyUid(); return !b.byUid || b.byUid === me; }
+async function invSyncReplayOne(b, quiet) {   // يعيد إرسال خصم المخزن بنفس مفتاح العملية (آمن: لا يتكرر)
+    const si = b.syncIssue; if (!si || !(si.ents || []).length) return { ok: false, why: 'لا بيانات للخصم محفوظة مع هذه الفاتورة' };
+    window.__quietWriteErr = !!quiet;
+    try {
+        const ok = await invIssuingApply({ bill: b, ents: si.ents }, !invSyncMine(b));
+        if (!ok) return { ok: false, why: invSyncWhy(window.__lastWriteErr && window.__lastWriteErr.code) };
+    } finally { window.__quietWriteErr = false; }
+    const rec = billAll.find(x => x.id === b.id) || b; delete rec.syncIssue; delete rec.deductFailed;
+    rec.syncFixed = { at: new Date().toISOString(), by: (typeof userName !== 'undefined' && userName) || (userRole === 'owner' ? 'المدير' : ''), how: 'replay' };
+    await saveInvoiceRecord(rec); return { ok: true };
+}
+async function invSyncReplay(id) {
+    const b = billAll.find(x => x.id === id); if (!b) return;
+    const h = Prog.start('إعادة إرسال الخصم', { text: escapeHtml(String(b.no)) });
+    const r = await invSyncReplayOne(b, true);
+    if (r.ok) h.ok('تم خصم الفاتورة ' + b.no + ' من مخزن السحابة'); else h.fail('تعذّر الخصم', r.why);
+    invSyncRender();
+}
+async function invSyncUpload(id) {
+    const h = Prog.start('رفع الفاتورة', { text: 'جارٍ الرفع...' });
+    try { await pushLocalInvoices(); await invCheckUnsent(); const left = (window.INV_UNSENT || []).some(x => x.id === id); if (left) h.fail('لم تُرفع بعد', invSyncWhy(window.INV_ERR)); else h.ok('رُفعت الفاتورة'); }
+    catch (e) { h.fail('تعذّر الرفع', invSyncWhy(e && (e.code || e.message))); }
+    invSyncRender();
+}
+async function invSyncResolve(id) {
+    const b = billAll.find(x => x.id === id); if (!b) return;
+    const r = await Swal.fire({ icon: 'warning', title: 'تعليم الفاتورة «تم حلها يدوياً»؟', html: 'تأكد أنك صحّحت كمية المواد في السحابة بنفسك. بعد التعليم تختفي الفاتورة من هذه القائمة، ويبقى سجل بمن علّمها ومتى.', showCancelButton: true, confirmButtonText: 'نعم، تم الحل', cancelButtonText: 'رجوع', confirmButtonColor: '#0f1c38' });
+    if (!r.isConfirmed) return;
+    delete b.syncIssue; delete b.deductFailed; b.syncFixed = { at: new Date().toISOString(), by: (typeof userName !== 'undefined' && userName) || (userRole === 'owner' ? 'المدير' : ''), how: 'manual' };
+    await saveInvoiceRecord(b); invSyncRender();
+}
+async function invSyncRetryAll() {
+    const items = invSyncItems().filter(x => x.k === 'deduct' || x.k === 'upload');
+    if (!items.length) return;
+    const h = Prog.start('إعادة المحاولة لكل الفواتير', { text: '0 من ' + items.length, indeterminate: false });
+    let ok = 0, fail = 0, why = '';
+    try { if (items.some(x => x.k === 'upload')) { await pushLocalInvoices(); await invCheckUnsent(); } } catch (e) { why = invSyncWhy(e && (e.code || e.message)); }
+    let i = 0;
+    for (const it of items) {
+        i++;
+        if (it.k === 'deduct') { const r = await invSyncReplayOne(it.b, true); if (r.ok) ok++; else { fail++; why = why || r.why; } }
+        else if ((window.INV_UNSENT || []).some(x => x.id === it.b.id)) fail++; else ok++;
+        h.set(Math.round(i / items.length * 100), i + ' من ' + items.length);
+    }
+    if (fail) h.fail('تمت معالجة ' + ok + ' وبقي ' + fail, why || 'راجع السبب أسفل كل فاتورة'); else h.ok('عولجت ' + ok + ' فاتورة');
+    invSyncRender();
+}
+function invSyncRender() {
+    const box = document.getElementById('billSyncList'); if (!box) return;
+    const items = invSyncItems(), isOwner = typeof userRole !== 'undefined' && userRole === 'owner';
+    const bar = document.getElementById('billSyncBar');
+    if (bar) bar.innerHTML = items.length ? `<button type="button" class="bill-tb-btn" onclick="invSyncRetryAll()">🔄 إعادة المحاولة لكل الفواتير</button>` + (!isOwner && window.WA && WA.exportSales ? `<button type="button" class="bill-tb-btn" onclick="WA.exportSales()">📤 إرسال مبيعاتي للمدير</button>` : '') : '';
+    box.innerHTML = items.map(({ b, k, j }) => {
+        const why = k === 'upload' ? invSyncWhy(window.INV_ERR) : invSyncWhy(k === 'pending' ? j.err : (b.syncIssue && b.syncIssue.code));
+        const tag = k === 'deduct' ? '<em class="tg bad">لم تنخصم من مخزن السحابة</em>' : k === 'upload' ? '<em class="tg warn">لم تُرفع للسحابة</em>' : '<em class="tg warn">قيد إعادة الإرسال تلقائياً</em>';
+        const mine = invSyncMine(b);
+        const btns = k === 'deduct' ? `<button type="button" class="bill-tb-btn" onclick="invSyncReplay('${b.id}')">${isOwner && !mine ? 'تطبيق الخصم من جهازي' : 'إعادة المحاولة'}</button><button type="button" class="bill-tb-btn" onclick="invSyncResolve('${b.id}')">تم الحل يدوياً</button>`
+            : k === 'upload' ? `<button type="button" class="bill-tb-btn" onclick="invSyncUpload('${b.id}')">إعادة الرفع</button>` : '';
+        return `<div class="bill-card"><div class="bill-card-main" onclick="billOpenSaved('${b.id}')"><b dir="ltr">${escapeHtml(b.no || '')}</b> <span>${escapeHtml(b.to || b.customer || 'بدون اسم')}</span> ${tag}<small>${escapeHtml(fmtDateDMY(b.date))} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small><small class="bill-sync-why">السبب: ${escapeHtml(why)}</small></div><div class="bill-card-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></div><div class="bill-sync-btns">${btns}</div></div>`;
+    }).join('') || '<div class="bill-none">كل الفواتير متزامنة مع السحابة ✅</div>';
+    invSyncBadge();
+}
+setInterval(() => { try { invSyncBadge(); } catch (e) { /* تجاهل */ } }, 20000); setTimeout(() => { try { invSyncBadge(); } catch (e) { /* تجاهل */ } }, 4000);

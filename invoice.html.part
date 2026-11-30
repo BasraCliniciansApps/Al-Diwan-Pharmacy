@@ -6,6 +6,7 @@
     <div class="bill-tabs no-print" id="billTabs">
         <button type="button" data-tab="new" class="active" onclick="billTab('new')">➕ فاتورة جديدة</button>
         <button type="button" data-tab="issued" onclick="billTab('issued')">📚 الصادرة</button>
+        <button type="button" data-tab="sync" onclick="billTab('sync')">⚠️ لم تُزامن <i id="billSyncN" class="bill-sync-n" style="display:none"></i></button>
         <button type="button" data-tab="debt" onclick="billTab('debt')">💳 الآجل</button>
         <button type="button" data-tab="reports" onclick="billTab('reports')">📊 التقارير</button>
         <button type="button" data-tab="settings" onclick="billTab('settings')">⚙️ الإعدادات</button>
@@ -102,6 +103,15 @@
                 <input type="search" class="bill-list-search" id="billListSearch" placeholder="🔍 ابحث برقم الفاتورة أو الاسم أو المادة..." oninput="renderIssuedListSoon()" autocomplete="off">
                 <div class="bill-list" id="billList"></div>
                 <div class="bill-older"><small id="billOlderNote"></small><div class="bill-older-row"><input type="date" id="billOlderFrom"><button type="button" class="bill-tb-btn" onclick="billLoadOlder()">تحميل الفواتير من هذا التاريخ</button></div></div>
+            </div>
+        </section>
+
+        <!-- ===== لم تُزامن ===== -->
+        <section class="bill-pane" id="billPane-sync">
+            <div class="bill-panel no-print">
+                <div class="bill-sync-note">فواتير حُفظت على هذا الجهاز لكن لم ينخصم مخزنها من السحابة أو لم تصل إليها. الإعادة آمنة: لا يتكرر الخصم.</div>
+                <div class="bill-sync-bar" id="billSyncBar"></div>
+                <div class="bill-list" id="billSyncList"></div>
             </div>
         </section>
 

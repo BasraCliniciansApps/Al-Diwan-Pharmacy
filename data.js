@@ -3378,11 +3378,12 @@ async function saveProductsDelta(entries, op) {
             saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; return true;
         }
         const code = err && err.code || '';
+        window.__lastWriteErr = { code: code || (err && err.message) || 'error', at: Date.now() };   // لسبب الفشل في تبويب «لم تُزامن»
         if (code === 'receive-only') return false;   // سبق عرض إشعار وضع الاستقبال
         const why = code === 'permission-denied' ? 'لا تملك صلاحية هذه العملية على هذه المادة. راجع المدير لتفعيل صلاحية البيع، أو حدّث التطبيق.' : code === 'not-found' ? 'المادة غير موجودة في مخزون السحابة. يجب أن يضيفها المدير أولاً.' : err.message;
         const names = entries.slice(0, 4).map(e => e.p && e.p.name).filter(Boolean).join('، ');
         try { console.warn('saveProductsDelta', code, err && err.message, entries.map(e => ({ id: e.p && e.p.id, hasStock: !!stockMap[String(e.p && e.p.id)], bt: !!e.btOut, dq: e.dq, dl: e.dl, role: userRole }))); } catch (x) { /* تجاهل */ }
-        await Swal.fire({ icon: 'error', title: 'خطأ في السحابة', html: escapeHtml(why) + (names ? '<br><small>المواد: ' + escapeHtml(names) + '</small>' : '') + '<br><small dir="ltr">' + escapeHtml(code || '') + '</small>', confirmButtonColor: '#0f1c38' });
+        if (!window.__quietWriteErr) await Swal.fire({ icon: 'error', title: 'خطأ في السحابة', html: escapeHtml(why) + (names ? '<br><small>المواد: ' + escapeHtml(names) + '</small>' : '') + '<br><small dir="ltr">' + escapeHtml(code || '') + '</small>', confirmButtonColor: '#0f1c38' });
         return false;
     }
 }
