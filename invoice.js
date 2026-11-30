@@ -491,8 +491,11 @@ async function issueInvoice(doPrintAfter, skipConfirm) {   // true/undefined: إ
             try { lsSet('diwanIssuing', JSON.stringify({ v: 1, bill: _sn, ents: plan.map(e => ({ pid: e.p.id, dq: e.to.qty - e.from.qty, dl: e.to.loose - e.from.loose, tq: e.to.qty, tl: e.to.loose })) })); lsSet(BILL_LS.draft, JSON.stringify(bill)); } catch (e) { /* تجاهل */ }
         }
         plan.forEach(e => { e.p.qty = e.to.qty; e.p.loose = e.to.loose; e.p._badd = (e.p._badd || []).concat(e.hints); });
-        const ok = await saveProductsDelta(plan.map(e => ({ p: e.p, dq: e.to.qty - e.from.qty, dl: e.to.loose - e.from.loose })), { key: bill.id + ':sale', kind: 'sale', inv: bill.id, no: bill.no });
-        if (!ok) { try { lsDel('diwanIssuing'); } catch (e) { /* تجاهل */ } plan.forEach(e => { e.p.qty = e.from.qty; e.p.loose = e.from.loose; delete e.p._badd; }); renderAll(); return; }
+        // نمط محلي أولاً: الخصم يُطبَّق محلياً ويُرسل للسحابة بالخلفية دون انتظار؛ مفتاح العملية ثابت فلا يتكرر الخصم، والدفتر يبقى حتى يُؤكَّد الإرسال (أو يُعاد تلقائياً)
+        const _bid = bill.id; window.__issuingInflight = _bid;
+        saveProductsDelta(plan.map(e => ({ p: e.p, dq: e.to.qty - e.from.qty, dl: e.to.loose - e.from.loose })), { key: _bid + ':sale', kind: 'sale', inv: _bid, no: bill.no })
+            .then(ok => { if (window.__issuingInflight === _bid) window.__issuingInflight = ''; invIssuingDone(_bid, ok); })
+            .catch(() => { if (window.__issuingInflight === _bid) window.__issuingInflight = ''; invIssuingDone(_bid, false); });
         plan.forEach(e => { logAction('qty', e.p, [{ f: 'الكمية (فاتورة ' + bill.no + ')', from: stockTxt(e.p, e.from), to: stockTxt(e.p, e.to) }]); lines = lines.concat(e.lines); });
         renderAll();
     }
@@ -501,7 +504,7 @@ async function issueInvoice(doPrintAfter, skipConfirm) {   // true/undefined: إ
     billEnsureUniqueNo();
     billSeqBump(bill.no);
     lsSet(BILL_LS.draft, JSON.stringify(bill));
-    await saveInvoiceRecord(bill);
+    saveInvoiceRecord(bill).catch(() => { /* الحفظ المحلي تم أولاً؛ الرفع يُعاد تلقائياً */ });   // الحفظ المحلي فوري والرفع بالخلفية
     updateIssuedUI();
     if (doPrintAfter === false) Swal.fire({ icon: 'success', title: 'صدرت الفاتورة ' + bill.no, toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
     else printInvoice();
@@ -740,7 +743,7 @@ async function saveInvoiceRecord(b) {
     try { list = JSON.parse(lsGet(BILL_LS.list)) || []; } catch (e) { list = []; }
     list = list.filter(x => x.id !== rec.id); list.unshift(rec);
     lsSet(BILL_LS.list, JSON.stringify(list.slice(0, 300)));
-    billAll = billAll.filter(x => x.id !== rec.id); billAll.unshift(rec); try { if (typeof InvDB !== 'undefined') InvDB.touch(rec.id); if (typeof invDbSave === 'function') invDbSave(); try { const _j = JSON.parse(lsGet('diwanIssuing') || 'null'); if (_j && _j.bill && _j.bill.id === rec.id) lsDel('diwanIssuing'); } catch (e) { /* تجاهل */ } if (typeof exOpenFlag !== 'undefined' && exOpenFlag && ['need', 'need2', 'xf'].includes(exTab)) exRender(); } catch (e) { /* تجاهل */ }
+    billAll = billAll.filter(x => x.id !== rec.id); billAll.unshift(rec); try { if (typeof InvDB !== 'undefined') InvDB.touch(rec.id); if (typeof invDbSave === 'function') invDbSave(); if (typeof exOpenFlag !== 'undefined' && exOpenFlag && ['need', 'need2', 'xf'].includes(exTab)) exRender(); } catch (e) { /* تجاهل */ }
     try { if (window.WA && WA.tapRecord) WA.tapRecord('invoice', rec); } catch (e) { /* تجاهل */ }
     if (window.LAN && LAN.active()) { LAN.captureRecord('invoice', rec); return; }
     if (cloudReady() && (navigator.onLine || persistenceOn)) {
@@ -1019,26 +1022,40 @@ window.addEventListener('online', () => setTimeout(invCheckUnsent, 3000));
 setTimeout(invCheckUnsent, 9000);
 setInterval(invCheckUnsent, 5 * 60000);
 
-// ---------- استكمال إصدار انقطع (الخصم تم ولم تُحفظ الفاتورة) ----------
+// ---------- دفتر الإصدار: يبقى حتى يُؤكَّد إرسال الخصم للسحابة ----------
+function invIssuingJ() { try { return JSON.parse(lsGet('diwanIssuing') || 'null'); } catch (e) { return null; } }
+function invIssuingDone(id, ok) {
+    const j = invIssuingJ(); if (!j || !j.bill || j.bill.id !== id) return;
+    if (ok) { lsDel('diwanIssuing'); return; }
+    j.tries = (j.tries || 0) + 1; try { lsSet('diwanIssuing', JSON.stringify(j)); } catch (e) { /* تجاهل */ }   // فشل: يعيد invRecoverIssuing المحاولة
+}
+async function invIssuingApply(j) {   // يرسل خصم الفاتورة (بنفس مفتاح العملية) ويرجع true عند النجاح
+    const b = j.bill, ents = [], undo = [];
+    (j.ents || []).forEach(x => {
+        const p = products.find(q => String(q.id) === String(x.pid)); if (!p) return;
+        if ((parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
+        ents.push({ p, dq: x.dq, dl: x.dl });
+    });
+    const ok = ents.length ? await saveProductsDelta(ents, { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no }) : true;
+    if (!ok) undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; });
+    return !!ok;
+}
 async function invRecoverIssuing() {
     if (window.__invRec) return;
-    let j = null; try { j = JSON.parse(lsGet('diwanIssuing') || 'null'); } catch (e) { j = null; }
-    if (!j || !j.bill || !j.bill.id) return;
+    const j = invIssuingJ(); if (!j || !j.bill || !j.bill.id) return;
+    if (window.__issuingInflight === j.bill.id) return;   // الإرسال الأصلي ما زال جارياً
     if (!products || !products.length || typeof currentUser === 'undefined' || !currentUser || typeof saveProductsDelta !== 'function') return;   // ننتظر جاهزية الدخول والمخزن
     window.__invRec = true;
     try {
         try { if (typeof InvDB !== 'undefined' && InvDB.ready) await InvDB.ready(); } catch (e) { /* تجاهل */ }
         const b = j.bill, have = (billAll || []).some(x => x.id === b.id);
-        if (!have && b.deducted && Array.isArray(j.ents) && j.ents.length) {
-            const ents = [], undo = [];
-            j.ents.forEach(x => {
-                const p = products.find(q => String(q.id) === String(x.pid)); if (!p) return;
-                if ((parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
-                ents.push({ p, dq: x.dq, dl: x.dl });
-            });
-            const ok = ents.length ? await saveProductsDelta(ents, { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no }) : true;   // المفتاح نفسه: إن سُجّل سابقاً لا يتكرر الخصم
-            if (!ok) { undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; }); window.__invRec = false; return; }
+        if ((j.tries || 0) >= 3) {   // تعذّر الإرسال مراراً (غالباً رفض صلاحيات): نوقف ونُنبّه مرة واحدة
+            lsDel('diwanIssuing');
+            if (have) { const rec = billAll.find(x => x.id === b.id); if (rec) { rec.deductFailed = true; saveInvoiceRecord(rec).catch(() => { /* تجاهل */ }); } }
+            try { Swal.fire({ icon: 'warning', title: 'تعذّر خصم مخزن فاتورة ' + escapeHtml(b.no), html: 'الفاتورة محفوظة، لكن خصم الكميات لم يصل السحابة. راجع كميات موادها وعدّلها يدوياً إن لزم.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); } catch (e) { /* تجاهل */ }
+            window.__invRec = false; return;
         }
+        if (b.deducted && (j.ents || []).length) { const ok = await invIssuingApply(j); if (!ok) { invIssuingDone(b.id, false); window.__invRec = false; return; } }
         if (!have) { billSeqBump(b.no); await saveInvoiceRecord(b); }
         lsDel('diwanIssuing');
         try { const d = JSON.parse(lsGet(BILL_LS.draft) || 'null'); if (d && d.id === b.id) { lsSet(BILL_LS.draft, JSON.stringify(b)); if (bill && bill.id === b.id) { bill = JSON.parse(JSON.stringify(b)); if (typeof updateIssuedUI === 'function') updateIssuedUI(); } } } catch (e) { /* تجاهل */ }
