@@ -3813,9 +3813,11 @@ async function applyBackupData(data) {
         }
         const ceN = (data.cloudExtras && data.cloudExtras.colls) ? Object.keys(data.cloudExtras.colls).reduce((t, k) => t + (k === 'pharmacy_users' ? 0 : (data.cloudExtras.colls[k] || []).length), 0) + ((data.cloudExtras.moves || []).length) : 0;
         const estW = (isImp || stockMode ? 3 : 1) * Math.max(data.products.length, stockMode ? products.length : 0) + ['purchases', 'invoices', 'ledger', 'suppliers'].reduce((t, k) => t + (Array.isArray(data[k]) ? data[k].length : 0), 0) + ceN;   // تقدير الكتابات (حصة الخطة المجانية 20 ألفاً يومياً؛ يُضاف نحو الضعف للقراءات)
-        if (estW > 12000) {
-            const q = await Swal.fire({ icon: 'warning', title: isImp ? 'استيراد كبير' : 'استرجاع كبير', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">يُقدَّر أن يحتاج هذا ' + (isImp ? 'الاستيراد' : 'الاسترجاع') + ' نحو <b>' + fmtNum(estW) + '</b> عملية كتابة، إضافة إلى قراءات للتحقق. الحد اليومي في الخطة المجانية 20 ألف كتابة و50 ألف قراءة، مشتركة مع عمل الصيدلية. قد يتوقف جزء منها فتبقى في الطابور وتُرسل لاحقاً عند توفر الحصة.</div>', showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', reverseButtons: true });
+        const _us = usageGet(), _room = usageCap('w') - _us.w, _needGrant = (estW + 300) > _room;   // حدّ الجهاز اليومي للكتابة قد ينقطع به الاسترجاع في منتصفه
+        if (estW > 12000 || _needGrant) {
+            const q = await Swal.fire({ icon: 'warning', title: isImp ? 'استيراد كبير' : 'استرجاع كبير', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">يُقدَّر أن يحتاج هذا ' + (isImp ? 'الاستيراد' : 'الاسترجاع') + ' نحو <b>' + fmtNum(estW) + '</b> عملية كتابة، إضافة إلى قراءات للتحقق. الحد اليومي في الخطة المجانية 20 ألف كتابة و50 ألف قراءة، مشتركة مع عمل الصيدلية.' + (_needGrant ? '<br>الحد اليومي لهذا الجهاز <b>' + fmtNum(usageCap('w')) + '</b> كتابة، والمتبقي منه <b>' + fmtNum(Math.max(0, _room)) + '</b>. عند المتابعة يُرفع حد هذا الجهاز لهذا اليوم بمقدار ما يلزم ليكتمل ' + (isImp ? 'الاستيراد' : 'الاسترجاع') + ' ولا يتوقف في منتصفه.' : '') + '</div>', showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', reverseButtons: true });
             if (!q.isConfirmed) return;
+            if (_needGrant) { usageGrant(Math.ceil(estW * 2), estW + 300 - Math.max(0, _room)); if (usagePaused === 'cap') await usageResume(); }
         }
         PH = Prog.start(isImp ? 'استيراد الأصناف' : 'استرجاع النسخة الاحتياطية', { text: 'بدء...' });
         if (typeof buildFullBackup === 'function') {   // نسخة أمان تلقائية قبل أي استيراد أو استرجاع (لا يكتب فوقها النسخ التلقائية)

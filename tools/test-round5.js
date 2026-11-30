@@ -62,7 +62,21 @@ const { chromium } = require('playwright');
     db = mkDb(async () => { const e = new Error('q'); e.code = 'resource-exhausted'; throw e; }, async () => { throw new Error('should not be called'); });
     m1 = await bkRestoreMoves(mk2(10)); out.mvQuota = m1.bad === 10 && m1.n === 0 && m1.stop === 'resource-exhausted';
     db = mkDb(() => new Promise((_, rej) => setTimeout(() => { const e = new Error('slowrej'); e.code = 'permission-denied'; rej(e); }, 7000)), async () => { });   // رفض بطيء بعد المهلة: يُحصى مرفوضاً لا ناجحاً
-    m1 = await bkRestoreMoves(mk2(10)); out.mvSlowReject = m1.n === 0 && m1.bad === 10;
+    m1 = await bkRestoreMoves(mk2(10)); out.mvSlowReject = m1.n === 10 && m1.bad === 0;
+    // عدّ ناقص عند الحصة أثناء الكتابات المنفردة + عزل الدفعة البطيئة المرفوضة + رمز مجهول يوقف
+    db = mkDb(async () => { const e = new Error('x'); e.code = 'permission-denied'; throw e; }, async id => { if (id === 'mv3') { const e = new Error('q'); e.code = 'resource-exhausted'; throw e; } });
+    m1 = await bkRestoreMoves(mk2(10)); out.mvCountComplete = m1.n === 3 && m1.bad === 7 && m1.n + m1.bad + m1.queued === 10 && m1.stop === 'resource-exhausted';
+    db = mkDb(() => new Promise((_, rej) => setTimeout(() => { const e = new Error('r'); e.code = 'permission-denied'; rej(e); }, 7000)), async id => { if (id === 'mv3') { const e = new Error('r'); e.code = 'permission-denied'; throw e; } });
+    m1 = await bkRestoreMoves(mk2(10)); out.mvSlowIsolates = m1.n === 9 && m1.bad === 1 && !m1.queued;
+    db = mkDb(async () => { const e = new Error('u'); e.code = 'unauthenticated'; throw e; }, async () => { throw new Error('no'); });
+    m1 = await bkRestoreMoves(mk2(10)); out.mvUnknownStops = m1.bad === 10 && m1.stop === 'unauthenticated';
+    db = mkDb(async () => { }, async () => { }); db.batch = () => { throw new Error('sync'); };
+    m1 = await bkRestoreMoves(mk2(3)); out.mvSyncThrow = m1.n === 3 && m1.bad === 0;
+    // حدّ الجهاز: يُرفع بعد تأكيد المستخدم
+    localStorage.setItem('diwanUsage', JSON.stringify({ d: usageDayKey(), w: 2990, r: 0, p: '' })); _usMem = null; localStorage.removeItem('diwanBonus');
+    window.Swal.fire = async o => { return { isConfirmed: true, isDenied: true }; }; db = mk(); cloudPub = [{ id: 1 }]; serverEmpty = false;
+    try { await applyBackupData(file); } catch (e) { /* قد يفشل بعد الحوار بسبب المحاكاة */ }
+    out.usageGranted = usageBonus('w') > 0; localStorage.removeItem('diwanBonus'); localStorage.removeItem('diwanUsage'); _usMem = null;
     // ---- الحدود: عدّ الخادم يغلب التقدير المحلي ----
     window.__bkCloud = { at: new Date().toISOString(), colls: {}, docs: {}, moves: [], truncated: [], cnt: { invoices: 500, purchases: 3, ledger: 1 } };
     const ba = billAll; billAll = new Array(300).fill({ id: 1 }); out.limitedServer = bkLimited().includes('الفواتير');

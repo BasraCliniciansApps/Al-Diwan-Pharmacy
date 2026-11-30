@@ -175,28 +175,45 @@ function bkMergeRecs(cur, inc, tk, addMissing) {   // دمج قوائم سجلا
 }
 async function bkRestoreMoves(mm) {   // يكتب الحركات المفقودة ويعدّ المؤكَّد والمعلَّق والمرفوض فعلاً (بلا نوافذ خطأ متكررة ولا تعليق)
     let n = 0, bad = 0, stop = ''; const slow = [];
-    const tryW = async (p, ms, cnt) => {
-        const pend = p.then(() => ({ ok: 1 }), e => ({ e })), r = await Promise.race([pend, new Promise(res => setTimeout(() => res({ slow: 1 }), ms))]);
-        if (r.slow) slow.push({ pend, cnt });
+    const RULE_CODES = ['permission-denied', 'invalid-argument', 'failed-precondition', 'out-of-range', ''];   // رفض خاص بمستند: نعزله. غير ذلك (حصة، اتصال، مصادقة) يوقف الحلقة
+    const stopCode = c => c && RULE_CODES.indexOf(c) < 0;
+    const tryW = async (mk, ms, part) => {   // mk: دالة تبني الكتابة وتشغّلها (الاستثناء المتزامن يصير رفضاً)
+        const pend = Promise.resolve().then(mk).then(() => ({ ok: 1 }), e => ({ e })), r = await Promise.race([pend, new Promise(res => setTimeout(() => res({ slow: 1 }), ms))]);
+        if (r.slow) slow.push({ pend, part });
         return r;
     };
+    const single = x => tryW(() => db.collection('pharmacy_moves').doc(x.id).set(x.data), 4000, [x]);
+    const singles = async (part, rest) => {   // rest: ما بعد هذه الشريحة (يُحسب مرفوضاً إن توقفنا)
+        for (let k = 0; k < part.length; k++) {
+            const r2 = await single(part[k]);
+            if (r2.ok) n++;
+            else if (!r2.slow) { bad++; const c2 = (r2.e && r2.e.code) || ''; if (stopCode(c2)) { stop = c2; bad += (part.length - k - 1) + rest; return; } }
+            if (k % 20 === 19) { try { progTick(n + bad, mm.length, 'استرجاع حركات المخزون: ' + fmtNum(n + bad) + ' من ' + fmtNum(mm.length)); } catch (e) { /* تجاهل */ } }
+        }
+    };
     for (let i = 0; i < mm.length && !stop; i += 400) {
-        const part = mm.slice(i, i + 400), b = db.batch(); part.forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data));
-        const r = await tryW(b.commit(), 6000, part.length);
+        const part = mm.slice(i, i + 400);
+        const r = await tryW(() => { const b = db.batch(); part.forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data)); return b.commit(); }, 6000, part);
         if (r.ok) n += part.length;
         else if (!r.slow) {
             const code = (r.e && r.e.code) || '';
-            if (code === 'resource-exhausted' || code === 'unavailable') { stop = code; bad += mm.length - i; break; }   // لا فائدة من كتابات منفردة
-            for (const x of part) {   // رفض الدفعة (غالباً حركة واحدة مخالفة للقواعد): نعزل كل حركة
-                const r2 = await tryW(db.collection('pharmacy_moves').doc(x.id).set(x.data), 4000, 1);
-                if (r2.ok) n++; else if (!r2.slow) { bad++; const c2 = (r2.e && r2.e.code) || ''; if (c2 === 'resource-exhausted' || c2 === 'unavailable') { stop = c2; bad += mm.length - i - part.length; break; } }
-            }
+            if (stopCode(code)) { stop = code; bad += mm.length - i; break; }   // لا فائدة من كتابات منفردة
+            await singles(part, mm.length - i - part.length);   // رفض الدفعة (غالباً حركة واحدة مخالفة): نعزل كل حركة
         }
         try { progTick(Math.min(i + 400, mm.length), mm.length, 'استرجاع حركات المخزون: ' + fmtNum(Math.min(i + 400, mm.length)) + ' من ' + fmtNum(mm.length)); } catch (e) { /* تجاهل */ }
     }
-    let res = null; if (slow.length) { try { res = await Promise.race([Promise.all(slow.map(x => x.pend)), new Promise(r => setTimeout(() => r(null), 15000))]); } catch (e) { res = null; } }
+    let res = null; const first = slow.slice(); if (first.length) { try { res = await Promise.race([Promise.all(first.map(x => x.pend)), new Promise(r => setTimeout(() => r(null), 15000))]); } catch (e) { res = null; } }
     let queued = 0;
-    slow.forEach((x, k) => { const v = res && res[k]; if (!v) queued += x.cnt; else if (v.ok) n += x.cnt; else bad += x.cnt; });   // لم يصل رد بعد 15 ثانية: تبقى في الطابور
+    for (let k = 0; k < first.length; k++) {
+        const x = first[k], v = res && res[k];
+        if (!v) queued += x.part.length;   // لم يصل رد بعد 15 ثانية: تبقى في الطابور
+        else if (v.ok) n += x.part.length;
+        else if (stopCode((v.e && v.e.code) || '')) { bad += x.part.length; if (!stop) stop = v.e.code; }
+        else if (x.part.length > 1) { await singles(x.part, 0); }   // دفعة بطيئة رُفضت بالقواعد: نعزل المخالفة ونحفظ الصالح
+        else bad += 1;
+    }
+    // الكتابات المنفردة التي تأخرت أثناء العزل
+    const late = slow.slice(first.length); if (late.length) { let r2 = null; try { r2 = await Promise.race([Promise.all(late.map(x => x.pend)), new Promise(r => setTimeout(() => r(null), 10000))]); } catch (e) { r2 = null; } late.forEach((x, k) => { const v = r2 && r2[k]; if (!v) queued += 1; else if (v.ok) n++; else bad++; }); }
     return { n, queued, bad, stop };
 }
 async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً ملخصاً (addMissing=false: لا نضيف سجلات غير موجودة حالياً، نحدّث الموجود فقط)
@@ -252,8 +269,8 @@ async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً �
             if (mm.length) {
                 const r = await bkRestoreMoves(mm);
                 if (r.n) rep.push('حركات مخزون: +' + r.n);
-                if (r.queued) rep.push(fmtNum(r.queued) + ' حركة مخزون ما زالت في الطابور وستُرسل عند توفر الاتصال أو الحصة');
-                if (r.bad) rep.push('تعذّر استرجاع ' + fmtNum(r.bad) + ' حركة مخزون' + (r.stop ? ' (' + (r.stop === 'resource-exhausted' ? 'انتهت الحصة اليومية للخطة المجانية' : 'تعذّر الاتصال بالخادم') + ')' : ' (رُفضت من القواعد)'));
+                if (r.queued) rep.push('حركات مخزون ما زالت في الطابور (العدد: ' + fmtNum(r.queued) + ') وستُرسل عند توفر الاتصال أو الحصة، بشرط بقاء التطبيق مفتوحاً');
+                if (r.bad) rep.push('تعذّر استرجاع حركات مخزون (العدد: ' + fmtNum(r.bad) + ')' + (r.stop ? ' (' + (r.stop === 'resource-exhausted' ? 'انتهت الحصة اليومية للخطة المجانية' : 'تعذّر الاتصال بالخادم') + ')' : ' (رُفضت من القواعد)'));
             }
         } catch (e) { /* تجاهل */ }
         if (window.__bkMissFail && window.__bkMissFail.length) rep.push('تعذّر فحص السحابة لـ: ' + window.__bkMissFail.join('، ') + ' فلم تُضف');
