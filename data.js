@@ -5534,6 +5534,35 @@ function bcInitTools(track) {
     const v = document.getElementById('bcVideo');
     if (v && !v._bcTap) { v._bcTap = 1; v.addEventListener('click', async () => { const t = bcTrack; if (!t) return; try { await t.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }); setTimeout(() => { try { t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { /* تجاهل */ } }, 1500); } catch (e) { /* غير مدعوم */ } }); }
 }
+function bcCamPref(v) { try { if (v === undefined) return localStorage.getItem('diwanBcCam') || ''; if (v) localStorage.setItem('diwanBcCam', v); else localStorage.removeItem('diwanBcCam'); } catch (e) { /* تجاهل */ } return ''; }
+let bcProbing = false, bcProbed = false;
+// بعض الهواتف تختار عدسة خلفية لا تدعم الكشاف: نجرّب بقية الكاميرات الخلفية مرة واحدة ونحفظ ما يدعمه
+async function bcFindTorchCam() {
+    if (bcProbing || bcProbed) return false; bcProbing = true; bcProbed = true;
+    let found = '';
+    try {
+        bcNote('جاري البحث عن كاميرا تدعم الكشاف…', 'info', 4000);
+        stopBarcodeCamera(); await bcSleep(400);
+        const devs = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'videoinput' && /back|rear|environment|خلف/i.test(x.label || ''));
+        for (const dv of devs) {
+            let s = null;
+            try {
+                s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: dv.deviceId } }, audio: false });
+                const tr = s.getVideoTracks()[0], cp = tr.getCapabilities ? tr.getCapabilities() : {};
+                try { flightLog('torch-probe', (dv.label || '?') + ' | ' + Object.keys(cp).join(',')); } catch (e) { /* تجاهل */ }
+                if (cp.torch) found = dv.deviceId;
+            } catch (e) { /* هذه الكاميرا غير متاحة */ }
+            if (s) s.getTracks().forEach(t => t.stop());
+            if (found) break; await bcSleep(250);
+        }
+        if (found) bcCamPref(found);
+    } catch (e) { /* تجاهل */ }
+    bcProbing = false;
+    try { if (document.getElementById('barcodeModal') && bcCamOpen()) await startBarcodeCamera(); } catch (e) { /* تجاهل */ }
+    if (found) { setTimeout(() => { try { bcNote('تم اختيار كاميرا تدعم الكشاف، اضغط الكشاف مرة أخرى', 'success', 3000); } catch (e) { /* تجاهل */ } }, 1200); }
+    else { try { bcNote('لا توجد كاميرا خلفية تدعم الكشاف عبر التطبيق على هذا الجهاز', 'warning', 4000); } catch (e) { /* تجاهل */ } }
+    return !!found;
+}
 async function bcToggleTorch() {
     const t = bcTrack, b = document.getElementById('bcTorch'); if (!t) return;
     const on = !(b && b.classList.contains('on'));
@@ -5543,6 +5572,7 @@ async function bcToggleTorch() {
         let caps = ''; try { caps = Object.keys(t.getCapabilities ? t.getCapabilities() : {}).join(',') || 'بلا قدرات'; } catch (e3) { caps = '؟'; }
         const why = (e && (e.name || e.message) ? String(e.name || e.message) : 'خطأ') + ' | ' + (t.label || 'كاميرا') + ' | ' + caps;
         try { flightLog('torch-fail', why); } catch (e4) { /* تجاهل */ }
+        try { if (!/torch/.test(caps) && !bcProbed) { bcFindTorchCam(); return; } } catch (e5) { /* تجاهل */ }
         try { bcNote('الكشاف غير متاح على هذه الكاميرا (' + why + ')', 'warning', 6000) || setBarcodeStatus('الكشاف غير متاح: ' + why, true); } catch (e2) { /* تجاهل */ }
     }
 }
@@ -5604,7 +5634,11 @@ async function startBarcodeCamera() {
         const detP = bcMakeDetector();
         detP.catch(() => { });   // لا نترك رفضاً غير معالَج إن أُغلق قبل الانتظار
         for (let i = 0; ; i++) {   // الكاميرا قد تكون «مشغولة» لحظة بعد إغلاق سابق: نعيد المحاولة قليلاً
-            try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); break; }
+            try {
+                const pref = bcCamPref();
+                if (pref) { try { stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: pref }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); break; } catch (e0) { bcCamPref(''); } }   // الكاميرا المفضّلة (تدعم الكشاف) غير متاحة: نرجع للتلقائي
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); break;
+            }
             catch (e) { if (!alive()) return; if (i < 3 && e && /NotReadable|AbortError|TrackStart/i.test(e.name + ' ' + e.message)) { await bcSleep(450); if (!alive()) return; continue; } throw e; }
         }
         if (!alive()) { stream.getTracks().forEach(t => t.stop()); return; }
