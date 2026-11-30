@@ -2,6 +2,7 @@
 // (ج) "ratchet": عدّ القيم الخارجة عن النظام في style.css لا يجوز أن يزيد عن tools/design-baseline.json
 // تشغيل: node tools/test-design-tokens.js            (تحقق)
 //        node tools/test-design-tokens.js --update    (خفض خط الأساس بعد تنظيف، لا يرفعه أبداً)
+//        node tools/test-design-tokens.js --init      (إنشاء خط الأساس لأول مرة فقط)
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const rd = f => fs.readFileSync(path.join(root, f), 'utf8');
@@ -22,35 +23,53 @@ const pairs = [
   ['ds-danger', 'ds-surface', 4.5],
   ['ds-border-control', 'ds-surface', 3], ['ds-border-control', 'ds-bg', 3], ['ds-border-control', 'ds-surface-alt', 3],
   ['ds-navy', 'ds-gold', 4.5],
+  ['ds-surface', 'ds-success-solid', 4.5], ['ds-surface', 'ds-danger-solid', 4.5], ['ds-surface', 'ds-warning-solid', 4.5], ['ds-surface', 'ds-info-solid', 4.5],
+  ['ds-success-on-soft', 'ds-success-soft', 4.5], ['ds-danger-on-soft', 'ds-danger-soft', 4.5], ['ds-warning-on-soft', 'ds-warning-soft', 4.5], ['ds-info-on-soft', 'ds-info-soft', 4.5],
+  ['ds-focus', 'ds-surface', 3], ['ds-focus', 'ds-bg', 3], ['ds-focus-on-dark', 'ds-navy', 3],
+  ['ds-text-on-dark', 'ds-navy', 7], ['ds-text-on-dark-mute', 'ds-navy', 4.5],
+  ['ds-disabled-text', 'ds-disabled-bg', 3],
+  ['ds-surface', 'ds-border-control', 3],
 ];
 pairs.forEach(([a, b, min]) => { const r = cr(tv[a], tv[b]); ok(`contrast ${a} on ${b} >= ${min}`, r >= min, +r.toFixed(2)); });
 
 // ---------- (ب) اكتمال الرموز ----------
 ['ds-fs-xs','ds-fs-sm','ds-fs-md','ds-fs-lg','ds-fs-xl','ds-fs-2xl','ds-sp-1','ds-sp-2','ds-sp-3','ds-sp-4','ds-sp-5','ds-sp-6','ds-r-sm','ds-r-md','ds-r-lg','ds-r-pill','ds-shadow-sm','ds-shadow-md','ds-shadow-lg','ds-tap','ds-field-h','ds-btn-h-sm','ds-btn-h-md','ds-btn-h-lg']
   .forEach(k => ok('token ' + k, !!tv[k]));
+['ds-success-solid','ds-success-soft','ds-focus','ds-disabled-bg','ds-overlay','ds-dur','ds-fw-bold','ds-switch-w','ds-content-max','ds-z-swal'].forEach(k => ok('token ' + k, !!tv[k]));
+ok('btn-h-sm >= 44', parseInt(tv['ds-btn-h-sm']) >= 44);
 ok('min font >= 12px', parseInt(tv['ds-fs-xs']) >= 12);
 ok('tap target >= 44px', parseInt(tv['ds-tap']) >= 44);
-ok('tokens.css linked in admin.html before style.css', /tokens\.css[\s\S]*style\.css/.test(rd('admin.html')) && rd('admin.html').indexOf('tokens.css') < rd('admin.html').indexOf('style.css'));
+['app.template.html', 'admin.html', 'pos.html'].forEach(f => { const h = rd(f); ok('tokens.css linked before style.css in ' + f, h.indexOf('tokens.css') > -1 && h.indexOf('tokens.css') < h.indexOf('style.css')); });
 ok('tokens.css precached in sw.js', /'\.\/tokens\.css'/.test(rd('sw.js')));
-ok('tokens.css has no rules besides :root', !/\}\s*[^\s}][^{]*\{/.test(tokens.replace(/\/\*[\s\S]*?\*\//g, '')));
+{ const sel = (tokens.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]+(?=\{)/g) || []).map(x => x.trim()); ok('tokens.css has only :root and reduced-motion rules', sel.every(x => x === ':root' || x === '@media (prefers-reduced-motion: reduce)'), sel); }
 
-// ---------- (ج) ratchet ----------
-const css = rd('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const uniq = (re, pick) => { const s = new Set(); let m; while ((m = re.exec(css))) s.add(pick(m)); return s.size; };
+// ---------- (ج) ratchet: العدّ بالمرات (لا بالقيم الفريدة) بعد توحيد الصيغة، ولا يُحسب ما كان داخل var(--...) ----------
+const norm = v => v.trim().toLowerCase().replace(/\s+/g, ' ').replace(/(^|[^\d])0+\./g, '$1.');
+const cnt = (text, re, pick) => { let n = 0, m; re.lastIndex = 0; while ((m = re.exec(text))) { if (!pick || pick(m)) n++; } return n; };
+const px = (n, u) => u === 'px' ? +n : u === 'rem' || u === 'em' ? +n * 16 : NaN;
+const cssSrc = rd('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const jsFiles = fs.readdirSync(root).filter(f => /\.js$/.test(f) && !/^(drugdb|seed|sw)/.test(f) && !/min\.js$/.test(f));
+const jsSrc = jsFiles.map(rd).join('\n');
+const htmlSrc = ['admin.html', 'app.template.html', 'invoice.html.part', 'purchase.html.part'].map(rd).join('\n');
+const small = (text, re) => cnt(text, re, m => px(m[1], m[2]) < 12);
 const metrics = {
-  hexColors: uniq(/#[0-9a-fA-F]{3,8}\b/g, m => m[0].toLowerCase()),
-  fontSizes: uniq(/font-size\s*:\s*([^;}]+)/g, m => m[1].trim()),
-  radii: uniq(/border-radius\s*:\s*([^;}]+)/g, m => m[1].trim()),
-  shadows: uniq(/box-shadow\s*:\s*([^;}]+)/g, m => m[1].trim()),
-  important: (css.match(/!important/g) || []).length,
-  fontsBelow12: (() => { let n = 0, m; const re = /font-size\s*:\s*([\d.]+)(px|rem|em)/g; while ((m = re.exec(css))) { const px = m[2] === 'px' ? +m[1] : +m[1] * 16; if (px < 12) n++; } return n; })(),
+  hexColors: cnt(cssSrc, /#[0-9a-fA-F]{3,8}\b/g),
+  fontSizeDecl: cnt(cssSrc, /font-size\s*:\s*[^;}]+/g, m => !/var\(--ds-/.test(m[0])),
+  radiusDecl: cnt(cssSrc, /border-radius\s*:\s*[^;}]+/g, m => !/var\(--/.test(m[0])),
+  shadowDecl: cnt(cssSrc, /box-shadow\s*:\s*[^;}]+/g, m => !/var\(--/.test(m[0])),
+  important: cnt(cssSrc, /!important/g),
+  fontsBelow12: small(cssSrc, /font-size\s*:\s*([\d.]+)(px|rem|em)/g),
+  jsHex: cnt(jsSrc, /#[0-9a-fA-F]{6}\b/g),
+  inlineStyle: cnt(jsSrc + htmlSrc, /style\s*=\s*["'\\]|\.style\.cssText/g),
+  inlineFontBelow12: small(jsSrc + htmlSrc, /font-size\s*:\s*([\d.]+)(px|rem|em)/g),
 };
 const bp = path.join(__dirname, 'design-baseline.json');
-if (!fs.existsSync(bp)) { fs.writeFileSync(bp, JSON.stringify(metrics, null, 1) + '\n'); console.log('baseline created', metrics); }
-const base = JSON.parse(fs.readFileSync(bp, 'utf8'));
-Object.keys(base).forEach(k => ok(`ratchet ${k}: ${metrics[k]} <= ${base[k]}`, metrics[k] <= base[k]));
+if (process.argv.includes('--init')) { fs.writeFileSync(bp, JSON.stringify(metrics, null, 1) + '\n'); console.log('baseline initialised', metrics); process.exit(0); }
+ok('baseline file exists', fs.existsSync(bp));
+const base = fs.existsSync(bp) ? JSON.parse(fs.readFileSync(bp, 'utf8')) : {};
+Object.keys(metrics).forEach(k => ok(`ratchet ${k}: ${metrics[k]} <= ${base[k]}`, base[k] !== undefined && metrics[k] <= base[k]));
 if (process.argv.includes('--update')) {
-  const nb = {}; Object.keys(base).forEach(k => nb[k] = Math.min(base[k], metrics[k]));
+  const nb = {}; Object.keys(metrics).forEach(k => nb[k] = base[k] === undefined ? metrics[k] : Math.min(base[k], metrics[k]));
   fs.writeFileSync(bp, JSON.stringify(nb, null, 1) + '\n'); console.log('baseline lowered', nb);
 }
 console.log('fail=' + fail); process.exit(fail ? 1 : 0);

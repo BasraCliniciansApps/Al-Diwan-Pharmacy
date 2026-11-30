@@ -1,8 +1,11 @@
 {
- "hexColors": 253,
- "fontSizes": 98,
- "radii": 50,
- "shadows": 118,
+ "hexColors": 2663,
+ "fontSizeDecl": 1040,
+ "radiusDecl": 720,
+ "shadowDecl": 159,
  "important": 551,
- "fontsBelow12": 202
+ "fontsBelow12": 202,
+ "jsHex": 750,
+ "inlineStyle": 601,
+ "inlineFontBelow12": 21
 }

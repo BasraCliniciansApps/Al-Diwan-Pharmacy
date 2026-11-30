@@ -14,7 +14,7 @@
     --ds-gold-soft: #fff3d6;
 
     /* الحالات */
-    --ds-success: #12a37a;
+    --ds-success: #12a37a;         /* للأيقونات والتعبئة فقط، ممنوع نص أبيض عليه */
     --ds-success-text: #0b7a5a;
     --ds-warning-text: #b45309;
     --ds-danger: #b91c1c;
@@ -64,7 +64,73 @@
     /* أبعاد المكونات */
     --ds-tap: 48px;                /* الحد الأدنى لهدف اللمس */
     --ds-field-h: 48px;
-    --ds-btn-h-sm: 40px;
+    --ds-btn-h-sm: 44px;
     --ds-btn-h-md: 48px;
     --ds-btn-h-lg: 56px;
+
+    /* حالات: صلب (نص أبيض عليه) / ناعم (خلفية) / نص على الناعم / حد ناعم */
+    --ds-success-solid: #0b7a5a; --ds-success-soft: #dcfce7; --ds-success-on-soft: #166534; --ds-success-line: #bbf7d0;
+    --ds-danger-solid: #b91c1c;  --ds-danger-soft: #fee2e2;  --ds-danger-on-soft: #991b1b;  --ds-danger-line: #fecaca;
+    --ds-warning-solid: #b45309; --ds-warning-soft: #fef3c7; --ds-warning-on-soft: #92400e; --ds-warning-line: #fde68a;
+    --ds-info-solid: #0f766e;    --ds-info-soft: #ccfbf1;    --ds-info-on-soft: #0f766e;    --ds-info-line: #99f6e4;
+    --ds-text-on-dark: #ffffff;
+    --ds-text-on-dark-mute: #cbd5e1;
+
+    /* التركيز: مرئي على الفاتح وعلى النيلي */
+    --ds-focus: #0f1c38;
+    --ds-focus-on-dark: #f9a825;
+    --ds-focus-w: 2px;
+    --ds-focus-offset: 2px;
+    --ds-focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #0f1c38;
+
+    /* التعطيل: يُميَّز باللون والمؤشر لا بالشفافية */
+    --ds-disabled-bg: #e2e8f0;
+    --ds-disabled-text: #6b7a90;
+    --ds-disabled-border: #cbd5e1;
+
+    /* طبقات التغطية والحدود والحركة */
+    --ds-overlay: rgba(10, 20, 40, 0.55);
+    --ds-overlay-light: rgba(10, 20, 40, 0.30);
+    --ds-bw: 1px;
+    --ds-bw-strong: 2px;
+    --ds-dur-fast: 0.15s;
+    --ds-dur: 0.2s;
+    --ds-dur-slow: 0.3s;
+    --ds-ease: ease;
+
+    /* الخط */
+    --ds-fw-normal: 400;
+    --ds-fw-medium: 500;
+    --ds-fw-bold: 700;
+    --ds-fw-black: 800;
+    --ds-lh-tight: 1.3;
+    --ds-lh: 1.5;
+
+    /* مسافات إضافية */
+    --ds-sp-0: 2px;
+    --ds-sp-7: 40px;
+    --ds-sp-8: 48px;
+
+    /* مفتاح التبديل */
+    --ds-switch-w: 52px;
+    --ds-switch-h: 32px;
+    --ds-switch-thumb: 24px;
+
+    /* التخطيط */
+    --ds-safe-bottom: env(safe-area-inset-bottom);
+    --ds-content-max: 720px;
+
+    /* طبقات z (تُطبَّق في المرحلة 7) */
+    --ds-z-raised: 10;
+    --ds-z-sticky: 100;
+    --ds-z-nav: 200;
+    --ds-z-header: 300;
+    --ds-z-drawer: 1000;
+    --ds-z-modal: 2000;
+    --ds-z-toast: 3000;
+    --ds-z-swal: 4000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root { --ds-dur-fast: 0s; --ds-dur: 0s; --ds-dur-slow: 0s; }
 }
