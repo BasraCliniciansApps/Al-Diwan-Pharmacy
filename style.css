@@ -2022,7 +2022,7 @@ body:not(.admin-page) .app-header-row { justify-content: space-between; margin-b
 .dw-pop .swal2-textarea { height: auto; min-height: 88px; padding: 10px 12px; line-height: 1.7; resize: vertical; }
 .dw-text .sw-form { display: flex; flex-direction: column; gap: 12px; text-align: right; }
 .dw-text label { display: flex !important; flex-direction: column; gap: 5px; margin: 0 !important; text-align: right; font-size: .8rem; font-weight: 800; color: #475569; }
-.dw-text label.pu-chk { flex-direction: row; align-items: center; gap: 8px; padding: 6px 2px; font-size: .84rem; }
+.dw-text label.pu-chk, .dw-text label:has(> input[type=checkbox]) { flex-direction: row; align-items: center; gap: 8px; padding: 6px 2px; font-size: .84rem; }
 .dw-text .sw-form > label ~ label.pu-chk { margin-top: 0; }
 .dw-text small { display: block; text-align: right; color: var(--ds-text-mute); font-size: .78rem; font-weight: 600; line-height: 1.7; margin: 0; }
 .dw-text .sw-info { text-align: right; padding: 8px 12px; border-radius: 10px; background: #f1f5f9; font-size: .9rem; }
@@ -2777,7 +2777,7 @@ body.pu-gift .pu-nogift, body.pu-gift #puFast { display: none !important; }
 
 /* ===== مفاتيح تبديل (toggle) بدل مربعات الصح في كل التطبيق ===== */
 input[type=checkbox]:not(.setup-sw input):not(.inv-sw input):not(.chip-opt input):not(.fs-dd-row input):not(.cn-dd-i input):not(.xc-check input):not(.dh-chk input):not(.un-row input):not(.pa-row input):not(td.c-n input):not(.lg-bon input):not(.chk-real input):not(.swal2-checkbox input) {
-    -webkit-appearance: none; appearance: none; position: relative; flex: 0 0 var(--ds-switch-w);
+    -webkit-appearance: none; appearance: none; position: relative; flex: none;
     width: var(--ds-switch-w) !important; height: var(--ds-switch-h) !important; min-height: 0; margin: 0; padding: 0; border: 0 !important;
     border-radius: 99px; background: var(--ds-border-control); cursor: pointer; transition: background .18s; vertical-align: middle; box-sizing: border-box;
 }
@@ -5539,3 +5539,6 @@ label.bill-field:has(> input[type=checkbox]) { min-height: 44px; }
     .pu-form { grid-template-columns: repeat(2, 1fr); }
     .swal2-popup { max-width: var(--ds-content-max); }
 }
+
+/* مفاتيح التبديل: صف أفقي دائماً (حتى داخل نوافذ SweetAlert ذات الأعمدة) */
+.cn-sw, .pu-chk { flex-direction: row; align-items: center; justify-content: flex-start; width: 100%; }
