@@ -5538,7 +5538,13 @@ async function bcToggleTorch() {
     const t = bcTrack, b = document.getElementById('bcTorch'); if (!t) return;
     const on = !(b && b.classList.contains('on'));
     try { await t.applyConstraints({ advanced: [{ torch: on }] }); if (b) { b.classList.toggle('on', on); b.classList.remove('na'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
-    catch (e) { if (b) { b.classList.add('na'); b.classList.remove('on'); } try { bcNote('الكشاف غير متاح على هذه الكاميرا في هذا الجهاز', 'warning', 2600) || setBarcodeStatus('الكشاف غير متاح على هذه الكاميرا في هذا الجهاز.', true); } catch (e2) { /* تجاهل */ } }
+    catch (e) {
+        if (b) { b.classList.add('na'); b.classList.remove('on'); }
+        let caps = ''; try { caps = Object.keys(t.getCapabilities ? t.getCapabilities() : {}).join(',') || 'بلا قدرات'; } catch (e3) { caps = '؟'; }
+        const why = (e && (e.name || e.message) ? String(e.name || e.message) : 'خطأ') + ' | ' + (t.label || 'كاميرا') + ' | ' + caps;
+        try { flightLog('torch-fail', why); } catch (e4) { /* تجاهل */ }
+        try { bcNote('الكشاف غير متاح على هذه الكاميرا (' + why + ')', 'warning', 6000) || setBarcodeStatus('الكشاف غير متاح: ' + why, true); } catch (e2) { /* تجاهل */ }
+    }
 }
 async function bcSetZoom(v) { const t = bcTrack; if (!t) return; try { await t.applyConstraints({ advanced: [{ zoom: +v }] }); } catch (e) { /* تجاهل */ } }
 
