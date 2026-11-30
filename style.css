@@ -5530,11 +5530,12 @@ label.bill-field:has(> input[type=checkbox]) { min-height: 44px; }
 
 /* ===== المرحلة 6: التابلت (جهاز لمسي) — عمود واحد مركزي بعرض أقصى 720، دون تقسيم رئيسي/تفصيلي ===== */
 @media (min-width: 600px) and (pointer: coarse) {
-    .top-bar-inner, .info-strip, .content-area, .bill-scroll, .alerts-view > *:not(.brand-bar) { max-width: var(--ds-content-max); margin-inline: auto; width: 100%; }
+    .top-bar-inner, .info-strip, .content-area, .bill-scroll, .alerts-view > *:not(.brand-bar):not(.page-title) { max-width: var(--ds-content-max); margin-inline: auto; width: 100%; }
     .home-view > *:not(.brand-bar):not(.page-title) { width: min(calc(100% - 32px), var(--ds-content-max)); max-width: var(--ds-content-max); margin-inline: auto; }
     .home-view { max-width: none; }
     .home-tile { min-height: 0; }
     .bill-scroll { padding-inline: 16px; }
     .bill-list, .cat-list { display: flex; flex-direction: column; gap: 10px; }
     .pu-form { grid-template-columns: repeat(2, 1fr); }
+    .swal2-popup { max-width: var(--ds-content-max); }
 }
