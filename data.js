@@ -1852,7 +1852,7 @@ function openSheet(id) {
     const priceNum = p.price ? formattedPrice : (IS_ADMIN_PAGE ? '0' : '');
     const priceHtml = priceNum !== '' ? `<div class="sheet-price"><bdi>${priceNum}</bdi> <small>د.ع</small></div>` : '';
     const stockTag = isInStock(p)
-        ? `<span class="form-badge" style="background:#dcfce7; color:#15803d;">متوفر${IS_ADMIN_PAGE ? ' (' + p.qty + ')' : ''}${priceTxt}</span>`
+        ? `<span class="form-badge" style="background:#dcfce7; color:#15803d;">متوفر${IS_ADMIN_PAGE ? ' (' + ((parseInt(p.loose) || 0) > 0 && hasRetail(p) ? (parseInt(p.qty) || 0) + ' + ' + (parseInt(p.loose) || 0) : (p.qty || 0)) + ')' : ''}${priceTxt}</span>`
         : `<span class="form-badge" style="background:#fee2e2; color:#b91c1c;">${IS_ADMIN_PAGE ? 'نافذ (0)' : 'غير متوفر'}${priceTxt}</span>`;
 
     // سطر تاريخ النفاذ داخل لوحة الصيدلي فقط
