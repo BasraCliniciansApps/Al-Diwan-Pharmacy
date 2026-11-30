@@ -5464,6 +5464,32 @@ function bcShowUnknown(code, onAdd) {   // باركود غير مسجّل: شر�
     el.innerHTML = '<span>باركود غير مسجّل: <bdi dir="ltr">' + escapeHtml(code) + '</bdi></span><button type="button" class="bc-add">إضافة</button>';
     const b = el.querySelector('.bc-add'); if (b) b.onclick = () => { closeBarcodeScanner('user'); try { onAdd && onAdd(); } catch (e) { /* تجاهل */ } };
 }
+// تنبيهات البيع أثناء المسح: تظهر داخل شريط بطاقة الكاميرا (نفس مكان نتيجة المسح) بدل إشعار منبثق يُحجب خلف الكاميرا
+let bcNoteTok = 0, bcNoteKeep = null;
+function bcCamOpen() { const m = document.getElementById('barcodeModal'); return !!(m && getComputedStyle(m).display !== 'none'); }
+function bcNote(text, icon, ms) {
+    const el = document.getElementById('bcLast'); if (!el || !bcCamOpen()) return false;
+    const tok = ++bcNoteTok;
+    if (!bcNoteKeep) { const f = document.createDocumentFragment(); while (el.firstChild) f.appendChild(el.firstChild); bcNoteKeep = { f, cls: el.className }; }
+    else while (el.firstChild) el.removeChild(el.firstChild);
+    el.className = 'bc-last ' + (icon === 'success' ? 'ok' : icon === 'error' ? 'no' : 'warn');
+    el.style.whiteSpace = 'normal';
+    el.textContent = (icon === 'success' ? '✓ ' : icon === 'error' ? '✕ ' : '⚠ ') + text;
+    setTimeout(() => {
+        if (tok !== bcNoteTok) return;
+        el.style.whiteSpace = ''; while (el.firstChild) el.removeChild(el.firstChild);
+        if (bcNoteKeep) { el.appendChild(bcNoteKeep.f); el.className = bcNoteKeep.cls; bcNoteKeep = null; }
+    }, Math.max(ms || 2200, 1800) + 600);
+    return true;
+}
+(function () {   // كل إشعار toast يُطلق والكاميرا مفتوحة يُحوَّل إلى شريط البطاقة
+    if (typeof Swal === 'undefined' || Swal.__bcWrapped) return;
+    const orig = Swal.fire.bind(Swal); Swal.__bcWrapped = true;
+    Swal.fire = function (a) {
+        try { if (a && typeof a === 'object' && a.toast === true && a.title && bcCamOpen() && bcNote(String(a.title), a.icon, a.timer)) return Promise.resolve({ isConfirmed: false, isDismissed: true }); } catch (e) { /* تجاهل */ }
+        return orig.apply(null, arguments);
+    };
+})();
 function bcShowLast(c) {
     const el = document.getElementById('bcLast'); if (!el) return;
     let p = null; try { p = findByBarcode(c); } catch (e) { /* تجاهل */ }

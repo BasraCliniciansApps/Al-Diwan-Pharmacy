@@ -5125,7 +5125,8 @@ body.role-staff:not(.can-followups):not(.can-stockedit) .home-row6 { display: no
 .bc-torch.on { background: var(--gold); color: var(--navy, #0f1c38); border-color: var(--gold); }
 .bc-zoom { flex: 1; min-width: 0; accent-color: var(--gold); }
 .bc-last { min-height: 0; font-size: .85rem; font-weight: 800; border-radius: 10px; padding: 0; margin-bottom: 6px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bc-last.ok, .bc-last.no { padding: 8px 10px; }
+.bc-last.ok, .bc-last.no, .bc-last.warn { padding: 8px 10px; }
+.bc-last.warn { background: var(--ds-warning-soft); color: var(--ds-warning-on-soft); }
 .bc-last.ok { background: #e8f7ee; color: #166534; }
 .bc-last.no { background: #fdecec; color: #b91c1c; }
 .bc-last { display: flex; align-items: center; justify-content: center; gap: 8px; }
