@@ -173,6 +173,32 @@ function bkMergeRecs(cur, inc, tk, addMissing) {   // دمج قوائم سجلا
     inc.forEach(x => { if (!x || x.id === undefined) return; const e = m.get(x.id); if (!e && addMissing === false) return; if (!e || String(x[tk] || x.ts || '') > String(e[tk] || e.ts || '')) { m.set(x.id, x); n++; } });
     return { list: [...m.values()], n };
 }
+async function bkRestoreMoves(mm) {   // يكتب الحركات المفقودة ويعدّ المؤكَّد والمعلَّق والمرفوض فعلاً (بلا نوافذ خطأ متكررة ولا تعليق)
+    let n = 0, bad = 0, stop = ''; const slow = [];
+    const tryW = async (p, ms, cnt) => {
+        const pend = p.then(() => ({ ok: 1 }), e => ({ e })), r = await Promise.race([pend, new Promise(res => setTimeout(() => res({ slow: 1 }), ms))]);
+        if (r.slow) slow.push({ pend, cnt });
+        return r;
+    };
+    for (let i = 0; i < mm.length && !stop; i += 400) {
+        const part = mm.slice(i, i + 400), b = db.batch(); part.forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data));
+        const r = await tryW(b.commit(), 6000, part.length);
+        if (r.ok) n += part.length;
+        else if (!r.slow) {
+            const code = (r.e && r.e.code) || '';
+            if (code === 'resource-exhausted' || code === 'unavailable') { stop = code; bad += mm.length - i; break; }   // لا فائدة من كتابات منفردة
+            for (const x of part) {   // رفض الدفعة (غالباً حركة واحدة مخالفة للقواعد): نعزل كل حركة
+                const r2 = await tryW(db.collection('pharmacy_moves').doc(x.id).set(x.data), 4000, 1);
+                if (r2.ok) n++; else if (!r2.slow) { bad++; const c2 = (r2.e && r2.e.code) || ''; if (c2 === 'resource-exhausted' || c2 === 'unavailable') { stop = c2; bad += mm.length - i - part.length; break; } }
+            }
+        }
+        try { progTick(Math.min(i + 400, mm.length), mm.length, 'استرجاع حركات المخزون: ' + fmtNum(Math.min(i + 400, mm.length)) + ' من ' + fmtNum(mm.length)); } catch (e) { /* تجاهل */ }
+    }
+    let res = null; if (slow.length) { try { res = await Promise.race([Promise.all(slow.map(x => x.pend)), new Promise(r => setTimeout(() => r(null), 15000))]); } catch (e) { res = null; } }
+    let queued = 0;
+    slow.forEach((x, k) => { const v = res && res[k]; if (!v) queued += x.cnt; else if (v.ok) n += x.cnt; else bad += x.cnt; });   // لم يصل رد بعد 15 ثانية: تبقى في الطابور
+    return { n, queued, bad, stop };
+}
 async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً ملخصاً (addMissing=false: لا نضيف سجلات غير موجودة حالياً، نحدّث الموجود فقط)
     const rep = [];
     const ex = data.extras || {};
@@ -222,11 +248,13 @@ async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً �
             }
         }
         try {   // الحركات: المفقود فقط، بصمت
-            const mm = await missing('pharmacy_moves', ce.moves || []); let n = 0;
-            let bad = 0;
-            for (let i = 0; i < mm.length; i += 400) { const part = mm.slice(i, i + 400), b = db.batch(); part.forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data)); try { await fsWrite(b.commit()); n += part.length; } catch (e) { for (const x of part) { try { await fsWrite(db.collection('pharmacy_moves').doc(x.id).set(x.data)); n++; } catch (e2) { bad++; } } } }   // fsWrite لا يعلّق عند بطء الشبكة (تبقى الكتابة في الطابور)؛ فشل الدفعة: نكتب كل حركة وحدها لنعزل المرفوضة
-            if (n) rep.push('حركات مخزون: +' + n);
-            if (bad) rep.push('تعذّر استرجاع ' + bad + ' حركة مخزون (رُفضت من القواعد)');
+            const mm = await missing('pharmacy_moves', ce.moves || []);
+            if (mm.length) {
+                const r = await bkRestoreMoves(mm);
+                if (r.n) rep.push('حركات مخزون: +' + r.n);
+                if (r.queued) rep.push(fmtNum(r.queued) + ' حركة مخزون ما زالت في الطابور وستُرسل عند توفر الاتصال أو الحصة');
+                if (r.bad) rep.push('تعذّر استرجاع ' + fmtNum(r.bad) + ' حركة مخزون' + (r.stop ? ' (' + (r.stop === 'resource-exhausted' ? 'انتهت الحصة اليومية للخطة المجانية' : 'تعذّر الاتصال بالخادم') + ')' : ' (رُفضت من القواعد)'));
+            }
         } catch (e) { /* تجاهل */ }
         if (window.__bkMissFail && window.__bkMissFail.length) rep.push('تعذّر فحص السحابة لـ: ' + window.__bkMissFail.join('، ') + ' فلم تُضف');
         if ((ce.colls || {}).pharmacy_users && ce.colls.pharmacy_users.length) rep.push('المستخدمون محفوظون في الملف ولا يُستعادون تلقائياً');

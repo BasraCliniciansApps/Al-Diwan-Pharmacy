@@ -52,6 +52,17 @@ const { chromium } = require('playwright');
     const plan2 = [{ c: { coll: 'pharmacy_purchases', label: 'وارد', key: 'purchases', ts: r => '' }, add: [{ id: 'a' }, { id: 'b' }], upd: [], keep: 0, total: 2 }];
     await bkDropCloudExisting(plan2); out.emptySkipsReads = docGets === 0 && plan2[0].add.length === 2;
     out.labelsArabic = BK_LOCAL_KEYS.every(k => /[\u0600-\u06FF]/.test(bkLbl(k)));
+    // ---- حركات الاسترجاع: العدّ الحقيقي ----
+    const mk2 = n => Array.from({ length: n }, (_, i) => ({ id: 'mv' + i, data: { key: 'k' + i } }));
+    const mkDb = (batchFn, setFn) => ({ collection: () => ({ doc: id => ({ path: 'pharmacy_moves/' + id, set: d => setFn(id, d) }) }), batch: () => { const b = { w: [], set(r) { this.w.push(r.path); }, commit() { return batchFn(this.w); } }; return b; } });
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    db = mkDb(async () => { await sleep(100); }, async () => { }); let m1 = await bkRestoreMoves(mk2(10)); out.mvOk = m1.n === 10 && !m1.bad && !m1.queued;
+    db = mkDb(async w => { const e = new Error('x'); e.code = 'permission-denied'; throw e; }, async (id) => { if (['mv3', 'mv7'].includes(id)) { const e = new Error('x'); e.code = 'permission-denied'; throw e; } });
+    m1 = await bkRestoreMoves(mk2(10)); out.mvSingles = m1.n === 8 && m1.bad === 2 && !m1.stop;
+    db = mkDb(async () => { const e = new Error('q'); e.code = 'resource-exhausted'; throw e; }, async () => { throw new Error('should not be called'); });
+    m1 = await bkRestoreMoves(mk2(10)); out.mvQuota = m1.bad === 10 && m1.n === 0 && m1.stop === 'resource-exhausted';
+    db = mkDb(() => new Promise((_, rej) => setTimeout(() => { const e = new Error('slowrej'); e.code = 'permission-denied'; rej(e); }, 7000)), async () => { });   // رفض بطيء بعد المهلة: يُحصى مرفوضاً لا ناجحاً
+    m1 = await bkRestoreMoves(mk2(10)); out.mvSlowReject = m1.n === 0 && m1.bad === 10;
     // ---- الحدود: عدّ الخادم يغلب التقدير المحلي ----
     window.__bkCloud = { at: new Date().toISOString(), colls: {}, docs: {}, moves: [], truncated: [], cnt: { invoices: 500, purchases: 3, ledger: 1 } };
     const ba = billAll; billAll = new Array(300).fill({ id: 1 }); out.limitedServer = bkLimited().includes('الفواتير');
