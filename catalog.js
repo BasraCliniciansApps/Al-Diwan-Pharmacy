@@ -329,8 +329,10 @@ async function sheetImgDelete(id) {
     const old = p.img; p.img = '';
     logAction('edit', p, [{ f: 'الصورة', from: old, to: '' }]);
     renderAll(); if (typeof dhImgDone === 'function') dhImgDone(p.id);   // تظهر النتيجة فوراً ثم تُزامَن بالخلفية
+    if (typeof currentOpenId !== 'undefined' && currentOpenId === id) { try { openSheet(id); } catch (e) { /* تجاهل */ } }   // معاينة المادة المفتوحة
     if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) {
         p.img = old; renderAll(); if (typeof dhImgDone === 'function') dhImgDone(p.id);
+        if (typeof currentOpenId !== 'undefined' && currentOpenId === id) { try { openSheet(id); } catch (e) { /* تجاهل */ } }
         Swal.fire({ icon: 'error', title: 'تعذر حذف الصورة', text: 'أُعيدت الصورة.', confirmButtonColor: '#0f1c38' });
     }
 }
