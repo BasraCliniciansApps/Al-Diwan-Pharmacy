@@ -933,7 +933,7 @@ async function saveSingleProductToCloud(product) {
     }
 }
 // دالة حفظ الأقسام والتصنيفات (أو الرفع التأسيسي الأول)
-async function pushToCloud(onlyMetadata = false) {
+async function pushToCloud(onlyMetadata = false, strict = false) {
     saveLocal();
     if (isFirebaseReady && currentUser && !writesAllowed()) return;
     if (isFirebaseReady && currentUser) {
@@ -973,6 +973,7 @@ async function pushToCloud(onlyMetadata = false) {
         } catch (err) {
             setSyncText("❌ خطأ");
             askNotice("خطأ في الحفظ السحابي", err.message, "error");
+            if (strict) throw err;   // الاسترجاع: لا نعرض «تم» إذا فشل الرفع
         }
     }
 }
@@ -3686,6 +3687,7 @@ function validateBackup(data) {
     if (data.products.length === 0) return 'النسخة الاحتياطية لا تحتوي أي أصناف.';
     const bad = data.products.find(p => !p || typeof p !== 'object' || p.id === undefined || p.id === null || !p.name);
     if (bad) return 'بعض الأصناف في الملف ناقصة (بدون رقم أو اسم).';
+    if (data.chk && typeof bkHash === 'function' && bkHash(JSON.stringify(data.products)) !== data.chk) return 'الملف تالف أو عُدِّل بعد تصديره (فشل فحص السلامة). لا يمكن استرجاعه.';
     return null;
 }
 
@@ -3749,23 +3751,48 @@ async function applyBackupData(data) {
                 أصناف جديدة ستُضاف: <b>${added}</b><br>
                 أصناف موجودة ستُستبدل بنسختها القديمة: <b>${replaced}</b><br>
                 <span style="color:#64748b;">لن يُحذف أي صنف موجود حالياً غير موجود في النسخة. والصور لا تتأثر (هي محفوظة في GitHub).</span>
+                <hr style="margin:8px 0;border:none;border-top:1px solid #e2e8f0;">
+                <b>الخيار الموصى به:</b> «المعلومات والأسعار فقط»: يُرجع بيانات الأصناف مع إبقاء المخزون والكلفة والدفعات الحالية كما هي.<br>
+                <b>الاسترجاع الكامل</b> يستبدل الكميات بكميات النسخة ثم يُعيد تطبيق حركات المخزون المسجّلة بعد تاريخ النسخة.
                 ${typeof bkPreviewHtml === 'function' ? bkPreviewHtml(data) : ''}
             </div>`,
             icon: 'question',
             showCancelButton: true,
+            showDenyButton: !isImp,
             confirmButtonColor: '#0f1c38',
-            confirmButtonText: 'نعم، استرجع',
+            denyButtonColor: '#b45309',
+            confirmButtonText: isImp ? 'نعم، استرجع' : 'المعلومات والأسعار فقط (موصى به)',
+            denyButtonText: 'استرجاع كامل مع المخزون',
             cancelButtonText: 'إلغاء'
         });
-        if (!ok.isConfirmed) return;
+        if (!ok.isConfirmed && !ok.isDenied) return;
+        const stockMode = !isImp && ok.isDenied;   // true = استرجاع المخزون والكلفة من النسخة
+        if (stockMode) {
+            if (data.scope === 'partial') { await Swal.fire({ icon: 'error', title: 'هذه النسخة جزئية', text: 'صُدِّرت من حساب بلا صلاحية كاملة، فلا تصلح لاسترجاع المخزون. استعمل خيار «المعلومات والأسعار فقط».', confirmButtonColor: '#0f1c38' }); return; }
+            const noStock = data.products.filter(p => p && p.qty === undefined).length;
+            if (noStock > data.products.length * 0.5) { await Swal.fire({ icon: 'error', title: 'النسخة لا تحمل حقول المخزون', text: 'أكثر من نصف الأصناف بلا كمية، فاسترجاعها سيصفّر المخزون. استعمل «المعلومات والأسعار فقط».', confirmButtonColor: '#0f1c38' }); return; }
+            const c2 = await Swal.fire({ icon: 'warning', title: 'تأكيد الاسترجاع الكامل', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">ستُستبدل كميات وكلفة ودفعات كل الأصناف بما في النسخة، ثم تُعاد حركات المخزون اللاحقة لتاريخها.<br>قبل ذلك تُنزَّل نسخة أمان من وضعك الحالي.</div>', showCancelButton: true, confirmButtonColor: '#b45309', confirmButtonText: 'نعم، استرجاع كامل', cancelButtonText: 'إلغاء', reverseButtons: true });
+            if (!c2.isConfirmed) return;
+        }
         PH = Prog.start(isImp ? 'استيراد الأصناف' : 'استرجاع النسخة الاحتياطية', { text: 'بدء...' });
-        if (isImp && typeof buildFullBackup === 'function') {   // نسخة احتياطية تلقائية قبل الاستيراد
-            PH.span(0, 10); await downloadFile(`diwan-before-import-${todayStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
+        if (typeof buildFullBackup === 'function') {   // نسخة أمان تلقائية قبل أي استيراد أو استرجاع (لا يكتب فوقها النسخ التلقائية)
+            PH.span(0, 10); await downloadFile(`diwan-before-${isImp ? 'import' : 'restore'}-${todayStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
         }
         PH.set(10, 'تجهيز البيانات...');
 
         const byId = new Map(products.map(p => [p.id, p]));
-        data.products.forEach(p => byId.set(p.id, p));
+        const keepKeys = [...new Set([].concat(STOCK_FIELDS, COST_FIELDS, ['counted', 'loose', 'qty']))];
+        let replayed = 0;
+        if (!isImp && !stockMode) {   // معلومات وأسعار فقط: المخزون والكلفة والدفعات الحالية تبقى
+            data.products.forEach(bp => { const c = byId.get(bp.id); if (!c) { byId.set(bp.id, bp); return; } const m = Object.assign({}, bp); keepKeys.forEach(k => { if (k in c) m[k] = c[k]; else delete m[k]; }); byId.set(bp.id, m); });
+        } else if (stockMode) {   // كامل: كميات النسخة ثم حركات ما بعدها
+            data.products.forEach(p => byId.set(p.id, p));
+            try {
+                const sn = await db.collection('pharmacy_moves').where('ts', '>', String(data.exportedAt || '')).get();
+                const sum = new Map(); sn.forEach(d => { (d.data().lines || []).forEach(l => { const a = sum.get(String(l.p)) || { q: 0, l: 0 }; a.q += l.dq || 0; a.l += l.dl || 0; sum.set(String(l.p), a); }); });
+                sum.forEach((a, pid) => { const p = [...byId.values()].find(x => String(x.id) === pid); if (p && (a.q || a.l)) { p.qty = Math.max(0, (parseInt(p.qty) || 0) + a.q); p.loose = Math.max(0, (parseInt(p.loose) || 0) + a.l); replayed++; } });
+            } catch (e) { await Swal.fire({ icon: 'warning', title: 'تعذّر قراءة حركات المخزون اللاحقة', text: 'استُرجعت كميات النسخة كما هي. راجع الكميات بعد التاريخ يدوياً.', confirmButtonColor: '#0f1c38' }); }
+        } else data.products.forEach(p => byId.set(p.id, p));
         products = [...byId.values()].sort((a, b) => b.id - a.id);
 
         if (Array.isArray(data.departments)) departments = [...new Set([...departments, ...data.departments])];
@@ -3791,12 +3818,12 @@ async function applyBackupData(data) {
                 await Swal.fire({ icon: 'error', title: 'لم يُحفظ الاستيراد', text: 'لم تُحفظ الأصناف في السحابة، ولم يتغير شيء في أصنافك. أرسل نص الخطأ الظاهر قبل هذه النافذة.', confirmButtonColor: '#0f1c38' });
                 return;
             }
-        } else { PH.span(12, 70); await pushToCloud(false); }
+        } else { PH.span(12, 70); await pushToCloud(false, true); try { syncStockLocal(products); } catch (e) { /* تجاهل */ } }
         let restRep = '';
         PH.span(70, 98);
         if (typeof bkRestoreRest === 'function') restRep = await bkRestoreRest(data);
         renderAll();
-        PH.ok((isImp ? 'تم الاستيراد' : 'تم الاسترجاع') + ' — ' + fmtNum(data.products.length) + ' صنف');
+        PH.ok((isImp ? 'تم الاستيراد' : 'تم الاسترجاع') + ' — ' + fmtNum(data.products.length) + ' صنف' + (replayed ? ' + ' + fmtNum(replayed) + ' صنف أُعيدت حركاته' : ''));
         Swal.fire({ icon: 'success', title: isImp ? 'تم الاستيراد' : 'تم الاسترجاع', text: `${data.products.length} صنف` + (restRep ? '\n' + restRep : ''), confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' });
     } catch (err) {
         if (PH) PH.fail('تعذر الاسترجاع', err.message || String(err));
@@ -4789,19 +4816,43 @@ async function purgeOldLog() {
 }
 
 // ---------------- نسخ احتياطية سحابية تلقائية ----------------
+// ضغط/فك gzip (JSON يُضغط غالباً عدة أضعاف) ثم base64 ليُحفظ نصاً داخل المستندات
+async function bkGzB64(str) {
+    const cs = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'));
+    const u = new Uint8Array(await new Response(cs).arrayBuffer()); let bin = '';
+    for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(bin);
+}
+async function bkUnGzB64(b64) {
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+const CLOUD_BK_CHUNK = 700000;   // حروف ASCII = بايتات: أقل بكثير من حد المستند 1 ميغابايت
 async function createCloudBackup(force) {
     if (!cloudReady() || !navigator.onLine || !products.length) return false;
-    let json = typeof buildFullBackup === 'function' ? JSON.stringify(buildFullBackup()) : JSON.stringify(buildBackupObject());
-    if (json.length > 900000) json = JSON.stringify(buildBackupObject());   // الكاملة أكبر من حد المستند: نحفظ الأصناف فقط سحابياً
-    if (json.length > 900000) { console.warn('النسخة أكبر من حد المستند (1MB)'); return false; }
     const id = todayStamp();
-    await db.collection('pharmacy_backups').doc(id).set({ id, at: new Date().toISOString(), count: products.length, json, by: actorName() });
-    lsPut(LS_AUTOBK, Date.now());
-    // نُبقي آخر N نسخ فقط
+    try {
+        const json = typeof buildFullBackup === 'function' ? JSON.stringify(buildFullBackup()) : JSON.stringify(buildBackupObject());
+        const meta = { id, at: new Date().toISOString(), count: products.length, by: actorName(), size: json.length };
+        if (typeof CompressionStream === 'function' && typeof DecompressionStream === 'function') {
+            const b64 = await bkGzB64(json), parts = Math.ceil(b64.length / CLOUD_BK_CHUNK);
+            for (let i = 0; i < parts; i++) await db.collection('pharmacy_backups').doc(id + '~p' + i).set({ part: i, of: id, data: b64.slice(i * CLOUD_BK_CHUNK, (i + 1) * CLOUD_BK_CHUNK) });   // القطع أولاً: المستند الرئيسي لا يظهر إلا بعد اكتمالها
+            await db.collection('pharmacy_backups').doc(id).set(Object.assign(meta, { enc: 'gz-b64', parts }));
+        } else {   // متصفح بلا ضغط: الطريقة القديمة (الأصناف فقط إن كبرت)
+            let j2 = json; if (j2.length > 900000) j2 = JSON.stringify(buildBackupObject());
+            if (j2.length > 900000) throw new Error('النسخة أكبر من حد المستند ولا يدعم هذا المتصفح الضغط');
+            await db.collection('pharmacy_backups').doc(id).set(Object.assign(meta, { json: j2 }));
+        }
+        lsPut(LS_AUTOBK, Date.now()); try { localStorage.removeItem('diwanCloudBkErr'); } catch (e) { /* تجاهل */ }
+    } catch (e) {   // الفشل لا يمرّ بصمت: يُحفظ سببه ويُعرض في شاشة النسخ السحابية ويُبلَّغ به
+        try { localStorage.setItem('diwanCloudBkErr', (new Date().toISOString().slice(0, 16)) + ' — ' + ((e && e.message) || String(e))); } catch (x) { /* تجاهل */ }
+        if (force) throw e; return false;
+    }
+    // نُبقي آخر N نسخ فقط (ونحذف قطعها)
     try {
         const snap = await db.collection('pharmacy_backups').orderBy('at', 'desc').limit(AUTO_BACKUP_KEEP + 6).get();
-        const docs = []; snap.forEach(d => docs.push(d.ref));
-        for (const ref of docs.slice(AUTO_BACKUP_KEEP)) { await ref.delete(); }
+        const docs = []; snap.forEach(d => docs.push({ ref: d.ref, data: d.data() || {} }));
+        for (const x of docs.slice(AUTO_BACKUP_KEEP)) { for (let i = 0; i < (x.data.parts || 0); i++) { try { await db.collection('pharmacy_backups').doc(x.data.id + '~p' + i).delete(); } catch (e) { /* تجاهل */ } } await x.ref.delete(); }
     } catch (e) { /* تجاهل */ }
     return true;
 }
@@ -4823,7 +4874,7 @@ async function backupNowCloud() {
     try {
         const ok = await createCloudBackup(true);
         if (document.getElementById('cloudScr') && document.getElementById('cloudScr').style.display !== 'none') openCloudBackupsModal();
-        Swal.fire({ icon: ok ? 'success' : 'warning', title: ok ? 'تم حفظ نسخة سحابية' : 'تعذر حفظ النسخة (حجمها كبير أو لا توجد أصناف)', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
+        Swal.fire({ icon: ok ? 'success' : 'warning', title: ok ? 'تم حفظ نسخة سحابية' : 'تعذر حفظ النسخة (لا توجد أصناف أو لا يوجد اتصال)', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
     } catch (e) {
         Swal.fire({ icon: 'error', title: 'تعذر حفظ النسخة', text: 'تأكد أن قواعد Firestore تسمح بمجموعة pharmacy_backups. ' + (e && e.message || ''), confirmButtonColor: '#0f1c38' });
     }
@@ -4846,28 +4897,38 @@ async function openCloudBackupsModal() {
             <div class="sec-acts"><button type="button" class="sec-btn" onclick="restoreCloudBackup(${i})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> استرجاع</button>
             <button type="button" class="sec-btn sec-ic" aria-label="تنزيل" onclick="downloadCloudBackup(${i})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></button></div>
         </div>`).join('');
-    const html = `<div class="sec-list">${rows || '<div class="sec-empty">لا توجد نسخ بعد. تُنشأ تلقائياً كل ${AUTO_BACKUP_DAYS} أيام عند دخولك.</div>'}</div>
+    const _bkErr = (function () { try { return localStorage.getItem('diwanCloudBkErr') || ''; } catch (e) { return ''; } })();
+    const html = `${_bkErr ? '<div class="sec-empty" style="color:#b91c1c">فشلت آخر نسخة سحابية: ' + escapeHtml(_bkErr) + '</div>' : ''}<div class="sec-list">${rows || '<div class="sec-empty">لا توجد نسخ بعد. تُنشأ تلقائياً كل ${AUTO_BACKUP_DAYS} أيام عند دخولك.</div>'}</div>
                <button type="button" class="icon-btn primary-btn sec-wide" onclick="backupNowCloud()">+ نسخة الآن</button>`;
     if (typeof shScreen === 'function' && shScreen('cloudScr', 'النسخ السحابية', html)) return;
     Swal.fire({ title: '☁️ النسخ السحابية', html, confirmButtonText: 'إغلاق', confirmButtonColor: '#0f1c38' });
 }
 
-function parseCloudBackup(i) {
+async function cloudBackupJson(b) {   // نص JSON للنسخة: قديمة (json) أو مضغوطة مقسّمة (gz-b64)
+    if (!b) return null;
+    if (b.json) return b.json;
+    if (b.enc !== 'gz-b64') return null;
+    let b64 = ''; for (let i = 0; i < (b.parts || 0); i++) { const d = await db.collection('pharmacy_backups').doc(b.id + '~p' + i).get(); if (!d.exists) throw new Error('قطعة ناقصة من النسخة (' + i + ')'); b64 += d.data().data; }
+    return await bkUnGzB64(b64);
+}
+async function parseCloudBackup(i) {
     const b = (window.__cloudBackups || [])[i];
     if (!b) return null;
-    try { return JSON.parse(b.json); } catch (e) { return null; }
+    try { return JSON.parse(await cloudBackupJson(b)); } catch (e) { return null; }
 }
 
 async function restoreCloudBackup(i) {
-    const data = parseCloudBackup(i);
+    const data = await parseCloudBackup(i);
     const problem = validateBackup(data);
     if (problem) { Swal.fire({ icon: 'error', title: 'نسخة غير صالحة', text: problem, confirmButtonColor: '#0f1c38' }); return; }
     await applyBackupData(data);
 }
 
-function downloadCloudBackup(i) {
+async function downloadCloudBackup(i) {
     const b = (window.__cloudBackups || [])[i];
-    if (b) downloadFile(`diwan-cloud-backup-${b.id}.json`, b.json, 'application/json');
+    if (!b) return;
+    try { downloadFile(`diwan-cloud-backup-${b.id}.json`, await cloudBackupJson(b), 'application/json'); }
+    catch (e) { Swal.fire({ icon: 'error', title: 'تعذر قراءة النسخة', text: (e && e.message) || '', confirmButtonColor: '#0f1c38' }); }
 }
 
 // ============================================================================

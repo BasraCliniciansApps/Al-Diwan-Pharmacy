@@ -75,12 +75,14 @@
         }
         function applyChanges(kind, snap) {
             const target = kind === 'pub' ? maps.pub : liveMap(kind); if (kind !== 'pub') maps[kind] = target;
-            let n = 0;
+            let n = 0; const rmIds = [];
             snap.docChanges().forEach(ch => {
                 const id = String(ch.doc.id); if (id.charAt(0) === '_') return;
                 if (ch.type === 'removed') {
                     // خروج مستند من الاستعلام ليس حذفاً: الكتابة المحلية المعلّقة (ختم _su ينتظر الخادم) تُخرجه مؤقتاً، ومستند 'removed' لا يحمل علامة الكتابة المعلّقة.
-                    // الحذف الحقيقي يصل عبر pharmacy_tomb ويُحسم بالمطابقة الكاملة، لذلك لا نحذف من الذاكرة هنا أبداً.
+                    // الحذف الحقيقي يصل عبر pharmacy_tomb ويُحسم بالمطابقة الكاملة. للأصناف العامة فقط (تعديلها نادر) نتحقق من الخادم مباشرة بعد مهلة:
+                    // إن لم يعد المستند موجوداً فعلاً (حذف من لوحة Firebase مثلاً) يُزال، وإلا يبقى.
+                    if (kind === 'pub' && rmIds.length < 10) rmIds.push(id);
                     return;
                 }
                 const d = ch.doc.data() || {}, t = tsMs(d._su);
@@ -89,6 +91,13 @@
             });
             if (n) publish(kind);
             else if (kind === 'stock' && !env.isStockReady()) publish(kind);
+            if (rmIds.length) setTimeout(async () => {
+                if (stopped) return; let gone = 0;
+                for (const id of rmIds) {
+                    try { const d = await env.db().collection(COLL.pub).doc(id).get({ source: 'server' }); if (d && !d.exists && maps.pub[id] !== undefined) { delete maps.pub[id]; delete stampMs[id]; gone++; } } catch (e) { /* بلا اتصال: نبقي المادة */ }
+                }
+                if (gone) publish('pub');
+            }, 4000);
         }
 
         // ---- التحميل الكامل (الأساس أو المطابقة) ----

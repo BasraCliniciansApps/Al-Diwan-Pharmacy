@@ -17,12 +17,37 @@ async function bkRefresh0() {   // نقرأ أحدث نسخة من السحاب�
     try { if (typeof loadInvoices === 'function') await loadInvoices(); } catch (e) { /* تجاهل */ }
     progTick(2, 3, 'قراءة السجلات من السحابة...');
     try { if (typeof lgLoad === 'function') await lgLoad(); } catch (e) { /* تجاهل */ }
-    progTick(3, 3);
+    progTick(3, 3, 'قراءة المصروفات والمتابعات والمستخدمين...');
+    try { await bkCloudExtras(); } catch (e) { /* تجاهل */ }
+}
+// ---- النسخة v3: ما كان خارج النسخة (محلي + مستندات سحابية) ----
+const BK_LOCAL_KEYS = ['diwanExpenses', 'diwanExpCats', 'diwanFollowups', 'diwanFuDays', 'diwanCountLists', 'diwanMissed', 'diwanMissedAlias', 'diwanNeedState', 'diwanNeedOrders', 'diwanNeedNo', 'diwanTaxCustom', 'diwanTaxRv', 'diwanQuick', 'diwanPoSmart', 'diwanLabelCfg', 'diwanLblSeq', 'diwanPuWindow', 'diwanIssuing', 'diwanIssuingQ'];
+const BK_REC_KEYS = { diwanExpenses: 'upd', diwanFollowups: 'upd', diwanCountLists: 'upd', diwanMissed: 'upd' };   // قوائم سجلات تُدمج بالمعرّف والأحدث
+function bkHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + str.length; }
+function bkLocalExtras() {   // نصوص خام كما هي في التخزين المحلي
+    const o = {}; BK_LOCAL_KEYS.forEach(k => { try { const v = lsGet(k); if (v !== null && v !== undefined && v !== '') o[k] = v; } catch (e) { /* تجاهل */ } });
+    try { if (typeof scExport === 'function') o.scan = JSON.stringify(scExport()); } catch (e) { /* تجاهل */ }
+    return o;
+}
+const BK_CLOUD_COLLS = ['pharmacy_users', 'pharmacy_expenses', 'pharmacy_followups', 'pharmacy_missed', 'pharmacy_counts', 'pharmacy_search_misses'];
+const BK_CLOUD_DOCS = ['pharmacy/doctor', 'pharmacy/taxreview'];
+async function bkCloudExtras() {   // قراءة من السحابة عند التصدير اليدوي (وبعد المحاولة تبقى الذاكرة لما بعدها)
+    if (!cloudReady() || !navigator.onLine || !(typeof userRole !== 'undefined' && userRole === 'owner')) return;
+    const out = { at: new Date().toISOString(), colls: {}, docs: {}, moves: [] };
+    for (const c of BK_CLOUD_COLLS) { try { const sn = await db.collection(c).limit(5000).get(); out.colls[c] = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); } catch (e) { /* مجموعة غير متاحة */ } }
+    for (const p of BK_CLOUD_DOCS) { try { const [c, id] = p.split('/'); const d = await db.collection(c).doc(id).get(); if (d.exists) out.docs[p] = JSON.parse(JSON.stringify(d.data() || {})); } catch (e) { /* تجاهل */ } }
+    try { const sn = await db.collection('pharmacy_moves').limit(5000).get(); out.moves = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); } catch (e) { /* تجاهل */ }
+    window.__bkCloud = out;
 }
 function buildFullBackup() {
     const base = buildBackupObject();
     return Object.assign(base, {
-        version: 2, full: true,
+        version: 2, full: true, schema: 3,
+        scope: (typeof userRole !== 'undefined' && userRole === 'owner') ? 'full' : 'partial',   // غير المدير ينسخ ما يراه فقط: لا يصلح لاسترجاع المخزون
+        role: typeof userRole !== 'undefined' ? userRole : '',
+        chk: bkHash(JSON.stringify(products)),
+        extras: bkLocalExtras(),
+        cloudExtras: window.__bkCloud || null,
         purchases: typeof puAll !== 'undefined' ? puAll : [],
         suppliers: typeof puSuppliers !== 'undefined' ? puSuppliers : [],
         invoices: typeof billAll !== 'undefined' ? billAll : [],
@@ -94,8 +119,52 @@ async function bkApplyPlan(plan) {
         }
     }
 }
+function bkMergeRecs(cur, inc, tk) {   // دمج قوائم سجلات: المفقود يُضاف، والأحدث (بحقل tk) يستبدل
+    const m = new Map(cur.filter(x => x && x.id !== undefined).map(x => [x.id, x])); let n = 0;
+    inc.forEach(x => { if (!x || x.id === undefined) return; const e = m.get(x.id); if (!e || String(x[tk] || x.ts || '') > String(e[tk] || e.ts || '')) { m.set(x.id, x); n++; } });
+    return { list: [...m.values()], n };
+}
+async function bkApplyV3(data) {   // يرجع نصاً ملخصاً
+    const rep = [];
+    const ex = data.extras || {};
+    BK_LOCAL_KEYS.forEach(k => {
+        if (ex[k] === undefined) return;
+        try {
+            const cur = lsGet(k);
+            if (BK_REC_KEYS[k]) {
+                const inc = JSON.parse(ex[k]) || []; let c = []; try { c = JSON.parse(cur || '[]') || []; } catch (e) { c = []; }
+                const r = bkMergeRecs(Array.isArray(c) ? c : [], Array.isArray(inc) ? inc : [], BK_REC_KEYS[k]); if (r.n) { lsSet(k, JSON.stringify(r.list)); rep.push(k.replace('diwan', '') + ': +' + r.n); }
+            } else if ((cur === null || cur === undefined || cur === '') && k !== 'diwanIssuing') { lsSet(k, ex[k]); rep.push(k.replace('diwan', '')); }   // إعدادات وحالات: لا نستبدل الموجود
+            else if (k === 'diwanIssuing' && !cur) { lsSet(k, ex[k]); rep.push('سجل إصدار معلّق'); }
+        } catch (e) { /* تجاهل */ }
+    });
+    try { if (ex.scan && typeof scImport === 'function') { const cur = localStorage.getItem('diwanScan'); if (!cur) scImport(JSON.parse(ex.scan)); } } catch (e) { /* تجاهل */ }
+    const ce = data.cloudExtras;
+    if (ce && cloudReady() && navigator.onLine && typeof userRole !== 'undefined' && userRole === 'owner') {
+        // مستندات سحابية مفقودة فقط (لا نستبدل الموجود): مستخدمون، مصروفات، متابعات، جرد، حركات المخزون
+        const putMissing = async (coll, list) => {
+            if (!Array.isArray(list) || !list.length) return 0;
+            let have = new Set(); try { const sn = await db.collection(coll).limit(8000).get(); sn.forEach(d => have.add(d.id)); } catch (e) { return 0; }
+            const miss = list.filter(x => x && x.id && !have.has(x.id)); let n = 0;
+            for (let i = 0; i < miss.length; i += 400) { const b = db.batch(); miss.slice(i, i + 400).forEach(x => b.set(db.collection(coll).doc(x.id), x.data)); try { await b.commit(); n += Math.min(400, miss.length - i); } catch (e) { break; } }
+            return n;
+        };
+        for (const c of Object.keys(ce.colls || {})) { try { const n = await putMissing(c, ce.colls[c]); if (n) rep.push(c.replace('pharmacy_', '') + ' سحابة: +' + n); } catch (e) { /* تجاهل */ } }
+        try { const n = await putMissing('pharmacy_moves', ce.moves || []); if (n) rep.push('حركات مخزون: +' + n); } catch (e) { /* تجاهل */ }
+        for (const p of Object.keys(ce.docs || {})) { try { const [c, id] = p.split('/'); const d = await db.collection(c).doc(id).get(); if (!d.exists) { await db.collection(c).doc(id).set(ce.docs[p]); rep.push(p); } } catch (e) { /* تجاهل */ } }
+    }
+    try { lsSet('diwanNeedsPush', '1'); } catch (e) { /* تجاهل */ }   // تُقارَن السجلات المحلية وتُرفع للسحابة تلقائياً
+    return rep.join('، ');
+}
 function bkApplyExtras(data) {
-    try { if (data.doseRules && data.doseRules.items && !lsGet('diwanDoseRules')) { lsSet('diwanDoseRules', JSON.stringify(data.doseRules)); if (typeof dcReload === 'function') dcReload(); } } catch (e) { /* تجاهل */ }
+    try {   // قواعد الجرعات: دمج بالأحدث لكل مادة (لا نتجاهل النسخة إن كان المحلي غير فارغ)
+        if (data.doseRules && data.doseRules.items) {
+            let cur = null; try { cur = JSON.parse(lsGet('diwanDoseRules') || 'null'); } catch (e) { cur = null; }
+            if (!cur || !cur.items) cur = { v: 1, items: {} };
+            let n = 0; Object.keys(data.doseRules.items).forEach(pid => { const inc = data.doseRules.items[pid], e = cur.items[pid]; if (!e || String(inc.upd || '') > String(e.upd || '')) { cur.items[pid] = inc; n++; } });
+            if (n) { cur.upd = new Date().toISOString(); lsSet('diwanDoseRules', JSON.stringify(cur)); if (typeof dcReload === 'function') dcReload(); }
+        }
+    } catch (e) { /* تجاهل */ }
     const s = data.invoiceSettings; if (!s || typeof s !== 'object') return;
     if (s.seq !== undefined) { const a = parseInt(lsGet(BILL_LS.seq)) || 0, b = parseInt(s.seq) || 0; if (b > a) lsSet(BILL_LS.seq, String(s.seq)); }
     ['meta', 'sig', 'stamp'].forEach(k => { if (s[k] && !lsGet(BILL_LS[k])) lsSet(BILL_LS[k], s[k]); });
@@ -106,7 +175,8 @@ async function bkRestoreRest(data) {
     const plan = bkPlan(data);
     await bkApplyPlan(plan);
     bkApplyExtras(data);
-    return plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
+    let v3 = ''; try { v3 = await bkApplyV3(data); } catch (e) { /* تجاهل */ }
+    return (v3 ? 'إضافات النسخة: ' + v3 + '\n' : '') + plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
 }
 function bkPreviewHtml(data) {
     if (!data || data.version < 2) return '';
