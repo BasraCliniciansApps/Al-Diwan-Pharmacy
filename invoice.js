@@ -489,14 +489,20 @@ async function issueInvoice(doPrintAfter, skipConfirm) {   // true/undefined: إ
         {   // دفتر الإصدار: يُكتب محلياً قبل أي خصم، فلو انقطع التطبيق بين الخصم وحفظ الفاتورة تُستكمل عند الفتح بنفس الرقم (فلا تضيع الفاتورة ولا يتكرر الخصم)
             const _ln = plan.reduce((a, e) => a.concat(e.lines), []);
             const _sn = Object.assign(JSON.parse(JSON.stringify(bill)), { issued: true, issuedAt: todayLocalISO(), issuedTs: new Date().toISOString(), deducted: _ln.length > 0, deductedLines: _ln });
+            try { const _old = invIssuingJ(); if (_old && _old.bill && _old.bill.id !== bill.id) invIssuingQueuePush(_old); } catch (e) { /* تجاهل */ }   // لا نكتب فوق دفتر فاتورة سابقة لم تُؤكَّد
             try { lsSet('diwanIssuing', JSON.stringify({ v: 1, bill: _sn, ents: plan.map(e => ({ pid: e.p.id, dq: e.to.qty - e.from.qty, dl: e.to.loose - e.from.loose, tq: e.to.qty, tl: e.to.loose })) })); lsSet(BILL_LS.draft, JSON.stringify(bill)); } catch (e) { /* تجاهل */ }
         }
         plan.forEach(e => { e.p.qty = e.to.qty; e.p.loose = e.to.loose; e.p._badd = (e.p._badd || []).concat(e.hints); });
         // نمط محلي أولاً: الخصم يُطبَّق محلياً ويُرسل للسحابة بالخلفية دون انتظار؛ مفتاح العملية ثابت فلا يتكرر الخصم، والدفتر يبقى حتى يُؤكَّد الإرسال (أو يُعاد تلقائياً)
-        const _bid = bill.id; window.__issuingInflight = _bid;
-        saveProductsDelta(plan.map(e => ({ p: e.p, dq: e.to.qty - e.from.qty, dl: e.to.loose - e.from.loose })), { key: _bid + ':sale', kind: 'sale', inv: _bid, no: bill.no })
-            .then(ok => { if (window.__issuingInflight === _bid) window.__issuingInflight = ''; invIssuingDone(_bid, ok); })
-            .catch(() => { if (window.__issuingInflight === _bid) window.__issuingInflight = ''; invIssuingDone(_bid, false); });
+        const _bid = bill.id; invInflight(_bid, true);
+        const _op = { key: _bid + ':sale', kind: 'sale', inv: _bid, no: bill.no };
+        saveProductsDelta(plan.map(e => ({ p: e.p, dq: e.to.qty - e.from.qty, dl: e.to.loose - e.from.loose })), _op)
+            .then(ok => {
+                if (!ok) { invInflight(_bid, false); invIssuingDone(_bid, false); return; }
+                // لا يُمسح الدفتر عند «قبول الكتابة محلياً»: ننتظر تأكيد الخادم الفعلي (بلا اتصال يبقى الدفتر وتُكمله إعادة المحاولة عند الفتح)
+                Promise.resolve(_op.committed).then(() => { invInflight(_bid, false); invIssuingDone(_bid, true); }, () => { invInflight(_bid, false); invIssuingDone(_bid, false); });
+            })
+            .catch(() => { invInflight(_bid, false); invIssuingDone(_bid, false); });
         plan.forEach(e => { logAction('qty', e.p, [{ f: 'الكمية (فاتورة ' + bill.no + ')', from: stockTxt(e.p, e.from), to: stockTxt(e.p, e.to) }]); lines = lines.concat(e.lines); });
         renderAll();
     }
@@ -795,7 +801,18 @@ async function pushLocalInvoices() {
 }
 // فواتير السحابة (فواتير المستخدمين) تُحفظ محلياً في مفتاح مستقل diwanInvCloud (لا تُدمج في قائمة فواتير الجهاز حتى لا يُعاد رفع نسخة قديمة منها)
 const INV_CK = 'diwanInvCloud';
-function invReMergeOwn(map) { try { (JSON.parse(lsGet(BILL_LS.list)) || []).forEach(x => { if (x && x.id) map.set(x.id, x); }); } catch (e) { /* تجاهل */ } }   // فواتير حُفظت على الجهاز أثناء انتظار تحميل السحابة لا تُمحى من القائمة
+function invStampOf(b) { return String((b && (b.editedAt || b.cancelledAt || b.issuedTs || b.issuedAt)) || ''); }
+// هل نسخة الجهاز أحدث أو مساوية لنسخة السحابة؟ (لا نطمس دفعة أو إلغاءً أو تعديلاً وصل من جهاز آخر)
+function invLocalWins(l, c) {
+    if (!c) return true;
+    if (c.cancelled && !l.cancelled) return false;
+    const tl = invStampOf(l), tc = invStampOf(c);
+    if (tl !== tc) return tl > tc;
+    const nl = (l.payments || []).length, nc = (c.payments || []).length;
+    if (nl !== nc) return nl > nc;
+    return (Number(l.paid) || 0) >= (Number(c.paid) || 0);
+}
+function invReMergeOwn(map) { try { (JSON.parse(lsGet(BILL_LS.list)) || []).forEach(x => { if (x && x.id && invLocalWins(x, map.get(x.id))) map.set(x.id, x); }); } catch (e) { /* تجاهل */ } }   // فواتير حُفظت على الجهاز أثناء انتظار تحميل السحابة؛ النسخة الأحدث هي التي تبقى
 async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب بالدقائق (الافتراضي 3، و0 يفرض الجلب)
     try { if (lsGet('diwanInvFix') !== '675') { lsDel('diwanFull_inv'); lsDel('diwanLd_inv'); lsSet('diwanInvFix', '675'); } } catch (e) { /* تجاهل */ }   // مرة واحدة: تحميل كامل بالاستعلام الجديد (بالتاريخ) بدل انتظار الدورة الكاملة كل 24 ساعة
     let cached = [], own = []; const hasCache = lsGet(INV_CK) != null;
@@ -804,7 +821,7 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
     const map = new Map();
     cached.forEach(x => map.set(x.id, x));   // ما حُمّل سابقاً من السحابة يبقى بعد إغلاق التطبيق
     (billAll || []).forEach(x => x && x.id && map.set(x.id, x));   // ما حُمّل سابقاً (مثل الأقدم من تاريخ) لا يُفقد عند التحديث
-    own.forEach(x => map.set(x.id, x));
+    own.forEach(x => { if (invLocalWins(x, map.get(x.id))) map.set(x.id, x); });
     if (invOwnOnly()) {   // استعلام واحد بشرط byUid (تفرضه القواعد)، بمهلة 10 دقائق، دون فهارس مركّبة
         let ids = new Set(own.map(x => x.id)); const me = invMyUid();
         [...map.keys()].forEach(k => { const x = map.get(k); if (!(x.byUid === me || ids.has(k))) map.delete(k); });
@@ -1025,18 +1042,30 @@ setTimeout(invCheckUnsent, 9000);
 setInterval(invCheckUnsent, 5 * 60000);
 
 // ---------- دفتر الإصدار: يبقى حتى يُؤكَّد إرسال الخصم للسحابة ----------
+function invInflight(id, on) { const s = window.__inflightIds || (window.__inflightIds = new Set()); if (on) s.add(id); else s.delete(id); }
 function invIssuingJ() { try { return JSON.parse(lsGet('diwanIssuing') || 'null'); } catch (e) { return null; } }
+function invIssuingQ() { try { return JSON.parse(lsGet('diwanIssuingQ') || '[]') || []; } catch (e) { return []; } }
+function invIssuingQueuePush(j) { const q = invIssuingQ().filter(x => x && x.bill && x.bill.id !== j.bill.id); q.push(j); try { lsSet('diwanIssuingQ', JSON.stringify(q)); } catch (e) { /* تجاهل */ } }
+function invIssuingClear() {   // يمسح الدفتر الحالي ويُحيي التالي من الطابور إن وُجد
+    lsDel('diwanIssuing');
+    const q = invIssuingQ(); if (q.length) { const nx = q.shift(); try { lsSet('diwanIssuingQ', JSON.stringify(q)); lsSet('diwanIssuing', JSON.stringify(nx)); } catch (e) { /* تجاهل */ } setTimeout(invRecoverIssuing, 800); }
+}
+function invHaveBill(id) {
+    if ((billAll || []).some(x => x.id === id)) return true;
+    try { return (JSON.parse(lsGet(BILL_LS.list)) || []).some(x => x && x.id === id); } catch (e) { return false; }
+}
 function invIssuingDone(id, ok) {
     const j = invIssuingJ(); if (!j || !j.bill || j.bill.id !== id) return;
-    if (ok) { lsDel('diwanIssuing'); return; }
+    if (ok) { invIssuingClear(); return; }
     j.tries = (j.tries || 0) + 1; j.err = (window.__lastWriteErr && window.__lastWriteErr.code) || j.err || ''; try { lsSet('diwanIssuing', JSON.stringify(j)); } catch (e) { /* تجاهل */ }   // فشل: يعيد invRecoverIssuing المحاولة
 }
 async function invIssuingApply(j, force) {   // يرسل خصم الفاتورة (بنفس مفتاح العملية) ويرجع true عند النجاح
     const b = j.bill, ents = [], undo = [];
     (j.ents || []).forEach(x => {
         const p = products.find(q => String(q.id) === String(x.pid)); if (!p) return;
-        if (force || (parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
-        ents.push({ p, dq: x.dq, dl: x.dl });
+        let la = false;
+        if (force || (parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { la = true; undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
+        ents.push({ p, dq: x.dq, dl: x.dl, la });   // la=false: الأثر مطبَّق سابقاً، فلا يُعكس إن كانت العملية موجودة في السحابة
     });
     const ok = ents.length ? await saveProductsDelta(ents, { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no, retry: true }) : true;
     if (!ok) undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; });
@@ -1045,15 +1074,20 @@ async function invIssuingApply(j, force) {   // يرسل خصم الفاتورة
 async function invRecoverIssuing() {
     if (window.__invRec) return;
     const j = invIssuingJ(); if (!j || !j.bill || !j.bill.id) return;
-    if (window.__issuingInflight === j.bill.id) return;   // الإرسال الأصلي ما زال جارياً
+    if (window.__inflightIds && window.__inflightIds.has(j.bill.id)) return;   // الإرسال الأصلي ما زال جارياً
     if (!products || !products.length || typeof currentUser === 'undefined' || !currentUser || typeof saveProductsDelta !== 'function') return;   // ننتظر جاهزية الدخول والمخزن
     window.__invRec = true;
     try {
         try { if (typeof InvDB !== 'undefined' && InvDB.ready) await InvDB.ready(); } catch (e) { /* تجاهل */ }
-        const b = j.bill, have = (billAll || []).some(x => x.id === b.id);
+        const b = j.bill, have = invHaveBill(b.id);
         if ((j.tries || 0) >= 3) {   // تعذّر الإرسال مراراً (غالباً رفض صلاحيات): نوقف ونُنبّه مرة واحدة
-            lsDel('diwanIssuing');
-            if (have) { const rec = billAll.find(x => x.id === b.id); if (rec) { rec.deductFailed = true; rec.syncIssue = { kind: 'deduct', code: j.err || '', at: new Date().toISOString(), tries: j.tries || 0, ents: j.ents || [] }; saveInvoiceRecord(rec).catch(() => { /* تجاهل */ }); } }
+            invIssuingClear();
+            {   // نحفظ الفاتورة نفسها (إن لم تكن محفوظة) مع علامة الفشل حتى تظهر في تبويب «لم تُزامن» ولا تضيع
+                let rec = (billAll || []).find(x => x.id === b.id); if (!rec) { try { rec = (JSON.parse(lsGet(BILL_LS.list)) || []).find(x => x && x.id === b.id); } catch (e) { /* تجاهل */ } }
+                if (!rec) { rec = JSON.parse(JSON.stringify(b)); try { billSeqBump(b.no); } catch (e) { /* تجاهل */ } billAll = [rec].concat(billAll || []); }
+                rec.deductFailed = true; rec.syncIssue = { kind: 'deduct', code: j.err || '', at: new Date().toISOString(), tries: j.tries || 0, ents: j.ents || [] };
+                saveInvoiceRecord(rec).catch(() => { /* تجاهل */ });
+            }
             try { invSyncBadge(); } catch (e) { /* تجاهل */ }
             try {
                 const canWa = !!(window.WA && typeof WA.exportSales === 'function');
@@ -1064,7 +1098,7 @@ async function invRecoverIssuing() {
         }
         if (b.deducted && (j.ents || []).length) { const ok = await invIssuingApply(j); if (!ok) { invIssuingDone(b.id, false); window.__invRec = false; return; } }
         if (!have) { billSeqBump(b.no); await saveInvoiceRecord(b); }
-        lsDel('diwanIssuing');
+        invIssuingClear();
         try { const d = JSON.parse(lsGet(BILL_LS.draft) || 'null'); if (d && d.id === b.id) { lsSet(BILL_LS.draft, JSON.stringify(b)); if (bill && bill.id === b.id) { bill = JSON.parse(JSON.stringify(b)); if (typeof updateIssuedUI === 'function') updateIssuedUI(); } } } catch (e) { /* تجاهل */ }
         if (!have) { try { Swal.fire({ icon: 'info', title: 'اكتملت فاتورة ' + escapeHtml(b.no), text: 'كانت قد انقطعت قبل حفظها، فاستُكملت تلقائياً بدون تكرار الخصم.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); } catch (e) { /* تجاهل */ } }
     } catch (e) { /* نعيد المحاولة لاحقاً */ }

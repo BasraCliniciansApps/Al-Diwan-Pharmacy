@@ -861,19 +861,20 @@ async function syncLocalRecords(auto) {
         const ago = Date.now() - (+lsGet('diwanPushedAt') || 0);
         if (auto ? (lsGet('diwanPushedOnce') === sessionStorage.getItem('diwanSess') || ago < 12 * 3600e3) : ago < 3 * 3600e3) return 0;
     }
-    syncingLocal = true; let n = 0;
+    syncingLocal = true; let n = 0, allOk = true;
     try {
-        try { n += await pushLocalInvoices(); } catch (e) { /* القواعد */ }
+        try { n += await pushLocalInvoices(); } catch (e) { allOk = false; /* القواعد */ }
         try {
             const snap = await fsGetAllPaged('pharmacy_purchases'); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
             const hk = new Set([...have.values()].map(c => puKey(c.supplier) + '|' + puKey(c.no) + '|' + String(c.date || '')));
             for (const r of puLocalList()) { const c = have.get(r.id); if (!c && hk.has(puKey(r.supplier) + '|' + puKey(r.no) + '|' + String(r.date || ''))) continue; /* نسخة مكررة: لا تُرسل للسحابة */ if (!c || (!!r.cancelled && !c.cancelled) || String(r.editedAt || '') > String(c.editedAt || '') || (r.payments || []).length > (c.payments || []).length) { await fsSet(db.collection('pharmacy_purchases').doc(r.id), JSON.parse(JSON.stringify(r))); n++; } }
-            const ss = await db.collection('pharmacy_suppliers').limit(500).get(); const sh = new Set(); ss.forEach(d => sh.add(d.id));
+            const ss = await db.collection('pharmacy_suppliers').limit(500).get(); const sh = new Map(); ss.forEach(d => sh.set(d.id, d.data() || {}));
             let sup = []; try { sup = JSON.parse(lsGet(PU_LS.sup)) || []; } catch (e) { sup = []; }
-            for (const s of sup) if (!sh.has(s.id)) { await fsSet(db.collection('pharmacy_suppliers').doc(s.id), s); n++; }
-        } catch (e) { /* القواعد */ }
-        try { if (typeof lgSyncLocal === 'function') n += await lgSyncLocal(); } catch (e) { /* القواعد */ }
-        lsSet('diwanNeedsPush', '0');
+            for (const s of sup) { const c = sh.get(s.id); if (!c || c.name !== s.name || (c.phone || '') !== (s.phone || '') || !!c.closed !== !!s.closed) { await fsSet(db.collection('pharmacy_suppliers').doc(s.id), s); n++; } }   // المفقود أو المعدَّل
+        } catch (e) { allOk = false; /* القواعد */ }
+        try { if (typeof lgSyncLocal === 'function') n += await lgSyncLocal(); } catch (e) { allOk = false; /* القواعد */ }
+        try { if (typeof exSyncLocal === 'function') n += await exSyncLocal(); } catch (e) { allOk = false; /* القواعد */ }
+        if (allOk) lsSet('diwanNeedsPush', '0');   // لا نمسح العلامة إلا إذا نجحت كل المراحل
         lsSet('diwanPushedAt', String(Date.now()));
         try { sessionStorage.setItem('diwanSess', sessionStorage.getItem('diwanSess') || String(Date.now())); lsSet('diwanPushedOnce', sessionStorage.getItem('diwanSess')); } catch (e) { /* تجاهل */ }
     } finally { syncingLocal = false; }

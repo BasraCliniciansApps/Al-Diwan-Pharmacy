@@ -17,10 +17,18 @@ function exCats() {
 function exCatsSave(c) { lsSet(EX_CATS_LS, JSON.stringify(c)); }
 function exLocal() { try { return (JSON.parse(lsGet(EX_LS)) || []).filter(x => x && x.id); } catch (e) { return []; } }
 function exStore() { lsSet(EX_LS, JSON.stringify(exAll)); }
+// رفع المصروفات المحلية التي لم تصل السحابة (فشل متأخر أو بلا اتصال): يرفع المفقود أو الأحدث
+async function exSyncLocal() {
+    if (!cloudReady() || !navigator.onLine) return 0;
+    const snap = await db.collection('pharmacy_expenses').get(); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
+    let n = 0;
+    for (const e of exLocal()) { const c = have.get(e.id); if (!c || String(e.upd || '') > String(c.upd || '')) { await fsSet(db.collection('pharmacy_expenses').doc(e.id), e); n++; } }
+    return n;
+}
 async function exLoad() {
     const m = new Map(); exLocal().forEach(x => m.set(x.id, x));
     if (cloudReady() && navigator.onLine) {
-        try { const r1 = await cloudDelta('ex', 'pharmacy_expenses', m.size > 0, 3, 24, c => c); if (r1) r1.snap.forEach(d => { const x = d.data(); if (x && x.id) m.set(x.id, x); }); } catch (e) { /* قد لا تكون القاعدة مضافة بعد */ }
+        try { const r1 = await cloudDelta('ex', 'pharmacy_expenses', m.size > 0, 3, 24, c => c); if (r1) r1.snap.forEach(d => { const x = d.data(); if (x && x.id) { const l = m.get(x.id); if (!l || String(x.upd || x.ts || '') >= String(l.upd || l.ts || '')) m.set(x.id, x); } }); } catch (e) { /* قد لا تكون القاعدة مضافة بعد */ }   // لا نطمس تعديلاً محلياً أحدث لم يصل السحابة
     }
     exAll = [...m.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.ts || '').localeCompare(String(a.ts || '')));
     exStore();
@@ -185,7 +193,7 @@ async function exEdit(id) {
         if (exOpenFlag) exRender();   // تظهر فوراً من الذاكرة المحلية ثم تُرفع بالخلفية
         if (cloudReady()) await fsSet(db.collection('pharmacy_expenses').doc(rec.id), rec);
         h.ok('تم الحفظ');
-    } catch (e) { h.fail('حُفظ على هذا الجهاز فقط', 'أضف قاعدة pharmacy_expenses إلى قواعد Firestore. ' + (e.message || '')); }
+    } catch (e) { lsSet('diwanNeedsPush', '1'); h.fail('حُفظ على هذا الجهاز فقط', 'أضف قاعدة pharmacy_expenses إلى قواعد Firestore. ' + (e.message || '')); }
     if (exOpenFlag) exRender();
 }
 async function exDel(id) {

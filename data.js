@@ -332,6 +332,7 @@ function asyncWriteFailed(e) {
     if (isQuotaErr(e)) { syncErrMsg = ''; syncRefresh(); try { Swal.fire({ icon: 'info', title: 'الحصة المجانية منتهية', text: QUOTA_MSG, confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); } catch (x) { /* تجاهل */ } return; }
     if (isTimeoutErr(e)) { syncErrMsg = ''; syncRefresh(); try { Swal.fire({ icon: 'info', title: QUEUED_MSG, toast: true, position: 'bottom', showConfirmButton: false, timer: 3500 }); } catch (x) { /* تجاهل */ } return; }
     syncErrMsg = (e && e.message) || 'فشل الكتابة'; syncRefresh();
+    try { localStorage.setItem('diwanNeedsPush', '1'); } catch (x) { /* تجاهل */ }   // رفض متأخر: تُعاد مقارنة السجلات المحلية ورفع ما لم يصل
     try { Swal.fire({ icon: 'error', title: 'تعذّر إرسال بعض التغييرات للسحابة', text: syncErrMsg, confirmButtonColor: '#0f1c38' }); } catch (x) { /* تجاهل */ }
 }
 // ننتظر تأكيد السحابة إن كان الاتصال سريعاً، وإلا نعتبرها «في الطابور» ونكمل بدون تعليق الشاشة
@@ -3300,7 +3301,7 @@ async function saveProductsDelta(entries, op) {
     try {
         let useMoves = !!(op && op.key && F);
         try { const off = +localStorage.getItem('diwanMovesOff') || 0; if (off && Date.now() - off < 3600000) useMoves = false; } catch (e) { /* تجاهل */ }
-        const nChunks = Math.ceil(entries.length / 15);
+        const nChunks = Math.ceil(entries.length / 15), commits = [];
         const cpm = new Map((cloudPub || []).map(d => [String(d.id), d]));   // آخر نسخة عامة للمواد من السحابة (أساس المقارنة)
         if (useMoves && !op.gen) {   // (المفتاح المُولَّد حديثاً لا يمكن أن يكون موجوداً فنتخطى الفحص) نسخة firebase compat لا تدعم batch.create: نتحقق من وجود سجل العملية قبل الكتابة (المدير فقط يقرأ السجل، وغيره يتخطى الفحص)
             try { const d0 = await Promise.race([db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#0' : '')).get(), new Promise(res => setTimeout(() => res(null), 2000))]); if (d0 && d0.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; throw ae; } }
@@ -3356,18 +3357,19 @@ async function saveProductsDelta(entries, op) {
             if (withMove) batch.set(db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#' + (i / 15) : '')), { key: op.key, kind: op.kind || '', inv: op.inv || '', no: op.no || '', by: userName || (userRole === 'owner' ? 'المدير' : ''), uid: currentUser.uid, ts: new Date().toISOString(), lines: slice.map(e => ({ p: e.p.id, dq: e.dq || 0, dl: e.dl || 0, q: parseInt(e.p.qty) || 0, l: parseInt(e.p.loose) || 0, countedQty: parseInt(e.p.qty) || 0, systemQtyAtCount: (parseInt(e.p.qty) || 0) - (e.dq || 0) })) });
             return batch;
             };
-            try { await fsCommit(build(useMoves)); }
+            try { const _b1 = build(useMoves), _p1 = _b1.commit(); await fsWrite(_p1); commits.push(_p1); }
             catch (e1) {
                 if (useMoves && e1 && e1.code === 'permission-denied') {
                     // رفض الإذن قد يعني أن الحركة موجودة أصلاً (القواعد تمنع تعديلها): تحقق قبل أن نكتب بلا سجل حتى لا يتضاعف الخصم
                     let _known = false;
                     try { const d1 = await db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#' + (i / 15) : '')).get(); _known = true; if (d1 && d1.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; throw ae; } } catch (e2) { if (e2 && e2.code === 'already-exists') throw e2; }
                     if (op.retry && !_known) throw e1;   // إعادة إرسال لا نستطيع التحقق فيها من وجود العملية (البائع لا يقرأ حركات المخزون): لا نكتب بلا سجل حتى لا يتضاعف الخصم
-                    useMoves = false; try { localStorage.setItem('diwanMovesOff', String(Date.now())); } catch (x) { /* تجاهل */ } await fsCommit(build(false)); }   // قواعد حركات المخزون لم تُنشر بعد: نكمل بدونها
+                    useMoves = false; try { localStorage.setItem('diwanMovesOff', String(Date.now())); } catch (x) { /* تجاهل */ } const _p2 = build(false).commit(); await fsWrite(_p2); commits.push(_p2); }   // قواعد حركات المخزون لم تُنشر بعد: نكمل بدونها
                 else throw e1;
             }
             progTick(Math.min(i + 15, entries.length), entries.length, 'حُفظ ' + fmtNum(Math.min(i + 15, entries.length)) + ' من ' + fmtNum(entries.length));
         }
+        if (op) op.committed = Promise.all(commits);   // يتحقق عند تأكيد الخادم فعلاً (قد يتأخر بلا اتصال): تستعمله الفاتورة لتأخير مسح دفتر الإصدار
         syncStockLocal(entries.map(e => e.p));
         setSyncText('☁️ تم الحفظ');
         Prog.end(PO, 'ok', 'تم حفظ ' + fmtNum(entries.length) + ' مادة');
@@ -3377,7 +3379,7 @@ async function saveProductsDelta(entries, op) {
         Prog.end(PO, 'quiet');
         setSyncText('❌ فشل الحفظ');
         if (op && err && err.code === 'already-exists') {   // هذه العملية سُجّلت سابقاً: لا نكررها، ونلغي أثرها المحلي ليتطابق مع السحابة
-            entries.forEach(e => { e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); });
+            entries.forEach(e => { if (e.la === false) return; e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); });   // la=false: الأثر المحلي لم يُطبَّق من المستدعي (تعافٍ) فلا يُعكس
             saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; return true;
         }
         const code = err && err.code || '';
