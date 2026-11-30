@@ -78,7 +78,11 @@
             let n = 0;
             snap.docChanges().forEach(ch => {
                 const id = String(ch.doc.id); if (id.charAt(0) === '_') return;
-                if (ch.type === 'removed') { delete target[id]; if (kind === 'pub') delete stampMs[id]; n++; return; }
+                if (ch.type === 'removed') {
+                    // خروج المستند من الاستعلام بسبب كتابة محلية معلّقة (ختم _su ينتظر الخادم) ليس حذفاً: الحذف الحقيقي يصل عبر pharmacy_tomb
+                    if ((ch.doc.metadata && ch.doc.metadata.hasPendingWrites) || (snap.metadata && snap.metadata.hasPendingWrites)) return;
+                    delete target[id]; if (kind === 'pub') delete stampMs[id]; n++; return;
+                }
                 const d = ch.doc.data() || {}, t = tsMs(d._su);
                 target[id] = strip(d); n++;
                 if (t) { if (t > cur[kind]) cur[kind] = t; if (kind === 'pub') stampMs[id] = t; }
