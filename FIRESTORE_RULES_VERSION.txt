@@ -1,0 +1,4 @@
+firestore.rules المنشورة بلوحة Firebase = هذا الملف (R2)
+الرقم: R2
+التاريخ: 2026-11-30
+التغيير عن R1: pharmacy_moves: get لأي حساب مفعّل، list للمدير فقط
