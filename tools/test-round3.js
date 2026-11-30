@@ -13,13 +13,12 @@ const { chromium } = require('playwright');
     let title = ''; window.Swal.fire = async o => { title += ' | ' + (o && o.title || ''); return { isConfirmed: true }; };
     window.requireOnline = () => true; window.bkRefresh = async () => { }; window.pushToCloud = async () => { }; window.downloadFile = async () => { };
     const nm = P.name; await applyBackupData({ app: 'diwan-pharmacy', version: 2, full: true, scope: 'full', exportedAt: new Date().toISOString(), products: [Object.assign({}, P, { name: nm + ' X' })] });
-    out.refusedWhenNoCloud = /لم تُحمَّل/.test(title) && products[0].name === nm;
+    out.refusedWhenNoCloud = /غير محمّلة/.test(title) && products[0].name === nm;
     db = realDb;
     // N2: pending => 'pending'
     const R = { id: 999331, name: 'PendMed', price: 1, qty: 5, loose: 0, barcodes: [] }; products.push(R);
-    window.saveProductsDelta = async (ents, op) => { window.__opPending = true; return true; };
+    window.saveProductsDelta = async (ents, op) => { op.pending = true; return true; };
     out.n2Pending = (await invIssuingApply({ bill: { id: 'pb', no: '1' }, ents: [{ pid: 999331, dq: -1, dl: 0, tq: 4, tl: 0 }] }, true)) === 'pending';
-    window.__opPending = false;
     // N3: تخطّي المفقود: يحدّث الموجود فقط
     lsSet('diwanExpenses', JSON.stringify([{ id: 'e1', amount: 9, upd: '2026-11-01' }]));
     const inc = [{ id: 'e1', amount: 11, upd: '2026-11-20' }, { id: 'e2', amount: 7, upd: '2026-11-02' }];

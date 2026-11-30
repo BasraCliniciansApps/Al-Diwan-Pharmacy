@@ -55,6 +55,7 @@ function buildFullBackup() {
         trash: lsJson(LS_TRASH, []),
         invoiceSettings: bkInvExtras(),
         doseRules: (function () { try { return JSON.parse(lsGet('diwanDoseRules') || 'null'); } catch (e) { return null; } })(),
+        limited: [['invoices', 300, 'الفواتير'], ['purchases', 1000, 'الوارد'], ['ledger', 3000, 'السجل المالي']].filter(x => ((x[0] === 'invoices' ? (typeof billAll !== 'undefined' ? billAll : []) : x[0] === 'purchases' ? (typeof puAll !== 'undefined' ? puAll : []) : (typeof lgAll !== 'undefined' ? lgAll : [])).length) >= x[1]).map(x => x[2]),   // مجموعات بلغت حدّ التحميل: قد تكون الأقدم خارج النسخة
         counts: { products: products.length, purchases: (typeof puAll !== 'undefined' ? puAll : []).length, suppliers: (typeof puSuppliers !== 'undefined' ? puSuppliers : []).length, invoices: (typeof billAll !== 'undefined' ? billAll : []).length, ledger: (typeof lgAll !== 'undefined' ? lgAll : []).length }
     });
 }
@@ -71,7 +72,7 @@ async function exportFullBackup() {
         await downloadFile(`diwan-full-backup-${todayStamp()}.json`, JSON.stringify(data), 'application/json');
         lsPut(BK_LS, Date.now());
         bkRenderReminder();
-        h.ok('النسخة جاهزة — ' + bkCountsLine(data.counts));
+        h.ok('النسخة جاهزة — ' + bkCountsLine(data.counts) + (data.limited && data.limited.length ? ' — تنبيه: بلغ حدّ التحميل في ' + data.limited.join('، ') + '، فقد لا تشمل النسخة السجلات الأقدم' : ''));
     } catch (e) { h.fail('تعذر إنشاء النسخة', e.message || String(e)); }
 }
 
@@ -99,7 +100,23 @@ function bkPlan(data) {   // لكل مجموعة: ما سيُضاف وما سي�
         return { c, total: arr.length, add, upd, keep };
     });
 }
+async function bkDropCloudExisting(plan) {   // سجل غير موجود محلياً قد يكون في السحابة (التحميل المحلي محدود): لا نكتب فوقه
+    if (!cloudReady() || !navigator.onLine) return 0;
+    let skipped = 0;
+    for (const p of plan) {
+        if (!p.add.length) continue;
+        const keep = [];
+        for (let i = 0; i < p.add.length; i += 20) {
+            const part = p.add.slice(i, i + 20);
+            const ex = await Promise.all(part.map(x => db.collection(p.c.coll).doc(String(x.id)).get().then(d => d.exists, () => null)));
+            part.forEach((x, k) => { if (ex[k] === true) skipped++; else keep.push(x); });   // فشل القراءة (null) يُعامل كغير موجود
+        }
+        p.add = keep;
+    }
+    return skipped;
+}
 async function bkApplyPlan(plan) {
+    try { window.__bkSkippedCloud = await bkDropCloudExisting(plan); } catch (e) { window.__bkSkippedCloud = 0; }
     const totalItems = plan.reduce((s, p) => s + p.add.length + p.upd.length, 0); let doneItems = 0;
     for (const p of plan) {
         const items = p.add.concat(p.upd); if (!items.length) continue;
@@ -206,7 +223,9 @@ async function bkRestoreRest(data) {
     bkApplyExtras(data);
     let v3 = ''; try { v3 = await bkApplyV3(data, addMissing); } catch (e) { /* تجاهل */ }
     const tr = (data.cloudExtras && data.cloudExtras.truncated) || [];
-    return (v3 ? 'إضافات النسخة: ' + v3 + '\n' : '') + (tr.length ? 'تنبيه: بلغت قراءة ' + tr.map(x => x.replace('pharmacy_', '')).join('، ') + ' حدّها عند التصدير فقد لا تكون كاملة.\n' : '') + plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
+    const lim = data.limited || [];
+    const sk = window.__bkSkippedCloud || 0;
+    return (v3 ? 'إضافات النسخة: ' + v3 + '\n' : '') + (tr.length ? 'تنبيه: بلغت قراءة ' + tr.map(x => x.replace('pharmacy_', '')).join('، ') + ' حدّها عند التصدير فقد لا تكون كاملة.\n' : '') + (sk ? 'تُرك ' + sk + ' سجلاً لأنه موجود في السحابة أصلاً (قد يكون أحدث).\n' : '') + (lim.length ? 'تنبيه: بلغ حدّ التحميل في ' + lim.join('، ') + ' عند التصدير، فقد لا تحتوي النسخة السجلات الأقدم.\n' : '') + plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
 }
 function bkPreviewHtml(data) {
     if (!data || data.version < 2) return '';

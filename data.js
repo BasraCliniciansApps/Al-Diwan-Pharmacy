@@ -3269,7 +3269,7 @@ function pubDiff(pub, base, F) {   // الحقول التي تغيّرت عن ن
     return fields.length ? { data, fields } : null;
 }
 async function saveProductsDelta(entries, op) {
-    window.__opAlready = false; window.__opPending = false;
+    window.__opAlready = false;
     entries = (entries || []).filter(Boolean);
     // جرد أو ضبط كمية يدوي (بلا مفتاح): نعطيه مفتاح حركة حقيقياً فيُسجَّل في pharmacy_moves بالدفعة نفسها ويتشاركه الملف والسحابة (للأمام فقط)
     const op0 = op;
@@ -3381,7 +3381,7 @@ async function saveProductsDelta(entries, op) {
         setSyncText('❌ فشل الحفظ');
         if (op && err && err.code === 'already-exists') {   // هذه العملية سُجّلت سابقاً: لا نكررها، ونلغي أثرها المحلي ليتطابق مع السحابة
             entries.forEach(e => { if (e.la === false) return; e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); });   // la=false: الأثر المحلي لم يُطبَّق من المستدعي (تعافٍ) فلا يُعكس
-            saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; window.__opPending = !!err.pending; return true;
+            saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; if (op) op.pending = !!err.pending; return true;
         }
         const code = err && err.code || '';
         window.__lastWriteErr = { code: code || (err && err.message) || 'error', at: Date.now() };   // لسبب الفشل في تبويب «لم تُزامن»
@@ -3600,7 +3600,7 @@ function buildBackupObject() {
         app: 'diwan-pharmacy',
         version: 1,
         exportedAt: trustedISO(),   // ساعة موثوقة (مصحّحة بفرق الخادم) لتُقارَن بحركات المخزون
-        movesWm: (window.__bkCloud && (window.__bkCloud.moves || []).reduce((m, x) => { const t = String((x.data && x.data.ts) || ''); return t > m ? t : m; }, '')) || '',   // أحدث حركة مضمَّنة: تبدأ الإعادة بعدها
+        movesWm: (window.__bkCloud && (Date.now() - Date.parse(window.__bkCloud.at || 0)) < 8000 && (window.__bkCloud.moves || []).reduce((m, x) => { const t = String((x.data && x.data.ts) || ''); return t > m ? t : m; }, '')) || '',   // أحدث حركة مضمَّنة (تُعتمد فقط إن كانت قراءة السحابة حديثة، وإلا يُستعمل exportedAt حتى لا يُخصم المبيع مرتين)
         departments,
         subCategories,
         deptSubs,
@@ -3743,6 +3743,7 @@ async function bkPushInfoOnly(list, PH, existingIds) {
     }
 }
 async function applyBackupData(data) {
+    window.__cloudEmptyOk = false;
     let PH = null;
     try {
         if (!currentUser) {
@@ -3788,7 +3789,13 @@ async function applyBackupData(data) {
             cancelButtonText: 'إلغاء'
         });
         if (!ok.isConfirmed && !ok.isDenied) return;
-        if (!isImp && products.length && !(cloudPub && cloudPub.length)) { await Swal.fire({ icon: 'warning', title: 'أصناف السحابة لم تُحمَّل بعد', text: 'انتظر اكتمال تحميل الأصناف من السحابة (أو اتصل بالإنترنت) ثم أعد الاسترجاع، حتى لا تُكتب بيانات قديمة فوق الحالية.', confirmButtonColor: '#0f1c38' }); return; }
+        if (!isImp && products.length && !(cloudPub && cloudPub.length)) {
+            const chk = await Swal.fire({ icon: 'warning', title: 'أصناف السحابة غير محمّلة', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">لم تُحمَّل أصناف السحابة أو أنها فارغة. إن كان الاتصال سليماً وانتظرت التحميل فيمكن التحقق من الخادم مباشرة. إن تبيّن أن السحابة فارغة فعلاً فسيُسمح بالاسترجاع لإعادة بناء الأصناف.</div>', showCancelButton: true, confirmButtonText: 'تحقق من الخادم', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', reverseButtons: true });
+            if (!chk.isConfirmed) return;
+            let empty = false; try { const sn = await db.collection('pharmacy_products').limit(1).get({ source: 'server' }); empty = sn.empty; } catch (e) { /* لا نتابع عند تعذر التحقق */ }
+            if (empty) window.__cloudEmptyOk = true;
+            if (!empty) { await Swal.fire({ icon: 'info', title: 'لا يمكن المتابعة', text: 'تعذر التحقق من خلو السحابة، أو أن فيها أصنافاً لم تُحمَّل بعد. أعد المحاولة بعد اكتمال التحميل.', confirmButtonColor: '#0f1c38' }); return; }
+        }
         const stockMode = !isImp && ok.isDenied;   // true = استرجاع المخزون والكلفة من النسخة
         if (stockMode) {
             if (data.scope === 'partial') { await Swal.fire({ icon: 'error', title: 'هذه النسخة جزئية', text: 'صُدِّرت من حساب بلا صلاحية كاملة، فلا تصلح لاسترجاع المخزون. استعمل خيار «بيانات الأصناف والأسعار».', confirmButtonColor: '#0f1c38' }); return; }
@@ -3849,14 +3856,14 @@ async function applyBackupData(data) {
                 await Swal.fire({ icon: 'error', title: 'لم يُحفظ الاستيراد', text: 'لم تُحفظ الأصناف في السحابة، ولم يتغير شيء في أصنافك. أرسل نص الخطأ الظاهر قبل هذه النافذة.', confirmButtonColor: '#0f1c38' });
                 return;
             }
-        } else if (!stockMode) { PH.span(12, 70); await pushToCloud(true, true); await bkPushInfoOnly(data.products, PH, existingIds); }   // معلومات وأسعار: حقول الصنف العامة فقط، لا يُكتب المخزون ولا الكلفة إطلاقاً
+        } else if (!stockMode) { PH.span(12, 70); await pushToCloud(true, true); await bkPushInfoOnly(data.products, PH, window.__cloudEmptyOk ? null : existingIds); }   // معلومات وأسعار: حقول الصنف العامة فقط، لا يُكتب المخزون ولا الكلفة إطلاقاً
         else { PH.span(12, 70); await pushToCloud(false, true); try { syncStockLocal(products); } catch (e) { /* تجاهل */ } }
         let restRep = '';
         PH.span(70, 98);
         if (typeof bkRestoreRest === 'function') restRep = await bkRestoreRest(data);
         renderAll();
-        if (replayed) { try { await Swal.fire({ icon: 'info', title: 'راجع الدفعات وتواريخ الصلاحية', text: 'أُعيدت حركات ' + replayed + ' صنف على الكميات فقط، فقد لا تطابق الدفعات وتواريخ الصلاحية الكمية الكلية. راجعها (من الجرد) للأصناف المتأثرة.', confirmButtonColor: '#0f1c38' }); } catch (e) { /* تجاهل */ } }
-        PH.ok((isImp ? 'تم الاستيراد' : 'تم الاسترجاع') + ' — ' + fmtNum(data.products.length) + ' صنف' + (replayed ? ' + ' + fmtNum(replayed) + ' صنف أُعيدت حركاته' : ''));
+        if (replayed) { try { await Swal.fire({ icon: 'info', title: 'راجع الدفعات وتواريخ الصلاحية', text: 'أُعيدت حركات المخزون على الكميات الكلية فقط، لعدد ' + replayed + ' صنف. قد لا تطابق الدفعات وتواريخ الصلاحية الكمية الكلية، فراجعها من الجرد للأصناف المتأثرة.', confirmButtonColor: '#0f1c38' }); } catch (e) { /* تجاهل */ } }
+        PH.ok((isImp ? 'تم الاستيراد' : 'تم الاسترجاع') + ' — ' + fmtNum(data.products.length) + ' صنف' + (replayed ? ' + ' + fmtNum(replayed) + ' صنف أُعيد تطبيق حركاته' : ''));
         Swal.fire({ icon: 'success', title: isImp ? 'تم الاستيراد' : 'تم الاسترجاع', text: `${data.products.length} صنف` + (restRep ? '\n' + restRep : ''), confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' });
     } catch (err) {
         if (PH) PH.fail('تعذر الاسترجاع', err.message || String(err));
@@ -4937,7 +4944,7 @@ async function openCloudBackupsModal() {
             <button type="button" class="sec-btn sec-ic" aria-label="تنزيل" onclick="downloadCloudBackup(${i})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></button></div>
         </div>`).join('');
     const _bkErr = (function () { try { return localStorage.getItem('diwanCloudBkErr') || ''; } catch (e) { return ''; } })();
-    const html = `${_bkErr ? '<div class="sec-empty" style="color:#b91c1c">فشلت آخر نسخة سحابية: ' + escapeHtml(_bkErr) + '</div>' : ''}<div class="sec-list">${rows || '<div class="sec-empty">لا توجد نسخ بعد. تُنشأ تلقائياً كل ${AUTO_BACKUP_DAYS} أيام عند دخولك.</div>'}</div>
+    const html = `${_bkErr ? '<div class="sec-empty" style="color:#b91c1c">فشلت آخر نسخة سحابية: ' + escapeHtml(_bkErr) + '</div>' : ''}<div class="sec-list">${rows || '<div class="sec-empty">لا توجد نسخ بعد. تُنشأ تلقائياً كل ' + AUTO_BACKUP_DAYS + ' أيام عند دخولك.</div>'}</div>
                <button type="button" class="icon-btn primary-btn sec-wide" onclick="backupNowCloud()">+ نسخة الآن</button>`;
     if (typeof shScreen === 'function' && shScreen('cloudScr', 'النسخ السحابية', html)) return;
     Swal.fire({ title: '☁️ النسخ السحابية', html, confirmButtonText: 'إغلاق', confirmButtonColor: '#0f1c38' });
