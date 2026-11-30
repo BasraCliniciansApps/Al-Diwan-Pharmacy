@@ -697,9 +697,10 @@ async function cancelInvoice(target) {
             } else p.qty = (parseInt(p.qty) || 0) + l.n;
             if (l.exp !== undefined && !l.over && (p.bt || !getBatches(p).some(x => x.legacy))) p._badd = (p._badd || []).concat([{ e: l.exp, pr: l.pr, q: l.unit === 'part' ? 0 : l.n, l: l.unit === 'part' ? l.n : 0 }]);
         });
-        const ok = await saveProductsDelta([...touched.values()].map(e => ({ p: e.p, dq: (parseInt(e.p.qty) || 0) - e.from.qty, dl: (parseInt(e.p.loose) || 0) - e.from.loose })), { key: b.id + ':cancel', kind: 'cancel', inv: b.id, no: b.no });
+        const _cop = { key: b.id + ':cancel', kind: 'cancel', inv: b.id, no: b.no };
+        const ok = await saveProductsDelta([...touched.values()].map(e => ({ p: e.p, dq: (parseInt(e.p.qty) || 0) - e.from.qty, dl: (parseInt(e.p.loose) || 0) - e.from.loose })), _cop);
         if (!ok) { touched.forEach(e => { e.p.qty = e.from.qty; e.p.loose = e.from.loose; delete e.p._badd; }); renderAll(); return; }
-        if (window.__opAlready) { touched.forEach(e => { delete e.p._badd; }); renderAll(); Swal.fire({ icon: 'info', title: 'أُرجعت كميات هذه الفاتورة مسبقاً', text: 'لن تتكرر الكميات في المخزن.', confirmButtonColor: '#0f1c38' }); }
+        if (_cop.already) { touched.forEach(e => { delete e.p._badd; }); renderAll(); Swal.fire({ icon: 'info', title: 'أُرجعت كميات هذه الفاتورة مسبقاً', text: 'لن تتكرر الكميات في المخزن.', confirmButtonColor: '#0f1c38' }); }
         else touched.forEach(e => logAction('qty', e.p, [{ f: 'الكمية (إلغاء فاتورة ' + b.no + ')', from: stockTxt(e.p, e.from), to: stockTxt(e.p, { qty: parseInt(e.p.qty) || 0, loose: parseInt(e.p.loose) || 0 }) }]));
         renderAll();
     }
@@ -1071,7 +1072,7 @@ async function invIssuingApply(j, force) {   // يرسل خصم الفاتورة
     let ok = ents.length ? await saveProductsDelta(ents, _op) : true;
     if (ok && ents.length && _op.pending) return 'pending';   // العملية موجودة في الطابور المحلي فقط: لم تُؤكَّد من الخادم بعد
     if (!ok) undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; });
-    if (ok && ents.length && _op.committed && !window.__opAlready) {   // لا نعتبرها ناجحة عند القبول المحلي فقط: ننتظر تأكيد الخادم (مهلة 20 ثانية، وبعدها تبقى «معلّقة» ويُكمل الدفتر لاحقاً)
+    if (ok && ents.length && _op.committed && !_op.already) {   // لا نعتبرها ناجحة عند القبول المحلي فقط: ننتظر تأكيد الخادم (مهلة 20 ثانية، وبعدها تبقى «معلّقة» ويُكمل الدفتر لاحقاً)
         const c = await Promise.race([Promise.resolve(_op.committed).then(() => 'ok', () => 'rej'), new Promise(r => setTimeout(() => r('pending'), 20000))]);
         if (c === 'rej') { ok = false; undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; }); }
         else if (c === 'pending') return 'pending';

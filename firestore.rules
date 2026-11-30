@@ -79,7 +79,15 @@ service cloud.firestore {
       // get بالمعرّف لأي حساب مفعّل (للتحقق من تسجيل العملية عند إعادة الإرسال)، والقائمة الكاملة للمدير فقط
       allow get: if isOwner() || isStaff();
       allow list: if isOwner();
-      allow create: if isOwner() || isStaff();
+      // الإنشاء: حقول محددة فقط، ومعرّف المستند يطابق مفتاح العملية (مع لاحقة #رقم للدفعات)، وسطور الحركة ≤ 15، والموظف يسجّل باسمه (المدير معفى لأن الاسترجاع يعيد حركات الغير)
+      allow create: if (isOwner() || isStaff())
+                    && request.resource.data.keys().hasOnly(['key', 'kind', 'inv', 'no', 'by', 'uid', 'ts', 'lines'])
+                    && request.resource.data.key is string
+                    && id.split('#')[0] == request.resource.data.key
+                    && request.resource.data.ts is string
+                    && request.resource.data.lines is list
+                    && request.resource.data.lines.size() <= 15
+                    && (isOwner() || request.resource.data.uid == request.auth.uid);
       allow update: if false;
       allow delete: if isOwner();
     }

@@ -386,7 +386,7 @@
         const o = c.op && c.op.key ? { key: c.op.key, kind: c.op.kind, inv: c.op.inv, no: c.op.no } : null;
         const ok = await saveProductsDelta(entries, o);
         if (!ok) { undo.forEach(u => { u.p.qty = u.q0; u.p.loose = u.l0; delete u.p._badd; }); throw new Error('تعذّر حفظ حركة المخزون'); }
-        if (window.__opAlready) { rep.already++; return true; }
+        if (o && o.already) { rep.already++; return true; }
         try { entries.forEach((e, i) => { logAction('qty', e.p, [{ f: 'الكمية (استيراد واتساب' + (c.op && c.op.no ? ' · ' + c.op.no : '') + ')', from: stockTxt(e.p, { qty: undo[i].q0, loose: undo[i].l0 }), to: stockTxt(e.p, { qty: e.p.qty, loose: e.p.loose }) }]); }); } catch (e) { /* تجاهل */ }
         return true;
     }

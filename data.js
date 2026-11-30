@@ -3269,7 +3269,7 @@ function pubDiff(pub, base, F) {   // الحقول التي تغيّرت عن ن
     return fields.length ? { data, fields } : null;
 }
 async function saveProductsDelta(entries, op) {
-    window.__opAlready = false;
+    window.__opAlready = false; if (op) op.already = false;
     entries = (entries || []).filter(Boolean);
     // جرد أو ضبط كمية يدوي (بلا مفتاح): نعطيه مفتاح حركة حقيقياً فيُسجَّل في pharmacy_moves بالدفعة نفسها ويتشاركه الملف والسحابة (للأمام فقط)
     const op0 = op;
@@ -3287,7 +3287,7 @@ async function saveProductsDelta(entries, op) {
         // وإن كان مفتاحها مسجلاً في السحابة فهي وصلت أصلاً مع بيانات السحابة فتُتخطى ولا تتضاعف
         let inCloud = false;
         if (op && op.key && !op.gen && db && navigator.onLine) { try { const d = await Promise.race([db.collection('pharmacy_moves').doc(op.key + (entries.length > 15 ? '#0' : '')).get(), new Promise(res => setTimeout(() => res(null), 3000))]); inCloud = !!(d && d.exists); } catch (e) { /* تعذّرت القراءة: نطبّق محلياً */ } }
-        if (inCloud) { entries.forEach(e => { e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); }); window.__opAlready = true; }
+        if (inCloud) { entries.forEach(e => { e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); }); window.__opAlready = true; if (op) op.already = true; }
         saveLocal(); try { syncStockLocal(entries.map(e => e.p)); } catch (e) { /* تجاهل */ }
         return true;
     }
@@ -3302,13 +3302,21 @@ async function saveProductsDelta(entries, op) {
     try {
         let useMoves = !!(op && op.key && F);
         try { const off = +localStorage.getItem('diwanMovesOff') || 0; if (off && Date.now() - off < 3600000) useMoves = false; } catch (e) { /* تجاهل */ }
-        const nChunks = Math.ceil(entries.length / 15), commits = [];
+        const nChunks = Math.ceil(entries.length / 15), commits = [], doneSlices = new Set(); let pendSlices = false;
         const cpm = new Map((cloudPub || []).map(d => [String(d.id), d]));   // آخر نسخة عامة للمواد من السحابة (أساس المقارنة)
         if (useMoves && !op.gen) {   // (المفتاح المُولَّد حديثاً لا يمكن أن يكون موجوداً فنتخطى الفحص) نسخة firebase compat لا تدعم batch.create: نتحقق من وجود سجل العملية قبل الكتابة (المدير فقط يقرأ السجل، وغيره يتخطى الفحص)
-            try { const d0 = await Promise.race([db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#0' : '')).get(), new Promise(res => setTimeout(() => res(null), 2000))]); if (d0 && d0.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; ae.pending = !!(d0.metadata && d0.metadata.hasPendingWrites); throw ae; } }   // pending: السجل موجود في الطابور المحلي فقط (إرسالنا الأصلي لم يُؤكَّد بعد)
+            try {   // نفحص كل شريحة بمفتاحها: شريحة سُجّلت سابقاً لا تُكرَّر، وشريحة لم تُسجَّل (فشل جزئي سابق) تُكمَّل
+                const ids = []; for (let k = 0; k < nChunks; k++) ids.push(op.key + (nChunks > 1 ? '#' + k : ''));
+                const rs = await Promise.all(ids.map(id => Promise.race([db.collection('pharmacy_moves').doc(id).get(), new Promise(res => setTimeout(() => res(null), 2000))]).catch(() => null)));
+                rs.forEach((d0, k) => { if (d0 && d0.exists) { doneSlices.add(k); if (d0.metadata && d0.metadata.hasPendingWrites) pendSlices = true; } });
+                if (doneSlices.size === nChunks) { const ae = new Error('already-exists'); ae.code = 'already-exists'; ae.pending = pendSlices; throw ae; }   // pending: السجل موجود في الطابور المحلي فقط (إرسالنا الأصلي لم يُؤكَّد بعد)
+                if (doneSlices.size) entries.forEach((e, n) => { if (doneSlices.has(Math.floor(n / 15)) && e.la !== false) { e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); } });   // أثر الشرائح المسجَّلة سابقاً يُلغى محلياً (موجود في السحابة)
+                if (doneSlices.size) saveLocal();
+            }
             catch (e0) { if (e0 && e0.code === 'already-exists') throw e0; }
         }
         for (let i = 0; i < entries.length; i += 15) {
+            if (doneSlices.has(i / 15)) continue;   // هذه الشريحة مسجّلة في السحابة
             const slice = entries.slice(i, i + 15);
             const build = (withMove) => {
             const batch = db.batch();
@@ -3381,7 +3389,7 @@ async function saveProductsDelta(entries, op) {
         setSyncText('❌ فشل الحفظ');
         if (op && err && err.code === 'already-exists') {   // هذه العملية سُجّلت سابقاً: لا نكررها، ونلغي أثرها المحلي ليتطابق مع السحابة
             entries.forEach(e => { if (e.la === false) return; e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); });   // la=false: الأثر المحلي لم يُطبَّق من المستدعي (تعافٍ) فلا يُعكس
-            saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; if (op) op.pending = !!err.pending; return true;
+            saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; if (op) op.already = true; if (op) op.pending = !!err.pending; return true;
         }
         const code = err && err.code || '';
         window.__lastWriteErr = { code: code || (err && err.message) || 'error', at: Date.now() };   // لسبب الفشل في تبويب «لم تُزامن»
@@ -3743,7 +3751,6 @@ async function bkPushInfoOnly(list, PH, existingIds) {
     }
 }
 async function applyBackupData(data) {
-    window.__cloudEmptyOk = false;
     let PH = null;
     try {
         if (!currentUser) {
@@ -3789,12 +3796,12 @@ async function applyBackupData(data) {
             cancelButtonText: 'إلغاء'
         });
         if (!ok.isConfirmed && !ok.isDenied) return;
-        if (!isImp && products.length && !(cloudPub && cloudPub.length)) {
-            const chk = await Swal.fire({ icon: 'warning', title: 'أصناف السحابة غير محمّلة', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">لم تُحمَّل أصناف السحابة أو أنها فارغة. إن كان الاتصال سليماً وانتظرت التحميل فيمكن التحقق من الخادم مباشرة. إن تبيّن أن السحابة فارغة فعلاً فسيُسمح بالاسترجاع لإعادة بناء الأصناف.</div>', showCancelButton: true, confirmButtonText: 'تحقق من الخادم', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', reverseButtons: true });
+        if (!isImp && !(cloudPub && cloudPub.length)) {   // أصناف السحابة غير محمّلة: نتحقق من الخادم مباشرة (حتى لو كان الجهاز نفسه فارغاً)
+            const chk = await Swal.fire({ icon: 'warning', title: 'أصناف السحابة غير محمّلة', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">لم تُحمَّل أصناف السحابة أو أنها فارغة. يمكن التحقق من الخادم مباشرة قبل المتابعة حتى لا تُكتب بيانات قديمة فوق الحالية.</div>', showCancelButton: true, confirmButtonText: 'تحقق من الخادم', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', reverseButtons: true });
             if (!chk.isConfirmed) return;
             let empty = false; try { const sn = await db.collection('pharmacy_products').limit(1).get({ source: 'server' }); empty = sn.empty; } catch (e) { /* لا نتابع عند تعذر التحقق */ }
-            if (empty) window.__cloudEmptyOk = true;
             if (!empty) { await Swal.fire({ icon: 'info', title: 'لا يمكن المتابعة', text: 'تعذر التحقق من خلو السحابة، أو أن فيها أصنافاً لم تُحمَّل بعد. أعد المحاولة بعد اكتمال التحميل.', confirmButtonColor: '#0f1c38' }); return; }
+            if (!ok.isDenied) { await Swal.fire({ icon: 'info', title: 'السحابة فارغة', text: 'السحابة خالية من الأصناف، ولا تكفي نسخة «الأصناف والأسعار» لإعادة بنائها لأنها لا تكتب المخزون من الملف. اختر «استرجاع كامل مع المخزون».', confirmButtonColor: '#0f1c38' }); return; }
         }
         const stockMode = !isImp && ok.isDenied;   // true = استرجاع المخزون والكلفة من النسخة
         if (stockMode) {
@@ -3856,7 +3863,7 @@ async function applyBackupData(data) {
                 await Swal.fire({ icon: 'error', title: 'لم يُحفظ الاستيراد', text: 'لم تُحفظ الأصناف في السحابة، ولم يتغير شيء في أصنافك. أرسل نص الخطأ الظاهر قبل هذه النافذة.', confirmButtonColor: '#0f1c38' });
                 return;
             }
-        } else if (!stockMode) { PH.span(12, 70); await pushToCloud(true, true); await bkPushInfoOnly(data.products, PH, window.__cloudEmptyOk ? null : existingIds); }   // معلومات وأسعار: حقول الصنف العامة فقط، لا يُكتب المخزون ولا الكلفة إطلاقاً
+        } else if (!stockMode) { PH.span(12, 70); await pushToCloud(true, true); await bkPushInfoOnly(data.products, PH, existingIds); }   // معلومات وأسعار: حقول الصنف العامة فقط، لا يُكتب المخزون ولا الكلفة إطلاقاً
         else { PH.span(12, 70); await pushToCloud(false, true); try { syncStockLocal(products); } catch (e) { /* تجاهل */ } }
         let restRep = '';
         PH.span(70, 98);

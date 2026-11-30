@@ -1,4 +1,4 @@
-firestore.rules المنشورة بلوحة Firebase = هذا الملف (R2)
-الرقم: R2
+firestore.rules المنشورة بلوحة Firebase = هذا الملف (R3)
+الرقم: R3
 التاريخ: 2026-11-30
-التغيير عن R1: pharmacy_moves: get لأي حساب مفعّل، list للمدير فقط
+التغيير عن R2: pharmacy_moves create: حقول محددة، المعرّف يطابق key، ts نص، lines ≤ 15، والموظف يسجّل باسمه (المدير معفى)

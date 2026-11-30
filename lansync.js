@@ -466,7 +466,7 @@
             const entries = (o.data.entries || []).map(en => { const p = products.find(x => String(x.id) === String(en.pid)); return p ? { p, dq: en.dq, dl: en.dl, cost: en.cost, lastSet: en.lastSet, last: en.last, mark: en.mark, unmark: en.unmark, expAdd: en.expAdd, expRemove: en.expRemove, expChanged: en.expChanged } : null; }).filter(Boolean);
             if (!entries.length) return;
             const ok = await saveProductsDelta(entries, o.data.op && o.data.op.key ? o.data.op : null);
-            if (window.__opAlready) { entries.forEach(e => { e.p.qty = snapNum(e.p.qty) + e.dq; e.p.loose = snapNum(e.p.loose) + e.dl; }); saveLocal(); }   // العملية مسجلة سابقاً: لا نمس الأعداد المحلية
+            if (o.data.op && o.data.op.already) { entries.forEach(e => { e.p.qty = snapNum(e.p.qty) + e.dq; e.p.loose = snapNum(e.p.loose) + e.dl; }); saveLocal(); }   // العملية مسجلة سابقاً: لا نمس الأعداد المحلية
             if (!ok) throw new Error('تعذر حفظ حركة المخزون');
         } else if (o.type === 'invoice') {
             if (cloudReady()) await fsSet(db.collection('pharmacy_invoices').doc(o.data.rec.id), stripPre(o.data.rec));
