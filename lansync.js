@@ -134,7 +134,6 @@
     function snapNum(n) { return parseInt(n) || 0; }
 
     function captureStock(entries, op) {
-        window.__opAlready = false;
         entries = (entries || []).filter(Boolean);
         const list = entries.map(e => {
             const hints = Array.isArray(e.p._badd) && e.p._badd.length ? JSON.parse(JSON.stringify(e.p._badd)) : null;   // قبل أن يستهلكها btPrepare

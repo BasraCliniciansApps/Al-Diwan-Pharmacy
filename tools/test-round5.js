@@ -36,6 +36,21 @@ const { chromium } = require('playwright');
     out.b6 = ok === true && batches.length === 1 && moveWrites.join() === 'pharmacy_moves/b6test:sale#1' && ps.slice(0, 15).every(q => q.qty === 10) && ps.slice(15).every(q => q.qty === 9);
     out.b6OpFlag = op.already === false || op.already === undefined;
     products = products.filter(q => q.id < 990000);
+    // ---- B6: قراءة الشريحة 1 تنتهي مهلتها ثم يرفض الخادم كتابتها لأنها مسجّلة: لا انعكاس مزدوج ----
+    let g1 = 0;
+    db = { collection: n => ({ doc: id => ({ path: n + '/' + id, get: async () => { if (id.endsWith('#1')) { g1++; if (g1 === 1) return new Promise(() => { }); return { exists: true, metadata: {} }; } return { exists: id.endsWith('#0'), metadata: {} }; } }) }), batch: () => { const b = { w: [], set(r) { this.w.push(r.path); }, update() { }, async commit() { if (this.w.some(x => x.endsWith('#1'))) { const e = new Error('denied'); e.code = 'permission-denied'; throw e; } } }; return b; } };
+    const ps2 = []; for (let i = 0; i < 20; i++) ps2.push({ id: 991000 + i, name: 'B6b_' + i, price: 1, qty: 10, loose: 0, barcodes: [] });
+    products.push(...ps2); ps2.forEach(q => { stockMap[String(q.id)] = { qty: 10, loose: 0 }; });
+    const ents2 = ps2.map(q => { q.qty = 9; return { p: q, dq: -1, dl: 0 }; });
+    const op2 = { key: 'b6dbl:sale', kind: 'sale', inv: 'x', no: '1', retry: false };
+    const ok2 = await saveProductsDelta(ents2, op2);
+    out.b6NoDoubleRevert = ok2 === true && op2.already === true && ps2.every(q => q.qty === 10);
+    products = products.filter(q => q.id < 991000);
+    // ---- مجموعة فارغة بالسحابة: لا قراءات تحقق لكل سجل ----
+    let docGets = 0;
+    db = { collection: () => ({ limit: () => ({ get: async () => ({ empty: true }) }), doc: () => ({ get: async () => { docGets++; return { exists: false }; } }) }) };
+    const plan2 = [{ c: { coll: 'pharmacy_purchases', label: 'وارد', key: 'purchases', ts: r => '' }, add: [{ id: 'a' }, { id: 'b' }], upd: [], keep: 0, total: 2 }];
+    await bkDropCloudExisting(plan2); out.emptySkipsReads = docGets === 0 && plan2[0].add.length === 2;
     // ---- الحدود: عدّ الخادم يغلب التقدير المحلي ----
     window.__bkCloud = { at: new Date().toISOString(), colls: {}, docs: {}, moves: [], truncated: [], cnt: { invoices: 500, purchases: 3, ledger: 1 } };
     const ba = billAll; billAll = new Array(300).fill({ id: 1 }); out.limitedServer = bkLimited().includes('الفواتير');

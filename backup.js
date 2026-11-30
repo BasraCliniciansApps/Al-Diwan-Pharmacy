@@ -29,6 +29,8 @@ function bkLocalExtras() {   // نصوص خام كما هي في التخزين 
     try { if (typeof scExport === 'function') o.scan = JSON.stringify(scExport()); } catch (e) { /* تجاهل */ }
     return o;
 }
+const BK_LBL = { diwanExpenses: 'المصروفات', diwanFollowups: 'المتابعات', diwanCountLists: 'قوائم الجرد', diwanMissed: 'الطلبات غير المتوفرة', pharmacy_expenses: 'المصروفات', pharmacy_followups: 'المتابعات', pharmacy_missed: 'الطلبات غير المتوفرة', pharmacy_counts: 'قوائم الجرد', pharmacy_search_misses: 'سجل البحث الفاشل', pharmacy_moves: 'حركات المخزون', pharmacy_users: 'المستخدمون' };
+const bkLbl = k => BK_LBL[k] || String(k).replace('pharmacy_', '').replace('diwan', '');
 const BK_CLOUD_COLLS = ['pharmacy_users', 'pharmacy_expenses', 'pharmacy_followups', 'pharmacy_missed', 'pharmacy_counts', 'pharmacy_search_misses'];
 const BK_CLOUD_DOCS = ['pharmacy/doctor', 'pharmacy/taxreview'];
 async function bkCloudExtras() {   // قراءة من السحابة عند التصدير اليدوي (وبعد المحاولة تبقى الذاكرة لما بعدها)
@@ -37,7 +39,16 @@ async function bkCloudExtras() {   // قراءة من السحابة عند ال
     for (const c of BK_CLOUD_COLLS) { try { const sn = await db.collection(c).limit(3000).get(); out.colls[c] = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); if (sn.size >= 3000) out.truncated.push(c); } catch (e) { /* مجموعة غير متاحة */ } }
     for (const p of BK_CLOUD_DOCS) { try { const [c, id] = p.split('/'); const d = await db.collection(c).doc(id).get(); if (d.exists) out.docs[p] = JSON.parse(JSON.stringify(d.data() || {})); } catch (e) { /* تجاهل */ } }
     try { const sn = await db.collection('pharmacy_moves').orderBy('ts', 'desc').limit(3000).get(); out.moves = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); if (sn.size >= 3000) out.truncated.push('pharmacy_moves'); } catch (e) { /* تجاهل */ }
-    for (const [k, c] of [['invoices', 'pharmacy_invoices'], ['purchases', 'pharmacy_purchases'], ['ledger', 'pharmacy_ledger']]) { try { const r = await db.collection(c).count().get(); out.cnt[k] = r.data().count; } catch (e) { /* العدّ غير متاح: نقدّر محلياً */ } }
+    try {   // عدّ الخادم عبر واجهة REST (مكتبة compat لا تدعم count): قراءة واحدة تقريباً لكل ألف مستند
+        const tok = await firebase.auth().currentUser.getIdToken(), pid = firebase.app().options.projectId;
+        for (const [k, c] of [['invoices', 'pharmacy_invoices'], ['purchases', 'pharmacy_purchases'], ['ledger', 'pharmacy_ledger']]) {
+            try {
+                const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 6000);
+                const rs = await fetch('https://firestore.googleapis.com/v1/projects/' + pid + '/databases/(default)/documents:runAggregationQuery', { method: 'POST', signal: ctl.signal, headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: c }] }, aggregations: [{ alias: 'n', count: {} }] } }) });
+                clearTimeout(tm); const j = await rs.json(); const v = j && j[0] && j[0].result && j[0].result.aggregateFields && j[0].result.aggregateFields.n; if (v && v.integerValue !== undefined) out.cnt[k] = Number(v.integerValue);
+            } catch (e) { /* نقدّر محلياً */ }
+        }
+    } catch (e) { /* العدّ غير متاح: نقدّر محلياً */ }
     out.at = new Date().toISOString();   // يُختم بعد انتهاء كل القراءات (نافذة الحداثة تُقاس من هنا)
     window.__bkCloud = out;
 }
@@ -113,6 +124,8 @@ async function bkDropCloudExisting(plan) {   // سجل غير موجود محل�
     const all = plan.reduce((s, p) => s + p.add.length + p.upd.length, 0); let done = 0, skipped = 0;
     for (const p of plan) {
         if (!p.add.length && !p.upd.length) continue;
+        let empty = false; try { const t = await db.collection(p.c.coll).limit(1).get({ source: 'server' }); empty = t.empty; } catch (e) { /* نتابع بالتحقق لكل سجل */ }
+        if (empty) continue;   // مجموعة فارغة في السحابة: لا حاجة لقراءة كل سجل (توفير حصة)
         for (const kind of ['add', 'upd']) {
             const keep = [];
             for (let i = 0; i < p[kind].length; i += 20) {
@@ -170,8 +183,8 @@ async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً �
             const cur = lsGet(k);
             if (BK_REC_KEYS[k]) {
                 const inc = JSON.parse(ex[k]) || []; let c = []; try { c = JSON.parse(cur || '[]') || []; } catch (e) { c = []; }
-                const r = bkMergeRecs(Array.isArray(c) ? c : [], Array.isArray(inc) ? inc : [], BK_REC_KEYS[k], addMissing); if (r.n) { lsSet(k, JSON.stringify(r.list)); rep.push(k.replace('diwan', '') + ': +' + r.n); }
-            } else if (cur === null || cur === undefined || cur === '') { lsSet(k, ex[k]); rep.push(k.replace('diwan', '')); }   // إعدادات وحالات: لا نستبدل الموجود
+                const r = bkMergeRecs(Array.isArray(c) ? c : [], Array.isArray(inc) ? inc : [], BK_REC_KEYS[k], addMissing); if (r.n) { lsSet(k, JSON.stringify(r.list)); rep.push(bkLbl(k) + ': +' + r.n); }
+            } else if (cur === null || cur === undefined || cur === '') { lsSet(k, ex[k]); rep.push(bkLbl(k)); }   // إعدادات وحالات: لا نستبدل الموجود
         } catch (e) { /* تجاهل */ }
     });
     try { if (ex.scan && typeof scImport === 'function') { const cur = localStorage.getItem('diwanScan'); if (!cur) scImport(JSON.parse(ex.scan)); } } catch (e) { /* تجاهل */ }
@@ -179,35 +192,43 @@ async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً �
     if (ce && addMissing !== false && cloudReady() && navigator.onLine && typeof userRole !== 'undefined' && userRole === 'owner') {
         // مستندات سحابية مفقودة: نحسبها أولاً ثم نسأل (قد تشمل ما حُذف عمداً). المستخدمون لا يُستعادون تلقائياً أبداً (صلاحيات)، وحركات المخزون تُضاف بصمت (تمنع تكرار الخصم)
         const strip = d => { const o = Object.assign({}, d); delete o._su; delete o._u; return o; };   // الأختام تُعاد من fsSet بقيم صحيحة
+        window.__bkMissFail = [];
         const missing = async (coll, list) => {   // نسأل عن معرّفات الملف فقط (قراءات بقدر الموجود لا بقدر حجم المجموعة)
             if (!Array.isArray(list) || !list.length) return [];
-            const ids = list.filter(x => x && x.id).map(x => String(x.id)), have = new Set();
+            const ids = list.filter(x => x && x.id && !String(x.id).includes('/')).map(x => String(x.id)), have = new Set();
             try {
-                const FP = firebase.firestore.FieldPath.documentId();
-                for (let i = 0; i < ids.length; i += 10) { const sn = await db.collection(coll).where(FP, 'in', ids.slice(i, i + 10)).get({ source: 'server' }); sn.forEach(d => have.add(d.id)); }
-            } catch (e) { return []; }   // تعذر التحقق: لا نضيف شيئاً
-            return list.filter(x => x && x.id && !have.has(String(x.id)));
+                const FP = firebase.firestore.FieldPath.documentId(), groups = [];
+                for (let i = 0; i < ids.length; i += 10) groups.push(ids.slice(i, i + 10));
+                for (let i = 0; i < groups.length; i += 4) {
+                    await Promise.all(groups.slice(i, i + 4).map(g => db.collection(coll).where(FP, 'in', g).get({ source: 'server' }).then(sn => sn.forEach(d => have.add(d.id)))));
+                    try { progTick(Math.min((i + 4) * 10, ids.length), ids.length, 'فحص ' + bkLbl(coll) + ': ' + fmtNum(Math.min((i + 4) * 10, ids.length)) + ' من ' + fmtNum(ids.length)); } catch (e) { /* تجاهل */ }
+                }
+            } catch (e) { window.__bkMissFail.push(bkLbl(coll)); return []; }   // تعذر التحقق: لا نضيف شيئاً، ونُبلغ المستخدم
+            return list.filter(x => x && x.id && !String(x.id).includes('/') && !have.has(String(x.id)));
         };
         const plan = {}; let total = 0;
         for (const c of Object.keys(ce.colls || {})) { if (c === 'pharmacy_users') continue; try { const m = await missing(c, ce.colls[c]); if (m.length) { plan[c] = m; total += m.length; } } catch (e) { /* تجاهل */ } }
         let go = false;
         if (total && consented) go = true;   // سبق للمستخدم الموافقة على إضافة المفقود في الحوار الأول
         else if (total) {
-            const lines = Object.keys(plan).map(c => c.replace('pharmacy_', '') + ': ' + plan[c].length).join('، ');
+            const lines = Object.keys(plan).map(c => bkLbl(c) + ': ' + plan[c].length).join('، ');
             try { const r = await Swal.fire({ icon: 'question', title: 'مستندات سحابية مفقودة', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">' + escapeHtml(lines) + '<br><span style="color:#64748b;">قد تتضمن عناصر حُذفت عمداً بعد تاريخ النسخة. هل تُضاف؟</span></div>', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'إضافتها', cancelButtonText: 'تخطّي' }); go = !!r.isConfirmed; } catch (e) { go = false; }
         }
         if (go) {
             for (const c of Object.keys(plan)) {
                 const items = plan[c]; let n = 0;
                 for (let i = 0; i < items.length; i += 20) { try { await Promise.all(items.slice(i, i + 20).map(x => fsSet(db.collection(c).doc(x.id), strip(x.data)))); n += Math.min(20, items.length - i); } catch (e) { break; } }
-                if (n) rep.push(c.replace('pharmacy_', '') + ' سحابة: +' + n);
+                if (n) rep.push(bkLbl(c) + ' (السحابة): +' + n);
             }
         }
         try {   // الحركات: المفقود فقط، بصمت
             const mm = await missing('pharmacy_moves', ce.moves || []); let n = 0;
-            for (let i = 0; i < mm.length; i += 400) { const b = db.batch(); mm.slice(i, i + 400).forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data)); try { await b.commit(); n += Math.min(400, mm.length - i); } catch (e) { break; } }
+            let bad = 0;
+            for (let i = 0; i < mm.length; i += 400) { const part = mm.slice(i, i + 400), b = db.batch(); part.forEach(x => b.set(db.collection('pharmacy_moves').doc(x.id), x.data)); try { await b.commit(); n += part.length; } catch (e) { for (const x of part) { try { await db.collection('pharmacy_moves').doc(x.id).set(x.data); n++; } catch (e2) { bad++; } } } }   // فشل الدفعة: نكتب كل حركة وحدها لنعزل المرفوضة
             if (n) rep.push('حركات مخزون: +' + n);
+            if (bad) rep.push('تعذّر استرجاع ' + bad + ' حركة مخزون (رُفضت من القواعد)');
         } catch (e) { /* تجاهل */ }
+        if (window.__bkMissFail && window.__bkMissFail.length) rep.push('تعذّر فحص السحابة لـ: ' + window.__bkMissFail.join('، ') + ' فلم تُضف');
         if ((ce.colls || {}).pharmacy_users && ce.colls.pharmacy_users.length) rep.push('المستخدمون محفوظون في الملف ولا يُستعادون تلقائياً');
         for (const p of Object.keys(ce.docs || {})) { try { const [c, id] = p.split('/'); const d = await db.collection(c).doc(id).get(); if (!d.exists) { await db.collection(c).doc(id).set(ce.docs[p]); rep.push(p); } } catch (e) { /* تجاهل */ } }
     }
@@ -236,7 +257,7 @@ async function bkRestoreRest(data) {
     const ex = data.extras || {};
     Object.keys(BK_REC_KEYS).forEach(k => {
         if (ex[k] === undefined) return;
-        try { const inc = JSON.parse(ex[k]) || [], cur = new Set((JSON.parse(lsGet(k) || '[]') || []).map(x => x && x.id)); const n = inc.filter(x => x && x.id !== undefined && !cur.has(x.id)).length; if (n) lines.push(k.replace('diwan', '') + ': ' + n); } catch (e) { /* تجاهل */ }
+        try { const inc = JSON.parse(ex[k]) || [], cur = new Set((JSON.parse(lsGet(k) || '[]') || []).map(x => x && x.id)); const n = inc.filter(x => x && x.id !== undefined && !cur.has(x.id)).length; if (n) lines.push(bkLbl(k) + ': ' + n); } catch (e) { /* تجاهل */ }
     });
     let addMissing = true;
     if (lines.length) {
@@ -249,7 +270,7 @@ async function bkRestoreRest(data) {
     const tr = (data.cloudExtras && data.cloudExtras.truncated) || [];
     const lim = data.limited || [];
     const sk = window.__bkSkippedCloud || 0;
-    return (v3 ? 'إضافات النسخة: ' + v3 + '\n' : '') + (tr.length ? 'تنبيه: بلغت قراءة ' + tr.map(x => x.replace('pharmacy_', '')).join('، ') + ' حدّها عند التصدير فقد لا تكون كاملة.\n' : '') + (sk ? 'تُرك ' + sk + ' سجلاً لأن نسخة السحابة موجودة أو أحدث أو تعذر التحقق منها' + (window.__bkUnverified ? ' (تعذر التحقق من ' + window.__bkUnverified + ')' : '') + '.\n' : '') + (lim.length ? 'تنبيه: بلغ حدّ التحميل في ' + lim.join('، ') + ' عند التصدير، فقد لا تحتوي النسخة السجلات الأقدم.\n' : '') + plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
+    return (v3 ? 'إضافات النسخة: ' + v3 + '\n' : '') + (tr.length ? 'تنبيه: بلغت قراءة ' + tr.map(x => bkLbl(x)).join('، ') + ' حدّها عند التصدير فقد لا تكون كاملة.\n' : '') + (sk ? 'تُرك ' + sk + ' سجلاً لأن نسخة السحابة موجودة أو أحدث أو تعذر التحقق منها' + (window.__bkUnverified ? ' (تعذر التحقق من ' + window.__bkUnverified + ')' : '') + '.\n' : '') + (lim.length ? 'تنبيه: بلغ حدّ التحميل في ' + lim.join('، ') + ' عند التصدير، فقد لا تحتوي النسخة السجلات الأقدم.\n' : '') + plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
 }
 function bkPreviewHtml(data) {
     if (!data || data.version < 2) return '';
