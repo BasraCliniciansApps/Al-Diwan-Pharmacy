@@ -89,7 +89,7 @@ function posAdd(pid, unit, n) {
         else bill.items.push({ pid, name: dispName(p, unit === 'part'), qty: l.n, price, unit, partType: unit === 'part' ? subTypeOf(p) : '', ...(l.e ? { exp: l.e } : {}), ...(l.pr ? { bpr: l.pr } : {}) });
     });
     if (blocked) sgClampNote(p, blocked);
-    else if (over) Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 });
+    else if (over) { try { posBeep(false); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
     else if (added > 0) sgLowNote(pid);
     if (added > 0 && typeof lkOffer === 'function') lkOffer(pid, added, unit);   // اقتراح المادة المرافقة (سرنجة...)
     return added > 0 || !blocked;

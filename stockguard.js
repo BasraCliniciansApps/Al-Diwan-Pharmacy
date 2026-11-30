@@ -14,7 +14,7 @@ const sgGuarded = p => !!p && sgOn() && p.counted === true;
 const sgBlock = p => sgGuarded(p) && !sgCanOver();
 const sgEsc = s => escapeHtml(String(s == null ? '' : s));
 
-function sgToast(title, icon, ms) { Swal.fire({ icon: icon || 'warning', title, toast: true, position: 'top', showConfirmButton: false, timer: ms || 2400 }); }
+function sgToast(title, icon, ms) { try { if (typeof posBeep === 'function' && (icon || 'warning') !== 'success') posBeep(false); } catch (e) { /* تجاهل */ } Swal.fire({ icon: icon || 'warning', title, toast: true, position: 'top', showConfirmButton: false, timer: ms || 2400 }); }
 function sgClampNote(p, n) { sgToast('المتوفر ' + stockLabel(p) + ' فقط، لا يمكن إضافة المزيد' + (n ? ' (نقص ' + fmtNum(n) + ')' : ''), 'warning', 2600); }
 
 // تنبيه قرب النفاد بعد إضافة المادة للفاتورة؛ يرجع true إن ظهر التنبيه
