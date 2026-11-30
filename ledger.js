@@ -45,8 +45,8 @@ async function lgSave(ev) {
 async function lgSyncLocal() {
     if (!cloudReady() || !navigator.onLine) return 0;
     const snap = await db.collection('pharmacy_ledger').limit(3000).get(); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
-    let n = 0;
-    for (const e of lgLocal()) { const c = have.get(e.id); if (!c || String(e.upd || '') > String(c.upd || '')) { await fsSet(db.collection('pharmacy_ledger').doc(e.id), e); n++; } }
+    let n = 0; const trunc = snap.size >= 3000;   // بلغنا الحد: غياب سجل لا يعني أنه غير موجود
+    for (const e of lgLocal()) { const c = have.get(e.id); if (!c && trunc) continue; if (!c || String(e.upd || '') > String(c.upd || '')) { await fsSet(db.collection('pharmacy_ledger').doc(e.id), e); n++; } }
     return n;
 }
 const lgRets = () => lgAll.filter(e => e.kind === 'ret' && !e.del);

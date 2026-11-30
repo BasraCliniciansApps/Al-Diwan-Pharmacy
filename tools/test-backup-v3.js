@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
     // info-only restore keeps current stock
     const P = products[0]; const keepQty = P.qty = 7; const bp = JSON.parse(JSON.stringify(P)); bp.qty = 99; bp.name = P.name + ' RESTORED'; bp.costPrice = 1;
     currentUser = currentUser || { uid: 'x' }; window.requireOnline = () => true; window.bkRefresh = async () => { };
-    let pushStrict = null; window.pushToCloud = async (a, s2) => { pushStrict = s2; };
+    cloudPub = [Object.assign({}, splitProduct(P).pub)]; let pushStrict = null; window.pushToCloud = async (a, s2) => { pushStrict = s2; };
     window.downloadFile = async () => { }; window.saveProductsBatch = async () => true; window.bkRestoreRest = async () => '';
     window.Swal.fire = async () => ({ isConfirmed: true, isDenied: false });
     await applyBackupData({ app: 'diwan-pharmacy', version: 2, full: true, scope: 'full', exportedAt: new Date().toISOString(), products: [bp] });

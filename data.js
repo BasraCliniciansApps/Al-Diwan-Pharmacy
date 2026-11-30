@@ -3269,7 +3269,7 @@ function pubDiff(pub, base, F) {   // الحقول التي تغيّرت عن ن
     return fields.length ? { data, fields } : null;
 }
 async function saveProductsDelta(entries, op) {
-    window.__opAlready = false;
+    window.__opAlready = false; window.__opPending = false;
     entries = (entries || []).filter(Boolean);
     // جرد أو ضبط كمية يدوي (بلا مفتاح): نعطيه مفتاح حركة حقيقياً فيُسجَّل في pharmacy_moves بالدفعة نفسها ويتشاركه الملف والسحابة (للأمام فقط)
     const op0 = op;
@@ -3305,7 +3305,7 @@ async function saveProductsDelta(entries, op) {
         const nChunks = Math.ceil(entries.length / 15), commits = [];
         const cpm = new Map((cloudPub || []).map(d => [String(d.id), d]));   // آخر نسخة عامة للمواد من السحابة (أساس المقارنة)
         if (useMoves && !op.gen) {   // (المفتاح المُولَّد حديثاً لا يمكن أن يكون موجوداً فنتخطى الفحص) نسخة firebase compat لا تدعم batch.create: نتحقق من وجود سجل العملية قبل الكتابة (المدير فقط يقرأ السجل، وغيره يتخطى الفحص)
-            try { const d0 = await Promise.race([db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#0' : '')).get(), new Promise(res => setTimeout(() => res(null), 2000))]); if (d0 && d0.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; throw ae; } }
+            try { const d0 = await Promise.race([db.collection('pharmacy_moves').doc(op.key + (nChunks > 1 ? '#0' : '')).get(), new Promise(res => setTimeout(() => res(null), 2000))]); if (d0 && d0.exists) { const ae = new Error('already-exists'); ae.code = 'already-exists'; ae.pending = !!(d0.metadata && d0.metadata.hasPendingWrites); throw ae; } }   // pending: السجل موجود في الطابور المحلي فقط (إرسالنا الأصلي لم يُؤكَّد بعد)
             catch (e0) { if (e0 && e0.code === 'already-exists') throw e0; }
         }
         for (let i = 0; i < entries.length; i += 15) {
@@ -3370,7 +3370,7 @@ async function saveProductsDelta(entries, op) {
             }
             progTick(Math.min(i + 15, entries.length), entries.length, 'حُفظ ' + fmtNum(Math.min(i + 15, entries.length)) + ' من ' + fmtNum(entries.length));
         }
-        if (op) op.committed = Promise.all(commits);   // يتحقق عند تأكيد الخادم فعلاً (قد يتأخر بلا اتصال): تستعمله الفاتورة لتأخير مسح دفتر الإصدار
+        if (op) { op.committed = Promise.all(commits); op.committed.catch(() => { /* يعالجه المستدعي إن انتظره */ }); }   // يتحقق عند تأكيد الخادم فعلاً (قد يتأخر بلا اتصال): تستعمله الفاتورة لتأخير مسح دفتر الإصدار
         syncStockLocal(entries.map(e => e.p));
         setSyncText('☁️ تم الحفظ');
         Prog.end(PO, 'ok', 'تم حفظ ' + fmtNum(entries.length) + ' مادة');
@@ -3381,7 +3381,7 @@ async function saveProductsDelta(entries, op) {
         setSyncText('❌ فشل الحفظ');
         if (op && err && err.code === 'already-exists') {   // هذه العملية سُجّلت سابقاً: لا نكررها، ونلغي أثرها المحلي ليتطابق مع السحابة
             entries.forEach(e => { if (e.la === false) return; e.p.qty = (parseInt(e.p.qty) || 0) - (e.dq || 0); e.p.loose = (parseInt(e.p.loose) || 0) - (e.dl || 0); });   // la=false: الأثر المحلي لم يُطبَّق من المستدعي (تعافٍ) فلا يُعكس
-            saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; return true;
+            saveLocal(); setSyncText('☁️ تم الحفظ'); Prog.end(PO, 'quiet'); window.__opAlready = true; window.__opPending = !!err.pending; return true;
         }
         const code = err && err.code || '';
         window.__lastWriteErr = { code: code || (err && err.message) || 'error', at: Date.now() };   // لسبب الفشل في تبويب «لم تُزامن»
@@ -3600,6 +3600,7 @@ function buildBackupObject() {
         app: 'diwan-pharmacy',
         version: 1,
         exportedAt: trustedISO(),   // ساعة موثوقة (مصحّحة بفرق الخادم) لتُقارَن بحركات المخزون
+        movesWm: (window.__bkCloud && (window.__bkCloud.moves || []).reduce((m, x) => { const t = String((x.data && x.data.ts) || ''); return t > m ? t : m; }, '')) || '',   // أحدث حركة مضمَّنة: تبدأ الإعادة بعدها
         departments,
         subCategories,
         deptSubs,
@@ -3721,14 +3722,15 @@ async function restoreBackup(event) {
 }
 
 // رفع بيانات الأصناف العامة فقط (pharmacy_products) بدمج الحقول المتغيّرة؛ المخزون والكلفة تبقى كما هي في السحابة
-async function bkPushInfoOnly(list, PH) {
+async function bkPushInfoOnly(list, PH, existingIds) {
     const F = fv(), cpm = new Map((cloudPub || []).map(d => [String(d.id), d]));
-    const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('انتهت مهلة الرفع، تحقق من الاتصال')), ms))]);
+    const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('لم يصل تأكيد الخادم في الوقت المحدد؛ قد تُنفَّذ الكتابة لاحقاً من الطابور المحلي. تحقق من الاتصال ثم أعد المحاولة إن لزم')), ms))]);
     for (let i = 0; i < list.length; i += 20) {
         const batch = db.batch(); let any = false;
         list.slice(i, i + 20).forEach(bp => {
             const p = products.find(x => x.id === bp.id); if (!p) return;
             const { pub, stock, cost } = splitProduct(p), base = cpm.get(String(p.id)), ref = db.collection('pharmacy_products').doc(String(p.id));
+            if (!base && existingIds && existingIds.has(p.id)) return;   // موجود محلياً لكن نسخته السحابية غير محمّلة: لا نكتب شيئاً (لا مخزون ولا غيره)
             if (!base) { batch.set(ref, pub); batch.set(db.collection('pharmacy_stock').doc(String(p.id)), stock); if (cost) batch.set(db.collection('pharmacy_cost').doc(String(p.id)), cost); any = true; return; }   // صنف جديد كلياً: يُكتب كاملاً
             const fl = F ? pubDiff(pub, base, F) : null;
             if (fl) {   // لا نحذف حقولاً من السحابة: نكتب المتغيّر الموجود في النسخة فقط (نسخة قديمة قد لا تحمل حقولاً أحدث)
@@ -3772,7 +3774,7 @@ async function applyBackupData(data) {
                 أصناف موجودة ستُستبدل بنسختها القديمة: <b>${replaced}</b><br>
                 <span style="color:#64748b;">لن يُحذف أي صنف موجود حالياً غير موجود في النسخة. والصور لا تتأثر (هي محفوظة في GitHub).</span>
                 <hr style="margin:8px 0;border:none;border-top:1px solid #e2e8f0;">
-                <b>الخيار الموصى به:</b> «المعلومات والأسعار فقط»: يُرجع بيانات الأصناف مع إبقاء المخزون والكلفة والدفعات الحالية كما هي.<br>
+                <b>الخيار الموصى به:</b> «بيانات الأصناف والأسعار»: يُرجع بيانات الأصناف مع إبقاء المخزون والكلفة والدفعات الحالية كما هي. وتُعرض السجلات (فواتير، وارد، دفتر، مصروفات…) الموجودة في الملف وغير الموجودة حالياً لتختار إضافتها أو تخطيها.<br>
                 <b>الاسترجاع الكامل</b> يستبدل الكميات بكميات النسخة ثم يُعيد تطبيق حركات المخزون المسجّلة بعد تاريخ النسخة.
                 ${typeof bkPreviewHtml === 'function' ? bkPreviewHtml(data) : ''}
             </div>`,
@@ -3781,16 +3783,17 @@ async function applyBackupData(data) {
             showDenyButton: !isImp,
             confirmButtonColor: '#0f1c38',
             denyButtonColor: '#b45309',
-            confirmButtonText: isImp ? 'نعم، استرجع' : 'المعلومات والأسعار فقط (موصى به)',
+            confirmButtonText: isImp ? 'نعم، استرجع' : 'بيانات الأصناف والأسعار (موصى به)',
             denyButtonText: 'استرجاع كامل مع المخزون',
             cancelButtonText: 'إلغاء'
         });
         if (!ok.isConfirmed && !ok.isDenied) return;
+        if (!isImp && products.length && !(cloudPub && cloudPub.length)) { await Swal.fire({ icon: 'warning', title: 'أصناف السحابة لم تُحمَّل بعد', text: 'انتظر اكتمال تحميل الأصناف من السحابة (أو اتصل بالإنترنت) ثم أعد الاسترجاع، حتى لا تُكتب بيانات قديمة فوق الحالية.', confirmButtonColor: '#0f1c38' }); return; }
         const stockMode = !isImp && ok.isDenied;   // true = استرجاع المخزون والكلفة من النسخة
         if (stockMode) {
-            if (data.scope === 'partial') { await Swal.fire({ icon: 'error', title: 'هذه النسخة جزئية', text: 'صُدِّرت من حساب بلا صلاحية كاملة، فلا تصلح لاسترجاع المخزون. استعمل خيار «المعلومات والأسعار فقط».', confirmButtonColor: '#0f1c38' }); return; }
+            if (data.scope === 'partial') { await Swal.fire({ icon: 'error', title: 'هذه النسخة جزئية', text: 'صُدِّرت من حساب بلا صلاحية كاملة، فلا تصلح لاسترجاع المخزون. استعمل خيار «بيانات الأصناف والأسعار».', confirmButtonColor: '#0f1c38' }); return; }
             const noStock = data.products.filter(p => p && p.qty === undefined).length;
-            if (noStock > data.products.length * 0.5) { await Swal.fire({ icon: 'error', title: 'النسخة لا تحمل حقول المخزون', text: 'أكثر من نصف الأصناف بلا كمية، فاسترجاعها سيصفّر المخزون. استعمل «المعلومات والأسعار فقط».', confirmButtonColor: '#0f1c38' }); return; }
+            if (noStock > data.products.length * 0.5) { await Swal.fire({ icon: 'error', title: 'النسخة لا تحمل حقول المخزون', text: 'أكثر من نصف الأصناف بلا كمية، فاسترجاعها سيصفّر المخزون. استعمل «بيانات الأصناف والأسعار».', confirmButtonColor: '#0f1c38' }); return; }
             const c2 = await Swal.fire({ icon: 'warning', title: 'تأكيد الاسترجاع الكامل', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">ستُستبدل كميات وكلفة ودفعات كل الأصناف بما في النسخة، ثم تُعاد حركات المخزون اللاحقة لتاريخها.<br>قبل ذلك تُنزَّل نسخة أمان من وضعك الحالي.</div>', showCancelButton: true, confirmButtonColor: '#b45309', confirmButtonText: 'نعم، استرجاع كامل', cancelButtonText: 'إلغاء', reverseButtons: true });
             if (!c2.isConfirmed) return;
         }
@@ -3809,7 +3812,7 @@ async function applyBackupData(data) {
             data.products.forEach(bp => { const c = byId.get(bp.id); if (c && bp.qty === undefined) { const m = Object.assign({}, bp); keepKeys.forEach(k => { if (k in c) m[k] = c[k]; else delete m[k]; }); byId.set(bp.id, m); } else byId.set(bp.id, bp); });   // صنف بلا كمية في الملف: يبقى مخزونه الحالي
             try {
                 const inFile = new Set(((data.cloudExtras && data.cloudExtras.moves) || []).map(x => x.id));   // حركات موجودة في الملف نفسه كانت محسوبة في كميات النسخة
-                const sn = await db.collection('pharmacy_moves').where('ts', '>', String(data.exportedAt || '')).get();
+                const sn = await db.collection('pharmacy_moves').where('ts', '>', String(data.movesWm || data.exportedAt || '')).get();
                 const sum = new Map(); sn.forEach(d => { if (inFile.has(d.id)) return; (d.data().lines || []).forEach(l => { const a = sum.get(String(l.p)) || { q: 0, l: 0 }; a.q += l.dq || 0; a.l += l.dl || 0; sum.set(String(l.p), a); }); });
                 const byStr = new Map([...byId.values()].map(x => [String(x.id), x]));
                 sum.forEach((a, pid) => {
@@ -3846,12 +3849,13 @@ async function applyBackupData(data) {
                 await Swal.fire({ icon: 'error', title: 'لم يُحفظ الاستيراد', text: 'لم تُحفظ الأصناف في السحابة، ولم يتغير شيء في أصنافك. أرسل نص الخطأ الظاهر قبل هذه النافذة.', confirmButtonColor: '#0f1c38' });
                 return;
             }
-        } else if (!stockMode) { PH.span(12, 70); await pushToCloud(true, true); await bkPushInfoOnly(data.products, PH); }   // معلومات وأسعار: حقول الصنف العامة فقط، لا يُكتب المخزون ولا الكلفة إطلاقاً
+        } else if (!stockMode) { PH.span(12, 70); await pushToCloud(true, true); await bkPushInfoOnly(data.products, PH, existingIds); }   // معلومات وأسعار: حقول الصنف العامة فقط، لا يُكتب المخزون ولا الكلفة إطلاقاً
         else { PH.span(12, 70); await pushToCloud(false, true); try { syncStockLocal(products); } catch (e) { /* تجاهل */ } }
         let restRep = '';
         PH.span(70, 98);
         if (typeof bkRestoreRest === 'function') restRep = await bkRestoreRest(data);
         renderAll();
+        if (replayed) { try { await Swal.fire({ icon: 'info', title: 'راجع الدفعات وتواريخ الصلاحية', text: 'أُعيدت حركات ' + replayed + ' صنف على الكميات فقط، فقد لا تطابق الدفعات وتواريخ الصلاحية الكمية الكلية. راجعها (من الجرد) للأصناف المتأثرة.', confirmButtonColor: '#0f1c38' }); } catch (e) { /* تجاهل */ } }
         PH.ok((isImp ? 'تم الاستيراد' : 'تم الاسترجاع') + ' — ' + fmtNum(data.products.length) + ' صنف' + (replayed ? ' + ' + fmtNum(replayed) + ' صنف أُعيدت حركاته' : ''));
         Swal.fire({ icon: 'success', title: isImp ? 'تم الاستيراد' : 'تم الاسترجاع', text: `${data.products.length} صنف` + (restRep ? '\n' + restRep : ''), confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' });
     } catch (err) {
@@ -4870,6 +4874,7 @@ async function createCloudBackup(force) {
             const b64 = await bkGzB64(json), parts = Math.ceil(b64.length / CLOUD_BK_CHUNK), tok = Date.now().toString(36);   // رمز فريد لكل محاولة: لا تختلط قطع محاولتين
             for (let i = 0; i < parts; i++) { const cid = id + '~' + tok + '~p' + i; await col.doc(cid).set({ part: i, of: id, tok, data: b64.slice(i * CLOUD_BK_CHUNK, (i + 1) * CLOUD_BK_CHUNK) }); written.push(cid); }   // القطع أولاً: المستند الرئيسي لا يظهر إلا بعد اكتمالها
             await col.doc(id).set(Object.assign(meta, { enc: 'gz-b64', parts, tok, crc: bkHash(b64) }));
+            if (oldMain && oldMain.enc === 'gz-b64' && !oldMain.tok) { for (let i = 0; i < (oldMain.parts || 0); i++) { try { await col.doc(id + '~p' + i).delete(); } catch (e) { /* تجاهل */ } } }   // قطع النسخة القديمة بلا رمز
             if (oldMain && oldMain.tok && oldMain.tok !== tok) { for (let i = 0; i < (oldMain.parts || 0); i++) { try { await col.doc(id + '~' + oldMain.tok + '~p' + i).delete(); } catch (e) { /* تجاهل */ } } }   // قطع نسخة اليوم السابقة
         } else {   // متصفح بلا ضغط: الطريقة القديمة (الأصناف فقط إن كبرت)
             let j2 = json; if (j2.length > 900000) j2 = JSON.stringify(buildBackupObject());

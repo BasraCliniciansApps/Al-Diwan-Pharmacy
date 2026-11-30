@@ -1069,6 +1069,7 @@ async function invIssuingApply(j, force) {   // يرسل خصم الفاتورة
     });
     const _op = { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no, retry: true };
     let ok = ents.length ? await saveProductsDelta(ents, _op) : true;
+    if (ok && window.__opPending) return 'pending';   // العملية موجودة في الطابور المحلي فقط: لم تُؤكَّد من الخادم بعد
     if (!ok) undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; });
     if (ok && ents.length && _op.committed && !window.__opAlready) {   // لا نعتبرها ناجحة عند القبول المحلي فقط: ننتظر تأكيد الخادم (مهلة 20 ثانية، وبعدها تبقى «معلّقة» ويُكمل الدفتر لاحقاً)
         const c = await Promise.race([Promise.resolve(_op.committed).then(() => 'ok', () => 'rej'), new Promise(r => setTimeout(() => r('pending'), 20000))]);

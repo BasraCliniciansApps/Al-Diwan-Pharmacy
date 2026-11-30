@@ -21,8 +21,8 @@ function exStore() { lsSet(EX_LS, JSON.stringify(exAll)); }
 async function exSyncLocal() {
     if (!cloudReady() || !navigator.onLine) return 0;
     const snap = await db.collection('pharmacy_expenses').limit(5000).get(); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
-    let n = 0;
-    for (const e of exLocal()) { const c = have.get(e.id); if (!c || String(e.upd || '') > String(c.upd || '')) { await fsSet(db.collection('pharmacy_expenses').doc(e.id), e); n++; } }
+    let n = 0; const trunc = snap.size >= 5000;   // بلغنا الحد: غياب سجل لا يعني أنه غير موجود
+    for (const e of exLocal()) { const c = have.get(e.id); if (!c && trunc) continue; if (!c || String(e.upd || '') > String(c.upd || '')) { await fsSet(db.collection('pharmacy_expenses').doc(e.id), e); n++; } }
     return n;
 }
 async function exLoad() {

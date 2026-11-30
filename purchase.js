@@ -873,9 +873,9 @@ async function syncLocalRecords(auto) {
             let sup = []; try { sup = JSON.parse(lsGet(PU_LS.sup)) || []; } catch (e) { sup = []; }
             for (const s of sup) { const c = sh.get(s.id); if (!c || c.name !== s.name || (c.phone || '') !== (s.phone || '') || !!c.closed !== !!s.closed) { await fsSet(db.collection('pharmacy_suppliers').doc(s.id), s); n++; } }   // المفقود أو المعدَّل
         } catch (e) { if (!_denied(e)) allOk = false; /* القواعد */ }
-        if (_isOwner) {   // الدفتر والمصروفات للمدير فقط (قواعد Firestore): لا نقرأهما عند غيره
-            try { if (typeof lgSyncLocal === 'function') n += await lgSyncLocal(); } catch (e) { if (!_denied(e)) allOk = false; /* القواعد */ }
-            try { if (typeof exSyncLocal === 'function') n += await exSyncLocal(); } catch (e) { if (!_denied(e)) allOk = false; /* القواعد */ }
+        {   // الدفتر لمن له صلاحية المشتريات، والمصروفات للمدير فقط (قواعد Firestore)
+            try { if ((_isOwner || (typeof can === 'function' && can('purchases'))) && typeof lgSyncLocal === 'function') n += await lgSyncLocal(); } catch (e) { if (!_denied(e)) allOk = false; /* القواعد */ }
+            try { if (!_isOwner) throw Object.assign(new Error('skip'), { code: 'permission-denied' }); if (typeof exSyncLocal === 'function') n += await exSyncLocal(); } catch (e) { if (!_denied(e)) allOk = false; /* القواعد */ }
         }
         if (allOk) lsSet('diwanNeedsPush', '0');   // لا نمسح العلامة إلا إذا نجحت كل المراحل
         lsSet('diwanPushedAt', String(Date.now()));

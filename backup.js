@@ -33,10 +33,10 @@ const BK_CLOUD_COLLS = ['pharmacy_users', 'pharmacy_expenses', 'pharmacy_followu
 const BK_CLOUD_DOCS = ['pharmacy/doctor', 'pharmacy/taxreview'];
 async function bkCloudExtras() {   // قراءة من السحابة عند التصدير اليدوي (وبعد المحاولة تبقى الذاكرة لما بعدها)
     if (!cloudReady() || !navigator.onLine || !(typeof userRole !== 'undefined' && userRole === 'owner')) return;
-    const out = { at: new Date().toISOString(), colls: {}, docs: {}, moves: [] };
-    for (const c of BK_CLOUD_COLLS) { try { const sn = await db.collection(c).limit(3000).get(); out.colls[c] = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); } catch (e) { /* مجموعة غير متاحة */ } }
+    const out = { at: new Date().toISOString(), colls: {}, docs: {}, moves: [], truncated: [] };
+    for (const c of BK_CLOUD_COLLS) { try { const sn = await db.collection(c).limit(3000).get(); out.colls[c] = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); if (sn.size >= 3000) out.truncated.push(c); } catch (e) { /* مجموعة غير متاحة */ } }
     for (const p of BK_CLOUD_DOCS) { try { const [c, id] = p.split('/'); const d = await db.collection(c).doc(id).get(); if (d.exists) out.docs[p] = JSON.parse(JSON.stringify(d.data() || {})); } catch (e) { /* تجاهل */ } }
-    try { const sn = await db.collection('pharmacy_moves').orderBy('ts', 'desc').limit(3000).get(); out.moves = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); } catch (e) { /* تجاهل */ }
+    try { const sn = await db.collection('pharmacy_moves').orderBy('ts', 'desc').limit(3000).get(); out.moves = sn.docs.map(d => ({ id: d.id, data: JSON.parse(JSON.stringify(d.data() || {})) })); if (sn.size >= 3000) out.truncated.push('pharmacy_moves'); } catch (e) { /* تجاهل */ }
     window.__bkCloud = out;
 }
 function buildFullBackup() {
@@ -119,12 +119,12 @@ async function bkApplyPlan(plan) {
         }
     }
 }
-function bkMergeRecs(cur, inc, tk) {   // دمج قوائم سجلات: المفقود يُضاف، والأحدث (بحقل tk) يستبدل
+function bkMergeRecs(cur, inc, tk, addMissing) {   // دمج قوائم سجلات: المفقود يُضاف، والأحدث (بحقل tk) يستبدل
     const m = new Map(cur.filter(x => x && x.id !== undefined).map(x => [x.id, x])); let n = 0;
-    inc.forEach(x => { if (!x || x.id === undefined) return; const e = m.get(x.id); if (!e || String(x[tk] || x.ts || '') > String(e[tk] || e.ts || '')) { m.set(x.id, x); n++; } });
+    inc.forEach(x => { if (!x || x.id === undefined) return; const e = m.get(x.id); if (!e && addMissing === false) return; if (!e || String(x[tk] || x.ts || '') > String(e[tk] || e.ts || '')) { m.set(x.id, x); n++; } });
     return { list: [...m.values()], n };
 }
-async function bkApplyV3(data) {   // يرجع نصاً ملخصاً
+async function bkApplyV3(data, addMissing) {   // يرجع نصاً ملخصاً (addMissing=false: لا نضيف سجلات غير موجودة حالياً، نحدّث الموجود فقط)
     const rep = [];
     const ex = data.extras || {};
     BK_LOCAL_KEYS.forEach(k => {
@@ -134,13 +134,13 @@ async function bkApplyV3(data) {   // يرجع نصاً ملخصاً
             const cur = lsGet(k);
             if (BK_REC_KEYS[k]) {
                 const inc = JSON.parse(ex[k]) || []; let c = []; try { c = JSON.parse(cur || '[]') || []; } catch (e) { c = []; }
-                const r = bkMergeRecs(Array.isArray(c) ? c : [], Array.isArray(inc) ? inc : [], BK_REC_KEYS[k]); if (r.n) { lsSet(k, JSON.stringify(r.list)); rep.push(k.replace('diwan', '') + ': +' + r.n); }
+                const r = bkMergeRecs(Array.isArray(c) ? c : [], Array.isArray(inc) ? inc : [], BK_REC_KEYS[k], addMissing); if (r.n) { lsSet(k, JSON.stringify(r.list)); rep.push(k.replace('diwan', '') + ': +' + r.n); }
             } else if (cur === null || cur === undefined || cur === '') { lsSet(k, ex[k]); rep.push(k.replace('diwan', '')); }   // إعدادات وحالات: لا نستبدل الموجود
         } catch (e) { /* تجاهل */ }
     });
     try { if (ex.scan && typeof scImport === 'function') { const cur = localStorage.getItem('diwanScan'); if (!cur) scImport(JSON.parse(ex.scan)); } } catch (e) { /* تجاهل */ }
     const ce = data.cloudExtras;
-    if (ce && cloudReady() && navigator.onLine && typeof userRole !== 'undefined' && userRole === 'owner') {
+    if (ce && addMissing !== false && cloudReady() && navigator.onLine && typeof userRole !== 'undefined' && userRole === 'owner') {
         // مستندات سحابية مفقودة: نحسبها أولاً ثم نسأل (قد تشمل ما حُذف عمداً). المستخدمون لا يُستعادون تلقائياً أبداً (صلاحيات)، وحركات المخزون تُضاف بصمت (تمنع تكرار الخصم)
         const strip = d => { const o = Object.assign({}, d); delete o._su; delete o._u; return o; };   // الأختام تُعاد من fsSet بقيم صحيحة
         const missing = async (coll, list) => {
@@ -190,10 +190,23 @@ function bkApplyExtras(data) {
 async function bkRestoreRest(data) {
     if (!data || data.version < 2) return '';
     const plan = bkPlan(data);
+    // السجلات الموجودة في الملف وغير الموجودة حالياً قد تكون محذوفة عمداً بعد تاريخ النسخة: نسأل مرة واحدة (التحديث لما هو موجود فقط لا يحتاج سؤالاً)
+    const lines = plan.filter(p => p.add.length).map(p => p.c.label + ': ' + p.add.length);
+    const ex = data.extras || {};
+    Object.keys(BK_REC_KEYS).forEach(k => {
+        if (ex[k] === undefined) return;
+        try { const inc = JSON.parse(ex[k]) || [], cur = new Set((JSON.parse(lsGet(k) || '[]') || []).map(x => x && x.id)); const n = inc.filter(x => x && x.id !== undefined && !cur.has(x.id)).length; if (n) lines.push(k.replace('diwan', '') + ': ' + n); } catch (e) { /* تجاهل */ }
+    });
+    let addMissing = true;
+    if (lines.length) {
+        try { const r = await Swal.fire({ icon: 'question', title: 'سجلات غير موجودة حالياً', html: '<div style="text-align:right;line-height:1.9;font-size:0.92rem;">' + escapeHtml(lines.join('، ')) + '<br><span style="color:#64748b;">قد تتضمن عناصر حُذفت عمداً بعد تاريخ النسخة. «تخطّي» يحدّث الموجود فقط ولا يُضيف شيئاً.</span></div>', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'إضافتها', cancelButtonText: 'تخطّي' }); addMissing = !!r.isConfirmed; } catch (e) { addMissing = false; }
+    }
+    if (!addMissing) plan.forEach(p => { p.add = []; });
     await bkApplyPlan(plan);
     bkApplyExtras(data);
-    let v3 = ''; try { v3 = await bkApplyV3(data); } catch (e) { /* تجاهل */ }
-    return (v3 ? 'إضافات النسخة: ' + v3 + '\n' : '') + plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
+    let v3 = ''; try { v3 = await bkApplyV3(data, addMissing); } catch (e) { /* تجاهل */ }
+    const tr = (data.cloudExtras && data.cloudExtras.truncated) || [];
+    return (v3 ? 'إضافات النسخة: ' + v3 + '\n' : '') + (tr.length ? 'تنبيه: بلغت قراءة ' + tr.map(x => x.replace('pharmacy_', '')).join('، ') + ' حدّها عند التصدير فقد لا تكون كاملة.\n' : '') + plan.filter(p => p.total).map(p => `${p.c.label}: +${p.add.length} جديد، ${p.upd.length} محدَّث، ${p.keep} بقي كما هو`).join('\n');
 }
 function bkPreviewHtml(data) {
     if (!data || data.version < 2) return '';
