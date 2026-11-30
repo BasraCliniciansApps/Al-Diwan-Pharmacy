@@ -138,12 +138,12 @@ test('بدون قواعد منشورة: لا ختم ولا سجل محذوفات
 });
 test('أول تشغيل: تحميل كامل ثم استماع مفلتر حيّ يلتقط التعديل والإضافة والحذف', async () => {
     const fk = makeFake(), ls = makeLS(); seedProducts(fk, 50); const A = makeApp(fk, ls); ls.setItem('diwanSuRules', '1'); ls.setItem('diwanSuOn', '1'); A.su.installStamp(fk.F);
-    assert(A.su.on()); await A.su.startProducts(); await A.su.startStock();
+    assert(A.su.on()); await A.su.startProducts(); await A.su.startStock(); A.su.startTomb();
     assert.strictEqual(A.cloudPub.length, 50); assert.strictEqual(Object.keys(A.stockMap).length, 50); assert(A.stockReady); assert(!('_su' in A.cloudPub[0]));
     const b0 = fk.billed; await fk.fdb.collection('pharmacy_stock').doc('7').update({ qty: 99 }); await flush();
     assert.strictEqual(A.stockMap['7'].qty, 99, 'تحديث حيّ'); assert.strictEqual(fk.billed - b0, 1, 'قراءة واحدة فقط للتغيير');
     await fk.fdb.collection('pharmacy_products').doc('77').set({ id: 77, name: 'new' }); assert.strictEqual(A.cloudPub.length, 51);
-    await fk.fdb.collection('pharmacy_products').doc('77').delete(); assert.strictEqual(A.cloudPub.length, 50, 'حذف حيّ');
+    await fk.fdb.collection('pharmacy_products').doc('77').delete(); await flush(); assert.strictEqual(A.cloudPub.length, 50, 'حذف حيّ');
 });
 test('فتح بارد بعد إعادة التشغيل: لا تحميل كامل، يقرأ المتغيّر فقط (وفر القراءات)', async () => {
     const fk = makeFake(), ls = makeLS(); seedProducts(fk, 1200);
