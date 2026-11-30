@@ -1052,7 +1052,11 @@ async function invRecoverIssuing() {
         if ((j.tries || 0) >= 3) {   // تعذّر الإرسال مراراً (غالباً رفض صلاحيات): نوقف ونُنبّه مرة واحدة
             lsDel('diwanIssuing');
             if (have) { const rec = billAll.find(x => x.id === b.id); if (rec) { rec.deductFailed = true; saveInvoiceRecord(rec).catch(() => { /* تجاهل */ }); } }
-            try { Swal.fire({ icon: 'warning', title: 'تعذّر خصم مخزن فاتورة ' + escapeHtml(b.no), html: 'الفاتورة محفوظة، لكن خصم الكميات لم يصل السحابة. راجع كميات موادها وعدّلها يدوياً إن لزم.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); } catch (e) { /* تجاهل */ }
+            try {
+                const canWa = !!(window.WA && typeof WA.exportSales === 'function');
+                Swal.fire({ icon: 'warning', title: 'تعذّر خصم مخزن فاتورة ' + escapeHtml(b.no), html: 'الفاتورة محفوظة على هذا الجهاز، لكن خصم الكميات لم يصل السحابة.' + (canWa ? '<br>أرسل مبيعاتك للمدير عبر واتساب ليُطبّق الخصم من جهازه.' : '<br>أبلغ المدير ليراجع كميات موادها.'), showCancelButton: canWa, confirmButtonColor: '#0f1c38', confirmButtonText: canWa ? '📤 إرسال مبيعاتي للمدير' : 'حسناً', cancelButtonText: 'لاحقاً' })
+                    .then(r => { if (r.isConfirmed && canWa) { try { WA.exportSales(); } catch (e) { /* تجاهل */ } } });
+            } catch (e) { /* تجاهل */ }
             window.__invRec = false; return;
         }
         if (b.deducted && (j.ents || []).length) { const ok = await invIssuingApply(j); if (!ok) { invIssuingDone(b.id, false); window.__invRec = false; return; } }
