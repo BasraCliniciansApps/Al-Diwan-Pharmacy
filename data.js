@@ -98,7 +98,7 @@ function markupCalc(cost, pct) {   // سعر البيع = سعر الشراء + 
 function markupHintHtml(cost, pct) {
     if (!(Number(cost) > 0)) return 'أدخل سعر الشراء لتُحسب الإضافة.';
     if (!(Number(pct) >= 0) || pct === '' || pct === null || pct === undefined) return 'أدخل نسبة الإضافة (%).';
-    return `سعر الشراء ${Number(cost).toLocaleString()} + ${Number(pct)}% ← <b>${markupCalc(cost, pct).toLocaleString()} د.ع</b>`;
+    return `سعر الشراء ${fmtNum(cost)} + ${Number(pct)}% ← <b>${fmtNum(markupCalc(cost, pct))} د.ع</b>`;
 }
 function syndPrice(cost) { const r = syndCalc(cost); return r ? r.price : 0; }
 function syndBookText() {
@@ -108,7 +108,7 @@ function syndBookText() {
 function syndHintHtml(cost) {
     const r = syndCalc(cost);
     if (!r) return 'أدخل سعر الشراء (سعر المذخر) ليُحسب السعر تلقائياً.';
-    return `سعر المذخر ${Number(cost).toLocaleString()} د.ع ≈ $${r.usd.toFixed(2)} ← نسبة ${r.pct}% ← <b>${r.price.toLocaleString()} د.ع</b><br><small>${escapeHtml(syndBookText())} · الصرف ${pricingCfg.rate.toLocaleString()}</small>`;
+    return `سعر المذخر ${fmtNum(cost)} د.ع ≈ $${r.usd.toFixed(2)} ← نسبة ${r.pct}% ← <b>${fmtNum(r.price)} د.ع</b><br><small>${escapeHtml(syndBookText())} · الصرف ${fmtNum(pricingCfg.rate)}</small>`;
 }
 function pricingInfoHtml(p) {
     const price = Number(p.price) || 0, cost = Number(p.costPrice) || 0, owner = userRole === 'owner';
@@ -1776,7 +1776,7 @@ function productCardHtml(p, tagHtml) {
                 <div class="bento-body">
                     <div class="bento-brand">${p.brand}</div>
                     <div class="bento-title">${p.name}</div>
-                    <div class="bento-price" style="font-weight: 900; color: #b45309; font-size: 0.9rem; margin-bottom: 5px;">${p.price ? Number(p.price).toLocaleString() + ' د.ع' : (IS_ADMIN_PAGE ? '0 د.ع' : '')}</div>
+                    <div class="bento-price" style="font-weight: 900; color: #b45309; font-size: 0.9rem; margin-bottom: 5px;">${p.price ? fmtNum(p.price) + ' د.ع' : (IS_ADMIN_PAGE ? '0 د.ع' : '')}</div>
                     <div class="bento-sub" dir="ltr">&lrm;${cleanMeta}</div>
                     ${(!IS_ADMIN_PAGE || !can('stockEdit')) ? '' : `<div class="quick-qty" onclick="event.stopPropagation()">
                         <button type="button" aria-label="إنقاص الكمية" onclick="quickQty(${p.id}, -1, event)">−</button>
@@ -1850,7 +1850,7 @@ function openSheet(id) {
     currentOpenId = id;
     const badge = getFormBadge(p);
     const cleanMeta = escapeHtml(packLine(p));
-    const formattedPrice = p.price ? Number(p.price).toLocaleString() : 0;
+    const formattedPrice = p.price ? fmtNum(p.price) : 0;
     const priceTxt = '';
     const priceNum = p.price ? formattedPrice : (IS_ADMIN_PAGE ? '0' : '');
     const priceHtml = priceNum !== '' ? `<div class="sheet-price"><bdi>${priceNum}</bdi> <small>د.ع</small></div>` : '';
@@ -3193,7 +3193,7 @@ function buildAlternativesHtml(p) {
             <div class="alt-list">
                 ${alts.map(a => {
                     const inStock = isInStock(a);
-                    const price = a.price ? Number(a.price).toLocaleString() + ' د.ع' : '';
+                    const price = a.price ? fmtNum(a.price) + ' د.ع' : '';
                     return `
                     <div class="alt-item ${inStock ? '' : 'alt-out'}" onclick="openSheet(${a.id}); document.getElementById('bottomSheet').scrollTop = 0;">
                         <span class="alt-dot ${inStock ? '' : 'out'}"></span>
@@ -3553,7 +3553,7 @@ function renderMissList() {
         <div class="miss-row">
             <span class="miss-q" dir="auto">${escapeHtml(m.query)}</span>
             <span class="miss-count">${m.count}×</span>
-            <span class="miss-date">${m.last ? new Date(m.last).toLocaleDateString('ar') : ''}</span>
+            <span class="miss-date">${m.last ? fmtDate(m.last) : ''}</span>
         </div>
     `).join('');
 }
@@ -3766,7 +3766,7 @@ async function applyBackupData(data) {
         const existingIds = new Set(products.map(p => p.id));
         const replaced = data.products.filter(p => existingIds.has(p.id)).length;
         const added = data.products.length - replaced;
-        const when = data.exportedAt ? new Date(data.exportedAt).toLocaleDateString('ar') : 'غير معروف';
+        const when = data.exportedAt ? fmtDate(data.exportedAt) : 'غير معروف';
 
         const isImp = !!(data.importMeta && data.importMeta.kind);
         const ok = await Swal.fire({
@@ -4713,10 +4713,23 @@ function lsJson(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); ret
 function lsPut(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ممتلئ أو ممنوع */ } }
 function actorName() { const a = (currentUser && currentUser.email) || 'غير معروف'; return window.__actAs ? a + ' (بحساب ' + window.__actAs.name + ')' : a; }
 function cloudReady() { return !!(isFirebaseReady && db && currentUser); }
-function fmtDateTime(iso) {
-    const d = new Date(iso);
+// تنسيق موحَّد: أرقام لاتينية 0-9، التاريخ dd/mm/yyyy، الوقت 12 ساعة (ص/م)
+function fmtNum(n) { n = Number(n) || 0; return n.toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function fmtDate(v) {
+    const d = v instanceof Date ? v : new Date(v);
     if (isNaN(d)) return '';
-    return d.toLocaleDateString('ar-IQ') + ' ' + d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
+    return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+}
+function fmtTime(v) {
+    const d = v instanceof Date ? v : new Date(v);
+    if (isNaN(d)) return '';
+    const h = d.getHours(), h12 = h % 12 || 12;
+    return String(h12).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + (h < 12 ? 'ص' : 'م');
+}
+function fmtDateTime(v) {
+    const d = v instanceof Date ? v : new Date(v);
+    if (isNaN(d)) return '';
+    return fmtDate(d) + ' ' + fmtTime(d);
 }
 
 // ---------------- سلة المحذوفات ----------------
@@ -6064,7 +6077,7 @@ function formNormLoose() {   // أجزاء مفتوحة ≥ عدد أجزاء ا
     const n = normCount({ subCount: sc }, parseInt(qt.value) || 0, parseInt(lo.value) || 0);
     qt.value = n.q; lo.value = n.l;
 }
-function fmtMoney(n) { return (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function fmtMoney(n) { return fmtNum(n); }
 
 // ============================================================================
 // تنقّل الجوال: سحب النافذة للأسفل لإغلاقها، وزر الرجوع لا يُخرج من التطبيق بدون تأكيد

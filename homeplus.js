@@ -14,7 +14,7 @@ function pcOpen() {
                 const c = toNum(inp.value), r = syndCalc(c);
                 if (!r) { out.innerHTML = '<span class="pc-hint">أدخل سعر الشراء ليظهر سعر البيع.</span>'; return; }
                 out.innerHTML = `<div class="pc-price"><small>سعر البيع</small><b>${fmtNum(r.price)}</b><small>د.ع</small></div>
-                    <div class="pc-rows"><div><span>المعادل بالدولار</span><b>${(Math.round(r.usd * 100) / 100).toLocaleString('en-US')} $</b></div>
+                    <div class="pc-rows"><div><span>المعادل بالدولار</span><b>${fmtNum(Math.round(r.usd * 100) / 100)} $</b></div>
                     <div><span>نسبة الشريحة</span><b>${r.pct}%</b></div>
                     <div><span>الربح</span><b>${fmtNum(r.price - c)} د.ع</b></div></div>`;
             };

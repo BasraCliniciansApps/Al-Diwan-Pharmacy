@@ -39,7 +39,7 @@
             running = false; render(); return false;
         }
     }
-    const line = (s, i) => 'النسخة ' + s + ': ' + (i && i.ts ? new Date(i.ts).toLocaleString('ar-IQ') + ' — ' + (i.n || 0) + ' صنف — ' + (i.where || '') + (i.err ? ' (' + i.err + ')' : '') : 'لا توجد بعد');
+    const line = (s, i) => 'النسخة ' + s + ': ' + (i && i.ts ? fmtDateTime(i.ts) + ' — ' + (i.n || 0) + ' صنف — ' + (i.where || '') + (i.err ? ' (' + i.err + ')' : '') : 'لا توجد بعد');
     function render() {
         const el = document.getElementById('abInfo'), sw = document.getElementById('abOn'); if (sw) sw.checked = on();
         if (!el) return; const a = infoAll();
@@ -60,7 +60,7 @@
     window.abRestore = async () => {
         const a = infoAll(), order = ['A', 'B'].filter(k => a[k] && a[k].ts).sort((x, y) => a[y].ts - a[x].ts);
         if (!order.length) { Swal.fire({ icon: 'info', title: 'لا توجد نسخة داخلية', text: 'اختر ملف النسخة من مجلد المستندات عبر «الاسترجاع من ملف».', confirmButtonText: 'حسناً', confirmButtonColor: '#0f1c38' }); return; }
-        const opts = {}; order.forEach(k => { opts[k] = 'النسخة ' + k + ' — ' + new Date(a[k].ts).toLocaleString('ar-IQ') + ' — ' + (a[k].n || 0) + ' صنف'; });
+        const opts = {}; order.forEach(k => { opts[k] = 'النسخة ' + k + ' — ' + fmtDateTime(a[k].ts) + ' — ' + (a[k].n || 0) + ' صنف'; });
         const r = await Swal.fire({ title: 'استرجاع نسخة تلقائية', input: 'select', inputOptions: opts, inputValue: order[0], showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38' });
         if (!r.isConfirmed) return;
         let text = null; try { text = await idb('readonly', st => st.get(r.value)); } catch (e) { /* تجاهل */ }

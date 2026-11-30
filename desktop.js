@@ -37,7 +37,7 @@
     function render() {
         const host = document.getElementById('dsHost'); if (!host) return;
         D.backupInfo().then(info => {
-            const t = lastOk || info.ts, when = t ? new Date(t).toLocaleString('ar-IQ') : 'لم تُحفظ بعد';
+            const t = lastOk || info.ts, when = t ? fmtDateTime(t) : 'لم تُحفظ بعد';
             host.innerHTML = `<div class="qk-row"><div><b>الاستقبال فقط</b><small>يقرأ البرنامج من السحابة ولا يحفظ إليها أي تعديل.</small></div><label class="setup-sw"><input type="checkbox" id="dsRecv" ${recvOnly() ? 'checked' : ''} onchange="dsToggleRecv(this)"><i></i></label></div>
                 <div class="ds-bk"><div class="ds-bk-t">💽 نسخة تلقائية على قرص الحاسبة</div>
                 <div class="ds-bk-s${lastErr ? ' bad' : ''}">${lastErr ? 'تعذر الحفظ: ' + escapeHtml(lastErr) : 'آخر حفظ: ' + escapeHtml(when)}</div>

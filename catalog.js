@@ -434,7 +434,7 @@ function catPriceWire(p) {
         const m = mode.value, cost = $('qpCost').value, mk = $('qpMk').value;
         $('qpMkW').style.display = m === 'percent' ? '' : 'none';
         $('qpPrice').readOnly = m === 'syndicate' || m === 'percent';
-        if (m === 'syndicate') { { const r = syndCalc(cost); $('qpHint').innerHTML = r ? `سعر المذخر ${Number(cost).toLocaleString()} ≈ $${r.usd.toFixed(2)} ← نسبة ${r.pct}% ← ${r.price.toLocaleString()} د.ع · ${escapeHtml(syndBookText())} · الصرف ${pricingCfg.rate.toLocaleString()}` : 'أدخل سعر الشراء (سعر المذخر) ليُحسب السعر تلقائياً.'; } if (Number(cost) > 0) $('qpPrice').value = syndPrice(cost); }
+        if (m === 'syndicate') { { const r = syndCalc(cost); $('qpHint').innerHTML = r ? `سعر المذخر ${fmtNum(cost)} ≈ $${r.usd.toFixed(2)} ← نسبة ${r.pct}% ← ${fmtNum(r.price)} د.ع · ${escapeHtml(syndBookText())} · الصرف ${fmtNum(pricingCfg.rate)}` : 'أدخل سعر الشراء (سعر المذخر) ليُحسب السعر تلقائياً.'; } if (Number(cost) > 0) $('qpPrice').value = syndPrice(cost); }
         else if (m === 'percent') { $('qpHint').innerHTML = markupHintHtml(cost, mk).replace(/<\/?b>/g, ''); if (Number(cost) > 0 && mk !== '' && Number(mk) >= 0) $('qpPrice').value = markupCalc(cost, mk); }
         else $('qpHint').textContent = m === 'free' ? 'اكتب سعر البيع.' : 'اكتب السعر المطبوع على ملصق الوزارة.';
         const sc = parseInt($('qpSc').value) || 0, sp = $('qpSp'), price = parseFloat($('qpPrice').value) || 0;

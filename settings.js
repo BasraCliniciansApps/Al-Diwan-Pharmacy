@@ -94,7 +94,7 @@ async function shStatusFill() {
     h += row('الاتصال', navigator.onLine ? 'متصل' : 'بدون إنترنت') + row('حفظ بدون إنترنت', ok(() => persistenceOn) ? 'مفعّل' : 'غير مفعّل');
     h += row('كتابات بانتظار الإرسال', N(ok(() => pendingOps) || 0)) + row('فواتير لم تصل للسحابة', N(ok(() => (window.INV_UNSENT || []).length) || 0));
     if (window.WA) h += row('مبيعات لم تُرسل عبر واتساب', N(ok(() => WA.pendingCount()) || 0));
-    const ls = ok(() => lastSyncAt); h += row('آخر مزامنة ناجحة', ls ? (ok(() => new Date(ls).toLocaleString('en-GB')) || ls) : 'غير معروف');
+    const ls = ok(() => lastSyncAt); h += row('آخر مزامنة ناجحة', ls ? (ok(() => fmtDateTime(ls)) || ls) : 'غير معروف');
     h += H('الأداء');
     let L = []; try { L = JSON.parse(localStorage.getItem('diwanBootLog') || '[]'); } catch (e) { /* تجاهل */ }
     const sec = n => (n / 1000).toFixed(1) + ' ث';

@@ -332,8 +332,8 @@ function bkRenderReminder() {
     const el = document.getElementById('bkReminder'); if (!el) return;
     if (!(typeof IS_ADMIN_PAGE !== 'undefined' && IS_ADMIN_PAGE)) { el.innerHTML = ''; return; }
     const last = bkLast(), days = last ? Math.floor((Date.now() - last) / 864e5) : null;
-    if (last && days < BK_REMIND_DAYS) { el.innerHTML = `<div class="bk-rem ok">💾 آخر نسخة كاملة: ${escapeHtml(new Date(last).toLocaleDateString('ar-IQ'))}</div>`; return; }
-    const txt = last ? `مضى ${days} يوماً على آخر نسخة كاملة (${escapeHtml(new Date(last).toLocaleDateString('ar-IQ'))})` : 'لم تُحمَّل نسخة كاملة بعد';
+    if (last && days < BK_REMIND_DAYS) { el.innerHTML = `<div class="bk-rem ok">💾 آخر نسخة كاملة: ${escapeHtml(fmtDate(last))}</div>`; return; }
+    const txt = last ? `مضى ${days} يوماً على آخر نسخة كاملة (${escapeHtml(fmtDate(last))})` : 'لم تُحمَّل نسخة كاملة بعد';
     el.innerHTML = `<div class="bk-rem warn"><span>⚠️ ${txt}</span><button type="button" onclick="exportFullBackup()">تحميل الآن</button></div>`;
 }
 document.addEventListener('DOMContentLoaded', () => { bkRenderReminder(); setInterval(bkRenderReminder, 600000); });

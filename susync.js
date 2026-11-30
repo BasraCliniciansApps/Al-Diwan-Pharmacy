@@ -319,7 +319,7 @@
     function suPanelHtml() {
         try {
             if (!root.SU || typeof userRole === 'undefined' || userRole !== 'owner') return '';
-            const st = SU.status(), when = st.lastFull ? new Date(st.lastFull).toLocaleString('ar-IQ') : 'لم يُحمَّل بعد';
+            const st = SU.status(), when = st.lastFull ? fmtDateTime(st.lastFull) : 'لم يُحمَّل بعد';
             const txt = !st.rules ? 'تحتاج نشر قواعد Firestore الجديدة (ملف firestore.rules) أولاً.' : st.killed ? 'أُوقفت مؤقتاً بعد خطأ، ويعمل التطبيق بالنمط الكامل حالياً. سبب الخطأ: <span dir="ltr">' + String(L.get('diwanSuWhy') || 'غير معروف').replace(/</g, '&lt;') + '</span>' : st.flag ? 'مفعّلة: تُقرأ الأصناف المتغيّرة فقط عند الفتح. آخر تحديث كامل: ' + when : 'متوقفة: يقرأ كل جهاز كل الأصناف عند كل فتح بعد غياب.';
             return '<div class="qk-row"><div><b>المزامنة الموفِّرة للقراءات</b><small>' + txt + '</small></div><label class="setup-sw"><input type="checkbox" id="suSw" ' + (st.flag ? 'checked' : '') + ' onchange="suToggle(this)"><i></i></label></div>'
                 + (st.flag ? '<div class="ds-bk-b"><button type="button" onclick="suFullNow()">تحديث كامل للأصناف</button></div>' : '');

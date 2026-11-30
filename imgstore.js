@@ -128,7 +128,7 @@
         const el = document.getElementById('imgBkInfo'); if (!el) return;
         let cached = 0; try { const c = await keep(); const urls = prodUrls(); cached = (await Promise.all(urls.map(u => c.match(u)))).filter(Boolean).length; } catch (e) { /* تجاهل */ }
         const q = (await qAll()).length; let last = {}; try { last = JSON.parse(lsGet('diwanImgBk', '{}')); } catch (e) { /* تجاهل */ }
-        el.textContent = 'محفوظة على الجهاز: ' + cached + ' من ' + prodUrls().length + (q ? ' • بانتظار الرفع: ' + q : '') + (needToken ? ' • مفتاح GitHub مطلوب' : '') + (last.at ? ' • آخر ملف: ' + new Date(last.at).toLocaleDateString('ar-IQ') : '');
+        el.textContent = 'محفوظة على الجهاز: ' + cached + ' من ' + prodUrls().length + (q ? ' • بانتظار الرفع: ' + q : '') + (needToken ? ' • مفتاح GitHub مطلوب' : '') + (last.at ? ' • آخر ملف: ' + fmtDate(last.at) : '');
     }
 
 

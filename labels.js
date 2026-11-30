@@ -95,7 +95,7 @@ function lblPagesHtml(c, items, onlyFirst) {
                 + (c.name ? `<div class="ln">${escapeHtml(it.name || '')}</div>` : '')
                 + `<div class="lbar">${lblSvg(it.bc)}</div>`
                 + (c.num ? `<div class="lnum">${escapeHtml(it.bc)}</div>` : '')
-                + (c.price && parseFloat(it.price) > 0 ? `<div class="lpr">${Number(it.price).toLocaleString('en-US')} د.ع</div>` : '')
+                + (c.price && parseFloat(it.price) > 0 ? `<div class="lpr">${fmtNum(it.price)} د.ع</div>` : '')
                 + `</div>`;
         }
         out += `<div class="lpg">${inner}</div>`;
