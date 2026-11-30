@@ -1067,9 +1067,15 @@ async function invIssuingApply(j, force) {   // يرسل خصم الفاتورة
         if (force || (parseInt(p.qty) || 0) !== x.tq || (parseInt(p.loose) || 0) !== x.tl) { la = true; undo.push([p, p.qty, p.loose]); p.qty = (parseInt(p.qty) || 0) + x.dq; p.loose = (parseInt(p.loose) || 0) + x.dl; }   // الأثر المحلي غير مطبّق: نطبّقه ليتطابق مع مسار البيع العادي
         ents.push({ p, dq: x.dq, dl: x.dl, la });   // la=false: الأثر مطبَّق سابقاً، فلا يُعكس إن كانت العملية موجودة في السحابة
     });
-    const ok = ents.length ? await saveProductsDelta(ents, { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no, retry: true }) : true;
+    const _op = { key: b.id + ':sale', kind: 'sale', inv: b.id, no: b.no, retry: true };
+    let ok = ents.length ? await saveProductsDelta(ents, _op) : true;
     if (!ok) undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; });
-    return !!ok;
+    if (ok && ents.length && _op.committed && !window.__opAlready) {   // لا نعتبرها ناجحة عند القبول المحلي فقط: ننتظر تأكيد الخادم (مهلة 20 ثانية، وبعدها تبقى «معلّقة» ويُكمل الدفتر لاحقاً)
+        const c = await Promise.race([Promise.resolve(_op.committed).then(() => 'ok', () => 'rej'), new Promise(r => setTimeout(() => r('pending'), 20000))]);
+        if (c === 'rej') { ok = false; undo.forEach(u => { u[0].qty = u[1]; u[0].loose = u[2]; }); }
+        else if (c === 'pending') return 'pending';
+    }
+    return ok === 'pending' ? 'pending' : !!ok;
 }
 async function invRecoverIssuing() {
     if (window.__invRec) return;
@@ -1096,7 +1102,7 @@ async function invRecoverIssuing() {
             } catch (e) { /* تجاهل */ }
             window.__invRec = false; return;
         }
-        if (b.deducted && (j.ents || []).length) { const ok = await invIssuingApply(j); if (!ok) { invIssuingDone(b.id, false); window.__invRec = false; return; } }
+        if (b.deducted && (j.ents || []).length) { const ok = await invIssuingApply(j); if (ok === 'pending') { window.__invRec = false; return; } if (!ok) { invIssuingDone(b.id, false); window.__invRec = false; return; } }   // pending: الإرسال معلّق (بلا اتصال): يبقى الدفتر دون عدّ محاولة
         if (!have) { billSeqBump(b.no); await saveInvoiceRecord(b); }
         invIssuingClear();
         try { const d = JSON.parse(lsGet(BILL_LS.draft) || 'null'); if (d && d.id === b.id) { lsSet(BILL_LS.draft, JSON.stringify(b)); if (bill && bill.id === b.id) { bill = JSON.parse(JSON.stringify(b)); if (typeof updateIssuedUI === 'function') updateIssuedUI(); } } } catch (e) { /* تجاهل */ }
@@ -1138,6 +1144,7 @@ async function invSyncReplayOne(b, quiet) {   // يعيد إرسال خصم ال
     window.__quietWriteErr = !!quiet;
     try {
         const ok = await invIssuingApply({ bill: b, ents: si.ents }, !invSyncMine(b));
+        if (ok === 'pending') return { ok: false, why: 'الإرسال معلّق حتى يعود الاتصال بالخادم' };
         if (!ok) return { ok: false, why: invSyncWhy(window.__lastWriteErr && window.__lastWriteErr.code) };
     } finally { window.__quietWriteErr = false; }
     const rec = billAll.find(x => x.id === b.id) || b; delete rec.syncIssue; delete rec.deductFailed;
