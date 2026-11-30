@@ -5527,16 +5527,18 @@ function bcInitTools(track) {
     bcTrack = track; const tl = document.getElementById('bcTools'); if (!tl || !track) return;
     let cap = {}; try { cap = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) { cap = {}; }
     const tb = document.getElementById('bcTorch'), z = document.getElementById('bcZoom');
-    if (tb) { tb.style.display = cap.torch ? '' : 'none'; tb.classList.remove('on'); }
+    try { flightLog('cam-caps', Object.keys(cap).join(',')); } catch (e) { /* تجاهل */ }
+    if (tb) { tb.style.display = ''; tb.classList.remove('on'); tb.classList.toggle('na', !cap.torch); tb.setAttribute('aria-pressed', 'false'); }
     if (z) { if (cap.zoom && cap.zoom.max > cap.zoom.min) { z.min = cap.zoom.min; z.max = cap.zoom.max; z.step = cap.zoom.step || 0.1; z.value = cap.zoom.min; z.style.display = ''; } else z.style.display = 'none'; }
-    tl.style.display = (cap.torch || cap.zoom) ? 'flex' : 'none';
+    tl.style.display = cap.zoom ? 'flex' : 'none';
     const v = document.getElementById('bcVideo');
     if (v && !v._bcTap) { v._bcTap = 1; v.addEventListener('click', async () => { const t = bcTrack; if (!t) return; try { await t.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }); setTimeout(() => { try { t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { /* تجاهل */ } }, 1500); } catch (e) { /* غير مدعوم */ } }); }
 }
 async function bcToggleTorch() {
     const t = bcTrack, b = document.getElementById('bcTorch'); if (!t) return;
     const on = !(b && b.classList.contains('on'));
-    try { await t.applyConstraints({ advanced: [{ torch: on }] }); if (b) b.classList.toggle('on', on); } catch (e) { setBarcodeStatus('الكشاف غير متاح على هذا الجهاز.', true); }
+    try { await t.applyConstraints({ advanced: [{ torch: on }] }); if (b) { b.classList.toggle('on', on); b.classList.remove('na'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
+    catch (e) { if (b) { b.classList.add('na'); b.classList.remove('on'); } try { bcNote('الكشاف غير متاح على هذه الكاميرا في هذا الجهاز', 'warning', 2600) || setBarcodeStatus('الكشاف غير متاح على هذه الكاميرا في هذا الجهاز.', true); } catch (e2) { /* تجاهل */ } }
 }
 async function bcSetZoom(v) { const t = bcTrack; if (!t) return; try { await t.applyConstraints({ advanced: [{ zoom: +v }] }); } catch (e) { /* تجاهل */ } }
 

@@ -5542,3 +5542,8 @@ label.bill-field:has(> input[type=checkbox]) { min-height: 44px; }
 
 /* مفاتيح التبديل: صف أفقي دائماً (حتى داخل نوافذ SweetAlert ذات الأعمدة) */
 label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-rx { flex-direction: row; align-items: center; justify-content: flex-start; width: 100%; }
+
+/* زر الكشاف فوق الفيديو (44px، ظاهر دائماً؛ رمادي إن لم يُعلن الجهاز دعمه) */
+.bc-torch-fab { position: absolute; top: 8px; left: 8px; z-index: 3; width: var(--ds-tap); height: var(--ds-tap); border-radius: var(--ds-r-pill); border: 1.5px solid rgba(255,255,255,.55); background: rgba(11,18,32,.62); color: white; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.bc-torch-fab.on { background: var(--gold); border-color: var(--gold); color: var(--ds-navy); }
+.bc-torch-fab.na { opacity: .55; }
