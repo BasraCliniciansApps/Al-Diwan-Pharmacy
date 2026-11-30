@@ -327,9 +327,12 @@ async function sheetImgDelete(id) {
     if (!(await askSure('حذف صورة المادة؟', 'ستُزال الصورة من «' + p.name + '» ويمكنك إضافة غيرها لاحقاً.', 'نعم، احذف'))) return;
     document.getElementById('zoomModal').style.display = 'none';
     const old = p.img; p.img = '';
-    if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) { p.img = old; Swal.fire({ icon: 'error', title: 'تعذر حذف الصورة', confirmButtonColor: '#0f1c38' }); return; }
     logAction('edit', p, [{ f: 'الصورة', from: old, to: '' }]);
-    renderAll(); if (typeof dhImgDone === 'function') dhImgDone(p.id);
+    renderAll(); if (typeof dhImgDone === 'function') dhImgDone(p.id);   // تظهر النتيجة فوراً ثم تُزامَن بالخلفية
+    if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) {
+        p.img = old; renderAll(); if (typeof dhImgDone === 'function') dhImgDone(p.id);
+        Swal.fire({ icon: 'error', title: 'تعذر حذف الصورة', text: 'أُعيدت الصورة.', confirmButtonColor: '#0f1c38' });
+    }
 }
 async function quickImgUpload(id, file) {
     const p = products.find(x => x.id === id); if (!p) return;
