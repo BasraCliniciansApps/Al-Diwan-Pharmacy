@@ -58,6 +58,7 @@ const metrics = {
   radiusDecl: cnt(cssSrc, /border-radius\s*:\s*[^;}]+/g, m => !/var\(--/.test(m[0])),
   shadowDecl: cnt(cssSrc, /box-shadow\s*:\s*[^;}]+/g, m => !/var\(--/.test(m[0])),
   important: cnt(cssSrc, /!important/g),
+  zRaw: cnt(cssSrc, /z-index\s*:\s*-?\d{3,}/g),
   fontsBelow12: small(cssSrc, /font-size\s*:\s*([\d.]+)(px|rem|em)/g),
   jsHex: cnt(jsSrc, /#[0-9a-fA-F]{6}\b/g),
   inlineStyle: cnt(jsSrc + htmlSrc, /style\s*=\s*["'\\]|\.style\.cssText/g),
