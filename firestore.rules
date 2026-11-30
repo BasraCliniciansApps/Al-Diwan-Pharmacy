@@ -1,3 +1,5 @@
+// ===== firestore.rules — الإصدار المنشور: R2 — تاريخ النشر: 2026-11-30 =====
+// (R1 = النسخة السابقة؛ R2 أضافت get لحركات المخزون). عند أي تعديل: ارفع الرقم والتاريخ هنا وفي claude/firestore-rules-published.md
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -13,10 +15,8 @@ service cloud.firestore {
     match /pharmacy_products/{id} {
       allow read: if true;
       allow create, delete: if isOwner() || perm('stockEdit');
-      // البائع يحدّث حالة التوفر فقط (inStock) عند البيع
       allow update: if isOwner() || perm('stockEdit')
                     || (perm('sell') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inStock', '_su']))
-                    // قوائم الجرد: الأسعار فقط
                     || (perm('invList') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inStock', 'price', 'pricing', 'markupPct', 'subPrice', 'subManual', 'metaUpdatedAt', '_su']));
     }
     match /pharmacy/{id} {
@@ -28,15 +28,12 @@ service cloud.firestore {
     match /pharmacy_stock/{id} {
       allow read: if isOwner() || perm('stockView') || perm('sell') || perm('invList');
       allow create, delete: if isOwner() || perm('stockEdit');
-      // البائع يغيّر الكمية فقط
       allow update: if isOwner() || perm('stockEdit')
                     || (perm('sell') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['qty', 'loose', '_su']))
-                    // قوائم الجرد: الكميات وعلامة «مجرودة» والدفعات
                     || (perm('invList') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['qty', 'loose', 'counted', 'bt', 'expiryDates', 'expiryDate', '_su']));
     }
 
-    // ---- سجل المحذوفات للمزامنة الموفِّرة للقراءات: مستند لكل مادة محذوفة (يُنظَّف بعد 45 يوماً) ----
-    // الحقل _su (ختم وقت الخادم) صار مسموحاً في تحديثات البائع وقوائم الجرد أعلاه؛ والقراءة لأي حساب مفعّل.
+    // ---- سجل المحذوفات للمزامنة ----
     match /pharmacy_tomb/{id} {
       allow read: if isOwner() || isStaff();
       allow create, update: if isOwner() || perm('stockEdit');
@@ -46,9 +43,9 @@ service cloud.firestore {
     // ---- قوائم الجرد ----
     match /pharmacy_counts/{id} { allow read, write: if isOwner() || perm('invList'); }
 
-    // ---- سعر الشراء وآخر وارد: للمالك فقط ----
+    // ---- سعر الشراء وآخر وارد ----
     match /pharmacy_cost/{id} {
-      allow read: if isOwner() || perm('scanCost');   // سعر الشراء داخل فاحص المادة لمن منحه المدير الصلاحية
+      allow read: if isOwner() || perm('scanCost');
       allow write: if isOwner();
     }
 
@@ -56,37 +53,36 @@ service cloud.firestore {
     match /pharmacy_expenses/{id} {
       allow read, write: if isOwner();
     }
+
     // ---- المتابعات (وعود المندوبين والمواد المأخوذة) ----
     match /pharmacy_followups/{id} {
       allow read, write: if isOwner() || perm('followups');
     }
-    // ---- الطلبات غير المتوفرة: أي حساب مفعّل يسجّل طلباً، والقراءة والتعديل والحذف لصاحب صلاحية المتابعات ----
+
+    // ---- الطلبات غير المتوفرة ----
     match /pharmacy_missed/{id} {
       allow create: if isOwner() || isStaff();
       allow read, update, delete: if isOwner() || perm('followups');
     }
+
     // ---- الفواتير ----
     match /pharmacy_invoices/{id} {
-      // «فواتيره فقط» (ownInv): البائع المحدَّد لا يقرأ إلا فواتيره؛ صلاحية الزبائن تقرأ الكل لعرض الآجل
       allow read: if isOwner() || perm('customers') || (perm('sell') && (!perm('ownInv') || resource.data.byUid == request.auth.uid));
       allow create: if isOwner() || perm('sell');
-      // البائع يعدّل فواتيره هو فقط، ولا يحذف
       allow update: if isOwner() || (perm('sell') && resource.data.byUid == request.auth.uid && request.resource.data.byUid == request.auth.uid)
-                    // صلاحية «الزبائن»: تسديد دفعة على أي فاتورة، بتغيير المدفوع وسجل الدفعات فقط، وبإضافة دفعة لا بحذفها
                     || (perm('customers')
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'payments', '_u', '_su'])
                         && request.resource.data.payments.size() > resource.data.get('payments', []).size());
-      // الحذف: للمالك، أو للبائع الذي فعّل المالك له «حذف فواتيره» على فواتيره هو
       allow delete: if isOwner() || (perm('deleteOwn') && resource.data.byUid == request.auth.uid);
     }
 
-    // ---- حركات المخزون (سجل ثابت يمنع تكرار العملية الواحدة) ----
+    // ---- حركات المخزون ----
     match /pharmacy_moves/{id} {
-      // get بالمعرّف مسموح لأي حساب مفعّل ليتحقق من أن العملية سُجّلت (عند إعادة الإرسال)؛ القائمة الكاملة للمدير فقط
+      // get بالمعرّف لأي حساب مفعّل (للتحقق من تسجيل العملية عند إعادة الإرسال)، والقائمة الكاملة للمدير فقط
       allow get: if isOwner() || isStaff();
       allow list: if isOwner();
       allow create: if isOwner() || isStaff();
-      allow update: if false;   // لا يُعدَّل سجل حركة أبداً: كتابة مؤجلة بنفس المفتاح تفشل كاملة فلا يتضاعف الخصم ولا الإضافة
+      allow update: if false;
       allow delete: if isOwner();
     }
 
@@ -103,7 +99,7 @@ service cloud.firestore {
     }
     match /pharmacy_backups/{id} { allow read, write: if isOwner(); }
 
-    // ---- سجل البحث الفاشل (تكتبه صفحة الزبائن): أبقِ قاعدتك الحالية إن كانت مختلفة ----
+    // ---- سجل البحث الفاشل (تكتبه صفحة الزبائن) ----
     match /pharmacy_search_misses/{id} {
       allow create, update: if true;
       allow read, delete: if isOwner();
@@ -114,7 +110,7 @@ service cloud.firestore {
       allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
       allow write: if isOwner();
     }
-    // اسم المستخدم → بريده الداخلي (قراءة مستند واحد قبل الدخول، بلا قائمة)
+    // ---- اسم المستخدم → بريده الداخلي ----
     match /pharmacy_logins/{login} {
       allow get: if true;
       allow list: if false;
