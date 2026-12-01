@@ -17,14 +17,11 @@ const sgEsc = s => escapeHtml(String(s == null ? '' : s));
 function sgToast(title, icon, ms, snd) { try { if (typeof posBeep === 'function' && (icon || 'warning') !== 'success') posBeep(snd || 'ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: icon || 'warning', title, toast: true, position: 'top', showConfirmButton: false, timer: ms || 2400 }); }
 function sgClampNote(p, n) { sgToast('المتوفر ' + stockLabel(p) + ' فقط، لا يمكن إضافة المزيد' + (n ? ' (نقص ' + fmtNum(n) + ')' : ''), 'warning', 2600, 'block'); }
 
-// تنبيه الدفعة المنتهية: الدفعة المنتهية لا تُباع، فيُنبَّه البائع بوجودها مرة واحدة لكل مادة في الفاتورة؛ للمدير زر ينقله لسجل «المنتهي والتالف» مع تعبئة المادة
-let sgExpSeen = new Set();
+// تنبيه الدفعة المنتهية: الدفعة المنتهية لا تُباع، فيُنبَّه البائع بوجودها ويتكرر عند كل إضافة حتى تُسجَّل الدفعة المنتهية وتُنقص من المخزن؛ للمدير زر ينقله لسجل «المنتهي والتالف» مع تعبئة المادة
 function sgExpNote(pid) {
     try {
         const p = products.find(x => x.id === pid); if (!p || typeof getBatches !== 'function' || typeof billExpired !== 'function') return false;
-        const key = ((typeof bill !== 'undefined' && bill && bill.no) || '') + '|' + pid; if (sgExpSeen.has(key)) return false;
         const ex = getBatches(p).filter(b => b.e && billExpired(b.e) && ((parseInt(b.q) || 0) > 0 || (parseInt(b.l) || 0) > 0)); if (!ex.length) return false;
-        sgExpSeen.add(key);
         const fmt = typeof posFmtExp === 'function' ? posFmtExp : (x => x), txt = ex.map(b => fmt(b.e) + ' × ' + stockTxt(p, { qty: parseInt(b.q) || 0, loose: parseInt(b.l) || 0 })).join('، ');
         const own = userRole === 'owner', qty = parseInt(ex[0].q) || 0;
         try { if (typeof posBeep === 'function') posBeep('block'); } catch (e) { /* تجاهل */ }
