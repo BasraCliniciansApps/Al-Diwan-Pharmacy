@@ -5624,3 +5624,10 @@ label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-r
 .un-tab { min-height: 44px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font-weight: 800; }
 .un-tab.on { background: var(--ds-navy); border-color: var(--ds-navy); color: var(--ds-surface); }
 .swal2-popup label:has(> input[type="radio"]) { flex-direction: row; align-items: center; gap: 8px; }
+
+/* v991: تبويبات تصفية «مواد لم تدخل قوائم الجرد» بنمط التبويبات الموحّد */
+.cn-ptabs { display: flex; gap: 8px; padding: 8px 12px 0; flex: none; }
+.cn-ptabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font-family: inherit; font-weight: 800; font-size: var(--ds-fs-sm); white-space: nowrap; cursor: pointer; }
+.cn-ptabs button.on { background: var(--ds-navy); border-color: var(--ds-navy); color: var(--ds-surface); }
+.cn-ptabs b { font-weight: 800; margin-inline-start: 4px; }
+html.is-desktop-app .cn-ptabs { padding-inline: 0; }

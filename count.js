@@ -522,25 +522,29 @@ async function cnDelProduct(pid) {
 }
 
 // ---------- مواد المخزن التي لم تدخل قوائم الجرد ----------
-let cnPendOpen = false, cnPendQ = '';
+let cnPendOpen = false, cnPendQ = '', cnPendF = 'all';
 async function cnPending() {
-    cnLists = cnLocal(); cnPendOpen = true; cnPendQ = ''; cnCur = null; cnPendRender();
+    cnLists = cnLocal(); cnPendOpen = true; cnPendQ = ''; cnPendF = 'all'; cnCur = null; cnPendRender();
     const before = cnLists.length; await cnLoad(); if (cnPendOpen && cnLists.length !== before) cnPendRender();
 }
-function cnPendItems() {
+function cnPendItems(noFilter) {
     const used = new Set(); cnLists.forEach(l => (l.rows || []).forEach(r => used.add(r.pid)));
     let arr = products.filter(p => !p.arch && !used.has(p.id));
     const qn = normSearch(cnPendQ);
     if (qn) { const toks = qn.split(' '); arr = arr.map(p => [p, searchScore(p, qn, toks)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0]); }
     else arr.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    if (!noFilter && cnPendF === 'cnt') arr = arr.filter(p => p.counted === true);
+    if (!noFilter && cnPendF === 'unc') arr = arr.filter(p => p.counted !== true);
     return arr;
 }
 function cnPendRender() {
     cnScr = 'pend';
-    const arr = cnPendItems(), SHOW = 100, canE = cnCanEdit();
+    const arr = cnPendItems(), base = cnPendItems(true), nCnt = base.filter(p => p.counted === true).length, SHOW = 100, canE = cnCanEdit();
+    const ftab = (k, l, n) => `<button type="button" class="${cnPendF === k ? 'on' : ''}" onclick="cnPendF='${k}';cnPendRender()">${l} <b>${fmtNum(n)}</b></button>`;
     const prevQ = document.getElementById('cnPQ'), keep = prevQ && document.activeElement === prevQ;
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnPendClose()" aria-label="رجوع">→</button><b>مواد لم تدخل قوائم الجرد</b><span>${fmtNum(arr.length)}</span></div>
         <div class="cn-bar"><input id="cnPQ" type="search" autocomplete="off" placeholder="ابحث عن مادة" value="${cnEsc(cnPendQ)}" oninput="cnPendQ=this.value;cnPendRender()"></div>
+        <div class="cn-ptabs">${ftab('all', 'الكل', base.length)}${ftab('cnt', 'مجرودة', nCnt)}${ftab('unc', 'غير مجرودة', base.length - nCnt)}</div>
         <div class="cn-body">${arr.slice(0, SHOW).map(p => `<div class="cn-prow">
             <div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>بالمخزن: ${cnEsc(stockLabel(p))}${p.counted === true ? ' • <em class="cn-ok">مجرودة</em>' : ' • غير مجرودة'}</small></div>
             <div class="cn-pb"><button type="button" class="cn-pa" onclick="cnPendAdd(${p.id})">➕ للجرد</button><button type="button" class="cn-pm" ${canE ? '' : 'disabled'} onclick="cnMergeOpen(${p.id})">⇄ ضم</button><button type="button" class="cn-pd" ${canE ? '' : 'disabled'} onclick="cnDelProduct(${p.id})">🗑 حذف</button></div></div>`).join('') || '<div class="cn-empty">كل المواد دخلت قوائم الجرد.</div>'}
