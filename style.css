@@ -5585,3 +5585,23 @@ label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-r
 .al-tabs button { white-space: normal; padding: 0 8px; gap: 6px; min-width: 0; }
 #puTabs .pu-seg { flex-wrap: wrap; overflow: visible; }
 #puTabs .pu-seg button { flex: 1 1 auto; padding: 0 12px; }
+
+/* ===== v986: تبويب السجلات — مجموعات، رأس مضغوط، إجراء رئيسي كحلي، شريط التسديد موحّد ===== */
+.lg-hub { display: block; padding: 0; margin: 8px 0; background: transparent; border: 0; border-radius: var(--ds-r-md); overflow: visible; }
+.lg-hub-grp + .lg-hub-grp { margin-top: 14px; }
+.lg-hub-gt { margin: 0 4px 6px; font-size: var(--ds-fs-sm); font-weight: 800; color: var(--ds-text-mute); }
+.lg-hub-list { background: var(--ds-surface); border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); overflow: hidden; }
+.lg-hub-tx small { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
+.lg-hub-card { min-height: 64px; }
+/* رأس السجل الفرعي: صف رجوع واحد + عنوان مضغوط بدل بانر كحلي ثانٍ */
+.lg-head { flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 10px; }
+.lg-ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--ds-navy); }
+.lg-ttl b { display: block; font-size: var(--ds-fs-md); font-weight: 800; }
+.lg-ttl small { display: block; margin-top: 2px; font-size: var(--ds-fs-xs); font-weight: 400; color: var(--ds-text-mute); }
+.lg-ttl .lg-title-ic { display: none; }
+.lg-head .lg-back { flex: none; align-self: center; min-height: 44px; }
+/* الإجراء الرئيسي في السجلات: كحلي موحّد */
+#puPane-month .bill-tb-primary, #puPane-ret .bill-tb-primary, #puPane-unrec .bill-tb-primary, #puPane-pay .bill-tb-primary, #puPane-bonus .bill-tb-primary, #puPane-blink .bill-tb-primary, #puPane-unify .bill-tb-primary, #puPane-xfer .bill-tb-primary, #puPane-exp .bill-tb-primary, #puPane-sum .bill-tb-primary { background: var(--ds-navy); border-color: var(--ds-navy); color: var(--ds-surface); }
+/* شريط التسديد: ثلاثة تبويبات متساوية بلا طفح */
+#lgpSeg { display: flex; gap: 8px; padding: 0 0 10px; }
+#lgpSeg button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: normal; }

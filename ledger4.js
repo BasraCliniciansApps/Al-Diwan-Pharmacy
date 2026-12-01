@@ -14,12 +14,13 @@ const LG_HUB = [
     ['exp', '🗑️', 'المنتهي والتالف', 'خسارة ما لم يُبَع'],
     ['sum', '📊', 'الملخص المالي', 'الربح والنمو والحساب الختامي']
 ];
+const LG_GROUPS = [['الطلبيات والمردود', ['month', 'ret', 'unrec']], ['الحسابات والمناقلة', ['pay', 'xfer']], ['البونص والتوحيد', ['bonus', 'blink', 'unify']], ['الخسائر والتقارير', ['exp', 'sum']]];
 function lgHubInit() {   // شريط رجوع داخل كل سجل
     LG_REGS.forEach(id => {
         const p = $b('puPane-' + id), h = LG_HUB.find(x => x[0] === id);
         if (p && h && !p.querySelector('.lg-head')) {
             const d = document.createElement('div'); d.className = 'lg-head no-print';
-            d.innerHTML = '<button type="button" class="lg-back" onclick="puTab(\'hub\')">‹ كل السجلات</button><div class="lg-title"><span class="lg-title-ic">' + h[1] + '</span><div><b>' + h[2] + '</b><small>' + h[3] + '</small></div></div>';
+            d.innerHTML = '<button type="button" class="lg-back" onclick="puTab(\'hub\')">‹ كل السجلات</button><div class="lg-ttl"><span class="lg-title-ic">' + h[1] + '</span><div><b>' + h[2] + '</b><small>' + h[3] + '</small></div></div>';
             p.insertBefore(d, p.firstChild);
         }
     });
@@ -27,8 +28,12 @@ function lgHubInit() {   // شريط رجوع داخل كل سجل
 function lgRenderHub() {
     const pend = lgRets().filter(e => lgStatus(e) === 'pending').length, late = lgRets().filter(e => lgStatus(e) === 'pending' && lgDaysSince(e.date) > lgDays()).length;
     const unrec = lgRets().filter(e => e.mode === 'unrec').reduce((s, e) => s + puNum(e.amount), 0);
-    const badge = { ret: pend ? `<em class="tg ${late ? 'bad' : 'warn'}">${pend}${late ? ' • ' + late + ' متأخر' : ''}</em>` : '', unrec: unrec ? `<em class="tg warn">${fmtNum(unrec)}</em>` : '' };
-    $b('lgHub').innerHTML = LG_HUB.map(([id, ic, t, s]) => `<button type="button" class="lg-hub-card" onclick="puTab('${id}')"><span class="lg-hub-ic">${ic}</span><span class="lg-hub-tx"><b>${t}</b><small>${s}</small></span>${badge[id] || ''}<svg class="lg-hub-ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>`).join('');
+    const cnt = f => { try { return f(); } catch (e) { return 0; } };
+    const blUnl = cnt(() => blAll().filter(e => !(e.linkRid || e.rep)).length), unPend = cnt(() => unRows().filter(g => g.state !== 'ok').length);
+    const tg = (n, cls) => n ? `<em class="tg ${cls || 'warn'}">${fmtNum(n)}</em>` : '';
+    const badge = { ret: pend ? `<em class="tg ${late ? 'bad' : 'warn'}">${pend}${late ? ' • ' + late + ' متأخر' : ''}</em>` : '', unrec: unrec ? `<em class="tg warn">${fmtNum(unrec)}</em>` : '', blink: tg(blUnl), unify: tg(unPend) };
+    const card = ([id, ic, t, s]) => `<button type="button" class="lg-hub-card" onclick="puTab('${id}')"><span class="lg-hub-ic">${ic}</span><span class="lg-hub-tx"><b>${t}</b><small>${s}</small></span>${badge[id] || ''}<svg class="lg-hub-ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>`;
+    $b('lgHub').innerHTML = LG_GROUPS.map(([gt, ids]) => `<div class="lg-hub-grp"><h4 class="lg-hub-gt">${gt}</h4><div class="lg-hub-list">${ids.map(i => card(LG_HUB.find(x => x[0] === i))).join('')}</div></div>`).join('');
 }
 function lgTabBadge() {
     const n = lgRets().filter(e => lgStatus(e) === 'pending').length, b = $b('puTabHub');
@@ -97,7 +102,7 @@ function lgRenderSum(keepInputs) {
     const arrow = n => n > 0 ? '▲' : n < 0 ? '▼' : '■', col = n => n > 0 ? '#047857' : n < 0 ? '#b91c1c' : '#64748b';
     const inp = (id, label, val, ph, onch) => `<label class="pu-mfield"><span>${label}</span><input type="number" id="${id}" inputmode="decimal" value="${val === undefined || val === '' ? '' : val}" placeholder="${ph || ''}" onchange="${onch}"></label>`;
     const chk = (k, label) => `<label class="pu-chk"><input type="checkbox" ${y[k] ? 'checked' : ''} onchange="lgFinSaveField(${year},'${k}',this.checked)"><span>${label}</span></label>`;
-    if (!keepInputs || !$b('lgsSet').innerHTML) $b('lgsSet').innerHTML = `<div class="lg-sethead">إعدادات حساب الربح لسنة ${year}</div><div class="lg-grid">${inp('lgsMargin', 'هامش الربح %', f.margin, '30', `lgFinSaveField(${year},'margin',parseFloat(this.value)||0)`)}${inp('lgsOpen', 'الرصيد السابق (بسعر البيع)', y.opening, C.opening ? String(Math.round(C.opening)) : '0', `lgFinSaveField(${year},'opening',this.value===''?'':parseFloat(this.value))`)}${inp('lgsClose', 'مبلغ الجرد الأخير (بسعر البيع)', y.closing, 'تلقائي: ' + fmtNum(Math.round(C.autoClosing)), `lgFinSaveField(${year},'closing',this.value===''?'':parseFloat(this.value))`)}</div>${chk('incDisc', 'احتساب خصومات التسديد كربح')}${chk('incUnrec', 'طرح المردود غير المقطوع من كلفة المباع')}${chk('incXfer', 'طرح المواد المرسلة للصيدليات الأخرى (الصافي) من كلفة المباع')}<small class="lg-note">اترك «مبلغ الجرد الأخير» فارغاً ليُحسب تلقائياً من المخزن الحالي (الكمية × سعر البيع). الرصيد السابق يؤخذ تلقائياً من جرد السنة السابقة إن كان محفوظاً.</small>`;
+    if (!keepInputs || !$b('lgsSet').innerHTML) $b('lgsSet').innerHTML = `<div class="lg-sethead">إعدادات حساب الربح لسنة ${year}</div><div class="lg-grid">${inp('lgsMargin', 'هامش الربح %', f.margin, '30', `lgFinSaveField(${year},'margin',parseFloat(this.value)||0)`)}${inp('lgsOpen', 'الرصيد السابق (بيع)', y.opening, C.opening ? String(Math.round(C.opening)) : '0', `lgFinSaveField(${year},'opening',this.value===''?'':parseFloat(this.value))`)}${inp('lgsClose', 'الجرد الأخير (بيع)', y.closing, 'تلقائي: ' + fmtNum(Math.round(C.autoClosing)), `lgFinSaveField(${year},'closing',this.value===''?'':parseFloat(this.value))`)}</div>${chk('incDisc', 'احتساب خصومات التسديد كربح')}${chk('incUnrec', 'طرح المردود غير المقطوع من كلفة المباع')}${chk('incXfer', 'طرح المواد المرسلة للصيدليات الأخرى (الصافي) من كلفة المباع')}<small class="lg-note">اترك «مبلغ الجرد الأخير» فارغاً ليُحسب تلقائياً من المخزن الحالي (الكمية × سعر البيع). الرصيد السابق يؤخذ تلقائياً من جرد السنة السابقة إن كان محفوظاً.</small>`;
     const rowsM = D.months.map(x => `<tr><td>${lgMonthLabel(x.m)}</td><td>${fmtNum(x.ord)}</td><td>${fmtNum(x.recv)}</td><td>${x.unrec ? fmtNum(x.unrec) : ''}</td><td>${x.xfer ? fmtNum(x.xfer) : ''}</td><td>${x.exp ? fmtNum(x.exp) : ''}</td><td>${x.bonus ? fmtNum(x.bonus) : ''}</td></tr>`).join('');
     const verdict = C.R <= 0 && !C.P ? '' : `<div class="lg-verdict" style="border-color:${col(C.profit)};color:${col(C.profit)}">${C.profit > 0 ? '✅ الصيدلية رابحة' : C.profit < 0 ? '⚠️ الصيدلية خاسرة' : 'متعادلة'} — ${arrow(C.profit)} ${fmtNum(Math.abs(Math.round(C.profit)))} د.ع (${(C.pct * 100).toFixed(1)}% من المقبوض)</div>`;
     $b('lgsBody').innerHTML = lgLetterhead('الملخص المالي السنوي', String(year)) +
