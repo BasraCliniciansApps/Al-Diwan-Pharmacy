@@ -42,7 +42,7 @@ function unBar() {
 }
 function unTog(k, on) { if (on) unSel.add(k); else unSel.delete(k); const row = event && event.target && event.target.closest('.un-row'); if (row) row.classList.toggle('on', on); unBar(); }
 function unSelAll() { const st = $b('unSt').value, q = ($b('unQ').value || '').trim().toLowerCase(); unRows().filter(g => (st === 'all' || (st === 'todo' ? g.state !== 'ok' : g.state === 'ok')) && (!q || g.name.toLowerCase().includes(q) || String(g.company).toLowerCase().includes(q))).forEach(g => unSel.add(g.key)); lgRenderUnify(); }
-function unMode(m) { window.__unMode = m; $b('unP1').style.display = m === 1 ? '' : 'none'; $b('unP2').style.display = m === 2 ? '' : 'none'; $b('unM1').classList.toggle('bill-tb-primary', m === 1); $b('unM2').classList.toggle('bill-tb-primary', m === 2); }
+function unMode(m) { window.__unMode = m; $b('unP1').style.display = m === 1 ? '' : 'none'; $b('unP2').style.display = m === 2 ? '' : 'none'; $b('unM1').classList.toggle('on', m === 1); $b('unM2').classList.toggle('on', m === 2); }
 function unFind() {
     const qn = normSearch($b('unS').value), box = $b('unSR'); if (!qn) { box.innerHTML = ''; return; }
     const toks = qn.split(' ');
@@ -54,7 +54,7 @@ async function unApply() {
     const first = sel[0], nRefs = sel.reduce((s, g) => s + g.n, 0);
     const r = await Swal.fire({ title: 'توحيد ' + fmtNum(sel.length) + ' مادة', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'توحيد', cancelButtonText: 'إلغاء',
         html: `<div style="text-align:right;font-size:.82rem;line-height:1.7;max-height:90px;overflow-y:auto;color:#475569" dir="ltr">${sel.slice(0, 8).map(g => escapeHtml(g.name)).join('<br>')}${sel.length > 8 ? '<br>...' : ''}</div>
-        <div style="display:flex;gap:6px;margin:8px 0"><button type="button" id="unM1" class="bill-tb-btn bill-tb-primary" style="flex:1" onclick="unMode(1)">من المخزن</button><button type="button" id="unM2" class="bill-tb-btn" style="flex:1" onclick="unMode(2)">اسم موحد جديد</button></div>
+        <div style="display:flex;gap:6px;margin:8px 0"><button type="button" id="unM1" class="bill-tb-btn un-tab on" style="flex:1" onclick="unMode(1)">من المخزن</button><button type="button" id="unM2" class="bill-tb-btn un-tab" style="flex:1" onclick="unMode(2)">اسم موحد جديد</button></div>
         <div id="unP1"><input id="unS" class="swal2-input" style="width:100%;margin:0 0 6px" placeholder="ابحث عن المادة بالمخزن..." oninput="unFind()"><div id="unSR" style="max-height:34vh;overflow-y:auto"></div></div>
         <div id="unP2" style="display:none;text-align:right"><label style="font-size:.8rem;font-weight:800">الاسم الموحد<input id="unN" class="swal2-input" dir="ltr" style="width:100%;margin:4px 0 8px" value="${escapeHtml(first.name)}"></label><label style="font-size:.8rem;font-weight:800">الشركة<input id="unC" class="swal2-input" dir="ltr" style="width:100%;margin:4px 0 0" value="${escapeHtml(first.company || '')}"></label><small style="display:block;color:#64748b;margin-top:6px">تُنشأ كمادة جديدة بالمخزن بكمية صفر وبدون سعر بيع.</small></div>
         <small style="display:block;text-align:right;color:#64748b;margin-top:8px">يُطبَّق على ${fmtNum(nRefs)} سطراً في فواتير الوارد. أسعار الفواتير لا تتغير.</small>`,

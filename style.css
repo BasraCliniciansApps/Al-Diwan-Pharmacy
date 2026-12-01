@@ -5602,3 +5602,25 @@ label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-r
 /* بطاقات ملخص السجلات: العنوان في سطر مستقل، والمبلغ مع التفصيل في السطر الذي تحته */
 #puPane-month .bill-sum-card, #puPane-ret .bill-sum-card, #puPane-unrec .bill-sum-card, #puPane-pay .bill-sum-card, #puPane-bonus .bill-sum-card, #puPane-blink .bill-sum-card, #puPane-unify .bill-sum-card, #puPane-xfer .bill-sum-card, #puPane-exp .bill-sum-card { flex-wrap: wrap; row-gap: 4px; }
 #puPane-month .bill-sum-card > span, #puPane-ret .bill-sum-card > span, #puPane-unrec .bill-sum-card > span, #puPane-pay .bill-sum-card > span, #puPane-bonus .bill-sum-card > span, #puPane-blink .bill-sum-card > span, #puPane-unify .bill-sum-card > span, #puPane-xfer .bill-sum-card > span, #puPane-exp .bill-sum-card > span { flex: 1 1 100%; }
+
+/* v988: تبويبات الوارد (صفّان) لا تُثبَّت فوق المحتوى؛ ورأس كشوف السجلات لا يتداخل على الشاشات الضيقة */
+@media screen and (max-width: 480px) {
+    body:not(.capturing-bill):not(.printing-bill) .pu-pane .bill-letterhead { flex-wrap: wrap; }
+    body:not(.capturing-bill):not(.printing-bill) .pu-pane .bill-title-box { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    body:not(.capturing-bill):not(.printing-bill) .pu-pane .bill-title-box .bill-no { margin-top: 0; }
+}
+
+/* تبويبات الوارد: صف واحد قابل للتمرير يمين/يسار (المذاخر آخرها) */
+#puTabs .pu-seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+#puTabs .pu-seg::-webkit-scrollbar { display: none; }
+#puTabs .pu-seg button { flex: 0 0 auto; padding: 0 16px; scroll-snap-align: center; }
+/* بطاقة المسدَّد: كل رقم بسطره */
+.lg-sum-rows { flex: 1 1 100%; display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--ds-navy-soft); }
+.lg-sum-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: var(--ds-fs-sm); }
+.lg-sum-rows b:not(.gold) { font-size: var(--ds-fs-md); color: var(--ds-surface); }
+.lg-sum-rows b.gold { font-size: var(--ds-fs-md); }
+
+/* v988: نافذة توحيد المادة — تبويبا الوضع بنمط التبويبات الموحّد، ودائرة الاختيار بجانب الاسم */
+.un-tab { min-height: 44px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font-weight: 800; }
+.un-tab.on { background: var(--ds-navy); border-color: var(--ds-navy); color: var(--ds-surface); }
+.swal2-popup label:has(> input[type="radio"]) { flex-direction: row; align-items: center; gap: 8px; }

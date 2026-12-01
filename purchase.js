@@ -152,6 +152,7 @@ function lastPurchaseHtml(p) {
 function puTab(name) {
     puTabName = name;
     document.querySelectorAll('#puTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name || (b.dataset.tab === 'hub' && typeof LG_REGS !== 'undefined' && LG_REGS.includes(name))));
+    try { const ab = document.querySelector('#puTabs button.active'); if (ab && ab.scrollIntoView) ab.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* تجاهل */ }
     if (typeof lgHubInit === 'function') lgHubInit();
     document.querySelectorAll('.pu-pane').forEach(p => { p.classList.toggle('active', p.id === 'puPane-' + name); p.classList.remove('print-active'); });
     if (name === 'month') $b('puPane-month').classList.add('print-active');
