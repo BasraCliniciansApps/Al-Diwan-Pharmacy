@@ -22,6 +22,10 @@ function posAudioUnlock() {
 }
 ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, posAudioUnlock, { passive: true }));
 function posBeep(ok) {
+    // صوت واحد لكل إجراء: التنبيه يغلب النجاح (مادة أُضيفت مع تحذير مخزون تُصدر صوت التنبيه فقط)، ولا يتكرر التنبيه خلال نصف ثانية
+    const now = Date.now(), last = posBeep.warnAt || 0;
+    if (ok && now - last < 1200) return;
+    if (!ok) { if (now - last < 500) return; posBeep.warnAt = now; }
     const f = ok ? 1800 : 350, ms = ok ? 150 : 380;
     try { if (navigator.vibrate) navigator.vibrate(ok ? 30 : [80, 50, 80]); } catch (e) { /* تجاهل */ }
     let played = false;
