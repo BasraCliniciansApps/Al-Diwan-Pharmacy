@@ -108,7 +108,7 @@ function lgxEnsure() {
                 <label><span>التاريخ</span><input type="date" id="lgxDate"></label>
             </div>
             <div id="lgxLines"></div>
-            <div class="bill-search-wrap"><input type="search" id="lgxSearch" autocomplete="off" placeholder="🔍 ابحث عن مادة من المخزن لإضافتها..." oninput="lgxSearchInput()"><div class="bill-results" id="lgxResults" style="display:none"></div></div>
+            <div class="lgx-srow"><div class="bill-search-wrap"><input type="search" id="lgxSearch" autocomplete="off" placeholder="🔍 ابحث عن مادة من المخزن لإضافتها..." oninput="lgxSearchInput()"><div class="bill-results" id="lgxResults" style="display:none"></div></div><button type="button" class="lgx-scan" onclick="lgxScan()" aria-label="مسح باركود المادة"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></button></div>
             <label class="lg-wide lg-grid" style="display:flex;flex-direction:column;gap:4px;font-size:.76rem;font-weight:800;color:#475569"><span>ملاحظات</span><input id="lgxNote" style="min-height:42px;padding:0 10px;border:1.5px solid #cbd5e1;border-radius:10px;font-family:inherit"></label>
             <label class="pu-chk"><input type="checkbox" id="lgxStock" checked><span id="lgxStockTxt">تعديل المخزن</span></label>
         </div>
@@ -151,10 +151,30 @@ function lgxOpen(kind, opts) {
 }
 function lgxAddProd(id, silent) {
     const p = products.find(x => x.id === id); if (!p) return;
+    if (lgx.kind === 'exp' && !lgx.lines.some(l => l.pid === id) && lgxExpFill(p)) { if (!silent) { $b('lgxSearch').value = ''; $b('lgxResults').style.display = 'none'; lgxRender(); } return; }   // مادة فيها دفعة منتهية: يُعبَّأ العدد والتاريخ تلقائياً
     const ex = lgx.lines.find(l => l.pid === id);
     if (ex) ex.qty = (ex.qty || 0) + 1;
     else { const dates = getProductExpiryDates(p); lgx.lines.push({ pid: id, name: p.name, qty: 1, cost: p.costPrice || 0, expiry: lgx.kind === 'exp' ? (dates[0] || '') : '' }); }
     if (!silent) { $b('lgxSearch').value = ''; $b('lgxResults').style.display = 'none'; lgxRender(); }
+}
+// أسطر الدفعات المنتهية للمادة (العدد = عدد العلب في الدفعة، والتاريخ = تاريخ الدفعة)؛ يرجع عدد الأسطر المضافة
+function lgxExpFill(p) {
+    let n = 0;
+    try { getBatches(p).filter(b => b.e && billExpired(b.e) && (parseInt(b.q) || 0) > 0).forEach(b => { if (lgx.lines.some(l => l.pid === p.id && l.expiry === b.e)) return; lgx.lines.push({ pid: p.id, name: p.name, qty: parseInt(b.q) || 0, cost: p.costPrice || 0, expiry: b.e }); n++; }); } catch (e) { n = 0; }
+    return n;
+}
+function lgxScanToast(t, icon) { Swal.fire({ icon: icon || 'warning', title: t, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
+function lgxScan() {   // ماسح الباركود: يضيف المادة بعدد دفعتها المنتهية وتاريخها؛ يبقى مفتوحاً لمسح مواد أخرى
+    const cb = code => {
+        if (!lgx || $b('lgX').style.display === 'none') return 'close';
+        const p = findByBarcode(code);
+        if (!p) { try { posBeep('unknown'); } catch (e) { /* تجاهل */ } lgxScanToast('باركود غير معروف'); return; }
+        if (lgx.lines.some(l => l.pid === p.id)) { lgxScanToast('المادة مضافة مسبقاً'); return; }
+        if (!lgxExpFill(p)) { try { posBeep('block'); } catch (e) { /* تجاهل */ } lgxScanToast('لا توجد دفعة منتهية لهذه المادة'); return; }
+        try { posBeep('ok'); } catch (e) { /* تجاهل */ }
+        lgxRender(); lgxScanToast(dispName(p), 'success');
+    };
+    openBarcodeScanner(cb, { keep: true, alive: () => !!lgx && $b('lgX').style.display !== 'none' });
 }
 function lgxSearchInput() {
     const qn = normSearch($b('lgxSearch').value), box = $b('lgxResults');

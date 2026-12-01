@@ -5658,3 +5658,7 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .lbl-det > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 /* تباين بطاقة صافي الربح (الخلفية الخضراء أفتح من الحد عند أول التدرج) */
 .ex-cards .ex-net.pos { background: var(--ds-success-solid); }
+
+/* v1001: ماسح باركود بجانب بحث نموذج المنتهي والتالف */
+.lgx-srow { display: flex; align-items: flex-start; gap: 8px; }
+.lgx-scan { flex: 0 0 var(--ds-field-h); width: var(--ds-field-h); height: var(--ds-field-h); border: 0; border-radius: var(--ds-r-md); background: var(--ds-navy); color: var(--ds-surface); display: flex; align-items: center; justify-content: center; cursor: pointer; }
