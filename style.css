@@ -5563,3 +5563,25 @@ label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-r
     #billSheet .bill-bottom { position: static; box-shadow: var(--ds-shadow-none, none); padding: 0; margin: 8px 0 0; background: transparent; }
     #billPane-new:has(input:focus, textarea:focus) > .bill-actions { display: none; }
 }
+
+/* ===== v985: توحيد أزرار التبويبات في كل الصفحات (نفس الشكل: حبة بيضاء بحدّ، المفعّل كحلي مسطّح) ===== */
+.bill-tabs button, .al-tabs button, .cat-tabs button, .fm-tabs button, .lg-seg button, .lbl-tabs button, .cu-seg button, .dose-page .dc-tabs button, .ndw-tabs button, .ndw-seg button, #puTabs .pu-seg button {
+    min-height: 44px; padding: 0 14px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface);
+    color: var(--ds-navy); font-family: inherit; font-weight: 800; font-size: var(--ds-fs-sm); line-height: 1.2; cursor: pointer; white-space: nowrap; transform: none; box-shadow: var(--ds-shadow-none, none); position: static;
+}
+.bill-tabs button.active, .al-tabs button.on, .cat-tabs button.on, .fm-tabs button.on, .lg-seg button.active, .lbl-tabs button.on, .cu-seg button.on, .dose-page .dc-tabs button.on, .ndw-tabs button.on, .ndw-seg button.on, #puTabs .pu-seg button.active {
+    background: var(--ds-navy); border-color: var(--ds-navy); color: var(--ds-surface); transform: none; box-shadow: var(--ds-shadow-none, none);
+}
+.ndw-seg button b { color: inherit; font-weight: 700; }
+.ndw-seg button.on b { color: inherit; }
+/* حاويات: لا مسار رمادي ولا فواصل؛ صف واحد بفجوة موحّدة */
+.ndw-tabs, .ndw-seg, #puTabs .pu-seg, .lg-seg, .cu-seg, .lbl-tabs, .dose-page .dc-tabs { gap: 8px; padding-block: 0; padding-inline: 0; background: transparent; border-radius: var(--ds-r-md); }
+.lg-seg { display: flex; }
+.lg-seg button, .lbl-tabs button, .cu-seg button, .dose-page .dc-tabs button, .ndw-tabs button, .ndw-seg button { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+#puTabs .pu-seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#puTabs .pu-seg::-webkit-scrollbar { display: none; }
+#puTabs .pu-seg button { flex: 1 0 auto; min-width: 0; padding: 0 14px; }
+#puTabs button + button::before { content: none; }
+.al-tabs button { white-space: normal; padding: 0 8px; gap: 6px; min-width: 0; }
+#puTabs .pu-seg { flex-wrap: wrap; overflow: visible; }
+#puTabs .pu-seg button { flex: 1 1 auto; padding: 0 12px; }
