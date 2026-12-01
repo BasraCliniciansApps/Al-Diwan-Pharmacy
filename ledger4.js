@@ -20,7 +20,7 @@ function lgHubInit() {   // شريط رجوع داخل كل سجل
         const p = $b('puPane-' + id), h = LG_HUB.find(x => x[0] === id);
         if (p && h && !p.querySelector('.lg-head')) {
             const d = document.createElement('div'); d.className = 'lg-head no-print';
-            d.innerHTML = '<button type="button" class="lg-back" onclick="puTab(\'hub\')">‹ كل السجلات</button><div class="lg-ttl"><span class="lg-title-ic">' + h[1] + '</span><div><b>' + h[2] + '</b><small>' + h[3] + '</small></div></div>';
+            d.innerHTML = '<button type="button" class="lg-back" onclick="puTab(\'hub\')">‹ كل السجلات</button><div class="lg-ttl"><div><b>' + h[2] + '</b><small>' + h[3] + '</small></div></div>';
             p.insertBefore(d, p.firstChild);
         }
     });

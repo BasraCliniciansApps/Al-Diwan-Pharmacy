@@ -48,7 +48,7 @@ function lgPayRender() {
     let sum, cards, sheet;
     if (isRecv) {
         const tot = arr.reduce((s, e) => s + puNum(e.amount), 0);
-        sum = `<span>مقبوض من الحسابات — ${escapeHtml(rg.label)}</span><b>${fmtNum(tot)} د.ع</b><small>${arr.length} وصل</small>`;
+        sum = `<span>المقبوض — ${escapeHtml(rg.label)}</span><b>${fmtNum(tot)} د.ع</b><small>${arr.length} وصل</small>`;
         cards = arr.map(e => `<div class="bill-card"><div class="bill-card-main" onclick="lgPayOpen('${e.id}')"><b>وصل ${escapeHtml(e.no || '—')}</b>${e.stmt ? ' <em class="tg">✓</em>' : ''}<small>${escapeHtml(fmtDateDMY(e.date))}${e.note ? ' • ' + escapeHtml(e.note) : ''}</small></div><div class="bill-card-amt">${fmtNum(e.amount)}<small>د.ع</small></div></div>`).join('');
         let rows = '', lastM = null, run = 0, i = 0;
         const flush = () => { if (lastM !== null) rows += `<tr class="pu-grp"><td colspan="3">مجموع شهر ${lgMonthLabel(lastM)}</td><td>${fmtNum(run)}</td><td></td></tr>`; run = 0; };
