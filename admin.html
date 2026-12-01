@@ -789,6 +789,14 @@
                 <button type="button" class="bill-tb-btn" id="billSaveEditBtn" onclick="saveInvoiceEdit(false)" style="display:none;">💾 حفظ التعديل فقط</button>
                 <button type="button" class="bill-tb-btn bill-tb-primary" id="billSaveEditPrintBtn" onclick="saveInvoiceEdit(true)" style="display:none;">🖨️ حفظ التعديل وطباعة</button>
             </div>
+                <div class="bill-add no-print">
+                    <div class="bill-search-wrap">
+                        <input type="search" id="billSearch" autocomplete="off" placeholder="🔍 ابحث بالاسم أو امسح الباركود..." oninput="billSearchInput()" onkeydown="if(event.key==='Enter'){billSearchEnter();}">
+                        <div class="bill-results" id="billResults" style="display:none;"></div>
+                    </div>
+                    <button type="button" class="bill-tb-btn bill-scan" onclick="billScan()" aria-label="مسح باركود">▦ باركود</button>
+                    <button type="button" class="bill-tb-btn" onclick="billAddBlank()">＋ سطر</button>
+                </div>
             <div class="bill-sheet" id="billSheet">
                 <div class="bill-letterhead">
                     <img src="icon.jpg" alt="" class="bill-logo">
@@ -822,14 +830,6 @@
                 </table>
 
                 <div class="bill-issued no-print" id="billIssuedNote" style="display:none;"></div>
-                <div class="bill-add no-print">
-                    <div class="bill-search-wrap">
-                        <input type="search" id="billSearch" autocomplete="off" placeholder="🔍 ابحث بالاسم أو امسح الباركود..." oninput="billSearchInput()" onkeydown="if(event.key==='Enter'){billSearchEnter();}">
-                        <div class="bill-results" id="billResults" style="display:none;"></div>
-                    </div>
-                    <button type="button" class="bill-tb-btn bill-scan" onclick="billScan()" aria-label="مسح باركود">▦ باركود</button>
-                    <button type="button" class="bill-tb-btn" onclick="billAddBlank()">＋ سطر</button>
-                </div>
 
                 <div class="bill-bottom">
                     <div class="bill-totals">

@@ -5541,3 +5541,8 @@ label.bill-field:has(> input[type=checkbox]) { min-height: 44px; }
 /* مفاتيح التبديل: صف أفقي دائماً (حتى داخل نوافذ SweetAlert ذات الأعمدة) */
 label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-rx { flex-direction: row; align-items: center; justify-content: flex-start; width: 100%; }
 
+
+/* أدوات الإضافة (بحث/باركود/سطر) صارت خارج الوصل: تُخفى عند قفل الفاتورة الصادرة كما كانت، وليست جزءاً من الورقة */
+#billPane-new:has(.bill-sheet.locked) > .bill-add { display: none; }
+#billPane-new > .bill-add { margin: 0 0 10px; }
+#billSheet .bill-empty-row td { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

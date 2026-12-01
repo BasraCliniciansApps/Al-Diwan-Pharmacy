@@ -119,8 +119,9 @@ function billDirectSet(on) {
 }
 // الفاتورة للعرض فقط ما لم يُفعَّل التعديل المباشر من الإعدادات (أو كنا في وضع تعديل فاتورة صادرة)
 function billStickySync() {
-    try { const t = document.getElementById('billTabs'), tb = document.querySelector('.bill-toolbar'); if (t && tb) document.documentElement.style.setProperty('--bt', (tb.offsetHeight + t.offsetHeight) + 'px'); } catch (e) { /* تجاهل */ }
+    try { const t = document.getElementById('billTabs'); if (t) document.documentElement.style.setProperty('--bt', Math.round((parseFloat(getComputedStyle(t).top) || 0) + t.offsetHeight) + 'px'); } catch (e) { /* تجاهل */ }
 }
+try { window.addEventListener('resize', () => billStickySync()); if (window.ResizeObserver) document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('billTabs'), b = document.querySelector('.bill-top'); const ro = new ResizeObserver(() => billStickySync()); if (t) ro.observe(t); if (b) ro.observe(b); }); } catch (e) { /* تجاهل */ }
 function billApplyRO() {
     billStickySync();
     const sheet = document.getElementById('billSheet'); if (!sheet) return;
@@ -186,7 +187,7 @@ function renderInvoiceRows() {
     const body = $b('billRows');
     if (!bill.items.length && !bill.issued && !bill.editing && bill.discount) { bill.discount = ''; const di = $b('billDiscount'); if (di) di.value = ''; }   // الفاتورة فارغة: يُمسح الخصم معها
     if (!bill.items.length) {
-        body.innerHTML = `<tr class="bill-empty-row no-print"><td colspan="6">لم تُضف مواد بعد. ابحث بالاسم أو امسح الباركود أو أضف سطراً.</td></tr>`;
+        body.innerHTML = `<tr class="bill-empty-row no-print"><td colspan="6">لا توجد مواد بعد</td></tr>`;
     } else {
         body.innerHTML = bill.items.map((it, i) => {
             const p = itemProduct(it);
