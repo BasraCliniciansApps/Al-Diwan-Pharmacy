@@ -797,6 +797,9 @@
                     <button type="button" class="bill-tb-btn bill-scan" onclick="billScan()" aria-label="مسح باركود">▦ باركود</button>
                     <button type="button" class="bill-tb-btn" onclick="billAddBlank()">＋ سطر</button>
                 </div>
+                <div class="bill-opts no-print">
+                    <label class="bill-check"><input type="checkbox" id="billDeduct" checked onchange="billChanged()"> خصم الكميات من المخزن عند الإصدار</label>
+                </div>
             <div class="bill-sheet" id="billSheet">
                 <div class="bill-letterhead">
                     <img src="icon.jpg" alt="" class="bill-logo">
@@ -841,9 +844,6 @@
                     </div>
                 </div>
                 <div class="bill-words" id="billWords"></div>
-                <div class="bill-opts no-print">
-                    <label class="bill-check"><input type="checkbox" id="billDeduct" checked onchange="billChanged()"> خصم الكميات من المخزن عند الإصدار</label>
-                </div>
 
                 <label class="bill-field bill-notes"><span>ملاحظات:</span><textarea id="billNotes" rows="1" oninput="billChanged(); autoGrow(this)"></textarea></label>
 
