@@ -358,7 +358,7 @@ async function applyHistoryImport(data) {
     if (!nAdd) { Swal.fire({ icon: 'info', title: 'لا جديد للاستيراد', text: 'كل هذه السجلات موجودة أصلاً ولا ينقصها رقم «ت».', confirmButtonColor: '#0f1c38' }); return; }
     const h = Prog.start('استيراد السجل التاريخي', { text: 'نسخة احتياطية قبل الاستيراد...' });
     try {
-        h.span(0, 15); await downloadFile(`diwan-before-history-import-${todayStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
+        h.span(0, 15); await downloadFile(`diwan-before-history-import-${timeStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
         h.set(15, 'رفع السجلات...'); h.span(15, 95);
         await bkApplyPlan(plan);
         h.set(96, 'تحديث السجل...');
@@ -388,7 +388,7 @@ async function applyHistoryReplace(data) {
     if (!ok.isConfirmed) return;
     const h = Prog.start('استبدال الوارد المستورد', { text: 'نسخة احتياطية قبل التنفيذ...' });
     try {
-        h.span(0, 10); await downloadFile(`diwan-before-replace-${todayStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
+        h.span(0, 10); await downloadFile(`diwan-before-replace-${timeStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
         h.set(10, 'حذف القديم...'); h.span(10, 45);
         if (cloudReady()) {
             const all = delPu.map(x => ['pharmacy_purchases', x.id]).concat(delLg.map(x => ['pharmacy_ledger', x.id])); let d = 0;
@@ -467,7 +467,7 @@ async function applyLastBuyImport(data) {
         .map(s => ({ id: 'simp-' + puKey(s).replace(/\s+/g, '').slice(0, 20), name: s, phone: '' }));
     const h = Prog.start('تعبئة آخر شراء', { text: 'نسخة احتياطية قبل الاستيراد...' });
     try {
-        h.span(0, 15); await downloadFile(`diwan-before-lastbuy-${todayStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
+        h.span(0, 15); await downloadFile(`diwan-before-lastbuy-${timeStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
         h.set(15, 'رفع السجلات...'); h.span(15, 95);
         await bkApplyPlan(bkPlan({ purchases: [...recs.values()], suppliers: sups }).filter(p => p.total));
         h.set(96, 'تحديث السجل...');

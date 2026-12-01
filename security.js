@@ -22,7 +22,7 @@ async function costSplitStep1() {
     if (!requireOnline() || !writesAllowed()) return;
     const h = Prog.start('تأمين التكلفة — الخطوة ①', { text: 'نسخة احتياطية...', indeterminate: false });
     try {
-        await downloadFile('diwan-before-cost-split-' + todayStamp() + '.json', JSON.stringify(buildFullBackup()), 'application/json');
+        await downloadFile('diwan-before-cost-split-' + timeStamp() + '.json', JSON.stringify(buildFullBackup()), 'application/json');
         h.set(15, 'فحص القاعدة...');
         try { await db.collection('pharmacy_cost').doc('_meta').set({ on: false, test: true }); }
         catch (e) { h.fail('القاعدة غير مضافة بعد'); Swal.fire({ icon: 'error', title: 'القاعدة غير مضافة بعد', html: 'أضف هذه القاعدة في Firebase ثم أعد المحاولة:<div class="sw-info" dir="ltr" style="font-size:.75rem;white-space:pre-wrap;text-align:left">' + escapeHtml(COST_RULE) + '</div>', confirmButtonColor: '#0f1c38' }); return; }

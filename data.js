@@ -3627,6 +3627,10 @@ function buildBackupObject() {
 function todayStamp() {
     return new Date().toISOString().slice(0, 10);
 }
+function timeStamp() {   // تاريخ + ساعة لأسماء نسخ الأمان كي لا تُكتب فوق بعضها
+    const n = new Date(), p = x => String(x).padStart(2, '0');
+    return todayStamp() + '-' + p(n.getHours()) + p(n.getMinutes()) + p(n.getSeconds());
+}
 
 function fmtBytes(n) { return n < 1024 ? n + ' بايت' : n < 1048576 ? (n / 1024).toFixed(0) + ' ك.ب' : (n / 1048576).toFixed(1) + ' م.ب'; }
 // يحاول الحفظ/المشاركة؛ يرجع 'shared' | 'downloaded' | 'cancelled' | 'blocked' (المتصفح منع لأن الضغطة انتهت صلاحيتها بعد الانتظار)
@@ -3659,12 +3663,13 @@ async function downloadFile(filename, content, mime) {
         let r = await dlTry(blob, filename, mime);
         if (r === 'blocked') {   // ضغطة جديدة من المستخدم تسمح بالحفظ
             Prog.end(PO, 'quiet');
-            await Swal.fire({ icon: 'success', title: 'الملف جاهز', html: `<div style="line-height:1.9;font-size:.92rem"><b dir="ltr">${escapeHtml(filename)}</b><br>الحجم: ${size}<br><small style="color:#64748b">اضغط «حفظ الملف» وبعدها اختر «حفظ في الملفات» أو أرسله لنفسك.</small></div>`, showCancelButton: true, confirmButtonText: '💾 حفظ الملف', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38',
+            const _rd = await Swal.fire({ icon: 'success', title: 'الملف جاهز', html: `<div style="line-height:1.9;font-size:.92rem"><b dir="ltr">${escapeHtml(filename)}</b><br>الحجم: ${size}<br><small style="color:#64748b">اضغط «حفظ الملف» وبعدها اختر «حفظ في الملفات» أو أرسله لنفسك.</small></div>`, showCancelButton: true, confirmButtonText: '💾 حفظ الملف', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38',
                 preConfirm: async () => { const x = await dlTry(blob, filename, mime); if (x === 'blocked') { try { window.open(URL.createObjectURL(blob), '_blank'); } catch (e) { /* تجاهل */ } } return true; } });
-            return;
+            return _rd && _rd.isConfirmed ? 'downloaded' : 'cancelled';
         }
-        if (r === 'cancelled') { Prog.end(PO, 'quiet'); return; }
+        if (r === 'cancelled') { Prog.end(PO, 'quiet'); return 'cancelled'; }
         Prog.end(PO, 'ok', (r === 'saved' ? 'تم الحفظ في ' + window._natSavedPath : r === 'shared' ? 'تمت المشاركة' : 'تم التنزيل') + ' — ' + filename + ' (' + size + ')');
+        return r;
     } catch (e) { Prog.end(PO, 'fail', 'تعذر تجهيز الملف', e && e.message); throw e; }
 }
 
@@ -3819,9 +3824,18 @@ async function applyBackupData(data) {
             if (!q.isConfirmed) return;
             if (_needGrant) { usageGrant(Math.ceil(estW * 2), estW + 300 - Math.max(0, _room)); if (usagePaused === 'cap') await usageResume(); }
         }
+        if (stockMode && (usagePaused || recvOnly() || pendingOps > 0 || startupPending)) {   // الاسترجاع الكامل يعيد حركات ما بعد النسخة من السحابة: يحتاج مزامنة فعّالة ولا شيء معلّق
+            await Swal.fire({ icon: 'warning', title: 'لا يمكن الاسترجاع الكامل الآن', text: 'المزامنة موقوفة أو فيها عمليات لم تصل للسحابة. انتظر حتى تظهر الحالة «متزامن» ثم أعد المحاولة.' });
+            return;
+        }
         PH = Prog.start(isImp ? 'استيراد الأصناف' : 'استرجاع النسخة الاحتياطية', { text: 'بدء...' });
         if (typeof buildFullBackup === 'function') {   // نسخة أمان تلقائية قبل أي استيراد أو استرجاع (لا يكتب فوقها النسخ التلقائية)
-            PH.span(0, 10); await downloadFile(`diwan-before-${isImp ? 'import' : 'restore'}-${todayStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
+            PH.span(0, 10);
+            const _sf = await downloadFile(`diwan-before-${isImp ? 'import' : 'restore'}-${timeStamp()}.json`, JSON.stringify(buildFullBackup()), 'application/json');
+            if (_sf === 'cancelled') {   // لم تُحفظ نسخة الأمان: لا نكمل إلا بتأكيد صريح
+                const go = await Swal.fire({ icon: 'warning', title: 'لم تُحفظ نسخة الأمان', text: 'لا يمكن التراجع عن الاسترجاع بدونها. الأفضل إيقاف العملية وإعادتها وحفظ الملف.', showCancelButton: true, confirmButtonText: 'إيقاف الاسترجاع', cancelButtonText: 'متابعة بدون نسخة أمان', reverseButtons: true });
+                if (go.isConfirmed || go.isDismissed && go.dismiss !== Swal.DismissReason.cancel) { Prog.end(PH, 'quiet'); return; }
+            }
         }
         PH.set(10, 'تجهيز البيانات...');
 
@@ -3834,7 +3848,7 @@ async function applyBackupData(data) {
             data.products.forEach(bp => { const c = byId.get(bp.id); if (c && bp.qty === undefined) { const m = Object.assign({}, bp); keepKeys.forEach(k => { if (k in c) m[k] = c[k]; else delete m[k]; }); byId.set(bp.id, m); } else byId.set(bp.id, bp); });   // صنف بلا كمية في الملف: يبقى مخزونه الحالي
             try {
                 const inFile = new Set(((data.cloudExtras && data.cloudExtras.moves) || []).map(x => x.id));   // حركات موجودة في الملف نفسه كانت محسوبة في كميات النسخة
-                const sn = await db.collection('pharmacy_moves').where('ts', '>', String(data.movesWm || data.exportedAt || '')).get();
+                const sn = await db.collection('pharmacy_moves').where('ts', '>', String(data.movesWm || data.exportedAt || '')).get({ source: 'server' });
                 const sum = new Map(); sn.forEach(d => { if (inFile.has(d.id)) return; (d.data().lines || []).forEach(l => { const a = sum.get(String(l.p)) || { q: 0, l: 0 }; a.q += l.dq || 0; a.l += l.dl || 0; sum.set(String(l.p), a); }); });
                 const byStr = new Map([...byId.values()].map(x => [String(x.id), x]));
                 sum.forEach((a, pid) => {
@@ -3844,7 +3858,7 @@ async function applyBackupData(data) {
                     else { p.qty = Math.max(0, (parseInt(p.qty) || 0) + a.q + a.l); p.loose = 0; }
                     replayed++;
                 });
-            } catch (e) { await Swal.fire({ icon: 'warning', title: 'تعذّر قراءة حركات المخزون اللاحقة', text: 'استُرجعت كميات النسخة كما هي. راجع الكميات بعد التاريخ يدوياً.', confirmButtonColor: '#0f1c38' }); }
+            } catch (e) { Prog.end(PH, 'quiet'); await Swal.fire({ icon: 'error', title: 'تعذّر قراءة حركات المخزون اللاحقة', text: 'أُوقف الاسترجاع ولم يتغيّر شيء. تأكد من الاتصال بالإنترنت وأعد المحاولة.' }); return; }
         } else data.products.forEach(p => byId.set(p.id, p));
         products = [...byId.values()].sort((a, b) => b.id - a.id);
 
