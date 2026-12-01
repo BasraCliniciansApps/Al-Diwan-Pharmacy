@@ -122,6 +122,11 @@ function billStickySync() {
     try { const t = document.getElementById('billTabs'); if (t) document.documentElement.style.setProperty('--bt', Math.round((parseFloat(getComputedStyle(t).top) || 0) + t.offsetHeight) + 'px'); } catch (e) { /* تجاهل */ }
 }
 try { window.addEventListener('resize', () => billStickySync()); if (window.ResizeObserver) document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('billTabs'), b = document.querySelector('.bill-top'); const ro = new ResizeObserver(() => billStickySync()); if (t) ro.observe(t); if (b) ro.observe(b); }); } catch (e) { /* تجاهل */ }
+function billMoreToggle(force) {   // قائمة «المزيد» في شريط الإجراءات السفلي (الجوال)
+    const a = document.querySelector('#billPane-new > .bill-actions'), b = document.getElementById('billMoreBtn'); if (!a) return;
+    const on = typeof force === 'boolean' ? force : !a.classList.contains('more-open');
+    a.classList.toggle('more-open', on); if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
+}
 function billApplyRO() {
     billStickySync();
     const sheet = document.getElementById('billSheet'); if (!sheet) return;
@@ -167,6 +172,7 @@ function recalcInvoice() {
     const t = billTotals();
     $b('billSub').innerText = fmtNum(t.sub) + ' د.ع';
     $b('billTotal').innerText = fmtNum(t.total) + ' د.ع';
+    { const dk = document.getElementById('billDockTotal'); if (dk) dk.innerText = fmtNum(t.total) + ' د.ع'; }
     $b('billRemRow').style.display = t.paid === null ? 'none' : 'flex';
     $b('billRem').innerText = fmtNum(t.rem || 0) + ' د.ع';
     $b('billDateTxt').innerText = fmtDateDMY(bill.date);

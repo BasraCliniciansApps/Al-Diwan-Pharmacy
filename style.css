@@ -5546,3 +5546,20 @@ label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-r
 #billPane-new:has(.bill-sheet.locked) > .bill-add { display: none; }
 #billPane-new > .bill-add { margin: 0 0 10px; }
 #billSheet .bill-empty-row td { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* المرحلة 4-ب: شريط الإجراءات السفلي على الجوال العمودي: الإجمالي + «إصدار وطباعة» + «⋯» للباقي (يبقى الوصل معاينة فقط) */
+.bill-dock-total, #billMoreBtn { display: none; }
+@media (max-width: 599px) and (orientation: portrait) {
+    #billPane-new { padding-bottom: 88px; }
+    #billPane-new > .bill-actions { position: fixed; inset-inline: 0; bottom: 0; top: auto; z-index: 45; margin: 0; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); background: white; border-top: 1px solid var(--ds-border); display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+    #billPane-new > .bill-actions .bill-dock-total { display: flex; flex-direction: column; justify-content: center; flex: 0 0 auto; min-width: 84px; line-height: 1.25; }
+    #billPane-new > .bill-actions .bill-dock-total small { color: var(--ds-text-sub); }
+    #billPane-new > .bill-actions .bill-dock-total b { color: var(--ds-navy); white-space: nowrap; }
+    #billPane-new > .bill-actions #billMoreBtn { display: inline-flex; flex: 0 0 var(--ds-tap); order: 2; padding: 0; }
+    #billPane-new > .bill-actions .bill-tb-primary { flex: 1 1 140px; min-width: 140px; order: 1; }
+    #billPane-new > .bill-actions:not(.more-open) .bill-tb-btn:not(.bill-tb-primary):not(#billMoreBtn):not(#billReprintBtn) { display: none; }
+    #billPane-new > .bill-actions.more-open { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+    #billPane-new > .bill-actions.more-open .bill-tb-btn:not(.bill-tb-primary):not(#billMoreBtn) { order: 3; flex: 1 1 calc(50% - 4px); }
+    #billSheet .bill-bottom { position: static; box-shadow: var(--ds-shadow-none, none); padding: 0; margin: 8px 0 0; background: transparent; }
+    #billPane-new:has(input:focus, textarea:focus) > .bill-actions { display: none; }
+}

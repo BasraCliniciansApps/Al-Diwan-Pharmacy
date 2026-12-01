@@ -10,7 +10,7 @@ const CFG = JSON.parse(process.argv[2] || '{}');
 const role = CFG.role || 'owner', W = CFG.w || 360, H = CFG.h || 640, FS = CFG.fs || 1, tag = CFG.tag || (role + '_e' + (CFG.ext || 0) + '_' + W + 'x' + H + (FS !== 1 ? '_fs' + FS : ''));
 const STATES0 = [
  ['home', () => showView('home')], ['stock', () => showView('stock')],
- ['bill_new', () => { showView('bill'); billTab('new'); }], ['bill_issued', () => { showView('bill'); billTab('issued'); }], ['bill_sync', () => { showView('bill'); billTab('sync'); }],
+ ['bill_new', () => { showView('bill'); billTab('new'); }], ['z_bill_more', () => { showView('bill'); billTab('new'); if (typeof billMoreToggle === 'function') billMoreToggle(true); }], ['bill_issued', () => { showView('bill'); billTab('issued'); }], ['bill_sync', () => { showView('bill'); billTab('sync'); }],
  ['bill_debt', () => { showView('bill'); billTab('debt'); }], ['bill_reports', () => { showView('bill'); billTab('reports'); }], ['bill_settings', () => { showView('bill'); billTab('settings'); }],
  ['bill_po', () => { showView('bill'); billTab('po'); }],
  ['purch', () => showView('purch')], ['alerts', () => showView('alerts')], ['catalog', () => showView('catalog')], ['dose', () => showView('dose')], ['scan', () => showView('scan')], ['sync', () => showView('sync')],
