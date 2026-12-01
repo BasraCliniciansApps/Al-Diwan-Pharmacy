@@ -28,8 +28,9 @@ function sgExpNote(pid) {
         const fmt = typeof posFmtExp === 'function' ? posFmtExp : (x => x), txt = ex.map(b => fmt(b.e) + ' × ' + stockTxt(p, { qty: parseInt(b.q) || 0, loose: parseInt(b.l) || 0 })).join('، ');
         const own = userRole === 'owner', qty = parseInt(ex[0].q) || 0;
         try { if (typeof posBeep === 'function') posBeep('block'); } catch (e) { /* تجاهل */ }
-        Swal.fire({ icon: 'warning', title: 'تنبيه: فيها دفعة منتهية ' + txt + ' (لا تُباع)', toast: true, position: 'top', timer: own ? 8000 : 4000, timerProgressBar: true, showConfirmButton: own, confirmButtonText: '🗑️ تسجيل المنتهي', showCloseButton: own })
-            .then(r => { if (!r.isConfirmed || !own) return; showView('purch'); puTab('exp'); setTimeout(() => { try { lgxOpen('exp', { items: [{ pid, qty }] }); } catch (e) { /* تجاهل */ } }, 300); });
+        Swal.fire({ icon: 'warning', title: 'دفعة منتهية الصلاحية', html: '<b dir="ltr">' + sgEsc(dispName(p)) + '</b><br>' + sgEsc(txt) + '<br><small>الدفعة المنتهية لا تُباع، وقد أُضيفت دفعة أخرى للفاتورة.</small>',
+            allowOutsideClick: false, allowEscapeKey: false, confirmButtonText: 'موافق، انتبهت', showDenyButton: own, denyButtonText: '🗑️ تسجيل المنتهي' })
+            .then(r => { if (r.isDenied && own) { showView('purch'); puTab('exp'); setTimeout(() => { try { lgxOpen('exp', { items: [{ pid, qty }] }); } catch (e) { /* تجاهل */ } }, 300); } else if (typeof posFocus === 'function') posFocus(); });
         return true;
     } catch (err) { return false; }
 }
