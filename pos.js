@@ -86,6 +86,7 @@ function posNearestExp(p) {
 // ---------- إضافة وتعديل الكمية ----------
 function posAdd(pid, unit, n) {
     const p = products.find(x => x.id === pid); if (!p) return false;
+    if (sgExpOnly(pid)) { sgExpNote(pid, true); return false; }   // كل المتوفر منتهٍ: لا يُضاف للبيع
     unit = sellLocked(p) ? sellDefUnit(p) : (unit === 'part' && hasRetail(p) ? 'part' : 'pack'); n = n || 1;
     const defPrice = unit === 'part' ? subPriceOf(p) : (parseFloat(p.price) || 0);
     const mine = bill.items.filter(it => it.pid === pid && posUnitOf(it) === unit), last = mine[mine.length - 1];

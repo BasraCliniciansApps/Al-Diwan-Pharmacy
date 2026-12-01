@@ -35,6 +35,7 @@ function spAutoRows() {
 function spOpen(pid, opts) {
     opts = opts || {};
     const p = products.find(x => x.id === pid); if (!p) return;
+    if (!opts.edit && sgExpOnly(pid)) { sgExpNote(pid, true); return; }   // كل المتوفر منتهٍ: لا يُضاف للبيع
     if (!bill) { try { initBillEditor(); } catch (e) { /* تجاهل */ } }
     if (bill && bill.issued && !bill.editing) { Swal.fire({ icon: 'info', title: 'الفاتورة صادرة', text: 'اضغط «تعديل» أولاً ثم أضف المواد.', confirmButtonColor: '#0f1c38' }); return; }
     const own = bill.items.filter(it => it.pid === pid);

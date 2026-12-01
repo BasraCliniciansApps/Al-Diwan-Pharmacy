@@ -564,7 +564,7 @@ function ndwCalc() {
     const nsExp = new Map(), nsOut = new Map();
     try {
         const add = (mp, pid, d, q) => { const o = mp.get(pid) || []; o.push({ d, q }); mp.set(pid, o); };
-        (typeof lgExps === 'function' ? lgExps() : []).forEach(e => { if (!e.stockApplied) return; (e.items || []).forEach(l => { const q = puNum(l.qty) || 0; if (q > 0) add(nsExp, l.pid, String(e.date || '').slice(0, 10), q); }); });
+        (typeof lgExps === 'function' ? lgExps() : []).forEach(e => { if (!e.stockApplied) return; (e.items || []).forEach(l => { const q = (puNum(l.qty) || 0) / (l.unit === 'part' ? (subCountOf((products || []).find(x => x.id === l.pid)) || 1) : 1); if (q > 0) add(nsExp, l.pid, String(e.date || '').slice(0, 10), q); }); });
         (typeof lgXfers === 'function' ? lgXfers() : []).forEach(e => { if (!e.stockApplied) return; const d = String(e.date || '').slice(0, 10); (e.items || []).forEach(l => { const q = puNum(l.qty) || 0; if (!(q > 0) || !d) return; if (e.dir === 'in') { let m = ev.get(l.pid); if (!m) { m = new Map(); ev.set(l.pid, m); } m.set(d, (m.get(d) || 0) + q); } else add(nsOut, l.pid, d, q); }); });
     } catch (e) { /* تجاهل */ }
     // المردود للمذخر (من سجل المردود) يُخصم من وارد القائمة التي رُدّ منها (علب + بونص)، فلا يُعدّ استهلاكاً

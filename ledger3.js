@@ -137,7 +137,7 @@ function lgxOpen(kind, opts) {
         const e = lgAll.find(x => x.id === opts.edit);
         if (e) {
             lgx.editId = e.id;
-            lgx.lines = (e.items || []).map(l => ({ pid: l.pid, name: l.name, qty: puNum(l.qty), cost: puNum(l.cost), expiry: l.expiry || '' }));
+            lgx.lines = (e.items || []).map(l => ({ pid: l.pid, name: l.name, qty: puNum(l.qty), cost: puNum(l.cost), expiry: l.expiry || '', unit: l.unit || '' }));
             $b('lgxTitle').textContent = '✏️ تعديل سجل منتهي / تالف';
             $b('lgxDate').value = e.date || todayLocalISO(); $b('lgxNote').value = e.note || '';
             if (e.reason && !LG_EXP_REASONS.includes(e.reason)) $b('lgxReason').insertAdjacentHTML('beforeend', `<option>${escapeHtml(e.reason)}</option>`);
@@ -158,10 +158,24 @@ function lgxAddProd(id, silent) {
     if (!silent) { $b('lgxSearch').value = ''; $b('lgxResults').style.display = 'none'; lgxRender(); }
 }
 // أسطر الدفعات المنتهية للمادة (العدد = عدد العلب في الدفعة، والتاريخ = تاريخ الدفعة)؛ يرجع عدد الأسطر المضافة
-function lgxExpFill(p) {
+function lgxExpFill(p) {   // سطر للعلب الكاملة وسطر للأجزاء لكل دفعة منتهية، دفعة واحدة
     let n = 0;
-    try { getBatches(p).filter(b => b.e && billExpired(b.e) && (parseInt(b.q) || 0) > 0).forEach(b => { if (lgx.lines.some(l => l.pid === p.id && l.expiry === b.e)) return; lgx.lines.push({ pid: p.id, name: p.name, qty: parseInt(b.q) || 0, cost: p.costPrice || 0, expiry: b.e }); n++; }); } catch (e) { n = 0; }
+    try {
+        const sc = subCountOf(p), has = (e, u) => lgx.lines.some(l => l.pid === p.id && l.expiry === e && (l.unit || '') === u);
+        getBatches(p).filter(b => b.e && billExpired(b.e)).forEach(b => {
+            const q = parseInt(b.q) || 0, l = sc ? (parseInt(b.l) || 0) : 0;
+            if (q > 0 && !has(b.e, '')) { lgx.lines.push({ pid: p.id, name: p.name, qty: q, cost: p.costPrice || 0, expiry: b.e, unit: '' }); n++; }
+            if (l > 0 && !has(b.e, 'part')) { lgx.lines.push({ pid: p.id, name: p.name, qty: l, cost: Math.round((p.costPrice || 0) / sc), expiry: b.e, unit: 'part' }); n++; }
+        });
+    } catch (e) { n = 0; }
     return n;
+}
+const lgxItemName = l => (l.name || '') + (l.unit === 'part' ? ' (أجزاء)' : '');
+// تطبيق عدد (علب أو أجزاء) على مخزون المادة؛ sign: -1 إنقاص، +1 زيادة، والأجزاء تُحسب بوحدة الجزء وتفكّ العلب عند الحاجة
+function lgxApplyQty(p, n, unit, sign) {
+    n = puNum(n) || 0; const sc = subCountOf(p);
+    if (unit === 'part' && sc) { const u = Math.max((parseInt(p.qty) || 0) * sc + (parseInt(p.loose) || 0) + sign * n, 0); p.qty = Math.floor(u / sc); p.loose = u % sc; }
+    else p.qty = Math.max((parseInt(p.qty) || 0) + sign * n, 0);
 }
 function lgxScanToast(t, icon) { Swal.fire({ icon: icon || 'warning', title: t, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
 function lgxScan() {   // ماسح الباركود: يضيف المادة بعدد دفعتها المنتهية وتاريخها؛ يبقى مفتوحاً لمسح مواد أخرى
@@ -184,7 +198,7 @@ function lgxSearchInput() {
     box.style.display = 'block';
 }
 function lgxRender() {
-    $b('lgxLines').innerHTML = lgx.lines.length ? `<div class="lg-lines">${lgx.lines.map((l, i) => `<div class="lg-line lg-line3"><div class="lg-ln"><b dir="ltr">${escapeHtml(l.name)}</b></div>
+    $b('lgxLines').innerHTML = lgx.lines.length ? `<div class="lg-lines">${lgx.lines.map((l, i) => `<div class="lg-line lg-line3"><div class="lg-ln"><b dir="ltr">${escapeHtml(l.name)}</b>${l.unit === 'part' ? '<small> أجزاء</small>' : ''}</div>
         <input type="number" min="0" inputmode="numeric" placeholder="العدد" value="${l.qty || ''}" oninput="lgx.lines[${i}].qty=parseInt(this.value)||0;lgxRecalc()">
         <input type="number" min="0" inputmode="decimal" placeholder="${lgx.kind === 'xfer' ? 'سعر المناقلة' : 'سعر الشراء'}" value="${l.cost || ''}" oninput="lgx.lines[${i}].cost=parseFloat(this.value)||0;lgxRecalc()">
         <button type="button" class="pu-x" onclick="lgx.lines.splice(${i},1);lgxRender()" aria-label="حذف">✕</button>
@@ -204,7 +218,7 @@ async function lgxSave() {
     if (touch) {
         if (!writesAllowed()) return;
         if (dec) {
-            const short = lines.filter(l => { const p = products.find(x => x.id === l.pid); return p && !setupSkip(p) && l.qty > (parseInt(p.qty) || 0); });
+            const short = lines.filter(l => { const p = products.find(x => x.id === l.pid); return p && !setupSkip(p) && l.qty > (l.unit === 'part' && subCountOf(p) ? (parseInt(p.qty) || 0) * subCountOf(p) + (parseInt(p.loose) || 0) : (parseInt(p.qty) || 0)); });
             if (short.length) { const r = await Swal.fire({ icon: 'question', title: 'الكمية أكبر من الموجود في المخزن', text: short.map(l => l.name).join('، ') + ' — سيصبح رصيدها صفراً. متابعة؟', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'متابعة', cancelButtonText: 'رجوع' }); if (!r.isConfirmed) return; }
         }
         const snaps = new Map(), touched = [];
@@ -212,9 +226,9 @@ async function lgxSave() {
             const p = products.find(x => x.id === l.pid); if (!p || setupSkip(p)) return;
             if (!snaps.has(p.id)) snaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase });
             if (dec) {
-                p.qty = Math.max((parseInt(p.qty) || 0) - l.qty, 0);
+                lgxApplyQty(p, l.qty, l.unit, -1);
                 if (!isX && l.expiry && getProductExpiryDates(p).includes(l.expiry)) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== l.expiry); p.expiryDate = p.expiryDates[0] || ''; }
-            } else { p.qty = (parseInt(p.qty) || 0) + l.qty; if (l.expiry) puExpiryPush(p, l.expiry); }
+            } else { lgxApplyQty(p, l.qty, l.unit, 1); if (l.expiry) puExpiryPush(p, l.expiry); }
             touched.push(p);
         });
         if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id)))))) { touched.forEach(p => { Object.assign(p, snaps.get(p.id)); }); renderAll(); return; }
@@ -222,7 +236,7 @@ async function lgxSave() {
         renderAll();
     }
     const old = lgx.editId ? lgAll.find(x => x.id === lgx.editId) : null;
-    const ev = { id: old ? old.id : lgId(), kind: lgx.kind, date, items: lines.map(l => ({ pid: l.pid, name: l.name, qty: l.qty, cost: l.cost || 0, expiry: l.expiry || '' })), amount: lgxSum(), note: $b('lgxNote').value.trim(), stockApplied: old ? !!old.stockApplied : touch, createdTs: old ? (old.createdTs || new Date().toISOString()) : new Date().toISOString() };
+    const ev = { id: old ? old.id : lgId(), kind: lgx.kind, date, items: lines.map(l => ({ pid: l.pid, name: l.name, qty: l.qty, cost: l.cost || 0, expiry: l.expiry || '', ...(l.unit === 'part' ? { unit: 'part' } : {}) })), amount: lgxSum(), note: $b('lgxNote').value.trim(), stockApplied: old ? !!old.stockApplied : touch, createdTs: old ? (old.createdTs || new Date().toISOString()) : new Date().toISOString() };
     if (old && old.oldAmount !== undefined) ev.oldAmount = old.oldAmount;
     if (isX) Object.assign(ev, { pharmacy: ph, dir, mode: $b('lgxMode').value }); else ev.reason = $b('lgxReason').value;
     await lgSave(ev); const kind = lgx.kind; lgxClose();
@@ -284,7 +298,7 @@ async function lgDelEvent(id) {   // حذف مناقلة / منتهي / دفعة
     if (hasStock && r.value) {
         if (!writesAllowed()) return;
         const wasDec = e.kind === 'exp' || e.dir === 'out', snaps = new Map(), touched = [];
-        e.items.forEach(l => { const p = products.find(x => x.id === l.pid); if (!p || setupSkip(p)) return; if (!snaps.has(p.id)) snaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase }); p.qty = Math.max((parseInt(p.qty) || 0) + (wasDec ? 1 : -1) * puNum(l.qty), 0); if (wasDec && l.expiry) puExpiryPush(p, l.expiry); touched.push(p); });
+        e.items.forEach(l => { const p = products.find(x => x.id === l.pid); if (!p || setupSkip(p)) return; if (!snaps.has(p.id)) snaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase }); lgxApplyQty(p, l.qty, l.unit, wasDec ? 1 : -1); if (wasDec && l.expiry) puExpiryPush(p, l.expiry); touched.push(p); });
         if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id)))))) { touched.forEach(p => Object.assign(p, snaps.get(p.id))); return; }
         renderAll();
     }
@@ -307,22 +321,22 @@ function lgExpData() {
 }
 function lgRenderExp() {
     if (!$b('lge-list')) return;
-    const { rg, arr } = lgExpData(), tot = arr.reduce((s, e) => s + puNum(e.amount), 0), qty = arr.reduce((s, e) => s + (e.items || []).reduce((a, l) => a + puNum(l.qty), 0), 0);
+    const { rg, arr } = lgExpData(), tot = arr.reduce((s, e) => s + puNum(e.amount), 0), qty = arr.reduce((s, e) => s + (e.items || []).reduce((a, l) => a + (l.unit === 'part' ? 0 : puNum(l.qty)), 0), 0);   // العبوات الكاملة فقط؛ الأجزاء تُحسب في المبلغ
     $b('lge-sum').innerHTML = `<span>خسارة المنتهي والتالف — ${escapeHtml(rg.label)}</span><b>${fmtNum(tot)} د.ع</b><small>${fmtNum(qty)} عبوة • ${arr.length} سجل (بسعر الشراء)</small>`;
-    $b('lge-list').innerHTML = arr.map(e => `<div class="bill-card"><div class="bill-card-main" onclick="lgExpOpen('${e.id}')"><b dir="ltr">${escapeHtml((e.items || []).map(l => l.name).slice(0, 2).join('، '))}${(e.items || []).length > 2 ? '…' : ''}</b> <em class="tg warn">${escapeHtml(e.reason || '')}</em><small>${escapeHtml(fmtDateDMY(e.date))} • ${(e.items || []).length} مادة${e.note ? ' • ' + escapeHtml(e.note) : ''}</small></div><div class="bill-card-amt">${fmtNum(e.amount)}<small>د.ع</small></div><button type="button" class="bill-card-edit" onclick="lgxOpen('exp',{edit:'${e.id}'})" aria-label="تعديل">✏️</button></div>`).join('') || '<div class="bill-none">لا توجد مواد منتهية مسجّلة في هذه الفترة.</div>';
+    $b('lge-list').innerHTML = arr.map(e => `<div class="bill-card"><div class="bill-card-main" onclick="lgExpOpen('${e.id}')"><b dir="ltr">${escapeHtml((e.items || []).map(lgxItemName).slice(0, 2).join('، '))}${(e.items || []).length > 2 ? '…' : ''}</b> <em class="tg warn">${escapeHtml(e.reason || '')}</em><small>${escapeHtml(fmtDateDMY(e.date))} • ${(e.items || []).length} مادة${e.note ? ' • ' + escapeHtml(e.note) : ''}</small></div><div class="bill-card-amt">${fmtNum(e.amount)}<small>د.ع</small></div><button type="button" class="bill-card-edit" onclick="lgxOpen('exp',{edit:'${e.id}'})" aria-label="تعديل">✏️</button></div>`).join('') || '<div class="bill-none">لا توجد مواد منتهية مسجّلة في هذه الفترة.</div>';
     const flat = []; arr.forEach(e => (e.items || []).forEach(l => flat.push({ e, l })));
-    const mb = (rg.year || rg.all) ? `<div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الشهر</th><th>العدد</th><th>الخسارة</th></tr></thead><tbody>${[...new Set(arr.map(e => lgMonthOfDate(e.date)))].sort().map(m => { const l = arr.filter(e => lgMonthOfDate(e.date) === m); return `<tr><td>${lgMonthLabel(m)}</td><td>${fmtNum(l.reduce((s, e) => s + (e.items || []).reduce((a, x) => a + puNum(x.qty), 0), 0))}</td><td>${fmtNum(l.reduce((s, e) => s + puNum(e.amount), 0))}</td></tr>`; }).join('')}</tbody></table></div>` : '';
-    $b('lge-sheet').innerHTML = lgLetterhead('سجل الأدوية المنتهية والتالفة', escapeHtml(rg.label)) + mb + `<div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th class="pu-n">#</th><th>التاريخ</th><th>المادة</th><th>السبب</th><th>العدد</th><th>النفاذ</th><th>سعر المفرد</th><th>المجموع</th></tr></thead><tbody>${flat.map((x, i) => `<tr><td class="pu-n">${i + 1}</td><td>${escapeHtml(fmtDateDMY(x.e.date))}</td><td dir="ltr">${escapeHtml(x.l.name)}</td><td>${escapeHtml(x.e.reason || '')}</td><td>${fmtNum(x.l.qty)}</td><td dir="ltr">${escapeHtml(x.l.expiry || '')}</td><td>${fmtNum(x.l.cost)}</td><td>${fmtNum(puNum(x.l.qty) * puNum(x.l.cost))}</td></tr>`).join('') || '<tr><td colspan="8">لا توجد سجلات.</td></tr>'}</tbody>${flat.length ? `<tfoot><tr><td colspan="4">المجموع</td><td>${fmtNum(qty)}</td><td colspan="2"></td><td>${fmtNum(tot)}</td></tr></tfoot>` : ''}</table></div>`;
+    const mb = (rg.year || rg.all) ? `<div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الشهر</th><th>العدد</th><th>الخسارة</th></tr></thead><tbody>${[...new Set(arr.map(e => lgMonthOfDate(e.date)))].sort().map(m => { const l = arr.filter(e => lgMonthOfDate(e.date) === m); return `<tr><td>${lgMonthLabel(m)}</td><td>${fmtNum(l.reduce((s, e) => s + (e.items || []).reduce((a, x) => a + (x.unit === 'part' ? 0 : puNum(x.qty)), 0), 0))}</td><td>${fmtNum(l.reduce((s, e) => s + puNum(e.amount), 0))}</td></tr>`; }).join('')}</tbody></table></div>` : '';
+    $b('lge-sheet').innerHTML = lgLetterhead('سجل الأدوية المنتهية والتالفة', escapeHtml(rg.label)) + mb + `<div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th class="pu-n">#</th><th>التاريخ</th><th>المادة</th><th>السبب</th><th>العدد</th><th>النفاذ</th><th>سعر المفرد</th><th>المجموع</th></tr></thead><tbody>${flat.map((x, i) => `<tr><td class="pu-n">${i + 1}</td><td>${escapeHtml(fmtDateDMY(x.e.date))}</td><td dir="ltr">${escapeHtml(lgxItemName(x.l))}</td><td>${escapeHtml(x.e.reason || '')}</td><td>${fmtNum(x.l.qty)}</td><td dir="ltr">${escapeHtml(x.l.expiry || '')}</td><td>${fmtNum(x.l.cost)}</td><td>${fmtNum(puNum(x.l.qty) * puNum(x.l.cost))}</td></tr>`).join('') || '<tr><td colspan="8">لا توجد سجلات.</td></tr>'}</tbody>${flat.length ? `<tfoot><tr><td colspan="4">المجموع</td><td>${fmtNum(qty)}</td><td colspan="2"></td><td>${fmtNum(tot)}</td></tr></tfoot>` : ''}</table></div>`;
 }
 function lgExpOpen(id) {
     const e = lgAll.find(x => x.id === id); if (!e) return;
-    const rows = (e.items || []).map(l => `<tr><td dir="ltr">${escapeHtml(l.name)}</td><td>${fmtNum(l.qty)}</td><td>${fmtNum(l.cost)}</td><td dir="ltr">${escapeHtml(l.expiry || '—')}</td></tr>`).join('');
+    const rows = (e.items || []).map(l => `<tr><td dir="ltr">${escapeHtml(lgxItemName(l))}</td><td>${fmtNum(l.qty)}</td><td>${fmtNum(l.cost)}</td><td dir="ltr">${escapeHtml(l.expiry || '—')}</td></tr>`).join('');
     Swal.fire({ title: fmtNum(e.amount) + ' د.ع — ' + escapeHtml(e.reason || ''), showConfirmButton: false, showCloseButton: true, width: 560,
         html: `<div class="pu-detail"><div class="pu-d-meta">${escapeHtml(fmtDateDMY(e.date))}</div><div class="pu-d-scroll"><table class="bill-table"><thead><tr><th>المادة</th><th>العدد</th><th>السعر</th><th>النفاذ</th></tr></thead><tbody>${rows}</tbody></table></div>${e.note ? `<div class="pu-d-pays">${escapeHtml(e.note)}</div>` : ''}<div class="pu-d-btns"><button type="button" class="bill-tb-btn" onclick="Swal.close();lgxOpen('exp',{edit:'${e.id}'})">✏️ تعديل</button><button type="button" class="bill-tb-btn bill-danger" onclick="Swal.close();lgDelEvent('${e.id}')">🗑️ حذف</button></div></div>` });
 }
 function lgExpCsv() {
     const { rg, arr } = lgExpData(), L = [['التاريخ', 'المادة', 'السبب', 'العدد', 'النفاذ', 'سعر المفرد', 'المجموع', 'ملاحظات']];
-    arr.forEach(e => (e.items || []).forEach(l => L.push([e.date, l.name, e.reason || '', l.qty, l.expiry || '', l.cost, puNum(l.qty) * puNum(l.cost), e.note || ''])));
+    arr.forEach(e => (e.items || []).forEach(l => L.push([e.date, lgxItemName(l), e.reason || '', l.unit === 'part' ? l.qty + ' جزء' : l.qty, l.expiry || '', l.cost, puNum(l.qty) * puNum(l.cost), e.note || ''])));
     L.push(['المجموع', '', '', '', '', '', arr.reduce((s, e) => s + puNum(e.amount), 0), '']);
     lgCsvDownload('expired-' + rg.file + '.csv', L);
 }

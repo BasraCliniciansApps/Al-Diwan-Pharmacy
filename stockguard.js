@@ -18,16 +18,25 @@ function sgToast(title, icon, ms, snd) { try { if (typeof posBeep === 'function'
 function sgClampNote(p, n) { sgToast('المتوفر ' + stockLabel(p) + ' فقط، لا يمكن إضافة المزيد' + (n ? ' (نقص ' + fmtNum(n) + ')' : ''), 'warning', 2600, 'block'); }
 
 // تنبيه الدفعة المنتهية: الدفعة المنتهية لا تُباع، فيُنبَّه البائع بوجودها ويتكرر عند كل إضافة حتى تُسجَّل الدفعة المنتهية وتُنقص من المخزن؛ للمدير زر ينقله لسجل «المنتهي والتالف» مع تعبئة المادة
-function sgExpNote(pid) {
+const sgHasStock = b => (parseInt(b.q) || 0) > 0 || (parseInt(b.l) || 0) > 0;
+// true إذا كان كل ما في المخزن من المادة منتهياً (لا دفعة سليمة): تُمنع إضافتها للبيع
+function sgExpOnly(pid) {
     try {
         const p = products.find(x => x.id === pid); if (!p || typeof getBatches !== 'function' || typeof billExpired !== 'function') return false;
-        const ex = getBatches(p).filter(b => b.e && billExpired(b.e) && ((parseInt(b.q) || 0) > 0 || (parseInt(b.l) || 0) > 0)); if (!ex.length) return false;
-        const fmt = typeof posFmtExp === 'function' ? posFmtExp : (x => x), txt = ex.map(b => fmt(b.e) + ' × ' + stockTxt(p, { qty: parseInt(b.q) || 0, loose: parseInt(b.l) || 0 })).join('، ');
-        const own = userRole === 'owner', qty = parseInt(ex[0].q) || 0;
+        const bs = getBatches(p).filter(sgHasStock);
+        return bs.length > 0 && bs.every(b => b.e && billExpired(b.e));
+    } catch (err) { return false; }
+}
+function sgExpNote(pid, blocked) {
+    try {
+        const p = products.find(x => x.id === pid); if (!p || typeof getBatches !== 'function' || typeof billExpired !== 'function') return false;
+        const ex = getBatches(p).filter(b => b.e && billExpired(b.e) && sgHasStock(b)); if (!ex.length) return false;
+        const fmt = typeof posFmtExp === 'function' ? posFmtExp : (x => x), txt = ex.map(b => fmt(b.e) + ' × ' + btFmt(b, p)).join('، ');
+        const own = userRole === 'owner';
         try { if (typeof posBeep === 'function') posBeep('block'); } catch (e) { /* تجاهل */ }
-        Swal.fire({ icon: 'warning', title: 'دفعة منتهية الصلاحية', html: '<b dir="ltr">' + sgEsc(dispName(p)) + '</b><br>' + sgEsc(txt) + '<br><small>الدفعة المنتهية لا تُباع، وقد أُضيفت دفعة أخرى للفاتورة.</small>',
+        Swal.fire({ icon: 'warning', title: 'دفعة منتهية الصلاحية', html: '<b dir="ltr">' + sgEsc(dispName(p)) + '</b><br>' + sgEsc(txt) + '<br><small>' + (blocked ? 'جميع المتوفر من هذه المادة منتهي الصلاحية، فلا يمكن بيعها ولم تُضف للفاتورة.' : 'الدفعة المنتهية لا تُباع، وقد أُضيفت دفعة أخرى للفاتورة.') + '</small>',
             allowOutsideClick: false, allowEscapeKey: false, confirmButtonText: 'موافق، انتبهت', showDenyButton: own, denyButtonText: '🗑️ تسجيل المنتهي' })
-            .then(r => { if (r.isDenied && own) { try { if (typeof closeBarcodeScanner === 'function') closeBarcodeScanner('user'); } catch (e) { /* تجاهل */ } try { if (typeof scOvEl === 'function' && scOvEl() && scOvEl().style.display !== 'none' && typeof scClose === 'function') scClose(); } catch (e) { /* تجاهل */ } try { if (typeof posClose === 'function' && typeof posOpenFlag !== 'undefined' && posOpenFlag) posClose(); } catch (e) { /* تجاهل */ } showView('purch'); puTab('exp'); setTimeout(() => { try { lgxOpen('exp', { items: [{ pid, qty }] }); const ln = lgx.lines.find(x => x.pid === pid); if (ln) { ln.expiry = ex[0].e; lgxRender(); } } catch (e) { /* تجاهل */ } }, 300); } else if (typeof posFocus === 'function') posFocus(); });
+            .then(r => { if (r.isDenied && own) { try { if (typeof closeBarcodeScanner === 'function') closeBarcodeScanner('user'); } catch (e) { /* تجاهل */ } try { if (typeof scOvEl === 'function' && scOvEl() && scOvEl().style.display !== 'none' && typeof scClose === 'function') scClose(); } catch (e) { /* تجاهل */ } try { if (typeof posClose === 'function' && typeof posOpenFlag !== 'undefined' && posOpenFlag) posClose(); } catch (e) { /* تجاهل */ } showView('purch'); puTab('exp'); setTimeout(() => { try { lgxOpen('exp', { items: [{ pid }] }); } catch (e) { /* تجاهل */ } }, 300); } else if (typeof posFocus === 'function') posFocus(); });
         return true;
     } catch (err) { return false; }
 }
