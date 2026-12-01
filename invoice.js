@@ -556,7 +556,8 @@ function editIssuedInvoice() {   // يفتح شاشة البيع بوضع الت
     if (typeof posOpen === 'function') posOpen();
 }
 // تعديل سريع لبيانات الفاتورة الصادرة (الشركة، الزبون، الطبيب، الملاحظات، الخصم، المدفوع) دون المساس بالمواد أو المخزن
-async function quickEditInvoice() {
+async function quickEditInvoice() { try { await quickEditInvoice_(); } finally { billReturnGo(); } }   // الرجوع للصادرة (إن فُتحت من القائمة) بعد الحفظ أو الإلغاء
+async function quickEditInvoice_() {
     if (!bill || !bill.issued || bill.cancelled || bill.editing) return;
     if (!invMayEdit()) return;
     const v = k => escapeHtml(String(bill[k] == null ? '' : bill[k]));
@@ -603,9 +604,10 @@ async function cancelInvoiceEdit() {
     cancelInvoiceEditNow();
 }
 function cancelInvoiceEditNow() {
-    if (!billEditBase) { if (bill) bill.editing = false; updateIssuedUI(); return; }
+    if (!billEditBase) { if (bill) bill.editing = false; updateIssuedUI(); billReturnGo(); return; }
     bill = billEditBase; billEditBase = null; bill.editing = false;
     lsSet(BILL_LS.draft, JSON.stringify(bill)); writeInvoiceFields(); renderInvoiceRows(); recalcInvoice();
+    billReturnGo();
 }
 async function saveInvoiceEdit(doPrintAfter) {
     if (!bill || !bill.issued || !bill.editing) return;
@@ -649,8 +651,8 @@ async function saveInvoiceEdit(doPrintAfter) {
     lsSet(BILL_LS.draft, JSON.stringify(bill));
     await saveInvoiceRecord(bill);
     updateIssuedUI(); renderInvoiceRows(); recalcInvoice();
-    if (doPrintAfter) printInvoice();
-    else Swal.fire({ icon: 'success', title: 'حُفظ تعديل الفاتورة', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
+    if (doPrintAfter) { billReturn = null; printInvoice(); }   // الطباعة تبقى في شاشة الفاتورة
+    else { Swal.fire({ icon: 'success', title: 'حُفظ تعديل الفاتورة', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 }); billReturnGo(); }
     return true;
 }
 function billSeqBump(no) {
@@ -864,7 +866,7 @@ function billCardHtml(b, extra) {
     const rem = invRemaining(b);
     const sk = invSyncKind(b);
     const tags = (b.cancelled ? '<em class="tg bad">ملغاة</em>' : '') + (rem > 0 ? `<em class="tg warn">آجل ${fmtNum(rem)}</em>` : '') + (sk === 'deduct' ? '<em class="tg bad">لم تنخصم من مخزن السحابة</em>' : sk === 'upload' ? '<em class="tg warn">لم تُرفع للسحابة</em>' : '');
-    return `<div class="bill-card ${b.cancelled ? 'cancelled' : ''}">
+    return `<div class="bill-card ${b.cancelled ? 'cancelled' : ''}" data-bid="${escapeHtml(String(b.id))}">
         <div class="bill-card-main" onclick="billOpenSaved('${b.id}')">
             <b dir="ltr">${escapeHtml(b.no || '')}</b> <span>${escapeHtml(b.to || b.customer || 'بدون اسم')}</span> ${tags}
             <small>${escapeHtml(fmtDateDMY(b.date))} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
@@ -889,11 +891,24 @@ function renderIssuedList() {
 }
 function billListEdit(id, mode) {   // من بطاقة الفاتورة: تعديل المواد (شاشة البيع بوضع التعديل) أو تعديل البيانات السريع، دون المرور بفتح الفاتورة
     const b = billAll.find(x => x.id === id); if (!b) return;
+    billReturn = { id, y: window.scrollY, q: ($b('billListSearch') || {}).value || '' };   // نقطة العودة: نفس الفاتورة ونفس مكان التمرير في الصادرة
     bill = JSON.parse(JSON.stringify(b));
     lsSet(BILL_LS.draft, JSON.stringify(bill));
     billTab('new');
     window.scrollTo(0, 0);
-    if (mode === 'data') quickEditInvoice(); else editIssuedInvoice();
+    if (mode === 'data') quickEditInvoice(); else { editIssuedInvoice(); if (!bill.editing) billReturnGo(); }
+}
+let billReturn = null;
+function billReturnGo() {   // يعيد إلى تبويب الصادرة على نفس الفاتورة التي فُتح التعديل منها
+    const r = billReturn; if (!r || !bill || bill.id !== r.id) return false;
+    billReturn = null;
+    try { if (typeof posClose === 'function' && typeof posOpenFlag !== 'undefined' && posOpenFlag) posClose(); } catch (e) { /* تجاهل */ }
+    billTab('issued');
+    const s = $b('billListSearch'); if (s) s.value = r.q;
+    renderIssuedList();
+    const fit = () => { window.scrollTo({ top: r.y, behavior: 'instant' }); const c = [...document.querySelectorAll('#billList [data-bid]')].find(e => e.dataset.bid === r.id); if (c) { const t = c.getBoundingClientRect(); if (t.top < 60 || t.bottom > window.innerHeight - 20) c.scrollIntoView({ block: 'center' }); } };
+    fit(); setTimeout(fit, 120); setTimeout(fit, 400);
+    return true;
 }
 function billOpenSaved(id) {
     const b = billAll.find(x => x.id === id); if (!b) return;
