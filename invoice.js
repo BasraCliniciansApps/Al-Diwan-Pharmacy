@@ -870,6 +870,7 @@ function billCardHtml(b, extra) {
             <small>${escapeHtml(fmtDateDMY(b.date))} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
         </div>
         <div class="bill-card-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></div>
+        ${!extra && b.issued && !b.cancelled ? `<button type="button" class="bill-card-edit ic" onclick="billListEdit('${b.id}','items')" aria-label="تعديل الفاتورة" title="تعديل الفاتورة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button><button type="button" class="bill-card-edit ic" onclick="billListEdit('${b.id}','data')" aria-label="تعديل البيانات" title="تعديل البيانات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8v4H8z"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 11h8M8 15h5"/></svg></button>` : ''}
         ${extra || (sk ? `<button type="button" class="bill-tb-btn" onclick="billTab('sync')">معالجة</button>` : '') || (b.cancelled && invCanOwn(b, 'deleteOwn') ? `<button type="button" class="bill-tb-btn bill-danger" onclick="deleteInvoicePermanently('${b.id}')">🗑 حذف</button>` : '')}
     </div>`;
 }
@@ -885,6 +886,14 @@ function renderIssuedList() {
     const arr = !toks.length ? billAll : billAll.filter(b => { const h = billHay(b); return toks.every(t => h.includes(t)); });   // كل كلمة مكتوبة يجب أن توجد في الفاتورة (بأي ترتيب)
     $b('billList').innerHTML = arr.map(b => billCardHtml(b)).join('') || '<div class="bill-none">لا توجد فواتير صادرة بعد.</div>';
     const nt = document.getElementById('billOlderNote'); if (nt) nt.textContent = 'المعروض ' + arr.length + ' فاتورة' + (billAll.length >= 300 ? ' — القائمة الافتراضية آخر 300 فاتورة، ولعرض الأقدم اختر تاريخاً.' : '.');
+}
+function billListEdit(id, mode) {   // من بطاقة الفاتورة: تعديل المواد (شاشة البيع بوضع التعديل) أو تعديل البيانات السريع، دون المرور بفتح الفاتورة
+    const b = billAll.find(x => x.id === id); if (!b) return;
+    bill = JSON.parse(JSON.stringify(b));
+    lsSet(BILL_LS.draft, JSON.stringify(bill));
+    billTab('new');
+    window.scrollTo(0, 0);
+    if (mode === 'data') quickEditInvoice(); else editIssuedInvoice();
 }
 function billOpenSaved(id) {
     const b = billAll.find(x => x.id === id); if (!b) return;

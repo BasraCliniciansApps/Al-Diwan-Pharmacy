@@ -5666,3 +5666,7 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 /* v1004: تقرير فيه ترويسة الصيدلية (letterhead): لا عنوان/تاريخ خارجي فوقها، وتظهر الورقة بمقاس A4 */
 #reportViewer .rv-sheet:has(.bill-letterhead) > .rv-h, #reportViewer .rv-sheet:has(.bill-letterhead) > .rv-d { display: none; }
 @media (min-width: 900px) { #reportViewer .rv-sheet:has(.bill-letterhead) { width: min(794px, 100%); min-height: 1123px; } }
+
+/* v1005: أيقونتا تعديل الفاتورة وتعديل البيانات في بطاقة الصادر */
+.bill-card .bill-card-edit.ic { width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--ds-navy); }
+.bill-card .bill-card-edit.ic svg { width: 20px; height: 20px; display: block; }
