@@ -6152,7 +6152,7 @@ function fmtMoney(n) { return fmtNum(n); }
     //   - عند فتح نافذة/شاشة داخلية: نضيف إدخالات حارسة بعدد الطبقات المفتوحة (+ هامش)، ونزيلها عند العودة للرئيسية.
     //   - الرجوع يغلق الأعلى فقط، وبعد آخر طبقة يخرج التطبيق.
     // الإدخالات تُضاف داخل لمسة المستخدم فقط (المتصفح يتجاهل ما يُضاف بدونها)؛ لذلك نزامنها بعد كل لمسة.
-    let exiting = false, syncing = 0;
+    let exiting = false, syncing = 0, pendG = null, pendAt = 0;   // pendG: رقم الإدخال المتوقع بعد إزالة الإدخالات الزائدة بأمرنا (قد يصل الحدث متأخراً بعد 500ms على الأجهزة البطيئة فيُحسب رجوعاً خاطئاً)
     try { history.replaceState({ g: 0 }, ''); } catch (e) { return; }
     const GMAX = 14, SLACK = 2, gcur = () => (history.state && history.state.g) || 0;
     const vis = id => { const e = document.getElementById(id); return !!e && e.style.display && e.style.display !== 'none'; };
@@ -6238,7 +6238,7 @@ function fmtMoney(n) { return fmtNum(n); }
             const d = depthNow(), t = d > 0 ? Math.min(GMAX, d + SLACK) : 0, g = gcur();
             if (g < t) { if (noGrow === true) return;   // الإدخالات المضافة بلا لمسة يتجاهلها المتصفح فيقفز الرجوع فوقها: لا نزيد بعد رجوع
                  for (let i = g + 1; i <= t; i++) history.pushState({ g: i }, ''); }
-            else if (g > t) { syncing++; history.go(-(g - t)); setTimeout(() => { syncing = Math.max(0, syncing - 1); }, 500); }
+            else if (g > t) { syncing++; pendG = t; pendAt = Date.now(); history.go(-(g - t)); setTimeout(() => { syncing = Math.max(0, syncing - 1); }, 500); }
         } catch (e) { /* تجاهل */ }
     }
     const syncSoon = () => { [0, 120, 450].forEach(ms => setTimeout(syncGuards, ms)); };
@@ -6263,6 +6263,7 @@ function fmtMoney(n) { return fmtNum(n); }
     };
     window.addEventListener('popstate', () => {
         if (exiting || syncing) return;
+        if (pendG !== null) { const mine = gcur() === pendG && Date.now() - pendAt < 10000; if (mine || Date.now() - pendAt >= 10000) pendG = null; if (mine) return; }   // حدث الإزالة التلقائية المتأخر: لا يُعدّ رجوعاً
         if (closeTopLayer() || (window.__tabBack && window.__tabBack()) || backView()) { setTimeout(() => syncGuards(true), 0); setTimeout(() => { try { if (window.__shReturn) window.__shReturn('back'); } catch (e) { /* تجاهل */ } }, 60); return; }
         // لا شيء يُغلق: نخرج من التطبيق (نتجاوز ما بقي من الإدخالات الحارسة)
         exiting = true;
