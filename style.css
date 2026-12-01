@@ -5662,3 +5662,7 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 /* v1001: ماسح باركود بجانب بحث نموذج المنتهي والتالف */
 .lgx-srow { display: flex; align-items: flex-start; gap: 8px; }
 .lgx-scan { flex: 0 0 var(--ds-field-h); width: var(--ds-field-h); height: var(--ds-field-h); border: 0; border-radius: var(--ds-r-md); background: var(--ds-navy); color: var(--ds-surface); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+/* v1004: تقرير فيه ترويسة الصيدلية (letterhead): لا عنوان/تاريخ خارجي فوقها، وتظهر الورقة بمقاس A4 */
+#reportViewer .rv-sheet:has(.bill-letterhead) > .rv-h, #reportViewer .rv-sheet:has(.bill-letterhead) > .rv-d { display: none; }
+@media (min-width: 900px) { #reportViewer .rv-sheet:has(.bill-letterhead) { width: min(794px, 100%); min-height: 1123px; } }
