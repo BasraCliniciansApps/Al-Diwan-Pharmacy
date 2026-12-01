@@ -2,7 +2,7 @@
 // التسديد والحسابات: مقبوض من الحسابات (kind=recv) + مسدَّد للمذاخر مع الخصم (kind=pay) + أرصدة المذاخر
 // يستخدم نفس مجموعة pharmacy_ledger ودوال ledger.js
 // =====================================================================
-let lgPaySeg = 'recv';
+let lgPaySeg = (() => { try { const v = lsGet('diwanLgPaySeg'); return v === 'sup' || v === 'bal' ? v : 'recv'; } catch (e) { return 'recv'; } })();
 const LG_BY = { accounts: 'الحسابات', me: 'أنا' };
 const lgRecvs = () => lgAll.filter(e => e.kind === 'recv' && !e.del);
 const lgPays = () => lgAll.filter(e => e.kind === 'pay' && !e.del);
@@ -20,10 +20,11 @@ function lgInitPay() {
     lgPaySegSet(lgPaySeg);
 }
 function lgPaySegSet(seg) {
-    lgPaySeg = seg;
+    lgPaySeg = seg; try { lsSet('diwanLgPaySeg', seg); } catch (e) { /* تجاهل */ }
     document.querySelectorAll('#lgpSeg button').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
     $b('lgpSW').style.display = seg === 'recv' ? 'none' : '';
     $b('lgpFilters').style.display = seg === 'bal' ? 'none' : '';
+    { const od = $b('lgpFilters').closest('.lg-opts'); if (od) od.style.display = seg === 'bal' ? 'none' : ''; }
     $b('lgpAdd').style.display = seg === 'bal' ? 'none' : '';
     $b('lgpAdd').textContent = seg === 'recv' ? '＋ تسجيل وصل مقبوض' : '＋ تسجيل تسديد لمذخر';
     lgPayRender();

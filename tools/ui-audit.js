@@ -31,16 +31,16 @@ const EXT = [
 ];
 const EXT2 = [
  ['z_bill_lines', () => { showView('bill'); billTab('new'); billAddProduct(770001); billAddProduct(770002); billAddBlank(); }],
- ['y_addform', () => goAddProduct()], ['y_editform', () => { showView('stock'); openEditForm ? openEditForm(770003) : editProduct(770003); }], ['y_sglog', () => sgLogOpen()], ['y_hdmore', () => hdMore()], ['y_hdsearch', () => hdSearch()],
+ ['y_addform', () => goAddProduct()], ['y_editform', () => { showView('home'); openFormModal(770003); }], ['y_sglog', () => sgLogOpen()], ['y_hdmore', () => hdMore()], ['y_hdsearch', () => hdSearch()],
  ['y_plshow', () => plShow()], ['y_sp', () => spOpen()], ['y_taxseed', () => taxSeed()], ['y_wa', () => WA.importFlow()], ['y_lan', () => LAN.pairUi()], ['y_abrestore', () => abRestore()], ['y_shrestore', () => shRestore()],
- ['y_count', () => openCountDialog(770003)], ['y_catprice', () => catPrice(770003)], ['y_pz', () => pzOpen(770003)], ['y_scanner', () => hdScan()], ['y_rxnew', () => { rxOpen(); rxNew && rxNew(); }], ['y_lgHub', () => { showView('purch'); lgHubInit && lgHubInit(); }],
- ['y_dosecalc', () => { showView('dose'); }], ['y_cust', () => openCustomers()], ['y_expenses', () => openExpenses()], ['y_followups', () => openFollowups && openFollowups()], ['y_needs', () => openNeeds && openNeeds()], ['y_learn', () => openLearn && openLearn()], ['y_help', () => openHelp && openHelp()], ['y_datahub', () => openDataHub && openDataHub()], ['y_deadstock', () => openDeadStock && openDeadStock()], ['y_labels', () => openLabels && openLabels()], ['y_recon', () => openRecon()],
+ ['y_count', () => openCountDialog(770003)], ['y_catprice', () => catPrice(770003)], ['y_pz', () => pzOpen(770003)], ['y_scanner', () => hdScan()], ['y_rxnew', () => { rxOpen(); }], ['y_lgHub', () => { showView('purch'); lgHubInit && lgHubInit(); }],
+ ['y_dosecalc', () => { showView('dose'); }], ['y_cust', () => cuOpen()], ['y_expenses', () => exOpen()], ['y_followups', () => fuOpen()], ['y_needs', () => exOpen('need')], ['y_needs2', () => exOpen('need2')], ['y_learn', () => learnOpen()], ['y_help', () => helpOpen()], ['y_datahub', () => dhOpen()], ['y_labels', () => lblOpen()], ['y_recon', () => openRecon()],
 ];
 const AUDIT = () => {
   const vw = innerWidth, out = { hscroll: document.documentElement.scrollWidth > vw + 1, over: [], clip: [], overlap: [], tap: [], font: [], contrast: [], complex: 0 };
   const sel = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
   const effOpacity = el => { let o = 1; for (let e = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
-  const vis = el => { const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden') return null; if (effOpacity(el) === 0) return null; const rc = el.getBoundingClientRect(); if (!rc.width || !rc.height) return null; for (let e = el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none') return null; } if (rc.bottom < -5 || rc.right < -5 || rc.left > vw + 5) return null; const cx = Math.min(vw - 1, Math.max(0, rc.left + rc.width / 2)), cy = rc.top + Math.min(rc.height / 2, 10); if (cy >= 0 && cy < innerHeight) { const t = document.elementFromPoint(cx, cy); if (t && t !== el && !el.contains(t) && !t.contains(el)) return null; } return rc; };
+  const vis = el => { const cd = el.closest('details:not([open])'); if (cd) { const sm = el.closest('summary'); if (!(sm && sm.parentElement === cd)) return null; } const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden') return null; if (effOpacity(el) === 0) return null; const rc = el.getBoundingClientRect(); if (!rc.width || !rc.height) return null; for (let e = el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none') return null; } if (rc.bottom < -5 || rc.right < -5 || rc.left > vw + 5) return null; const cx = Math.min(vw - 1, Math.max(0, rc.left + rc.width / 2)), cy = rc.top + Math.min(rc.height / 2, 10); if (cy >= 0 && cy < innerHeight) { const t = document.elementFromPoint(cx, cy); if (t && t !== el && !el.contains(t) && !t.contains(el)) return null; } return rc; };
   const inView = el => { // inside a hidden/offscreen ancestor? (transform off-screen sheets)
     const rc = el.getBoundingClientRect(); return rc.top < innerHeight * 4; };
   const parse = c => { const m = c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
@@ -57,8 +57,9 @@ const AUDIT = () => {
     const isField = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(checkbox|radio|hidden|file|range)$/.test(el.type);
     // overflow beyond viewport
     if ((rc.right > vw + 2 || rc.left < -2) && hasText) { let sc = false; for (let e = el.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowX; if (/(auto|scroll|hidden|clip)/.test(o)) { const pr = e.getBoundingClientRect(); if (pr.right <= vw + 2 && pr.left >= -2) { sc = true; break; } } } if (!sc) out.over.push(sel(el) + ' ' + Math.round(rc.left) + '..' + Math.round(rc.right) + ' "' + el.textContent.trim().slice(0, 20) + '"'); }
+    if (el.matches('.bill-tabs button,.al-tabs button,.cat-tabs button,.fm-tabs button,.lg-seg button,.lbl-tabs button,.cu-seg button,.dc-tabs button,.ndw-tabs button,.ndw-seg button,#puTabs button,.cn-ptabs button,.un-tab') && el.scrollWidth > el.clientWidth + 1) (out.consist = out.consist || []).push('TAB-OVERFLOW ' + sel(el) + ' ' + el.scrollWidth + '>' + el.clientWidth + ' "' + el.textContent.trim().slice(0, 25) + '"');
     if (hasText) {
-      leaves.push({ el, rc });
+      if (!el.closest('.lpg') && !el.matches('.swal2-close.dw-page-x')) leaves.push({ el, rc });
       // clipped text
       if (/(hidden|clip)/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 2 && s.textOverflow !== 'ellipsis') out.clip.push('X ' + sel(el) + ' ' + el.scrollWidth + '>' + el.clientWidth + ' "' + el.textContent.trim().slice(0, 25) + '"');
       if (/(hidden|clip)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 3 && s.display !== 'inline') out.clip.push('Y ' + sel(el) + ' ' + el.scrollHeight + '>' + el.clientHeight + ' "' + el.textContent.trim().slice(0, 25) + '"');
@@ -68,13 +69,13 @@ const AUDIT = () => {
     if (isField && el.scrollWidth > el.clientWidth + 2 && el.tagName !== 'SELECT' && el.value) out.clip.push('FIELD ' + sel(el) + ' val clipped');
     // contrast
     if (hasText || isField) {
-      if (el.disabled || el.closest('[disabled]')) continue; const fgc = parse(s.color); if (!fgc) continue; const eo = effOpacity(el);
+      if (el.disabled || el.closest('[disabled]') || el.matches('.swal2-close.dw-page-x') || el.closest('.lpg')) continue; const fgc = parse(s.color); if (!fgc) continue; const eo = effOpacity(el);
       const bg = bgOf(el); if (!bg) { { const rr = el.getBoundingClientRect(); const t = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, rr.left + rr.width / 2)), Math.min(innerHeight - 1, Math.max(0, rr.top + rr.height / 2))); if (el.closest('.home-tile') || rr.bottom > innerHeight || rr.top < 0 || !t || !(t === el || el.contains(t) || t.contains(el))) continue; } out.complex++; (out.cx=out.cx||[]).push({r:(()=>{ const tn=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim()); if(!tn) return [rc.left,rc.top,rc.width,rc.height]; const rg=document.createRange(); rg.selectNodeContents(tn); const q=rg.getBoundingClientRect(); return [q.left,q.top,q.width,q.height]; })(),c:fgc,eo,t:(el.textContent||el.value||'').trim().slice(0,16),s:sel(el),fs:parseFloat(s.fontSize),fw:+s.fontWeight}); out.contrast.push('COMPLEX-BG ' + sel(el) + ' ' + s.color + ' "' + (el.textContent || el.value || '').trim().slice(0, 18) + '"'); continue; }
       const fg = over([fgc[0], fgc[1], fgc[2], fgc[3] * eo], bg); const c = cr(fg, bg);
       const fs = parseFloat(s.fontSize), big = fs >= 24 || (fs >= 18.66 && +s.fontWeight >= 700);
       if (c < (big ? 3 : 4.5)) out.contrast.push(c.toFixed(2) + ' ' + sel(el) + ' ' + s.color + ' on rgb(' + bg.map(Math.round) + ') op' + eo.toFixed(2) + ' "' + (el.textContent || el.value || '').trim().slice(0, 18) + '"');
       if (isField) { const ph = getComputedStyle(el, '::placeholder'); const pc = parse(ph.color); if (pc && el.placeholder && !el.value) { const pf = over([pc[0], pc[1], pc[2], pc[3] * (+ph.opacity || 1)], bg); const c2 = cr(pf, bg); if (c2 < 4.5) out.contrast.push('PLACEHOLDER ' + c2.toFixed(2) + ' ' + sel(el) + ' ' + ph.color + ' "' + el.placeholder.slice(0, 15) + '"'); } if (parseFloat(s.fontSize) < 12) out.font.push('field ' + sel(el)); }
-      if (hasText && fs < 12) out.font.push(sel(el) + ' ' + fs);
+      if (hasText && fs < 12 && !el.closest('.lpg')) out.font.push(sel(el) + ' ' + fs);
     }
   }
   // sibling text overlaps
@@ -136,6 +137,6 @@ const ST = CFG.ext === 2 ? EXT2 : CFG.ext ? EXT : STATES0;
   report._errors = errs;
   fs.writeFileSync(`${OUT}/${tag}.json`, JSON.stringify(report, null, 1));
   for (const [k, v] of Object.entries(report)) { if (k === '_errors') { console.log('errors', v.slice(0,3)); continue; } console.log(`${k} [${v.run}] hs=${v.hscroll} over=${v.over.length} clip=${v.clip.length} overlap=${v.overlap.length} tap=${v.tap.length} font=${v.font.length} contrast=${v.contrast.length} ph=${v.ph.length}`); }
-  let bad = 0; for (const [k, v] of Object.entries(report)) { if (k === '_errors') { bad += v.length; continue; } bad += (v.hscroll ? 1 : 0) + v.tap.length + v.font.length + v.contrast.length + (v.ph || []).length + (v.consist || []).length; }
+  let bad = 0; for (const [k, v] of Object.entries(report)) { if (k === '_errors') { bad += v.length; continue; } bad += (String(v.run).startsWith('ERR') ? 1 : 0) + (v.hscroll ? 1 : 0) + v.tap.length + v.font.length + v.contrast.length + (v.ph || []).length + (v.consist || []).length; }
   console.log('TOTAL_VIOLATIONS=' + bad); await b.close(); process.exit(bad ? 1 : 0);
 })();

@@ -15,8 +15,49 @@ const LG_HUB = [
     ['sum', '📊', 'الملخص المالي', 'الربح والنمو والحساب الختامي']
 ];
 const LG_GROUPS = [['الطلبيات والمردود', ['month', 'ret', 'unrec']], ['الحسابات والمناقلة', ['pay', 'xfer']], ['البونص والتوحيد', ['bonus', 'blink', 'unify']], ['الخسائر والتقارير', ['exp', 'sum']]];
+// ---------- خيارات السجلات: مطوية افتراضياً، وكل اختيار يُحفظ على الجهاز ولا يتغير إلا بيدك ----------
+const LG_OPT_LS = 'diwanLgOpts';
+let lgOptDone = {};
+function lgOptStore() { try { return JSON.parse(lsGet(LG_OPT_LS) || '{}') || {}; } catch (e) { return {}; } }
+function lgOptSavable(el) { return el && el.id && /^(INPUT|SELECT)$/.test(el.tagName) && !/^(search|text)$/.test(el.type) && el.closest('.lg-opts'); }
+function lgOptSave(el) {
+    if (!lgOptSavable(el)) return;
+    const o = lgOptStore(); o[el.id] = el.type === 'checkbox' ? el.checked : el.value; lsSet(LG_OPT_LS, JSON.stringify(o));
+}
+function lgOptSummary(d) {
+    const parts = [];
+    d.querySelectorAll('select, input').forEach(el => {
+        if (/^(search|text)$/.test(el.type)) { if (el.value) parts.push('«' + el.value + '»'); return; }
+        const lab = el.closest('label'); if (lab && lab.style.display === 'none') return;
+        if (el.type === 'checkbox') { if (el.checked !== el.defaultChecked) parts.push((lab && lab.textContent.trim() || '') + (el.checked ? '' : ' (متوقف)')); return; }
+        if (el.tagName === 'SELECT') { const t = el.selectedOptions[0] ? el.selectedOptions[0].text : ''; if (t && (el.selectedIndex > 0 || el.value !== '')) parts.push(t); return; }
+        if (el.value) parts.push(el.value);
+    });
+    return parts.join(' • ');
+}
+function lgOptRefresh(d) { const e = d.querySelector('summary em'); if (e) e.textContent = lgOptSummary(d); }
+function lgOptWrap(paneId) {
+    const p = $b('puPane-' + paneId); if (!p || p.querySelector('.lg-opts')) return;
+    const f = p.querySelector('.lg-filters'), st = paneId === 'sum' ? $b('lgsSet') : null; if (!f && !st) return;
+    const d = document.createElement('details'); d.className = 'lg-opts no-print';
+    d.innerHTML = '<summary><b>الخيارات والتصفية</b><em></em></summary>';
+    (f || st).before(d); if (f) d.appendChild(f); if (st) d.appendChild(st);
+    d.addEventListener('toggle', () => lgOptRefresh(d));
+    ['change', 'input'].forEach(ev => d.addEventListener(ev, e => { lgOptSave(e.target); lgOptRefresh(d); }));
+}
+function lgOptRestore(paneId) {   // مرة واحدة لكل سجل في الجلسة بعد أول رسم: يعيد القيم المحفوظة ثم يعيد الرسم عبر أحداث التغيير
+    if (lgOptDone[paneId]) return; lgOptDone[paneId] = 1;
+    const p = $b('puPane-' + paneId), o = lgOptStore(); if (!p) return;
+    p.querySelectorAll('.lg-opts select, .lg-opts input').forEach(el => {
+        if (!lgOptSavable(el) || !(el.id in o)) return;
+        if (el.type === 'checkbox') { if (el.checked !== !!o[el.id]) { el.checked = !!o[el.id]; el.dispatchEvent(new Event('change', { bubbles: true })); } return; }
+        if (el.value !== o[el.id]) { el.value = o[el.id]; if (el.value !== o[el.id]) return; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); }
+    });
+    const d = p.querySelector('.lg-opts'); if (d) lgOptRefresh(d);
+}
 function lgHubInit() {   // شريط رجوع داخل كل سجل
     LG_REGS.forEach(id => {
+        lgOptWrap(id);
         const p = $b('puPane-' + id), h = LG_HUB.find(x => x[0] === id);
         if (p && h && !p.querySelector('.lg-head')) {
             const d = document.createElement('div'); d.className = 'lg-head no-print';

@@ -5631,3 +5631,30 @@ label.cn-sw, label.pu-chk, label.spo-sw, label.qi-credit, label.lb-r, label.fm-r
 .cn-ptabs button.on { background: var(--ds-navy); border-color: var(--ds-navy); color: var(--ds-surface); }
 .cn-ptabs b { font-weight: 800; margin-inline-start: 4px; }
 html.is-desktop-app .cn-ptabs { padding-inline: 0; }
+
+/* v993: خيارات السجلات مطوية */
+.lg-opts { margin: 4px 0 10px; background: var(--ds-surface); border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); }
+.lg-opts > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; cursor: pointer; list-style: none; }
+.lg-opts > summary::-webkit-details-marker { display: none; }
+.lg-opts > summary b { flex: none; font-size: var(--ds-fs-sm); font-weight: 800; color: var(--ds-navy); }
+.lg-opts > summary em { flex: 1; min-width: 0; font-style: normal; font-size: var(--ds-fs-xs); color: var(--ds-text-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-opts > summary::after { content: "▾"; flex: none; color: var(--ds-text-mute); }
+.lg-opts[open] > summary::after { content: "▴"; }
+.lg-opts > .lg-filters, .lg-opts > .pu-card { margin: 0; padding: 4px 12px 12px; }
+
+/* v993: تبويبات المصاريف/الاحتياج: عند 4 خيارات فأكثر تُعرض بعمودين كي لا يخرج العدد من الزر */
+.ndw-seg { flex-wrap: wrap; }
+.ndw-seg:has(> button:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+.ndw-seg button { white-space: nowrap; }
+.ndw-seg button b { margin-inline-start: 6px; }
+
+/* v993: شاشات كانت خارج التدقيق (حالات تدقيق معطّلة) — أهداف لمس ≥44 وحقول 48 */
+.cn-chip, .cn-chips.nd5 .cn-chip { min-height: 44px; }
+.ndw-ib { width: var(--ds-field-h); height: var(--ds-field-h); }
+.ndw-sel { height: var(--ds-field-h); }
+.ln-clear { min-height: 44px; }
+.help-back, .help-x { flex-basis: 44px; width: 44px; height: 44px; }
+.dw-page .swal2-close.dw-page-x { width: 44px; height: 44px; }
+.lbl-det > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+/* تباين بطاقة صافي الربح (الخلفية الخضراء أفتح من الحد عند أول التدرج) */
+.ex-cards .ex-net.pos { background: var(--ds-success-solid); }
