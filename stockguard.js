@@ -14,8 +14,8 @@ const sgGuarded = p => !!p && sgOn() && p.counted === true;
 const sgBlock = p => sgGuarded(p) && !sgCanOver();
 const sgEsc = s => escapeHtml(String(s == null ? '' : s));
 
-function sgToast(title, icon, ms) { try { if (typeof posBeep === 'function' && (icon || 'warning') !== 'success') posBeep(false); } catch (e) { /* تجاهل */ } Swal.fire({ icon: icon || 'warning', title, toast: true, position: 'top', showConfirmButton: false, timer: ms || 2400 }); }
-function sgClampNote(p, n) { sgToast('المتوفر ' + stockLabel(p) + ' فقط، لا يمكن إضافة المزيد' + (n ? ' (نقص ' + fmtNum(n) + ')' : ''), 'warning', 2600); }
+function sgToast(title, icon, ms, snd) { try { if (typeof posBeep === 'function' && (icon || 'warning') !== 'success') posBeep(snd || 'ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: icon || 'warning', title, toast: true, position: 'top', showConfirmButton: false, timer: ms || 2400 }); }
+function sgClampNote(p, n) { sgToast('المتوفر ' + stockLabel(p) + ' فقط، لا يمكن إضافة المزيد' + (n ? ' (نقص ' + fmtNum(n) + ')' : ''), 'warning', 2600, 'block'); }
 
 // تنبيه قرب النفاد بعد إضافة المادة للفاتورة؛ يرجع true إن ظهر التنبيه
 function sgLowNote(pid) {
@@ -24,7 +24,7 @@ function sgLowNote(pid) {
         const e = billPlan().find(x => x.p.id === pid); if (!e) return false;
         const sc = hasRetail(p) ? subCountOf(p) : 1, rem = (e.to.qty || 0) + (e.to.loose || 0) / sc;
         if (rem > sgAlertAt()) return false;
-        sgToast(rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ' + stockTxt(p, e.to) + ' فقط من هذه المادة', 'warning', 3000);
+        sgToast(rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ' + stockTxt(p, e.to) + ' فقط من هذه المادة', 'warning', 3000, rem <= 0 ? 'block' : 'low');
         return true;
     } catch (err) { return false; }
 }

@@ -21,30 +21,41 @@ function posAudioUnlock() {
     } catch (e) { /* تجاهل */ }
 }
 ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, posAudioUnlock, { passive: true }));
-function posBeep(ok) {
-    // صوت واحد لكل إجراء: التنبيه يغلب النجاح (مادة أُضيفت مع تحذير مخزون تُصدر صوت التنبيه فقط)، ولا يتكرر التنبيه خلال نصف ثانية
-    const now = Date.now(), last = posBeep.warnAt || 0;
-    if (ok && now - last < 1200) return;
-    if (!ok) { if (now - last < 500) return; posBeep.warnAt = now; }
-    const f = ok ? 1800 : 350, ms = ok ? 150 : 380;
-    try { if (navigator.vibrate) navigator.vibrate(ok ? 30 : [80, 50, 80]); } catch (e) { /* تجاهل */ }
+// أصوات البيع (نبضات: [التردد، المدة ملي ثانية، التأخير ملي ثانية]):
+//   ok = حاد قصير (الأصل لكل إجراء عادي أو تحذير عام) · low = نغمتان قصيرتان (قرب النفاد) · unknown = غليظ طويل (باركود غير معروف) · block = ثلاث نبضات سريعة (ممنوع أو نفاد تام)
+const POS_SND = {
+    ok: { p: [[1800, 150, 0]], v: 30 },
+    low: { p: [[1500, 110, 0], [1500, 110, 190]], v: [40, 70, 40] },
+    unknown: { p: [[350, 380, 0]], v: [80, 50, 80] },
+    block: { p: [[900, 80, 0], [900, 80, 130], [900, 80, 260]], v: [50, 40, 50, 40, 50] }
+};
+function posBeep(kind) {
+    // صوت واحد لكل إجراء: الصوت المميِّز (غير العادي) يغلب النجاح، ولا يتكرر صوت قبل مرور وقت قصير
+    kind = kind === true || kind == null ? 'ok' : kind === false ? 'unknown' : kind;
+    const T = POS_SND[kind] || POS_SND.ok, now = Date.now();
+    if (kind === 'ok') { if (now - (posBeep.altAt || 0) < 1200 || now - (posBeep.okAt || 0) < 300) return; posBeep.okAt = now; }
+    else { if (now - (posBeep.altAt || 0) < 500) return; posBeep.altAt = now; }
+    try { if (navigator.vibrate) navigator.vibrate(T.v); } catch (e) { /* تجاهل */ }
     let played = false;
     try {
         const C = window.AudioContext || window.webkitAudioContext;
         if (C) {
             const c = posBeep.c || (posBeep.c = new C()); if (c.state === 'suspended') c.resume();
             if (c.state === 'running') {
-                const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
-                o.type = 'square'; o.frequency.value = f;
-                g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.005); g.gain.setValueAtTime(0.9, t + ms / 1000 - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
-                o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + ms / 1000 + 0.02); played = true;
+                T.p.forEach(([f, ms, at]) => {
+                    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at / 1000;
+                    o.type = 'square'; o.frequency.value = f;
+                    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.005); g.gain.setValueAtTime(0.9, t + ms / 1000 - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+                    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + ms / 1000 + 0.02);
+                });
+                played = true;
             }
         }
     } catch (e) { /* تجاهل */ }
     if (played) return;
-    try {   // احتياطي: ملف صوت جاهز إذا لم يعمل المشغّل
-        const k = 'w' + f, u = posBeep[k] || (posBeep[k] = posWav(f, ms)), a = new Audio(u); a.volume = 1; a.play().catch(() => { });
-    } catch (e) { /* تجاهل */ }
+    T.p.forEach(([f, ms, at]) => {   // احتياطي: ملف صوت جاهز إذا لم يعمل المشغّل
+        setTimeout(() => { try { const k = 'w' + f + '_' + ms, u = posBeep[k] || (posBeep[k] = posWav(f, ms)), a = new Audio(u); a.volume = 1; a.play().catch(() => { }); } catch (e) { /* تجاهل */ } }, at);
+    });
 }
 // منع القراءة المزدوجة بالكاميرا: نفس الباركود خلال ~2 ثانية يُهمَل (ما دام ظاهراً أمام الكاميرا يبقى مُهمَلاً)
 function posScanDup(code) {
@@ -93,7 +104,7 @@ function posAdd(pid, unit, n) {
         else bill.items.push({ pid, name: dispName(p, unit === 'part'), qty: l.n, price, unit, partType: unit === 'part' ? subTypeOf(p) : '', ...(l.e ? { exp: l.e } : {}), ...(l.pr ? { bpr: l.pr } : {}) });
     });
     if (blocked) sgClampNote(p, blocked);
-    else if (over) { try { posBeep(false); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
+    else if (over) { try { posBeep('ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
     else if (added > 0) sgLowNote(pid);
     if (added > 0 && typeof lkOffer === 'function') lkOffer(pid, added, unit);   // اقتراح المادة المرافقة (سرنجة...)
     return added > 0 || !blocked;
