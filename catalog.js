@@ -1,5 +1,5 @@
 // سجل الأدوية: كل الأصناف بتسلسل الإدخال، مع زر ضم لمادة أخرى وزر قراءة/ربط الباركود
-let catSim = false, catPriced = false, catUnpriced = false, catSetupInfo = false, catQ = '', catNoBc = false, catHasBc = false, catFOpen = false, catUncounted = false, catIncomplete = false, catTodo = false, catArch = false, catSelMode = false;
+let catSim = false, catPriced = false, catUnpriced = false, catSetupInfo = false, catQ = '', catNoBc = false, catHasBc = false, catFOpen = false, catUncounted = false, catCounted = false, catIncomplete = false, catTodo = false, catArch = false, catSelMode = false;
 const catSel = new Set();
 function catRankMap() { const m = new Map(); products.slice().sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)).forEach((p, i) => m.set(p.id, i + 1)); return m; }
 async function toggleSetupMode(on) {
@@ -21,11 +21,12 @@ function catFToggle(k) {
     else if (k === 'sim') catSim = !catSim;
     else if (k === 'todo') catTodo = !catTodo;
     else if (k === 'inc') catIncomplete = !catIncomplete;
-    else if (k === 'unc') catUncounted = !catUncounted;
+    else if (k === 'unc') { catUncounted = !catUncounted; if (catUncounted) catCounted = false; }
+    else if (k === 'cnt') { catCounted = !catCounted; if (catCounted) catUncounted = false; }
     else if (k === 'arch') { catArch = !catArch; catSel.clear(); }
     renderCatalog();
 }
-function catFClear() { catSim = catPriced = catUnpriced = catNoBc = catHasBc = catTodo = catIncomplete = catUncounted = catArch = false; catSel.clear(); renderCatalog(); }
+function catFClear() { catSim = catPriced = catUnpriced = catNoBc = catHasBc = catTodo = catIncomplete = catUncounted = catCounted = catArch = false; catSel.clear(); renderCatalog(); }
 function catFOpenToggle(v) { catFOpen = v === undefined ? !catFOpen : v; renderCatalog(); }
 function catToggleUnc() { catUncounted = !catUncounted; renderCatalog(); }
 async function catConfirm(id) {   // اعتماد الرصيد الحالي للمادة كمجرود بدون تغيير العدد
@@ -107,8 +108,9 @@ function renderCatalog() {
     let arr = (catArch ? products.filter(p => p.arch) : act).sort((a, b) => rank.get(a.id) - rank.get(b.id));
     if (qn) { const toks = qn.split(' '); arr = arr.filter(p => searchScore(p, qn, toks) > 0); }
     const unc = setupMode ? act.filter(p => p.counted !== true).length : 0;
-    if (!setupMode) catUncounted = false;
+    if (!setupMode) catUncounted = catCounted = false;
     if (catUncounted) arr = arr.filter(p => p.counted !== true);
+    if (catCounted) arr = arr.filter(p => p.counted === true);
     const catDone = p => parseFloat(p.price) > 0 && barcodesOf(p).length > 0;
     const todoN = act.filter(p => !catDone(p)).length;
     if (catTodo) arr = arr.filter(p => !catDone(p));
@@ -136,7 +138,7 @@ function renderCatalog() {
     if (sum) {
         const opts = [['nobc', 'بلا باركود', act.length - withBc, catNoBc], ['bc', 'بباركود', withBc, catHasBc], ['npr', 'غير مسعّرة', act.length - prN, catUnpriced], ['pr', 'مسعّرة', prN, catPriced], ['sim', 'أسماء متشابهة', simN, catSim], ['todo', 'غير المكتملة', todoN, catTodo]];
         if (inc) opts.push(['inc', 'ناقصة التفاصيل', inc, catIncomplete]);
-        if (setupMode) opts.push(['unc', 'لم تُجرد', unc, catUncounted]);
+        if (setupMode) { opts.push(['cnt', 'مجرودة', act.length - unc, catCounted]); opts.push(['unc', 'لم تُجرد', unc, catUncounted]); }
         if (archN) opts.push(['arch', 'الأرشيف', archN, catArch]);
         const on = opts.filter(o => o[3]), lab = on.length ? on[0][1] + (on.length > 1 ? ' +' + (on.length - 1) : '') : 'الكل';
         const rows = opts.filter(o => o[2] > 0 || o[3]).map(o => `<button type="button" class="cat-frow ${o[3] ? 'on' : ''}" onclick="catFToggle('${o[0]}')" aria-pressed="${o[3]}"><u>${o[3] ? '✓' : ''}</u><b>${o[1]}</b><em>${fmtNum(o[2])}</em></button>`).join('');
