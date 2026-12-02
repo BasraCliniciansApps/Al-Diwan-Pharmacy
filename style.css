@@ -5675,3 +5675,9 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .dc-tbr .fr { text-align: center; color: var(--ds-text-mute); }
 .dc-nr { display: flex; gap: 3px; align-items: center; white-space: nowrap; }
 .dc-chip.on { background: var(--ds-navy); color: var(--ds-surface); border-color: var(--ds-navy); }
+.dc-tbh, .dc-tbr { display: grid; grid-template-columns: 40px 1fr 1fr; gap: 6px; align-items: center; }
+.dc-tbh span { color: var(--ds-text-mute); text-align: center; }
+.dc-tbr { grid-template-columns: 40px 1fr 1fr; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border-control); }
+.dc-tbr2 { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dc-chip { min-height: 44px; min-width: 56px; }
+.dc-x { min-height: 44px; }

@@ -136,11 +136,11 @@
     function tableToRules(t) {
         const out = [], f = t.ageU === 'y' ? 12 : 1;
         (t.rows || []).forEach((r, i) => {
-            if (r.notRec || !has(r.dose)) return;
+            if (!r.notRec && !has(r.dose)) return;
             const pop = {}, lo = has(r.from) ? num(r.from) : 0, hi = has(r.to) ? num(r.to) : null;
             if (t.crit === 'age') { if (lo > 0) pop.ageMinM = lo * f; else pop.ageMinM = 0; if (hi != null) pop.ageMaxM = hi * f; } else { if (lo > 0) pop.wMin = lo; if (hi != null) pop.wMax = hi; }
             const fr = r.freq && has(r.freq.min) ? r.freq : t.freq;
-            out.push({ id: 'r' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 4), label: t.label || '', route: t.route || 'PO', status: 'draft', pop, dose: { kind: 'fixed', min: num(r.dose), max: has(r.doseMax) ? num(r.doseMax) : '', unit: t.unit || 'mL', basis: 'dose' }, freq: { type: 'perday', min: num(fr.min), max: has(fr.max) ? num(fr.max) : num(fr.min) }, maxDose: null, maxDay: null, duration: '', notes: r.note || '', ref: t.ref || { src: '', date: '', page: '' }, test: null });
+            out.push({ id: 'r' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 4), label: t.label || '', route: t.route || 'PO', status: 'draft', pop, dose: { kind: 'fixed', min: has(r.dose) ? num(r.dose) : 1, max: has(r.doseMax) ? num(r.doseMax) : '', unit: t.unit || 'mL', basis: 'dose' }, freq: { type: 'perday', min: num(fr.min), max: has(fr.max) ? num(fr.max) : num(fr.min) }, notRec: r.notRec ? true : undefined, maxDose: null, maxDay: null, duration: '', notes: r.note || '', ref: t.ref || { src: '', date: '', page: '' }, test: null });
         });
         return out;
     }
@@ -156,6 +156,7 @@
             if (opts.onlyVerified && rule.status !== 'verified') { res.skipped++; return; }
             const m = ruleMatch(rule, pt);
             if (m.miss.length) m.miss.forEach(k => { if (!res.needs.includes(k)) res.needs.push(k); });
+            if (m.ok && !m.miss.length && rule.notRec) { res.results.push({ ruleId: rule.id, notRec: true, label: rule.label || '', status: rule.status === 'verified' ? 'verified' : 'draft', warnings: [], notes: rule.notes || '' }); return; }
             if (m.ok && !m.miss.length && rule.dose && rule.dose.basis === 'day' && freqOptions(rule.freq).length && !(has(pt.freqN) && freqOptions(rule.freq).includes(num(pt.freqN)))) { if (!res.needs.includes('freq')) res.needs.push('freq'); res.freqOpts = freqOptions(rule.freq); return; }
             if (m.ok && !m.miss.length) res.results.push(calcRule(rule, pt, item.strength, item.srcStrength));
         });

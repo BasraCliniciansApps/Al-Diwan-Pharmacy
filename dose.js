@@ -10,7 +10,7 @@
     const owner = () => typeof userRole !== 'undefined' && userRole === 'owner';
     const prod = id => (typeof products !== 'undefined' ? products : []).find(p => p.id === id);
     const nameOf = id => { const p = prod(id); return p ? dispName(p) : '#' + id; };
-    let tb = null, db = null, tab = 'calc', selC = 0, selR = 0, ed = null, pt = { age: '', ageU: 'y', w: '', sex: '' };
+    let qk = null, tb = null, db = null, tab = 'calc', selC = 0, selR = 0, ed = null, pt = { age: '', ageU: 'y', w: '', sex: '' };
     const toast = (t, icon) => { try { Swal.fire({ icon: icon || 'error', title: t, toast: true, position: 'bottom', showConfirmButton: false, timer: 2600 }); } catch (e) { /* تجاهل */ } };
 
     // ---------- التخزين ----------
@@ -91,12 +91,12 @@
         h += '<div class="dc-card"><div class="dc-top"><div class="dc-nm" dir="ltr">' + dispNameHtml(p) + '</div><button type="button" class="dc-x" onclick="dcClear(\'c\')">تغيير</button></div>';
         h += '<div class="dc-sub">التركيز: ' + strText(r.strength) + (r.linked ? ' · القواعد من: <span dir="ltr">' + esc(nameOf(r.linked)) + '</span>' : '') + '</div>';
         if (r.broken) h += '<div class="dc-warn">القواعد المربوطة غير متاحة (المنتج المصدر محذوف القواعد أو مربوط بغيره).</div>';
-        if (!usable.length) h += '<div class="dc-warn">' + (r.rules.length ? 'لا توجد قواعد معتمدة لهذه المادة بعد.' : 'لا توجد قواعد جرعات لهذه المادة.') + '</div></div>';
+        if (!usable.length) h += '<div class="dc-warn">' + (r.rules.length ? 'جرعات هذا الدواء لم تُعتمد بعد، فلا يمكن عرضها.' : 'لم تُسجَّل جرعات لهذا الدواء.') + '</div></div>';
         else {
             h += bandChips(usable) + '<div class="dc-grid">';
             if (need.includes('age')) h += fld('العمر', '<div class="dc-two">' + inp('dcAge', pt.age, '0', 'oninput="dcCalc()"') + sel('dcAgeU', [['y', 'سنة'], ['m', 'شهر'], ['w', 'أسبوع'], ['d', 'يوم']], pt.ageU, 'onchange="dcCalc()"') + '</div>');
             if (need.includes('weight')) h += fld('الوزن (كغ)', inp('dcW', pt.w, 'kg', 'oninput="dcCalc()"'));
-            const fo = [...new Set([].concat(...usable.filter(x => x.dose && x.dose.basis === 'day').map(x => E.freqOptions(x.freq))))].sort(); if (fo.length) h += fld('عدد المرات يومياً', '<div class="dc-chips" id="dcFq">' + fo.map(n => '<button type="button" class="dc-chip' + (+pt.freqN === n ? ' on' : '') + '" data-n="' + n + '" onclick="dcFreqSet(' + n + ')">' + n + '×</button>').join('') + '</div>', true);
+            const fo = [...new Set([].concat(...usable.filter(x => x.dose && x.dose.basis === 'day').map(x => E.freqOptions(x.freq))))].sort(); if (fo.length) h += fld('عدد المرات يومياً', '<div class="dc-chips" id="dcFq">' + fo.map(n => '<button type="button" class="dc-chip' + (+pt.freqN === n ? ' on' : '') + '" data-n="' + n + '" onclick="dcFreqSet(' + n + ')">' + (n === 1 ? 'مرة' : n === 2 ? 'مرتان' : n + ' مرات') + '</button>').join('') + '</div>', true);
             if (need.includes('sex')) h += fld('الجنس', sel('dcSex', [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']], pt.sex, 'onchange="dcCalc()"'));
             h += '</div><div id="dcRes"></div></div>';
         }
@@ -106,12 +106,13 @@
         const v = id => ($(id) ? $(id).value : ''); pt = { age: v('dcAge'), ageU: v('dcAgeU') || 'y', w: v('dcW'), sex: v('dcSex'), freqN: pt.freqN || '' };
         const o = {}; if (E.has(pt.age)) o.ageM = E.ageMonths(pt.age, pt.ageU); if (E.has(pt.w)) o.wKg = E.num(pt.w); if (pt.sex) o.sex = pt.sex; if (E.has(pt.freqN)) o.freqN = +pt.freqN; return o;
     }
-    const WTXT = { 'draft': 'قاعدة غير معتمدة (مسودة)', 'cap-dose': 'قُيِّدت بالحد الأعلى للجرعة الواحدة', 'cap-day': 'قُلِّصت الجرعة كي لا يتجاوز المجموع اليومي الحد الأعلى', 'rounding': 'التقريب يغيّر الجرعة بأكثر من 10%؛ فكّر بتركيز آخر', 'tiny': 'الجرعة أقل من أصغر كمية قابلة للقياس', 'no-strength': 'تركيز المنتج غير محدد؛ تُعرض الجرعة فقط', 'unit-mismatch': 'القاعدة بوحدة المنتج ومصدرها تركيز مختلف؛ لا يمكن التحويل', 'family': 'وحدة الجرعة لا تتوافق مع وحدة تركيز المنتج' };
+    const WTXT = { 'draft': 'جرعة غير معتمدة؛ للمراجعة فقط ولا يُصرف بها', 'cap-dose': 'قُيِّدت بالحد الأعلى للجرعة الواحدة', 'cap-day': 'قُلِّصت الجرعة كي لا يتجاوز المجموع اليومي الحد الأعلى', 'rounding': 'التقريب يغيّر الجرعة بأكثر من 10%؛ فكّر بتركيز آخر', 'tiny': 'الجرعة أقل من أصغر كمية قابلة للقياس', 'no-strength': 'تركيز المنتج غير محدد؛ تُعرض الجرعة فقط', 'unit-mismatch': 'القاعدة بوحدة المنتج ومصدرها تركيز مختلف؛ لا يمكن التحويل', 'family': 'وحدة الجرعة لا تتوافق مع وحدة تركيز المنتج' };
     const WRED = ['no-strength', 'unit-mismatch', 'family'];
     function resCard(x) {
+        if (x.notRec) return '<div class="dc-res-c draft"><div class="dc-w red">غير موصى به لهذه الفئة حسب النشرة؛ لا تُصرف جرعة.</div>' + (x.notes ? '<div class="dc-notes" dir="ltr">' + esc(x.notes) + '</div>' : '') + '</div>';
         const f = E.fmt, ud = x.product ? x.product.unit : x.dose.unit, a = x.product ? x.product.rMin : x.dose.min, b = x.product ? x.product.rMax : x.dose.max;
-        let h = '<div class="dc-res-c' + (x.status !== 'verified' ? ' draft' : '') + '"><div class="dc-rh"><b dir="ltr">' + esc(x.label || 'Dose') + '</b>' + (x.route ? '<i dir="ltr">' + esc(x.route) + '</i>' : '') + (x.status !== 'verified' ? '<em>مسودة</em>' : '') + '</div>';
-        h += '<div class="dc-big" dir="ltr">' + esc(f(a) + (b !== a ? '–' + f(b) : '') + ' ' + ud) + ' <span>× ' + esc(x.freqText) + '</span></div>';
+        let h = '<div class="dc-res-c' + (x.status !== 'verified' ? ' draft' : '') + '"><div class="dc-rh"><b dir="ltr">' + esc(x.label || 'Dose') + '</b>' + (x.route ? '<i dir="ltr">' + esc(x.route) + '</i>' : '') + (x.status !== 'verified' ? '<em>غير معتمدة</em>' : '') + '</div>';
+        h += '<div class="dc-big" dir="ltr">' + esc(f(a) + (b !== a ? '–' + f(b) : '') + ' ' + ud) + ' <span>× ' + esc(x.freqText.replace(/times?\/day/, 'مرات يومياً').replace(/every (\S+) h/, 'كل $1 ساعة')) + '</span></div>';
         h += '<div class="dc-meta" dir="ltr">Dose: ' + esc(f(x.dose.min) + (x.dose.max !== x.dose.min ? '–' + f(x.dose.max) : '') + ' ' + x.dose.unit) + ' per dose · ' + (x.product && x.product.unit === 'mL' ? 'Daily: ' + esc(f(x.product.rMin * x.freq.min) + (x.product.rMax !== x.product.rMin || x.freq.max !== x.freq.min ? '–' + f(x.product.rMax * x.freq.max) : '') + ' mL') + (x.daily.unit === 'mL' ? '' : ' = ') : 'Daily: ') + (x.product && x.product.unit === 'mL' && x.daily.unit === 'mL' ? '' : esc(f(x.daily.min) + (x.daily.max !== x.daily.min ? '–' + f(x.daily.max) : '') + ' ' + x.daily.unit)) + (x.delivered ? ' · Delivered ≈ ' + esc(f(x.delivered.min) + (x.delivered.max !== x.delivered.min ? '–' + f(x.delivered.max) : '') + ' ' + x.delivered.unit + ' (' + (x.product.devPct || 0) + '% rounding)') : '') + (x.duration ? ' · ' + esc(x.duration) : '') + '</div>';
         x.warnings.forEach(w => { h += '<div class="dc-w' + (WRED.includes(w.k) ? ' red' : '') + '">' + esc(WTXT[w.k] || w.t) + '</div>'; });
         h += '<details class="dc-how"><summary>كيف حُسبت؟</summary><div dir="ltr">' + x.formula.map(esc).join('<br>') + '</div></details>';
@@ -124,9 +125,9 @@
         const res = E.calc({ strength: r.strength, rules: r.rules, srcStrength: r.srcStrength }, o, { onlyVerified: !owner() });
         const NAMES = { age: 'العمر', weight: 'الوزن', sex: 'الجنس', freq: 'عدد المرات يومياً' }; let h = '';
         if (res.errors.length) h = '<div class="dc-warn red">قيمة غير منطقية: ' + res.errors.map(k => NAMES[k] || k).join('، ') + '. راجع الإدخال.</div>';
-        else if (res.results.length) h = (res.needs.includes('freq') ? '<div class="dc-hint">اختر عدد المرات يومياً لإظهار الجرعة المحسوبة بالملغم/كغم.</div>' : '') + res.results.map(resCard).join('');
-        else if (res.needs.length) h = '<div class="dc-hint">أدخل: ' + res.needs.map(k => NAMES[k] || k).join('، ') + '</div>';
-        else h = '<div class="dc-warn">لا توجد قاعدة مطابقة لهذا المريض؛ لا يُعرض تخمين.</div>';
+        else if (res.results.length) h = (res.needs.includes('freq') ? '<div class="dc-hint">اختر عدد المرات يومياً لتظهر الجرعة بالمل.</div>' : '') + res.results.map(resCard).join('');
+        else if (res.needs.length) h = '<div class="dc-hint">أدخل ' + res.needs.map(k => NAMES[k] || k).join(' ثم ') + ' لتظهر الجرعة.</div>';
+        else h = '<div class="dc-warn red">خارج الجدول: لا توجد جرعة مسجلة لهذه القيمة.<br>راجع الصيدلاني أو النشرة.</div>';
         box.innerHTML = h + '<div class="dc-disc">أداة مساعدة لقرار الصيدلاني؛ تُراجع النتيجة مع المرجع المذكور قبل الصرف.</div>';
     }
     window.dcCalc = calcRender;
@@ -154,7 +155,7 @@
     };
     function ruleCard(r, i, ro) {
         const bad = E.validateRule(r), v = r.status === 'verified';
-        return '<div class="dc-rule' + (v ? ' ok' : '') + '"><div class="dc-rh"><b dir="ltr">' + esc(r.label || 'Rule ' + (i + 1)) + '</b>' + (r.route ? '<i dir="ltr">' + esc(r.route) + '</i>' : '') + '<em class="' + (v ? 'v' : '') + '">' + (v ? 'معتمدة' : 'مسودة') + '</em></div>'
+        return '<div class="dc-rule' + (v ? ' ok' : '') + '"><div class="dc-rh"><b dir="ltr">' + esc(r.label || 'Rule ' + (i + 1)) + '</b>' + (r.route ? '<i dir="ltr">' + esc(r.route) + '</i>' : '') + '<em class="' + (v ? 'v' : '') + '">' + (v ? 'معتمدة' : 'غير معتمدة') + '</em></div>'
             + '<div class="dc-meta" dir="ltr">' + esc(popTxt(r.pop)).replace(/&lt;/g, '&lt;') + '<br>' + esc(doseTxt(r)) + (r.maxDose && E.has(r.maxDose.amt) ? ' · max dose ' + esc(r.maxDose.amt + ' ' + r.maxDose.unit) : '') + (r.maxDay && E.has(r.maxDay.amt) ? ' · max/day ' + esc(r.maxDay.amt + ' ' + r.maxDay.unit) : '') + '</div>'
             + (r.ref && (r.ref.src || r.ref.date) ? '<div class="dc-ref" dir="ltr">Ref: ' + esc([r.ref.src, r.ref.date, r.ref.page].filter(Boolean).join(' · ')) + '</div>' : '<div class="dc-ref no">لا مرجع مسجّل</div>')
             + (bad.length ? '<div class="dc-w red">' + esc(bad.join('؛ ')) + '</div>' : '')
@@ -170,7 +171,7 @@
             h += '<div class="dc-card"><div class="dc-sec"><b>القواعد مربوطة بمنتج آخر</b><div class="dc-nm" dir="ltr">' + esc(nameOf(it.linkedTo)) + '</div><small class="dc-hint">أي تعديل على قواعد ذلك المنتج ينعكس هنا. التحويل إلى مل/حبات يتم بتركيز هذا المنتج.</small><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcDetach()">فصل ونسخ القواعد</button><button type="button" class="dc-btn bad" onclick="dcUnlink()">إلغاء الربط</button></div></div></div>';
             h += '<div class="dc-card"><b class="dc-t2">القواعد (للقراءة فقط)</b>' + (r.rules.length ? r.rules.map((x, i) => ruleCard(x, i, true)).join('') : '<div class="dc-warn">لا قواعد متاحة من المنتج المصدر.</div>') + '</div>';
         } else {
-            h += '<div class="dc-card"><div class="dc-top"><b class="dc-t2">القواعد (' + it.rules.length + ')</b><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcNew()">＋ قاعدة جديدة</button>' + '<button type="button" class="dc-btn" onclick="dcTbNew()">▦ جدول جرعات</button>' + (it.rules.length ? '' : '<button type="button" class="dc-btn" onclick="dcLink()">ربط بقواعد منتج آخر</button>') + '</div></div>' + (tb ? tbForm() : '') + (ed ? ruleForm() : '') + it.rules.map((x, i) => ruleCard(x, i, false)).join('') + (!it.rules.length && !ed ? '<div class="dc-hint">لا توجد قواعد بعد.</div>' : '') + '</div>';
+            h += '<div class="dc-card"><div class="dc-top"><b class="dc-t2">القواعد (' + it.rules.length + ')</b><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcNew()">＋ قاعدة جديدة</button>' + '<button type="button" class="dc-btn main" onclick="dcQkNew()">⚡ جرعة ملغم/كغم</button><button type="button" class="dc-btn" onclick="dcTbNew()">▦ جدول جرعات</button>' + (it.rules.length ? '' : '<button type="button" class="dc-btn" onclick="dcLink()">ربط بقواعد منتج آخر</button>') + '</div></div>' + (qk ? qkForm() : '') + (tb ? tbForm() : '') + (ed ? ruleForm() : '') + it.rules.map((x, i) => ruleCard(x, i, false)).join('') + (!it.rules.length && !ed ? '<div class="dc-hint">لا توجد قواعد بعد.</div>' : '') + '</div>';
         }
         host.innerHTML = h + toolsHtml(); dcSplitShow();
     }
@@ -183,8 +184,34 @@
     };
 
 
+
+    // ---------- إدخال سريع: ملغم/كغم ----------
+    window.dcQkNew = function () { ed = null; tb = null; qk = { dmin: '', dmax: '', basis: 'day', fr: [2, 3] }; render(); };
+    function qkRead() { if (!qk || !$('dcQk-dmin')) return; qk.dmin = $('dcQk-dmin').value.trim(); qk.dmax = $('dcQk-dmax').value.trim(); qk.basis = $('dcQk-basis').value; qk.label = ($('dcQk-label') || {}).value; }
+    function qkForm() {
+        const fr = n => '<button type="button" class="dc-chip' + (qk.fr.includes(n) ? ' on' : '') + '" onclick="dcQkFr(' + n + ')">' + (n === 1 ? 'مرة' : n === 2 ? 'مرتان' : n + ' مرات') + '</button>';
+        return '<div class="dc-form"><div class="dc-sec"><b>جرعة ملغم/كغم</b><small class="dc-hint">أدخل الجرعة لكل كغم من وزن الطفل.<br>عند الحساب يختار الصيدلاني عدد المرات من بين ما تحدده هنا.<br>تُحسب النتيجة بالمل حسب تركيز الشراب.</small></div><div class="dc-grid">'
+            + fld('الجرعة (ملغم/كغم)', '<div class="dc-two">' + inp('dcQk-dmin', qk.dmin, 'مثال: 8') + inp('dcQk-dmax', qk.dmax, 'إلى (اختياري)') + '</div>', true)
+            + fld('الجرعة المذكورة هي', sel('dcQk-basis', [['day', 'في اليوم (مقسومة على المرات)'], ['dose', 'في المرة الواحدة']], qk.basis, 'onchange="dcQkHdr()"'), true)
+            + fld('عدد المرات المسموح بها', '<div class="dc-chips">' + [1, 2, 3, 4].map(fr).join('') + '</div>', true)
+            + fld('الوصف (English، اختياري)', inp('dcQk-label', qk.label || '', 'e.g. Pneumonia', 'dir="ltr"'), true)
+            + '</div><div id="dcQkErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcQkSave()">حفظ (غير معتمد)</button><button type="button" class="dc-btn" onclick="dcQkCancel()">إلغاء</button></div></div>';
+    }
+    window.dcQkHdr = function () { qkRead(); };
+    window.dcQkFr = function (n) { qkRead(); const i = qk.fr.indexOf(n); if (i >= 0) qk.fr.splice(i, 1); else qk.fr.push(n); qk.fr.sort(); render(); };
+    window.dcQkCancel = function () { qk = null; render(); };
+    window.dcQkSave = function () {
+        qkRead(); const box = $('dcQkErr'), fr = qk.fr.slice().sort(), lo = fr[0], hi = fr[fr.length - 1];
+        if (!fr.length) { box.innerHTML = '<div class="dc-w red">اختر عدد مرات واحداً على الأقل.</div>'; return; }
+        if (fr.length > 1 && fr.some((n, i) => i && n !== fr[i - 1] + 1)) { box.innerHTML = '<div class="dc-w red">اختر أعداداً متتالية (مثل مرتان وثلاث مرات).</div>'; return; }
+        const r = { id: blank().id, label: qk.label || 'mg/kg', route: 'PO', status: 'draft', pop: {}, dose: { kind: 'perkg', min: E.has(qk.dmin) ? E.num(qk.dmin) : '', max: E.has(qk.dmax) ? E.num(qk.dmax) : '', unit: 'mg', basis: qk.basis }, freq: { type: 'perday', min: lo, max: hi }, maxDose: null, maxDay: null, duration: '', notes: '', ref: { src: '', date: '', page: '' }, test: null };
+        const errs = E.validateRule(r); if (errs.length) { box.innerHTML = '<div class="dc-w red">' + errs.map(esc).join('<br>') + '</div>'; return; }
+        if (qk.basis === 'dose' && fr.length > 1) { r.freq = { type: 'perday', min: lo, max: hi }; }
+        const it = ensure(selR); it.rules.push(r); touch(it); save(); qk = null; toast('حُفظت الجرعة غير معتمدة؛ سجّل المرجع واعتمدها', 'success'); render();
+    };
+
     // ---------- إدخال جدول جرعات (من النشرة) ----------
-    window.dcTbNew = function () { ed = null; tb = { crit: 'weight', ageU: 'y', unit: 'mL', fmin: 3, fmax: '', label: '', rows: [{ to: '', dose: '' }, { to: '', dose: '' }, { to: '', dose: '' }] }; render(); };
+    window.dcTbNew = function () { ed = null; qk = null; tb = { crit: 'weight', ageU: 'y', unit: 'mL', fmin: 3, fmax: '', label: '', rows: [{ to: '', dose: '' }, { to: '', dose: '' }, { to: '', dose: '' }] }; render(); };
     function tbRead() {
         if (!tb || !$('dcTb-crit')) return; const v = id => $(id).value.trim();
         tb.crit = v('dcTb-crit'); tb.ageU = v('dcTb-ageU'); tb.unit = v('dcTb-unit'); tb.fmin = v('dcTb-fmin'); tb.fmax = v('dcTb-fmax'); tb.label = v('dcTb-label');
@@ -193,14 +220,15 @@
     function tbRowsOf() { tbRead(); let prev = 0; return tb.rows.map(r => { const o = { from: prev, to: E.has(r.to) ? E.num(r.to) : '', dose: E.has(r.dose) ? E.num(r.dose) : '', note: r.note, notRec: r.notRec }; if (o.to !== '') prev = o.to; return o; }); }
     function tbForm() {
         const u = tb.crit === 'age' ? (tb.ageU === 'y' ? 'سنة' : 'شهر') : 'كغ'; let prev = 0;
-        const rows = tb.rows.map((r, i) => { const from = prev; if (E.has(r.to)) prev = E.num(r.to); return '<div class="dc-tbr"><span class="fr" dir="ltr">' + esc(E.fmt(from)) + '</span><span>→</span>' + inp('dcTb-t' + i, r.to, '∞', '').replace('class="fu-in dc-in"', 'class="fu-in dc-in t"') + inp('dcTb-d' + i, r.dose, 'mL', '').replace('class="fu-in dc-in"', 'class="fu-in dc-in d"') + '<label class="dc-nr"><input type="checkbox" class="x"' + (r.notRec ? ' checked' : '') + '>غير موصى</label><button type="button" class="dc-x" onclick="dcTbDel(' + i + ')">✕</button></div>'; }).join('');
-        return '<div class="dc-form"><div class="dc-sec"><b>جدول جرعات</b><small class="dc-hint">رأس الجدول ثم الصفوف: اكتب «إلى» والجرعة فقط، و«من» تؤخذ من الصف السابق. اترك «إلى» فارغة في آخر صف (يعني فما فوق).</small></div><div class="dc-grid">'
+        const du = tb.unit === 'mL' ? 'مل' : tb.unit === 'mg' ? 'ملغم' : 'حبة';
+        const rows = '<div class="dc-tbh"><span>من</span><span>إلى (' + esc(u) + ')</span><span>الجرعة (' + du + ')</span></div>' + tb.rows.map((r, i) => { const from = prev; if (E.has(r.to)) prev = E.num(r.to); return '<div class="dc-tbr"><span class="fr" dir="ltr">' + esc(E.fmt(from)) + '</span>' + inp('dcTb-t' + i, r.to, 'فما فوق', '').replace('class="fu-in dc-in"', 'class="fu-in dc-in t"') + inp('dcTb-d' + i, r.dose, du, '').replace('class="fu-in dc-in"', 'class="fu-in dc-in d"') + '<div class="dc-tbr2"><span>غير موصى به</span><label class="setup-sw"><input type="checkbox" class="x"' + (r.notRec ? ' checked' : '') + '><i></i></label><button type="button" class="dc-x" onclick="dcTbDel(' + i + ')">حذف الصف</button></div></div>'; }).join('');
+        return '<div class="dc-form"><div class="dc-sec"><b>جدول جرعات</b><small class="dc-hint">اكتب «إلى» والجرعة فقط.<br>«من» تؤخذ من الصف السابق.<br>اترك «إلى» فارغة في آخر صف (فما فوق).</small></div><div class="dc-grid">'
             + fld('الوصف (English)', inp('dcTb-label', tb.label, 'e.g. Fever / pain', 'dir="ltr"'), true)
             + fld('الجدول حسب', sel('dcTb-crit', [['weight', 'الوزن (كغ)'], ['age', 'العمر']], tb.crit, 'onchange="dcTbHdr()"')) + fld('وحدة العمر', sel('dcTb-ageU', [['y', 'سنة'], ['m', 'شهر']], tb.ageU, 'onchange="dcTbHdr()"'))
             + fld('وحدة الجرعة', sel('dcTb-unit', [['mL', 'مل'], ['mg', 'ملغم'], ['tab', 'حبة']], tb.unit, 'onchange="dcTbHdr()"')) + fld('المرات يومياً (من – إلى)', '<div class="dc-two">' + inp('dcTb-fmin', tb.fmin, '3') + inp('dcTb-fmax', tb.fmax, 'اختياري') + '</div>')
             + '</div><div class="dc-sec"><b>الصفوف (' + esc(u) + ')</b></div><div id="dcTbRows">' + rows + '</div><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbAdd()">＋ صف</button></div>'
-            + '<div class="dc-sec"><b>أو الصق الجدول</b><small class="dc-hint">سطر لكل شريحة: «من-إلى جرعة» أو «إلى جرعة». تُقبل الأرقام العربية.</small></div><textarea id="dcTbPaste" class="fu-in dc-ta" dir="ltr" rows="4" placeholder="5-10  2.5&#10;10-20  5&#10;20-30  7.5"></textarea><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbParse()">قراءة الصق</button></div>'
-            + '<div id="dcTbErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcTbSave()">حفظ كقواعد</button><button type="button" class="dc-btn" onclick="dcTbCancel()">إلغاء</button></div></div>';
+            + '<div class="dc-sec"><b>أو الصق الجدول</b><small class="dc-hint">سطر لكل شريحة: «من-إلى جرعة» أو «إلى جرعة».<br>للصف الأخير: «20+ جرعة».<br>تُقبل الأرقام العربية.</small></div><textarea id="dcTbPaste" class="fu-in dc-ta" dir="ltr" rows="4" placeholder="5-10  2.5&#10;10-20  5&#10;20-30  7.5"></textarea><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbParse()">تحويل إلى صفوف</button></div>'
+            + '<div id="dcTbErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcTbSave()">حفظ الجدول (يُحفظ غير معتمد)</button><button type="button" class="dc-btn" onclick="dcTbCancel()">إلغاء</button></div></div>';
     }
     window.dcTbHdr = function () { tbRead(); render(); };
     window.dcTbAdd = function () { tbRead(); tb.rows.push({ to: '', dose: '' }); render(); };
@@ -226,7 +254,7 @@
 
     // ---------- نموذج القاعدة ----------
     function blank() { return { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label: '', route: 'PO', status: 'draft', pop: {}, dose: { kind: 'perkg', min: '', max: '', unit: 'mg', basis: 'dose' }, freq: { type: 'perday', min: '', max: '', h: '' }, maxDose: null, maxDay: null, duration: '', notes: '', ref: { src: '', date: '', page: '' }, test: null }; }
-    window.dcNew = function () { tb = null; ed = { idx: -1, rule: blank() }; render(); };
+    window.dcNew = function () { tb = null; qk = null; ed = { idx: -1, rule: blank() }; render(); };
     window.dcEdit = function (i) { const it = item(selR); ed = { idx: i, rule: JSON.parse(JSON.stringify(it.rules[i])) }; render(); };
     window.dcDup = function (i) { const it = item(selR), c = JSON.parse(JSON.stringify(it.rules[i])); c.id = blank().id; c.status = 'draft'; delete c.verifiedAt; ed = { idx: -1, rule: c }; render(); };
     window.dcCancelEd = async function () { const r = await Swal.fire({ icon: 'warning', title: 'إلغاء التعديل؟', text: 'لن تُحفظ التغييرات.', showCancelButton: true, confirmButtonText: 'نعم، ألغِ', cancelButtonText: 'رجوع', confirmButtonColor: '#0f1c38' }); if (r.isConfirmed) { ed = null; render(); } };
