@@ -5681,3 +5681,4 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .dc-tbr2 { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dc-chip { min-height: 44px; min-width: 56px; }
 .dc-x { min-height: 44px; }
+.dc-adv > summary { cursor: pointer; padding: 10px 0; min-height: 44px; font-weight: 700; }
