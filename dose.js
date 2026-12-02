@@ -215,37 +215,37 @@
     window.dcTbNew = function () { ed = null; qk = null; tb = { crit: 'weight', ageU: 'y', unit: 'mL', fmin: 3, fmax: '', label: '', rows: [{ to: '', dose: '' }, { to: '', dose: '' }, { to: '', dose: '' }] }; render(); };
     function tbRead() {
         if (!tb || !$('dcTb-crit')) return; const v = id => $(id).value.trim();
-        tb.crit = v('dcTb-crit'); tb.ageU = v('dcTb-ageU'); tb.unit = v('dcTb-unit'); tb.fmin = v('dcTb-fmin'); tb.fmax = v('dcTb-fmax'); tb.label = v('dcTb-label');
-        tb.rows = [...document.querySelectorAll('#dcTbRows .dc-tbr')].map(r => ({ to: r.querySelector('.t').value.trim(), dose: r.querySelector('.d').value.trim(), note: r.querySelector('.n') ? r.querySelector('.n').value.trim() : '', notRec: r.querySelector('.x').checked }));
+        tb.crit = v('dcTb-crit'); tb.unit = v('dcTb-unit'); tb.fmin = v('dcTb-fmin'); tb.fmax = v('dcTb-fmax'); tb.label = v('dcTb-label');
+        tb.rows = [...document.querySelectorAll('#dcTbRows .dc-tbr')].map(r => ({ u: r.querySelector('.u') ? r.querySelector('.u').value : 'm', to: r.querySelector('.t').value.trim(), dose: r.querySelector('.d').value.trim(), note: r.querySelector('.n') ? r.querySelector('.n').value.trim() : '', notRec: r.querySelector('.x').checked }));
     }
-    function tbRowsOf() { tbRead(); let prev = 0; return tb.rows.map(r => { const o = { from: prev, to: E.has(r.to) ? E.num(r.to) : '', dose: E.has(r.dose) ? E.num(r.dose) : '', note: r.note, notRec: r.notRec }; if (o.to !== '') prev = o.to; return o; }); }
+    function tbRowsOf() { tbRead(); let prev = 0; const k = r => tb.crit === 'age' && r.u === 'y' ? 12 : 1; return tb.rows.map(r => { const o = { from: prev, to: E.has(r.to) ? E.num(r.to) * k(r) : '', dose: E.has(r.dose) ? E.num(r.dose) : '', note: r.note, notRec: r.notRec }; if (o.to !== '') prev = o.to; return o; }); }
     function tbForm() {
-        const u = tb.crit === 'age' ? (tb.ageU === 'y' ? 'سنة' : 'شهر') : 'كغ'; let prev = 0;
-        const du = tb.unit === 'mL' ? 'مل' : tb.unit === 'mg' ? 'ملغم' : 'حبة';
-        const rows = '<div class="dc-tbh"><span>من</span><span>إلى (' + esc(u) + ')</span><span>الجرعة (' + du + ')</span></div>' + tb.rows.map((r, i) => { const from = prev; if (E.has(r.to)) prev = E.num(r.to); return '<div class="dc-tbr"><span class="fr" dir="ltr">' + esc(E.fmt(from)) + '</span>' + inp('dcTb-t' + i, r.to, 'فما فوق', '').replace('class="fu-in dc-in"', 'class="fu-in dc-in t"') + inp('dcTb-d' + i, r.dose, du, '').replace('class="fu-in dc-in"', 'class="fu-in dc-in d"') + '<div class="dc-tbr2"><span>غير موصى به</span><label class="setup-sw"><input type="checkbox" class="x"' + (r.notRec ? ' checked' : '') + '><i></i></label><button type="button" class="dc-x" onclick="dcTbDel(' + i + ')">حذف الصف</button></div></div>'; }).join('');
-        return '<div class="dc-form"><div class="dc-sec"><b>جدول جرعات</b><small class="dc-hint">اكتب «إلى» والجرعة فقط.<br>«من» تؤخذ من الصف السابق.<br>اترك «إلى» فارغة في آخر صف (فما فوق).</small></div><div class="dc-grid">'
+        const age = tb.crit === 'age', u = age ? 'العمر' : 'كغ'; let prev = '', prevU = 'm';
+        const du = tb.unit === 'mL' ? 'مل' : tb.unit === 'mg' ? 'ملغم' : 'حبة', ut = x => x === 'y' ? 'سنة' : 'شهر';
+        const rows = '<div class="dc-tbh' + (age ? ' age' : '') + '"><span>من</span><span>إلى (' + esc(u) + ')</span>' + (age ? '<span>الوحدة</span>' : '') + '<span>الجرعة</span></div>' + tb.rows.map((r, i) => { const from = prev === '' ? '0' : E.fmt(prev) + (age ? ' ' + ut(prevU) : ''); if (E.has(r.to)) { prev = E.num(r.to); prevU = r.u || 'm'; } return '<div class="dc-tbr' + (age ? ' age' : '') + '"><span class="fr" dir="auto">' + esc(from) + '</span>' + inp('dcTb-t' + i, r.to, 'فما فوق', '').replace('class="fu-in dc-in"', 'class="fu-in dc-in t"') + (age ? sel('dcTb-u' + i, [['m', 'شهر'], ['y', 'سنة']], r.u || 'm', '').replace('class="fu-in dc-in"', 'class="fu-in dc-in u"') : '') + inp('dcTb-d' + i, r.dose, du, '').replace('class="fu-in dc-in"', 'class="fu-in dc-in d"') + '<div class="dc-tbr2"><span>غير موصى به</span><label class="setup-sw"><input type="checkbox" class="x"' + (r.notRec ? ' checked' : '') + '><i></i></label><button type="button" class="dc-x" onclick="dcTbDel(' + i + ')">حذف الصف</button></div></div>'; }).join('');
+        return '<div class="dc-form"><div class="dc-sec"><b>جدول جرعات</b><small class="dc-hint">اكتب «إلى» والجرعة فقط.<br>في جدول العمر اختر وحدة كل صف (شهر أو سنة) ويمكن الجمع بينهما.<br>«من» تؤخذ من الصف السابق.<br>اترك «إلى» فارغة في آخر صف (فما فوق).</small></div><div class="dc-grid">'
             + fld('الوصف (English)', inp('dcTb-label', tb.label, 'e.g. Fever / pain', 'dir="ltr"'), true)
-            + fld('الجدول حسب', sel('dcTb-crit', [['weight', 'الوزن (كغ)'], ['age', 'العمر']], tb.crit, 'onchange="dcTbHdr()"')) + fld('وحدة العمر', sel('dcTb-ageU', [['y', 'سنة'], ['m', 'شهر']], tb.ageU, 'onchange="dcTbHdr()"'))
+            + fld('الجدول حسب', sel('dcTb-crit', [['weight', 'الوزن (كغ)'], ['age', 'العمر']], tb.crit, 'onchange="dcTbHdr()"')) 
             + fld('وحدة الجرعة', sel('dcTb-unit', [['mL', 'مل'], ['mg', 'ملغم'], ['tab', 'حبة']], tb.unit, 'onchange="dcTbHdr()"')) + fld('المرات يومياً (من – إلى)', '<div class="dc-two">' + inp('dcTb-fmin', tb.fmin, '3') + inp('dcTb-fmax', tb.fmax, 'اختياري') + '</div>')
             + '</div><div class="dc-sec"><b>الصفوف (' + esc(u) + ')</b></div><div id="dcTbRows">' + rows + '</div><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbAdd()">إضافة صف</button></div>'
             + '<div class="dc-sec"><b>أو الصق الجدول</b><small class="dc-hint">سطر لكل شريحة: «من-إلى جرعة» أو «إلى جرعة».<br>للصف الأخير: «20+ جرعة».<br>تُقبل الأرقام العربية.</small></div><textarea id="dcTbPaste" class="fu-in dc-ta" dir="ltr" rows="4" placeholder="5-10  2.5&#10;10-20  5&#10;20-30  7.5"></textarea><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbParse()">تحويل إلى صفوف</button></div>'
             + '<div id="dcTbErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcTbSave()">حفظ الجدول (يُحفظ غير معتمد)</button><button type="button" class="dc-btn" onclick="dcTbCancel()">إلغاء</button></div></div>';
     }
     window.dcTbHdr = function () { tbRead(); render(); };
-    window.dcTbAdd = function () { tbRead(); tb.rows.push({ to: '', dose: '' }); render(); };
+    window.dcTbAdd = function () { tbRead(); const l = tb.rows[tb.rows.length - 1]; tb.rows.push({ u: l && l.u || 'm', to: '', dose: '' }); render(); };
     window.dcTbDel = function (i) { tbRead(); tb.rows.splice(i, 1); if (!tb.rows.length) tb.rows.push({ to: '', dose: '' }); render(); };
     window.dcTbCancel = function () { tb = null; render(); };
     window.dcTbParse = function () {
         tbRead(); const r = E.parseTable($('dcTbPaste').value), box = $('dcTbErr');
         if (!r.rows.length) { box.innerHTML = '<div class="dc-w red">لم أستطع قراءة أي سطر.</div>'; return; }
-        tb.rows = r.rows.map(x => ({ to: x.to, dose: x.dose + (x.doseMax ? '' : ''), note: '', notRec: false })); const bad = r.bad.length ? r.bad : null;
+        let lu = 'm'; tb.rows = r.rows.map(x => ({ u: (lu = x.u || lu), to: x.to, dose: x.dose + (x.doseMax ? '' : ''), note: '', notRec: false })); const bad = r.bad.length ? r.bad : null;
         // الشريحة الأولى: إن كانت «من» لا تساوي صفر نضيف تنبيهاً
         render(); if (bad) $('dcTbErr').innerHTML = '<div class="dc-w">تعذّرت قراءة الأسطر: ' + bad.join('، ') + '</div>'; else if (r.rows[0].from > 0) $('dcTbErr').innerHTML = '<div class="dc-w">الشريحة الأولى تبدأ من ' + esc(E.fmt(r.rows[0].from)) + '؛ ما دونها خارج الجدول.</div>';
     };
     window.dcTbSave = async function () {
         const rows = tbRowsOf(), box = $('dcTbErr'); if (!rows.some(r => r.dose !== '')) { box.innerHTML = '<div class="dc-w red">أدخل جرعة واحدة على الأقل.</div>'; return; }
         const fmin = E.has(tb.fmin) ? E.num(tb.fmin) : 0; if (!(fmin > 0)) { box.innerHTML = '<div class="dc-w red">حدّد عدد المرات يومياً.</div>'; return; }
-        const t = { crit: tb.crit, ageU: tb.ageU, unit: tb.unit, label: tb.label, freq: { min: fmin, max: E.has(tb.fmax) ? E.num(tb.fmax) : fmin }, rows }, rules = E.tableToRules(t), errs = [];
+        const t = { crit: tb.crit, ageU: 'm', unit: tb.unit, label: tb.label, freq: { min: fmin, max: E.has(tb.fmax) ? E.num(tb.fmax) : fmin }, rows }, rules = E.tableToRules(t), errs = [];
         rules.forEach((r, i) => E.validateRule(r).forEach(e => errs.push('شريحة ' + (i + 1) + ': ' + e)));
         const warn = E.checkTable(rows.filter(r => r.dose !== ''));
         if (errs.length) { box.innerHTML = '<div class="dc-w red">' + errs.map(esc).join('<br>') + '</div>'; return; }

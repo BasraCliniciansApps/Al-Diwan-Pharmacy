@@ -113,13 +113,14 @@
         String(text || '').split(/\r?\n/).forEach((ln, i) => {
             const t = toEn(ln).trim(); if (!t) return;
             const nums = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number); let r = null;
+            const au = /\d\s*(سنة|سنه|سنوات|سنين|سنتين|y|yr|yrs|years?)(?![a-z])/i.test(t) ? 'y' : /\d\s*(شهر|أشهر|اشهر|شهور|m|mo|mos|months?)(?![a-z])/i.test(t) ? 'm' : '';
             const open = /\+|فما فوق|فأكثر|فاكثر|≥|>=|above|over|and up/i.test(t);
             if (open && nums.length === 2) r = { from: nums[0], to: '', dose: nums[1] };
             else if (nums.length === 2) r = { from: prev, to: nums[0], dose: nums[1] };
             else if (nums.length === 3) { const a = Math.min(nums[0], nums[1]), b = Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: nums[2] }; }
             else if (nums.length === 4) { const a = Math.min(nums[0], nums[1]), b = Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: Math.min(nums[2], nums[3]), doseMax: Math.max(nums[2], nums[3]) }; }
             if (!r) { bad.push(i + 1); return; }
-            if (r.doseMax === r.dose) delete r.doseMax; rows.push(r); if (r.to !== '') prev = r.to;
+            if (r.doseMax === r.dose) delete r.doseMax; if (au) r.u = au; rows.push(r); if (r.to !== '') prev = r.to;
         });
         return { rows, bad };
     }

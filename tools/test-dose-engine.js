@@ -127,4 +127,5 @@ r = E.calc({ strength: s1005, rules: tr }, { wKg: 24 }); ok('21c 24 kg open-ende
 ok('22 checkTable gap/overlap/decrease', E.checkTable([{ from: 0, to: 10, dose: 5 }, { from: 12, to: 20, dose: 3 }, { from: 15, to: 30, dose: 4 }]).length === 3, E.checkTable([{ from: 0, to: 10, dose: 5 }, { from: 12, to: 20, dose: 3 }, { from: 15, to: 30, dose: 4 }]));
 const ta = E.tableToRules({ crit: 'age', ageU: 'y', unit: 'mL', freq: { min: 2, max: 2 }, rows: [{ from: 0, to: 2, dose: 2.5 }, { from: 2, to: 6, dose: 5, notRec: false }, { from: 6, to: '', dose: 10, notRec: true }] });
 ok('23 age years -> months, notRec kept as flagged rule', ta.length === 3 && ta[2].notRec === true && E.calc({ strength: s1005, rules: ta }, { ageM: 100 }).results[0].notRec === true && ta[1].pop.ageMinM === 24 && ta[1].pop.ageMaxM === 72);
+const pu = E.parseTable('6 شهر 2.5\n12 شهر 5\n6 سنوات 7.5\n12 سنة 10'); ok('24 parse per-line age units', pu.rows.map(r => r.u).join() === 'm,m,y,y', pu.rows);
 console.log('\n' + (n - fails) + '/' + n + ' passed'); process.exit(fails ? 1 : 0);

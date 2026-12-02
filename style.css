@@ -5691,3 +5691,7 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #doseBody .dc-btns .dc-btn.wide { grid-column: 1 / -1; }
 #doseBody .dc-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #doseBody .dc-tools .dc-btn { width: 100%; min-height: 48px; justify-content: center; text-align: center; }
+#doseBody .dc-tbh.age, #doseBody .dc-tbr.age { grid-template-columns: 64px 1fr 84px 1fr; }
+#doseBody .dc-tbr .fr { white-space: nowrap; min-width: 40px; }
+#doseBody .dc-tbh span { white-space: nowrap; }
+#doseBody .dc-tbr .fr { text-align: center; }
