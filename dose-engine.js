@@ -108,6 +108,7 @@
             let ra = rnd(qa.q), rb = rnd(qb.q); if (rb < ra) rb = ra;
             const perUnit = PUNITS.includes(d.unit) ? null : toBase(num(st.a), st.au) / num(st.per);
             const dev = perUnit ? Math.max(Math.abs(ra * perUnit - toBase(a, d.unit)) / toBase(a, d.unit), Math.abs(rb * perUnit - toBase(b, d.unit)) / toBase(b, d.unit)) * 100 : 0;
+            out.exact = { unit: pu, min: qa.q, max: qb.q };
             out.product = { unit: pu, min: qa.q, max: qb.q, rMin: ra, rMax: rb, step, devPct: Math.round(dev * 10) / 10 };
             if (ra <= 0 || dev > 15) { out.product = null; out.productErr = 'measure'; W.push({ k: 'unmeasurable', t: ra <= 0 ? 'Dose is below the smallest measurable amount (' + fmt(step) + ' ' + pu + '); no volume is shown' : 'Measurable amount differs from the dose by ' + fmt(dev) + '%; no volume is shown' }); }
             else if (dev > 5) W.push({ k: 'rounding', t: 'Rounding down changes the dose by ' + fmt(dev) + '%; consider a different product strength' });
