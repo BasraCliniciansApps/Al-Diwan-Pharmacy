@@ -862,6 +862,10 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
     billAll = [...map.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));
     return billAll;
 }
+function invTimeOf(b) {   // وقت الإصدار بالتوقيت المحلي HH:MM (24 ساعة)، فارغ للفواتير القديمة المحفوظة بلا وقت
+    const t = b && b.issuedTs; if (!t) return ''; const d = new Date(t); if (isNaN(d)) return '';
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
 function billCardHtml(b, extra) {
     const rem = invRemaining(b);
     const sk = invSyncKind(b);
@@ -869,7 +873,7 @@ function billCardHtml(b, extra) {
     return `<div class="bill-card ${b.cancelled ? 'cancelled' : ''}" data-bid="${escapeHtml(String(b.id))}">
         <div class="bill-card-main" onclick="billOpenSaved('${b.id}')">
             <b dir="ltr">${escapeHtml(b.no || '')}</b> <span>${escapeHtml(b.to || b.customer || 'بدون اسم')}</span> ${tags}
-            <small>${escapeHtml(fmtDateDMY(b.date))} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
+            <small>${escapeHtml(fmtDateDMY(b.date))}${invTimeOf(b) ? ' ' + '<bdi dir="ltr">' + invTimeOf(b) + '</bdi>' : ''} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
         </div>
         <div class="bill-card-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></div>
         ${!extra && b.issued && !b.cancelled ? `<button type="button" class="bill-card-edit ic" onclick="billListEdit('${b.id}','items')" aria-label="تعديل الفاتورة" title="تعديل الفاتورة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button><button type="button" class="bill-card-edit ic" onclick="billListEdit('${b.id}','data')" aria-label="تعديل البيانات" title="تعديل البيانات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8v4H8z"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 11h8M8 15h5"/></svg></button>` : ''}
