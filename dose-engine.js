@@ -56,6 +56,7 @@
 
     // ---------- التقريب والتحويل إلى وحدة المنتج ----------
     function stepFor(pu, qty, strength) { if (pu === 'mL') return qty >= 10 ? 0.5 : 0.1; if (pu === 'tab') return (strength && strength.split === false) ? 1 : 0.5; return 1; }
+    function floorTo(q, step) { return parseFloat((Math.floor(q / step + 1e-9) * step).toFixed(4)); }
     function roundTo(q, step) { return parseFloat((Math.round(q / step + 1e-9) * step).toFixed(4)); }
     function toProductQty(amount, unit, st) {   // amount بوحدة unit → كمية بوحدة المنتج
         if (PUNITS.includes(unit)) return st && st.pu === unit ? { q: amount, same: true } : { err: 'unit' };
@@ -80,9 +81,21 @@
         // 2) إلى جرعة واحدة
         if (d.basis === 'day') { a = lo / fr.min; b = hi / fr.min; out.formula.push('÷ ' + fmt(fr.min) + ' doses/day = ' + fmt(a) + (b !== a ? '–' + fmt(b) : '') + ' ' + d.unit + ' per dose'); }
         // 3) السقوف
-        const capMax = rule.maxDose && has(rule.maxDose.amt) ? rule.maxDose : null, capDay = rule.maxDay && has(rule.maxDay.amt) ? rule.maxDay : null;
+        const capMax = rule.maxDose && has(rule.maxDose.amt) ? rule.maxDose : null, capDay = rule.maxDay && has(rule.maxDay.amt) ? rule.maxDay : null, capAd = rule.adultMax && has(rule.adultMax.amt) ? rule.adultMax : null;
         if (capMax && sameFam(capMax.unit, d.unit)) { const c = conv(num(capMax.amt), capMax.unit, d.unit); if (isFinite(c) && b > c) { b = c; if (a > c) a = c; W.push({ k: 'cap-dose', t: 'Capped at max single dose ' + fmt(num(capMax.amt)) + ' ' + capMax.unit }); } }
-        if (capDay && sameFam(capDay.unit, d.unit)) { const c = conv(num(capDay.amt), capDay.unit, d.unit), perMax = c / fr.max; if (isFinite(perMax) && b > perMax + 1e-9) { b = perMax; if (a > perMax) a = perMax; W.push({ k: 'cap-day', t: 'Limited so the daily total does not exceed ' + fmt(num(capDay.amt)) + ' ' + capDay.unit }); } }
+        if (capAd && sameFam(capAd.unit, d.unit)) { const c = conv(num(capAd.amt), capAd.unit, d.unit); if (isFinite(c) && b > c) { b = c; if (a > c) a = c; W.push({ k: 'cap-adult', t: 'Capped at the adult dose ' + fmt(num(capAd.amt)) + ' ' + capAd.unit }); } }
+        if (d.kind === 'perkg' && !capMax && !capAd) W.push({ k: 'no-cap', t: 'No adult ceiling defined for this per-kg rule' });
+        if (capDay && sameFam(capDay.unit, d.unit)) {
+            const c = conv(num(capDay.amt), capDay.unit, d.unit);
+            if (isFinite(c) && b * fr.max > c + 1e-9) {
+                const n = Math.floor(c / b + 1e-9);
+                if (d.basis !== 'day' && n >= 1) { fr = { min: Math.min(fr.min, n), max: Math.min(fr.max, n) }; out.freqText = fr.min === fr.max ? fmt(fr.max) + ' dose' + (fr.max === 1 ? '' : 's') + '/day max' : FREQ_TXT({ type: 'perday', min: fr.min, max: fr.max }); W.push({ k: 'dose-count', t: 'Limited to ' + n + ' dose(s) per 24 h so the daily total does not exceed ' + fmt(num(capDay.amt)) + ' ' + capDay.unit }); }
+                else { const perMax = c / fr.max; if (b > perMax + 1e-9) { b = perMax; if (a > perMax) a = perMax; W.push({ k: 'cap-day', t: 'Limited so the daily total does not exceed ' + fmt(num(capDay.amt)) + ' ' + capDay.unit }); } }
+            }
+        }
+        if (has(rule.maxDoses) && num(rule.maxDoses) >= 1 && fr.max > num(rule.maxDoses)) { const n = Math.floor(num(rule.maxDoses)); fr = { min: Math.min(fr.min, n), max: n }; out.freqText = fmt(n) + ' dose' + (n === 1 ? '' : 's') + '/day max'; W.push({ k: 'dose-count', t: 'No more than ' + n + ' doses per 24 h' }); }
+        out.freq = fr; out.strength = st || null;
+        if (d.kind === 'perkg' && num(pt.wKg) < 3 && !has(pt.ageM)) W.push({ k: 'low-weight', t: 'Weight under 3 kg: confirm the rule is meant for neonates / premature infants' });
         out.dose = { min: a, max: b, unit: d.unit };
         out.daily = { min: a * fr.min, max: b * fr.max, unit: d.unit };
         // 4) إلى وحدة المنتج + التقريب
@@ -90,16 +103,16 @@
         const qa = blocked ? { err: 'unit' } : toProductQty(a, d.unit, st), qb = blocked ? { err: 'unit' } : toProductQty(b, d.unit, st);
         if (qa.err || qb.err) { out.product = null; out.productErr = qa.err || qb.err; if (qa.err === 'strength') W.push({ k: 'no-strength', t: 'Concentration not set for this product; showing the dose only' }); else if (qa.err === 'unit') W.push({ k: 'unit-mismatch', t: 'Rule is written in a different product unit; cannot convert' }); else W.push({ k: 'family', t: 'Dose unit is incompatible with the product strength unit' }); }
         else {
-            const pu = st && PUNITS.includes(d.unit) ? d.unit : st.pu, step = stepFor(pu, qb.q, st);
-            let ra = roundTo(qa.q, step), rb = roundTo(qb.q, step);
-            if (ra <= 0) { ra = step; W.push({ k: 'tiny', t: 'Dose is below the smallest measurable amount (' + fmt(step) + ' ' + pu + ')' }); }
-            if (rb < ra) rb = ra;
+            const pu = st && PUNITS.includes(d.unit) ? d.unit : st.pu, step = stepFor(pu, qb.q, st), fixedML = d.kind === 'fixed' && pu === 'mL' && d.unit === 'mL';
+            const rnd = q => fixedML ? roundTo(q, 0.05) : floorTo(q, step);
+            let ra = rnd(qa.q), rb = rnd(qb.q); if (rb < ra) rb = ra;
             const perUnit = PUNITS.includes(d.unit) ? null : toBase(num(st.a), st.au) / num(st.per);
             const dev = perUnit ? Math.max(Math.abs(ra * perUnit - toBase(a, d.unit)) / toBase(a, d.unit), Math.abs(rb * perUnit - toBase(b, d.unit)) / toBase(b, d.unit)) * 100 : 0;
             out.product = { unit: pu, min: qa.q, max: qb.q, rMin: ra, rMax: rb, step, devPct: Math.round(dev * 10) / 10 };
-            if (dev > 10) W.push({ k: 'rounding', t: 'Rounding changes the dose by ' + fmt(dev) + '%; consider a different product strength' });
-            if (perUnit && PUNITS.includes(pu)) { out.delivered = { min: fromBase(ra * perUnit, d.unit), max: fromBase(rb * perUnit, d.unit), unit: d.unit }; }
-            out.formula.push('÷ (' + fmt(num(st.a)) + ' ' + st.au + ' / ' + fmt(num(st.per)) + ' ' + st.pu + ') = ' + fmt(qa.q) + (qb.q !== qa.q ? '–' + fmt(qb.q) : '') + ' ' + pu + ' → ' + fmt(ra) + (rb !== ra ? '–' + fmt(rb) : '') + ' ' + pu + ' (rounded to ' + fmt(step) + ')');
+            if (ra <= 0 || dev > 15) { out.product = null; out.productErr = 'measure'; W.push({ k: 'unmeasurable', t: ra <= 0 ? 'Dose is below the smallest measurable amount (' + fmt(step) + ' ' + pu + '); no volume is shown' : 'Measurable amount differs from the dose by ' + fmt(dev) + '%; no volume is shown' }); }
+            else if (dev > 5) W.push({ k: 'rounding', t: 'Rounding down changes the dose by ' + fmt(dev) + '%; consider a different product strength' });
+            if (out.product && perUnit && PUNITS.includes(pu)) { out.delivered = { min: fromBase(ra * perUnit, d.unit), max: fromBase(rb * perUnit, d.unit), unit: d.unit }; }
+            if (out.product) out.formula.push('÷ (' + fmt(num(st.a)) + ' ' + st.au + ' / ' + fmt(num(st.per)) + ' ' + st.pu + ') = ' + fmt(qa.q) + (qb.q !== qa.q ? '–' + fmt(qb.q) : '') + ' ' + pu + ' → ' + fmt(ra) + (rb !== ra ? '–' + fmt(rb) : '') + ' ' + pu + ' (rounded down to ' + fmt(step) + ')');
         }
         if (out.status !== 'verified') W.unshift({ k: 'draft', t: 'UNVERIFIED rule (draft)' });
         return out;
@@ -157,11 +170,13 @@
             if (validateRule(rule).length) { res.skipped++; return; }
             if (opts.onlyVerified && rule.status !== 'verified') { res.skipped++; return; }
             const m = ruleMatch(rule, pt);
+            if (m.ok && !m.miss.length && has(pt.ageM) && num(pt.ageM) < 1 && !rule.neonatal) { res.neoBlocked = true; return; }
             if (m.miss.length) m.miss.forEach(k => { if (!res.needs.includes(k)) res.needs.push(k); });
             if (m.ok && !m.miss.length && rule.notRec) { res.results.push({ ruleId: rule.id, notRec: true, label: rule.label || '', status: rule.status === 'verified' ? 'verified' : 'draft', warnings: [], notes: rule.notes || '' }); return; }
             if (m.ok && !m.miss.length && rule.dose && rule.dose.basis === 'day' && freqOptions(rule.freq).length && !(has(pt.freqN) && freqOptions(rule.freq).includes(num(pt.freqN)))) { if (!res.needs.includes('freq')) res.needs.push('freq'); res.freqOpts = freqOptions(rule.freq); return; }
             if (m.ok && !m.miss.length) res.results.push(calcRule(rule, pt, item.strength, item.srcStrength));
         });
+        if (res.neoBlocked && !res.results.length) res.results.push({ ruleId: 'neo', notRec: true, neonate: true, label: '', status: 'verified', warnings: [], notes: '' });
         return res;
     }
     // الحقول التي تحتاجها قواعد المنتج (لعرض خانات الإدخال المناسبة فقط)

@@ -5707,3 +5707,4 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #doseBody .dc-nu .dc-in.v { width: 80px; flex: 0 0 80px; text-align: center; }
 #doseBody .dc-nu .dc-in.fu, #doseBody .dc-nu .dc-in.tu { width: 96px; flex: 0 0 96px; }
 #doseBody .dc-ukg { color: var(--ds-text-mute); white-space: nowrap; }
+#doseBody .dc-conc { color: var(--ds-text-mute); font-size: var(--ds-fs-sm); }

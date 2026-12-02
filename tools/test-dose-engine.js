@@ -8,7 +8,7 @@ const para = R({ dose: { kind: 'perkg', min: 15, unit: 'mg', basis: 'dose' }, ma
 // 1) 10 كغ، شراب 120mg/5mL: 150 ملغ = 6.25 مل
 let r = E.calc({ strength: syrup, rules: [para] }, { wKg: 10, ageM: 24 });
 ok('1 paracetamol 15mg/kg x10kg -> 150 mg', r.results.length === 1 && close(r.results[0].dose.min, 150), r.results[0] && r.results[0].dose);
-ok('1b volume 6.25 mL exact, rounded to 6.3 (step 0.1)', close(r.results[0].product.min, 6.25, 1e-9) && r.results[0].product.rMin === 6.3, r.results[0].product);
+ok('1b volume 6.25 mL exact, ROUNDED DOWN to 6.2 (step 0.1)', close(r.results[0].product.min, 6.25, 1e-9) && r.results[0].product.rMin === 6.2, r.results[0].product);
 ok('1c deviation < 2%', r.results[0].product.devPct < 2, r.results[0].product.devPct);
 ok('1d daily total = 600 mg', close(r.results[0].daily.max, 600));
 // 2) 70 كغ: 1050 تُقَصّ إلى 1000 (سقف الجرعة الواحدة)، حبة 500 = 2 حبة
@@ -19,7 +19,7 @@ ok('2b 2 tablets', close(r.results[0].product.rMax, 2));
 const amox = R({ freq: { type: 'perday', min: 2, max: 2 }, dose: { kind: 'perkg', min: 90, unit: 'mg', basis: 'day' } });
 r = E.calc({ strength: { a: 400, au: 'mg', per: 5, pu: 'mL' }, rules: [amox] }, { wKg: 20 });
 ok('3 amoxicillin 90 mg/kg/day q12h x20kg -> 900 mg per dose', close(r.results[0].dose.min, 900), r.results[0].dose);
-ok('3b volume 11.25 mL, step 0.5', close(r.results[0].product.min, 11.25, 1e-9) && r.results[0].product.step === 0.5 && close(r.results[0].product.rMin, 11.5, 0.01), r.results[0].product);
+ok('3b volume 11.25 mL, step 0.5, rounded down to 11', close(r.results[0].product.min, 11.25, 1e-9) && r.results[0].product.step === 0.5 && close(r.results[0].product.rMin, 11, 0.01), r.results[0].product);
 ok('3c daily total 1800 mg', close(r.results[0].daily.max, 1800));
 // 4) شرائح العمر [من، إلى)
 const b1 = R({ id: 'b1', pop: { ageMinM: 0, ageMaxM: 12 }, dose: { kind: 'fixed', min: 2.5, unit: 'mL', basis: 'dose' }, freq: { type: 'perday', min: 3, max: 3 } });
@@ -63,12 +63,12 @@ const mcgRule = R({ dose: { kind: 'fixed', min: 0.25, unit: 'mg', basis: 'dose' 
 r = E.calc({ strength: { a: 125, au: 'mcg', per: 1, pu: 'tab' }, rules: [mcgRule] }, {});
 ok('9 0.25 mg with 125 mcg tablets = 2 tablets', close(r.results[0].product.rMin, 2), r.results[0].product);
 r = E.calc({ strength: { a: 125, au: 'mg', per: 1, pu: 'tab' }, rules: [R({ dose: { kind: 'fixed', min: 200, unit: 'mg', basis: 'dose' }, freq: { type: 'perday', min: 1, max: 1 } })] }, {});
-ok('9b 200 mg with 125 mg tab = 1.6 -> 1.5 tab (dev 6.3%, no warning)', r.results[0].product.rMin === 1.5 && !r.results[0].warnings.some(w => w.k === 'rounding') && r.results[0].product.devPct === 6.3, r.results[0].product);
+ok('9b 200 mg with 125 mg tab = 1.6 -> 1.5 tab (dev 6.3% -> rounding warning)', r.results[0].product.rMin === 1.5 && r.results[0].warnings.some(w => w.k === 'rounding'), r.results[0].product);
 r = E.calc({ strength: tab500, rules: [R({ dose: { kind: 'fixed', min: 200, unit: 'mg', basis: 'dose' }, freq: { type: 'perday', min: 1, max: 1 } })] }, {});
-ok('9c 200 mg with 500 mg tab = 0.4 -> 0.5 tab with rounding warning (>10%)', r.results[0].product.rMin === 0.5 && r.results[0].warnings.some(w => w.k === 'rounding'), r.results[0].product);
+ok('9c 200 mg with 500 mg tab = 0.4 -> unmeasurable, no volume (never round up)', r.results[0].product === null && r.results[0].warnings.some(w => w.k === 'unmeasurable'), r.results[0].warnings);
 // 10) حبة غير قابلة للتجزئة وأمبولة
 r = E.calc({ strength: { a: 125, au: 'mg', per: 1, pu: 'tab', split: false }, rules: [R({ dose: { kind: 'fixed', min: 200, unit: 'mg', basis: 'dose' }, freq: { type: 'perday', min: 1, max: 1 } })] }, {});
-ok('10 non-splittable tablet rounds to whole', r.results[0].product.rMin === 2, r.results[0].product);
+ok('10 non-splittable tablet: 1.6 tab -> 1 tab is 37% off -> blocked, no volume', r.results[0].product === null && r.results[0].warnings.some(w => w.k === 'unmeasurable'), r.results[0].warnings);
 // 11) وحدات IU لا تتحول إلى mg
 r = E.calc({ strength: { a: 1000, au: 'IU', per: 1, pu: 'tab' }, rules: [R({ dose: { kind: 'fixed', min: 2000, unit: 'IU', basis: 'dose' }, freq: { type: 'perday', min: 1, max: 1 } })] }, {});
 ok('11 IU rule with IU product -> 2 tablets', close(r.results[0].product.rMin, 2));
@@ -85,7 +85,7 @@ ok('13b onlyVerified hides drafts', E.calc({ strength: tab500, rules: [q8] }, {}
 // 14) سقف يومي يقلّص الجرعة
 const cap = R({ dose: { kind: 'fixed', min: 1000, unit: 'mg', basis: 'dose' }, maxDay: { amt: 3000, unit: 'mg' }, freq: { type: 'perday', min: 4, max: 4 } });
 r = E.calc({ strength: tab500, rules: [cap] }, {});
-ok('14 daily cap 3000 mg with q6h -> 750 mg per dose', close(r.results[0].dose.max, 750) && r.results[0].warnings.some(w => w.k === 'cap-day') && close(r.results[0].daily.max, 3000), r.results[0].dose);
+ok('14 daily cap 3000 mg with q6h -> dose stays 1000 mg, limited to 3 doses/day', close(r.results[0].dose.max, 1000) && r.results[0].warnings.some(w => w.k === 'dose-count') && close(r.results[0].daily.max, 3000), r.results[0].dose);
 // 15) مدى الجرعة
 const rg = R({ dose: { kind: 'perkg', min: 10, max: 15, unit: 'mg', basis: 'dose' } });
 r = E.calc({ strength: syrup, rules: [rg] }, { wKg: 10 });
@@ -132,4 +132,26 @@ const pu2 = E.parseTable('3 أشهر - 1 سنة 1.25\n1-2 سنة 2.5\n6 سنوا
 ok('25 parse mixed from/to units', pu2.rows[0].fu === 'm' && pu2.rows[0].tu === 'y' && pu2.rows[0].from === 3 && pu2.rows[0].to === 1 && false === false, pu2.rows);
 const ev = R({ freq: { type: 'everyh', h: 4, hMax: 6 }, dose: { kind: 'fixed', min: 5, unit: 'mL', basis: 'dose' } });
 ok('26 every 4-6 h -> 4..6 doses/day, daily 20-30 mL', E.validateRule(ev).length === 0 && close(E.calc({ strength: s1005, rules: [ev] }, {}).results[0].daily.max, 30) && E.FREQ_TXT(ev.freq) === 'every 4–6 h', E.FREQ_TXT(ev.freq));
+// 27) أمان P0: تقريب للأسفل، سقف الكبار، عدد الجرعات، حديثو الولادة، حجم صغير جداً
+const sy100 = { a: 100, au: 'mg', per: 1, pu: 'mL' }, sy10 = { a: 10, au: 'mg', per: 1, pu: 'mL' };
+r = E.calc({ strength: sy10, rules: [R({ dose: { kind: 'perkg', min: 15, unit: 'mg', basis: 'dose' }, maxDose: { amt: 17, unit: 'mg' } })] }, { wKg: 5 });
+ok('27 cap 17 mg at 10 mg/mL -> 1.7 mL, delivered never above cap', r.results[0].product.rMin === 1.7 && r.results[0].delivered.max <= 17 + 1e-9, r.results[0].product);
+r = E.calc({ strength: sy100, rules: [R({ dose: { kind: 'perkg', min: 15, unit: 'mg', basis: 'dose' }, maxDose: { amt: 17, unit: 'mg' } })] }, { wKg: 5 });
+ok('27a 17 mg at 100 mg/mL = 0.17 mL: floor 0.1 mL is 41% off -> blocked (no overdose, no underdose shown)', r.results[0].product === null);
+r = E.calc({ strength: sy100, rules: [R({ dose: { kind: 'perkg', min: 0.5, unit: 'mg', basis: 'dose' } })] }, { wKg: 1 });
+ok('27b 0.5 mg at 100 mg/mL -> blocked, not rounded up to 0.1 mL', r.results[0].product === null && r.results[0].warnings.some(w => w.k === 'unmeasurable'));
+r = E.calc({ strength: syrup, rules: [R({ dose: { kind: 'perkg', min: 15, unit: 'mg', basis: 'dose' }, adultMax: { amt: 1000, unit: 'mg' } })] }, { wKg: 120 });
+ok('27c adult ceiling 1000 mg for 120 kg', close(r.results[0].dose.max, 1000) && r.results[0].warnings.some(w => w.k === 'cap-adult'));
+r = E.calc({ strength: syrup, rules: [R({ dose: { kind: 'perkg', min: 15, unit: 'mg', basis: 'dose' } })] }, { wKg: 120 });
+ok('27d per-kg rule without any cap warns', r.results[0].warnings.some(w => w.k === 'no-cap'));
+r = E.calc({ strength: syrup, rules: [R({ freq: { type: 'everyh', h: 4, hMax: 6 }, dose: { kind: 'fixed', min: 500, unit: 'mg', basis: 'dose' }, maxDay: { amt: 2000, unit: 'mg' } })] }, {});
+ok('27e fixed 500 mg q4-6h, max 2000/day -> dose stays 500, max 4 doses', close(r.results[0].dose.max, 500) && r.results[0].freq.max === 4 && close(r.results[0].daily.max, 2000) && r.results[0].warnings.some(w => w.k === 'dose-count'), r.results[0].freq);
+r = E.calc({ strength: syrup, rules: [R({ dose: { kind: 'fixed', min: 5, unit: 'mL', basis: 'dose' }, maxDoses: 3, freq: { type: 'perday', min: 4, max: 6 } })] }, {});
+ok('27f maxDoses 3 limits frequency', r.results[0].freq.max === 3);
+r = E.calc({ strength: syrup, rules: [R({ dose: { kind: 'perkg', min: 15, unit: 'mg', basis: 'dose' }, maxDose: { amt: 1000, unit: 'mg' } })] }, { wKg: 3, ageM: 0.5 });
+ok('27g neonate (<1 month) blocked unless rule flagged neonatal', r.results.length === 1 && r.results[0].neonate === true);
+r = E.calc({ strength: syrup, rules: [R({ neonatal: true, dose: { kind: 'perkg', min: 15, unit: 'mg', basis: 'dose' }, maxDose: { amt: 1000, unit: 'mg' } })] }, { wKg: 3, ageM: 0.5 });
+ok('27h neonatal-flagged rule is allowed', r.results.length === 1 && !r.results[0].neonate && r.results[0].dose.min === 45);
+r = E.calc({ strength: syrup, rules: [R({ dose: { kind: 'fixed', min: 1.25, unit: 'mL', basis: 'dose' } })] }, {});
+ok('27i leaflet 1.25 mL fixed dose kept exact', r.results[0].product.rMin === 1.25, r.results[0].product);
 console.log('\n' + (n - fails) + '/' + n + ' passed'); process.exit(fails ? 1 : 0);
