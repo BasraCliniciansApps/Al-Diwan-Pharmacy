@@ -32,13 +32,13 @@
     function freqOptions(f) { const r = freqN(f); if (!r || r.min === r.max) return []; const o = []; for (let i = Math.ceil(r.min - 1e-9); i <= Math.floor(r.max + 1e-9) && o.length < 6; i++) o.push(i); return o.length > 1 ? o : []; }
     function validateRule(rule) {
         const e = [], d = rule && rule.dose, p = (rule && rule.pop) || {};
-        if (!d || !DOSE_UNITS.includes(d.unit)) e.push('وحدة الجرعة غير صالحة');
-        if (!d || !(num(d.min) > 0)) e.push('الجرعة يجب أن تكون أكبر من صفر');
-        if (d && has(d.max) && num(d.max) < num(d.min)) e.push('الحد الأعلى للجرعة أقل من الأدنى');
-        if (d && d.kind === 'perkg' && !(MASS[d.unit] || OPAQUE.includes(d.unit))) e.push('الجرعة لكل كغ يجب أن تكون بوحدة كتلة (mg وغيرها)');
-        const f = freqN(rule && rule.freq); if (!f) e.push('التكرار غير صالح');
-        [['age', p.ageMinM, p.ageMaxM], ['weight', p.wMin, p.wMax], ['crcl', p.crMin, p.crMax]].forEach(([k, a, b]) => { if (has(a) && has(b) && num(b) <= num(a)) e.push('حدّ الفئة غير منطقي (' + k + ')'); });
-        ['maxDose', 'maxDay'].forEach(k => { const c = rule[k]; if (c && has(c.amt)) { if (!(num(c.amt) > 0)) e.push('سقف غير صالح'); else if (d && !sameFam(c.unit, d.unit) && !(d.kind === 'perkg' && sameFam(c.unit, d.unit))) e.push('وحدة السقف لا تطابق وحدة الجرعة'); } });
+        if (!d || !DOSE_UNITS.includes(d.unit)) e.push('Invalid dose unit');
+        if (!d || !(num(d.min) > 0)) e.push('Dose must be greater than zero');
+        if (d && has(d.max) && num(d.max) < num(d.min)) e.push('Dose maximum is below the minimum');
+        if (d && d.kind === 'perkg' && !(MASS[d.unit] || OPAQUE.includes(d.unit))) e.push('Per-kg dose must use a mass unit (mg, mcg, g)');
+        const f = freqN(rule && rule.freq); if (!f) e.push('Invalid frequency');
+        [['age', p.ageMinM, p.ageMaxM], ['weight', p.wMin, p.wMax], ['crcl', p.crMin, p.crMax]].forEach(([k, a, b]) => { if (has(a) && has(b) && num(b) <= num(a)) e.push('Illogical group bound (' + k + ')'); });
+        ['maxDose', 'maxDay'].forEach(k => { const c = rule[k]; if (c && has(c.amt)) { if (!(num(c.amt) > 0)) e.push('Invalid cap'); else if (d && !sameFam(c.unit, d.unit) && !(d.kind === 'perkg' && sameFam(c.unit, d.unit))) e.push('Cap unit does not match dose unit'); } });
         return e;
     }
     function validStrength(s) { return !!(s && num(s.a) > 0 && num(s.per) > 0 && (MASS[s.au] || OPAQUE.includes(s.au)) && PUNITS.includes(s.pu)); }
@@ -143,8 +143,8 @@
     function checkTable(rows) {
         const w = []; const R = (rows || []).filter(r => has(r.dose) || r.notRec);
         for (let i = 0; i < R.length; i++) {
-            const r = R[i]; if (has(r.to) && num(r.to) <= num(r.from)) w.push('الصف ' + (i + 1) + ': «إلى» يجب أن تكون أكبر من «من»');
-            if (i) { const q = R[i - 1]; if (has(q.to) && num(r.from) < num(q.to) - 1e-9) w.push('الصف ' + (i + 1) + ': يتداخل مع الصف السابق'); else if (has(q.to) && num(r.from) > num(q.to) + 1e-9) w.push('الصف ' + (i + 1) + ': فجوة بينه وبين الصف السابق (' + fmt(num(q.to)) + '–' + fmt(num(r.from)) + ')'); if (!r.notRec && !q.notRec && has(r.dose) && has(q.dose) && num(r.dose) < num(q.dose) - 1e-9) w.push('الصف ' + (i + 1) + ': الجرعة أقل من الصف السابق؛ تأكد من القراءة'); }
+            const r = R[i]; if (has(r.to) && num(r.to) <= num(r.from)) w.push('Row ' + (i + 1) + ': "To" must be greater than "From"');
+            if (i) { const q = R[i - 1]; if (has(q.to) && num(r.from) < num(q.to) - 1e-9) w.push('Row ' + (i + 1) + ': overlaps the previous row'); else if (has(q.to) && num(r.from) > num(q.to) + 1e-9) w.push('Row ' + (i + 1) + ': gap from the previous row (' + fmt(num(q.to)) + '–' + fmt(num(r.from)) + ')'); if (!r.notRec && !q.notRec && has(r.dose) && has(q.dose) && num(r.dose) < num(q.dose) - 1e-9) w.push('Row ' + (i + 1) + ': dose is lower than the previous row; check the leaflet'); }
         }
         return w;
     }

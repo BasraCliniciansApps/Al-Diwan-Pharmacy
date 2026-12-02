@@ -5733,3 +5733,6 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #doseBody .dc-tbn { color: var(--ds-text-mute); padding-inline: 4px; }
 #doseBody .dc-tb2 .dc-in.v { width: 52px; flex: 0 0 52px; padding-inline: 4px; text-align: center; }
 #doseBody .dc-nu .dc-in { width: 64px; flex: 0 0 64px; text-align: center; }
+
+/* v1018: English rule entry (LTR), header nowrap */
+#doseBody .dc-tbh1 span { white-space: nowrap; }
