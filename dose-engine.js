@@ -65,7 +65,7 @@
         const perUnit = toBase(num(st.a), st.au) / num(st.per);   // كمية الفعّال (أساس) لكل وحدة منتج
         return { q: toBase(amount, unit) / perUnit };
     }
-    const FREQ_TXT = f => f.type === 'everyh' ? 'every ' + fmt(num(f.h)) + (has(f.hMax) && num(f.hMax) > num(f.h) ? '–' + fmt(num(f.hMax)) : '') + ' h' : (has(f.max) && num(f.max) !== num(f.min) ? fmt(num(f.min)) + '–' + fmt(num(f.max)) : fmt(num(f.min))) + ' time' + (num(f.max || f.min) === 1 ? '' : 's') + '/day';
+    const FREQ_TXT = f => f.once ? 'single dose' : f.type === 'everyh' ? 'every ' + fmt(num(f.h)) + (has(f.hMax) && num(f.hMax) > num(f.h) ? '–' + fmt(num(f.hMax)) : '') + ' h' : (has(f.max) && num(f.max) !== num(f.min) ? fmt(num(f.min)) + '–' + fmt(num(f.max)) : fmt(num(f.min))) + ' time' + (num(f.max || f.min) === 1 ? '' : 's') + '/day';
 
     // ---------- حساب قاعدة واحدة ----------
     function sameConc(a, b) { if (!a || !b || a.pu !== b.pu || !sameFam(a.au, b.au)) return false; const x = toBase(num(a.a), a.au) / num(a.per), y = toBase(num(b.a), b.au) / num(b.per); return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x)); }
@@ -156,7 +156,7 @@
             const pop = {}, lo = has(r.from) ? num(r.from) : 0, hi = has(r.to) ? num(r.to) : null;
             if (t.crit === 'age') { if (lo > 0) pop.ageMinM = lo * f; else pop.ageMinM = 0; if (hi != null) pop.ageMaxM = hi * f; } else { if (lo > 0) pop.wMin = lo; if (hi != null) pop.wMax = hi; }
             const fr = r.freq && (has(r.freq.min) || has(r.freq.h)) ? r.freq : t.freq;
-            out.push({ id: 'r' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 4), label: t.label || '', route: t.route || 'PO', status: 'draft', pop, dose: { kind: 'fixed', min: has(r.dose) ? num(r.dose) : 1, max: has(r.doseMax) ? num(r.doseMax) : '', unit: t.unit || 'mL', basis: 'dose' }, freq: fr.type === 'everyh' ? { type: 'everyh', h: num(fr.h), hMax: has(fr.hMax) ? num(fr.hMax) : '' } : { type: 'perday', min: num(fr.min), max: has(fr.max) ? num(fr.max) : num(fr.min) }, notRec: r.notRec ? true : undefined, maxDose: null, maxDay: null, duration: '', notes: r.note || '', ref: t.ref || { src: '', date: '', page: '' }, test: null });
+            out.push({ id: 'r' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 4), label: t.label || '', route: t.route || 'PO', status: 'draft', pop, dose: { kind: 'fixed', min: has(r.dose) ? num(r.dose) : 1, max: has(r.doseMax) ? num(r.doseMax) : '', unit: t.unit || 'mL', basis: 'dose' }, freq: fr.type === 'everyh' ? { type: 'everyh', h: num(fr.h), hMax: has(fr.hMax) ? num(fr.hMax) : '' } : { type: 'perday', min: num(fr.min), max: has(fr.max) ? num(fr.max) : num(fr.min), once: fr.once ? true : undefined }, notRec: r.notRec ? true : undefined, maxDose: null, maxDay: null, duration: '', notes: r.note || '', ref: t.ref || { src: '', date: '', page: '' }, test: null });
         });
         return out;
     }

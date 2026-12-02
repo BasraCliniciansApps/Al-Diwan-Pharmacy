@@ -5721,3 +5721,15 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #doseBody .pu-bar-sum.dc-nr { color: var(--ds-danger); }
 #doseBody .pu-body.dc-tbc { border: 0; margin: 0; padding: 10px 12px 12px; display: block; }
 #doseBody .pu-item.dc-tbc { margin: 0; }
+/* v1017 صف واحد لكل شريحة */
+#doseBody .dc-tb1, #doseBody .dc-tbh1 { display: grid; grid-template-columns: 1fr 1fr 1fr 34px; gap: 4px; align-items: center; }
+#doseBody .dc-tb1.age, #doseBody .dc-tbh1.age { grid-template-columns: 1fr 50px 1fr 50px 1fr 34px; }
+#doseBody .dc-tbh1 { color: var(--ds-text-mute); text-align: center; margin-top: 8px; }
+#doseBody .dc-tb1 .dc-in.v { width: 100%; min-width: 0; text-align: center; padding-inline: 4px; }
+#doseBody .dc-tbw { margin: 6px 0; }
+#doseBody .dc-uc { height: var(--ds-field-h); min-width: 0; padding: 0 2px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font: inherit; cursor: pointer; }
+#doseBody .dc-more { height: var(--ds-field-h); min-width: 0; padding: 0; border: 0; background: none; color: var(--ds-text-mute); font: inherit; cursor: pointer; }
+#doseBody .dc-more.on { color: var(--ds-navy); }
+#doseBody .dc-tbn { color: var(--ds-text-mute); padding-inline: 4px; }
+#doseBody .dc-tb2 .dc-in.v { width: 52px; flex: 0 0 52px; padding-inline: 4px; text-align: center; }
+#doseBody .dc-nu .dc-in { width: 64px; flex: 0 0 64px; text-align: center; }
