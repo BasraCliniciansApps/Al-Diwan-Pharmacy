@@ -29,6 +29,7 @@
         return e;
     }
     function freqN(f) { if (!f) return null; if (f.type === 'everyh') { const h = num(f.h); return h > 0 ? { min: 24 / h, max: 24 / h } : null; } const a = num(f.min), b = has(f.max) ? num(f.max) : a; return a > 0 && b >= a ? { min: a, max: b } : null; }
+    function freqOptions(f) { const r = freqN(f); if (!r || r.min === r.max) return []; const o = []; for (let i = Math.ceil(r.min - 1e-9); i <= Math.floor(r.max + 1e-9) && o.length < 6; i++) o.push(i); return o.length > 1 ? o : []; }
     function validateRule(rule) {
         const e = [], d = rule && rule.dose, p = (rule && rule.pop) || {};
         if (!d || !DOSE_UNITS.includes(d.unit)) e.push('وحدة الجرعة غير صالحة');
@@ -36,7 +37,6 @@
         if (d && has(d.max) && num(d.max) < num(d.min)) e.push('الحد الأعلى للجرعة أقل من الأدنى');
         if (d && d.kind === 'perkg' && !(MASS[d.unit] || OPAQUE.includes(d.unit))) e.push('الجرعة لكل كغ يجب أن تكون بوحدة كتلة (mg وغيرها)');
         const f = freqN(rule && rule.freq); if (!f) e.push('التكرار غير صالح');
-        if (d && d.basis === 'day' && f && f.min !== f.max) e.push('الجرعة اليومية تحتاج تكراراً ثابتاً (بلا مدى)');
         [['age', p.ageMinM, p.ageMaxM], ['weight', p.wMin, p.wMax], ['crcl', p.crMin, p.crMax]].forEach(([k, a, b]) => { if (has(a) && has(b) && num(b) <= num(a)) e.push('حدّ الفئة غير منطقي (' + k + ')'); });
         ['maxDose', 'maxDay'].forEach(k => { const c = rule[k]; if (c && has(c.amt)) { if (!(num(c.amt) > 0)) e.push('سقف غير صالح'); else if (d && !sameFam(c.unit, d.unit) && !(d.kind === 'perkg' && sameFam(c.unit, d.unit))) e.push('وحدة السقف لا تطابق وحدة الجرعة'); } });
         return e;
@@ -70,7 +70,9 @@
     function sameConc(a, b) { if (!a || !b || a.pu !== b.pu || !sameFam(a.au, b.au)) return false; const x = toBase(num(a.a), a.au) / num(a.per), y = toBase(num(b.a), b.au) / num(b.per); return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x)); }
     function calcRule(rule, pt, st, srcSt) {
         const d = rule.dose, W = []; const out = { ruleId: rule.id, label: rule.label || '', route: rule.route || '', status: rule.status === 'verified' ? 'verified' : 'draft', ref: rule.ref || null, notes: rule.notes || '', duration: rule.duration || '', warnings: W, formula: [] };
-        const fr = freqN(rule.freq); out.freqText = FREQ_TXT(rule.freq); out.freq = fr;
+        let fr = freqN(rule.freq), fq = rule.freq; out.freqText = FREQ_TXT(rule.freq);
+        if (pt && has(pt.freqN) && fr) { const n = num(pt.freqN); if (n >= fr.min - 1e-9 && n <= fr.max + 1e-9 && fr.min !== fr.max) { fr = { min: n, max: n }; fq = { type: 'perday', min: n, max: n }; out.freqText = FREQ_TXT(fq); out.freqChosen = n; } }
+        out.freq = fr; out.freqOpts = freqOptions(rule.freq);
         // 1) الجرعة الخام (بوحدة القاعدة)
         const kg = d.kind === 'perkg' ? num(pt.wKg) : 1, lo = num(d.min) * kg, hi = (has(d.max) ? num(d.max) : num(d.min)) * kg;
         let a = lo, b = hi;
@@ -102,6 +104,46 @@
         if (out.status !== 'verified') W.unshift({ k: 'draft', t: 'UNVERIFIED rule (draft)' });
         return out;
     }
+
+    // ---------- جداول الجرعات (إدخال سريع) ----------
+    const AR = '٠١٢٣٤٥٦٧٨٩', toEn = t => String(t == null ? '' : t).replace(/[٠-٩]/g, c => AR.indexOf(c)).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 0x6F0).replace(/٫/g, '.').replace(/،/g, ' ');
+    // نص ملصوق → صفوف {from,to,dose,doseMax}: ٣ أرقام = من،إلى،جرعة؛ ٤ = من،إلى،جرعة من،جرعة إلى؛ رقمان = إلى،جرعة (من = «إلى» السابق)
+    function parseTable(text) {
+        const rows = [], bad = []; let prev = 0;
+        String(text || '').split(/\r?\n/).forEach((ln, i) => {
+            const t = toEn(ln).trim(); if (!t) return;
+            const nums = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number); let r = null;
+            const open = /\+|فما فوق|فأكثر|فاكثر|≥|>=|above|over|and up/i.test(t);
+            if (open && nums.length === 2) r = { from: nums[0], to: '', dose: nums[1] };
+            else if (nums.length === 2) r = { from: prev, to: nums[0], dose: nums[1] };
+            else if (nums.length === 3) { const a = Math.min(nums[0], nums[1]), b = Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: nums[2] }; }
+            else if (nums.length === 4) { const a = Math.min(nums[0], nums[1]), b = Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: Math.min(nums[2], nums[3]), doseMax: Math.max(nums[2], nums[3]) }; }
+            if (!r) { bad.push(i + 1); return; }
+            if (r.doseMax === r.dose) delete r.doseMax; rows.push(r); if (r.to !== '') prev = r.to;
+        });
+        return { rows, bad };
+    }
+    // فحوص الجدول عند الحفظ: ترتيب، تداخل، فجوة، تناقص الجرعة
+    function checkTable(rows) {
+        const w = []; const R = (rows || []).filter(r => has(r.dose));
+        for (let i = 0; i < R.length; i++) {
+            const r = R[i]; if (has(r.to) && num(r.to) <= num(r.from)) w.push('الصف ' + (i + 1) + ': «إلى» يجب أن تكون أكبر من «من»');
+            if (i) { const q = R[i - 1]; if (has(q.to) && num(r.from) < num(q.to) - 1e-9) w.push('الصف ' + (i + 1) + ': يتداخل مع الصف السابق'); else if (has(q.to) && num(r.from) > num(q.to) + 1e-9) w.push('الصف ' + (i + 1) + ': فجوة بينه وبين الصف السابق (' + fmt(num(q.to)) + '–' + fmt(num(r.from)) + ')'); if (!r.notRec && !q.notRec && num(r.dose) < num(q.dose) - 1e-9) w.push('الصف ' + (i + 1) + ': الجرعة أقل من الصف السابق؛ تأكد من القراءة'); }
+        }
+        return w;
+    }
+    // جدول → قواعد. t = {crit:'weight'|'age', ageU:'m'|'y', unit:'mL'|'mg'…, freq:{min,max}, label, route, rows}
+    function tableToRules(t) {
+        const out = [], f = t.ageU === 'y' ? 12 : 1;
+        (t.rows || []).forEach((r, i) => {
+            if (r.notRec || !has(r.dose)) return;
+            const pop = {}, lo = has(r.from) ? num(r.from) : 0, hi = has(r.to) ? num(r.to) : null;
+            if (t.crit === 'age') { if (lo > 0) pop.ageMinM = lo * f; else pop.ageMinM = 0; if (hi != null) pop.ageMaxM = hi * f; } else { if (lo > 0) pop.wMin = lo; if (hi != null) pop.wMax = hi; }
+            const fr = r.freq && has(r.freq.min) ? r.freq : t.freq;
+            out.push({ id: 'r' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 4), label: t.label || '', route: t.route || 'PO', status: 'draft', pop, dose: { kind: 'fixed', min: num(r.dose), max: has(r.doseMax) ? num(r.doseMax) : '', unit: t.unit || 'mL', basis: 'dose' }, freq: { type: 'perday', min: num(fr.min), max: has(fr.max) ? num(fr.max) : num(fr.min) }, maxDose: null, maxDay: null, duration: '', notes: r.note || '', ref: t.ref || { src: '', date: '', page: '' }, test: null });
+        });
+        return out;
+    }
     function fromBase(v, unit) { return MASS[unit] ? v / MASS[unit] : v; }
 
     // ---------- حساب منتج كامل ----------
@@ -114,6 +156,7 @@
             if (opts.onlyVerified && rule.status !== 'verified') { res.skipped++; return; }
             const m = ruleMatch(rule, pt);
             if (m.miss.length) m.miss.forEach(k => { if (!res.needs.includes(k)) res.needs.push(k); });
+            if (m.ok && !m.miss.length && rule.dose && rule.dose.basis === 'day' && freqOptions(rule.freq).length && !(has(pt.freqN) && freqOptions(rule.freq).includes(num(pt.freqN)))) { if (!res.needs.includes('freq')) res.needs.push('freq'); res.freqOpts = freqOptions(rule.freq); return; }
             if (m.ok && !m.miss.length) res.results.push(calcRule(rule, pt, item.strength, item.srcStrength));
         });
         return res;
@@ -137,6 +180,6 @@
         const v = (140 - age) * w / (72 * scr) * (o.sex === 'F' ? 0.85 : 1);
         return Math.max(0, Math.round(v * 10) / 10);
     }
-    const api = { sameConc, MASS, OPAQUE, PUNITS, DOSE_UNITS, LIM, fam, num, has, fmt, ageMonths, checkPatient, validateRule, validStrength, ruleMatch, calcRule, calc, fieldsNeeded, canLink, crcl, freqN, FREQ_TXT, r2 };
+    const api = { parseTable, checkTable, tableToRules, freqOptions, sameConc, MASS, OPAQUE, PUNITS, DOSE_UNITS, LIM, fam, num, has, fmt, ageMonths, checkPatient, validateRule, validStrength, ruleMatch, calcRule, calc, fieldsNeeded, canLink, crcl, freqN, FREQ_TXT, r2 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DoseEngine = api;
 })(typeof window !== 'undefined' ? window : this);

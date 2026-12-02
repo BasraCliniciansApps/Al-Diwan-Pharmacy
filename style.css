@@ -5670,3 +5670,8 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 /* v1005: أيقونتا تعديل الفاتورة وتعديل البيانات في بطاقة الصادر */
 .bill-card .bill-card-edit.ic { width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--ds-navy); }
 .bill-card .bill-card-edit.ic svg { width: 20px; height: 20px; display: block; }
+/* v1008 جدول الجرعات */
+.dc-tbr { display: grid; grid-template-columns: 34px 14px 1fr 1fr auto auto; gap: 6px; align-items: center; margin: 5px 0; }
+.dc-tbr .fr { text-align: center; color: var(--ds-text-mute); }
+.dc-nr { display: flex; gap: 3px; align-items: center; white-space: nowrap; }
+.dc-chip.on { background: var(--ds-navy); color: var(--ds-surface); border-color: var(--ds-navy); }

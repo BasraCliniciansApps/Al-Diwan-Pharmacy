@@ -42,7 +42,7 @@ ok('6 weight 500 rejected', E.calc({ strength: syrup, rules: [para] }, { wKg: 50
 ok('6b weight 0.1 rejected', E.calc({ strength: syrup, rules: [para] }, { wKg: 0.1 }).errors.includes('weight'));
 ok('6c age 200y rejected', E.checkPatient({ ageM: 2400 }).includes('age'));
 // 7) التحقق من القاعدة
-ok('7 day-basis with freq range invalid', E.validateRule(R({ dose: { kind: 'perkg', min: 10, unit: 'mg', basis: 'day' }, freq: { type: 'perday', min: 2, max: 3 } })).length > 0);
+ok('7 day-basis with freq range valid but needs a chosen frequency', E.validateRule(R({ dose: { kind: 'perkg', min: 10, unit: 'mg', basis: 'day' }, freq: { type: 'perday', min: 2, max: 3 } })).length === 0 && E.calc({ strength: syrup, rules: [R({ dose: { kind: 'perkg', min: 10, unit: 'mg', basis: 'day' }, freq: { type: 'perday', min: 2, max: 3 } })] }, { wKg: 10 }).needs.includes('freq'));
 ok('7b per-kg with mL unit invalid', E.validateRule(R({ dose: { kind: 'perkg', min: 1, unit: 'mL', basis: 'dose' } })).length > 0);
 ok('7c valid rule has no errors', E.validateRule(para).length === 0, E.validateRule(para));
 ok('7d cap unit family mismatch invalid', E.validateRule(R({ dose: { kind: 'fixed', min: 5, unit: 'mg', basis: 'dose' }, maxDose: { amt: 1, unit: 'IU' } })).length > 0);
@@ -104,4 +104,27 @@ ok('17c umol/L conversion (88.4 umol = 1.0 mg/dL)', close(E.crcl({ ageY: 60, wKg
 ok('17d child (<18y) rejected', isNaN(E.crcl({ ageY: 10, wKg: 30, scr: 0.5, sex: 'M' })));
 // 18) العمر
 ok('18 age conversions', close(E.ageMonths(2, 'y'), 24) && close(E.ageMonths(6, 'm'), 6) && close(E.ageMonths(52.1775, 'w'), 12, 1e-6));
+// 19) تكرار وقت الحساب + mg/kg (8 ملغ/كغ/يوم، شراب 100/5)
+const mk = R({ freq: { type: 'perday', min: 1, max: 3 }, dose: { kind: 'perkg', min: 8, unit: 'mg', basis: 'day' } }), s1005 = { a: 100, au: 'mg', per: 5, pu: 'mL' };
+r = E.calc({ strength: s1005, rules: [mk] }, { wKg: 12, freqN: 2 });
+ok('19 8 mg/kg/day 12 kg x2 -> 48 mg = 2.4 mL per dose', close(r.results[0].product.rMin, 2.4, 1e-9) && close(r.results[0].daily.max, 96) && r.results[0].freqChosen === 2, r.results[0].product);
+r = E.calc({ strength: s1005, rules: [mk] }, { wKg: 12, freqN: 3 });
+ok('19b x3 -> 32 mg = 1.6 mL', close(r.results[0].product.rMin, 1.6, 1e-9));
+r = E.calc({ strength: s1005, rules: [mk] }, { wKg: 12, freqN: 5 });
+ok('19c freq outside range -> asks for frequency, no result', r.results.length === 0 && r.needs.includes('freq'));
+ok('19d freqOptions 1..3', JSON.stringify(E.freqOptions(mk.freq)) === '[1,2,3]');
+// 20) مُحلّل الجداول
+let pt20 = E.parseTable('٥ - ١٠  ٢٫٥\n10-20 5\n20 7.5');
+ok('20 parse: 3 rows, Arabic digits', pt20.rows.length === 3 && pt20.rows[0].dose === 2.5 && pt20.rows[2].from === 20, pt20.rows);
+pt20 = E.parseTable('10-5 2.5\nx');
+const po = E.parseTable('5-10 2.5\n10 فما فوق 7'); ok('20a open-ended last row', po.rows[1].from === 10 && po.rows[1].to === '' && po.rows[1].dose === 7, po.rows);
+ok('20b reversed range sorted + bad line', pt20.rows[0].from === 5 && pt20.rows[0].to === 10 && pt20.bad.length === 1);
+const tb = { crit: 'weight', unit: 'mL', freq: { min: 3, max: 3 }, rows: [{ from: 0, to: 10, dose: 2.5 }, { from: 10, to: 20, dose: 5 }, { from: 20, to: '', dose: 7.5 }] };
+const tr = E.tableToRules(tb);
+ok('21 table -> 3 rules, all valid', tr.length === 3 && tr.every(x => E.validateRule(x).length === 0), tr.map(x => E.validateRule(x)));
+r = E.calc({ strength: s1005, rules: tr }, { wKg: 10 }); ok('21b 10 kg -> second band (5 mL)', r.results.length === 1 && r.results[0].product.rMin === 5);
+r = E.calc({ strength: s1005, rules: tr }, { wKg: 24 }); ok('21c 24 kg open-ended -> 7.5', r.results[0].product.rMin === 7.5);
+ok('22 checkTable gap/overlap/decrease', E.checkTable([{ from: 0, to: 10, dose: 5 }, { from: 12, to: 20, dose: 3 }, { from: 15, to: 30, dose: 4 }]).length === 3, E.checkTable([{ from: 0, to: 10, dose: 5 }, { from: 12, to: 20, dose: 3 }, { from: 15, to: 30, dose: 4 }]));
+const ta = E.tableToRules({ crit: 'age', ageU: 'y', unit: 'mL', freq: { min: 2, max: 2 }, rows: [{ from: 0, to: 2, dose: 2.5 }, { from: 2, to: 6, dose: 5, notRec: false }, { from: 6, to: '', dose: 10, notRec: true }] });
+ok('23 age years -> months, notRec skipped', ta.length === 2 && ta[1].pop.ageMinM === 24 && ta[1].pop.ageMaxM === 72);
 console.log('\n' + (n - fails) + '/' + n + ' passed'); process.exit(fails ? 1 : 0);
