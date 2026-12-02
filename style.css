@@ -5708,3 +5708,16 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #doseBody .dc-nu .dc-in.fu, #doseBody .dc-nu .dc-in.tu { width: 96px; flex: 0 0 96px; }
 #doseBody .dc-ukg { color: var(--ds-text-mute); white-space: nowrap; }
 #doseBody .dc-conc { color: var(--ds-text-mute); font-size: var(--ds-fs-sm); }
+/* v1016 صفوف الجدول بشكل أشرطة الوارد */
+#doseBody .dc-tb3 { display: grid; grid-template-columns: 1.3fr 1.3fr 0.6fr; gap: 4px; }
+#doseBody .dc-tb3 .dc-nu .dc-in.v { width: auto; flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+#doseBody .dc-tb3 .dc-nu { gap: 3px; }
+#doseBody .dc-tb3 .dc-nu .dc-in.fu, #doseBody .dc-tb3 .dc-nu .dc-in.tu { flex: 0 0 60px; width: 60px; padding-inline: 2px; }
+#doseBody .dc-tb2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; color: var(--ds-text-mute); }
+#doseBody .dc-tb2 .dc-in.v { width: 52px; flex: 0 0 52px; padding-inline: 4px; }
+#doseBody .dc-tbsp { flex: 1; }
+#doseBody .pu-item.closed .pu-bar { background: none; }
+#doseBody .pu-bar-name { text-align: start; }
+#doseBody .pu-bar-sum.dc-nr { color: var(--ds-danger); }
+#doseBody .pu-body.dc-tbc { border: 0; margin: 0; padding: 10px 12px 12px; display: block; }
+#doseBody .pu-item.dc-tbc { margin: 0; }
