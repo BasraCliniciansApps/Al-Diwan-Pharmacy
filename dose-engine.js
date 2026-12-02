@@ -28,7 +28,7 @@
         if (has(pt.crcl) && (num(pt.crcl) < 0 || num(pt.crcl) > LIM.crMax)) e.push('crcl');
         return e;
     }
-    function freqN(f) { if (!f) return null; if (f.type === 'everyh') { const h = num(f.h); return h > 0 ? { min: 24 / h, max: 24 / h } : null; } const a = num(f.min), b = has(f.max) ? num(f.max) : a; return a > 0 && b >= a ? { min: a, max: b } : null; }
+    function freqN(f) { if (!f) return null; if (f.type === 'everyh') { const h = num(f.h), hm = has(f.hMax) && num(f.hMax) > h ? num(f.hMax) : h; return h > 0 ? { min: 24 / hm, max: 24 / h } : null; } const a = num(f.min), b = has(f.max) ? num(f.max) : a; return a > 0 && b >= a ? { min: a, max: b } : null; }
     function freqOptions(f) { const r = freqN(f); if (!r || r.min === r.max) return []; const o = []; for (let i = Math.ceil(r.min - 1e-9); i <= Math.floor(r.max + 1e-9) && o.length < 6; i++) o.push(i); return o.length > 1 ? o : []; }
     function validateRule(rule) {
         const e = [], d = rule && rule.dose, p = (rule && rule.pop) || {};
@@ -64,7 +64,7 @@
         const perUnit = toBase(num(st.a), st.au) / num(st.per);   // كمية الفعّال (أساس) لكل وحدة منتج
         return { q: toBase(amount, unit) / perUnit };
     }
-    const FREQ_TXT = f => f.type === 'everyh' ? 'every ' + fmt(num(f.h)) + ' h' : (has(f.max) && num(f.max) !== num(f.min) ? fmt(num(f.min)) + '–' + fmt(num(f.max)) : fmt(num(f.min))) + ' time' + (num(f.max || f.min) === 1 ? '' : 's') + '/day';
+    const FREQ_TXT = f => f.type === 'everyh' ? 'every ' + fmt(num(f.h)) + (has(f.hMax) && num(f.hMax) > num(f.h) ? '–' + fmt(num(f.hMax)) : '') + ' h' : (has(f.max) && num(f.max) !== num(f.min) ? fmt(num(f.min)) + '–' + fmt(num(f.max)) : fmt(num(f.min))) + ' time' + (num(f.max || f.min) === 1 ? '' : 's') + '/day';
 
     // ---------- حساب قاعدة واحدة ----------
     function sameConc(a, b) { if (!a || !b || a.pu !== b.pu || !sameFam(a.au, b.au)) return false; const x = toBase(num(a.a), a.au) / num(a.per), y = toBase(num(b.a), b.au) / num(b.per); return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x)); }
@@ -112,24 +112,25 @@
         const rows = [], bad = []; let prev = 0;
         String(text || '').split(/\r?\n/).forEach((ln, i) => {
             const t = toEn(ln).trim(); if (!t) return;
-            const nums = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number); let r = null;
-            const au = /\d\s*(سنة|سنه|سنوات|سنين|سنتين|y|yr|yrs|years?)(?![a-z])/i.test(t) ? 'y' : /\d\s*(شهر|أشهر|اشهر|شهور|m|mo|mos|months?)(?![a-z])/i.test(t) ? 'm' : '';
-            const open = /\+|فما فوق|فأكثر|فاكثر|≥|>=|above|over|and up/i.test(t);
-            if (open && nums.length === 2) r = { from: nums[0], to: '', dose: nums[1] };
-            else if (nums.length === 2) r = { from: prev, to: nums[0], dose: nums[1] };
-            else if (nums.length === 3) { const a = Math.min(nums[0], nums[1]), b = Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: nums[2] }; }
-            else if (nums.length === 4) { const a = Math.min(nums[0], nums[1]), b = Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: Math.min(nums[2], nums[3]), doseMax: Math.max(nums[2], nums[3]) }; }
+            const UR = /(\d+(?:\.\d+)?)\s*(سنة|سنه|سنوات|سنين|سنتين|y|yr|yrs|years?|شهر|أشهر|اشهر|شهور|m|mo|mos|months?|يوم|أيام|ايام|d|days?|أسبوع|اسبوع|أسابيع|اسابيع|w|wks?|weeks?)?(?![a-z])/gi, M = []; let mm;
+            while ((mm = UR.exec(t))) { const w = (mm[2] || '').toLowerCase(); M.push({ n: Number(mm[1]), u: !w ? '' : /^(سن|y)/.test(w) ? 'y' : /^(شهر|أشهر|اشهر|شهور|m)/.test(w) ? 'm' : /^(يوم|أيام|ايام|d)/.test(w) ? 'd' : 'w' }); }
+            const nums = M.map(x => x.n), us = M.map(x => x.u); for (let k = us.length - 2; k >= 0; k--) if (!us[k] && us[k + 1] && !(nums.length === 3 && k === 1)) us[k] = us[k + 1];
+            const au = us.filter(Boolean).pop() || '', open = /\+|فما فوق|فأكثر|فاكثر|≥|>=|above|over|and up/i.test(t); let r = null;
+            if (open && nums.length === 2) { r = { from: nums[0], to: '', dose: nums[1], fu: us[0] || '', ex: true }; }
+            else if (nums.length === 2) { r = { from: prev, to: nums[0], dose: nums[1] }; r.tu = us[0] || ''; }
+            else if (nums.length === 3) { const mx = us[0] && us[1] && us[0] !== us[1], a = mx ? nums[0] : Math.min(nums[0], nums[1]), b = mx ? nums[1] : Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: nums[2] }; }
+            else if (nums.length === 4) { const mx = us[0] && us[1] && us[0] !== us[1], a = mx ? nums[0] : Math.min(nums[0], nums[1]), b = mx ? nums[1] : Math.max(nums[0], nums[1]); r = { from: a, to: b, dose: Math.min(nums[2], nums[3]), doseMax: Math.max(nums[2], nums[3]) }; }
             if (!r) { bad.push(i + 1); return; }
-            if (r.doseMax === r.dose) delete r.doseMax; if (au) r.u = au; rows.push(r); if (r.to !== '') prev = r.to;
+            if (r.doseMax === r.dose) delete r.doseMax; if (au) r.u = au; if (nums.length >= 3) { r.fu = us[0] || ''; r.tu = us[1] || ''; r.ex = true; } rows.push(r); if (r.to !== '') prev = r.to;
         });
         return { rows, bad };
     }
     // فحوص الجدول عند الحفظ: ترتيب، تداخل، فجوة، تناقص الجرعة
     function checkTable(rows) {
-        const w = []; const R = (rows || []).filter(r => has(r.dose));
+        const w = []; const R = (rows || []).filter(r => has(r.dose) || r.notRec);
         for (let i = 0; i < R.length; i++) {
             const r = R[i]; if (has(r.to) && num(r.to) <= num(r.from)) w.push('الصف ' + (i + 1) + ': «إلى» يجب أن تكون أكبر من «من»');
-            if (i) { const q = R[i - 1]; if (has(q.to) && num(r.from) < num(q.to) - 1e-9) w.push('الصف ' + (i + 1) + ': يتداخل مع الصف السابق'); else if (has(q.to) && num(r.from) > num(q.to) + 1e-9) w.push('الصف ' + (i + 1) + ': فجوة بينه وبين الصف السابق (' + fmt(num(q.to)) + '–' + fmt(num(r.from)) + ')'); if (!r.notRec && !q.notRec && num(r.dose) < num(q.dose) - 1e-9) w.push('الصف ' + (i + 1) + ': الجرعة أقل من الصف السابق؛ تأكد من القراءة'); }
+            if (i) { const q = R[i - 1]; if (has(q.to) && num(r.from) < num(q.to) - 1e-9) w.push('الصف ' + (i + 1) + ': يتداخل مع الصف السابق'); else if (has(q.to) && num(r.from) > num(q.to) + 1e-9) w.push('الصف ' + (i + 1) + ': فجوة بينه وبين الصف السابق (' + fmt(num(q.to)) + '–' + fmt(num(r.from)) + ')'); if (!r.notRec && !q.notRec && has(r.dose) && has(q.dose) && num(r.dose) < num(q.dose) - 1e-9) w.push('الصف ' + (i + 1) + ': الجرعة أقل من الصف السابق؛ تأكد من القراءة'); }
         }
         return w;
     }
@@ -140,8 +141,8 @@
             if (!r.notRec && !has(r.dose)) return;
             const pop = {}, lo = has(r.from) ? num(r.from) : 0, hi = has(r.to) ? num(r.to) : null;
             if (t.crit === 'age') { if (lo > 0) pop.ageMinM = lo * f; else pop.ageMinM = 0; if (hi != null) pop.ageMaxM = hi * f; } else { if (lo > 0) pop.wMin = lo; if (hi != null) pop.wMax = hi; }
-            const fr = r.freq && has(r.freq.min) ? r.freq : t.freq;
-            out.push({ id: 'r' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 4), label: t.label || '', route: t.route || 'PO', status: 'draft', pop, dose: { kind: 'fixed', min: has(r.dose) ? num(r.dose) : 1, max: has(r.doseMax) ? num(r.doseMax) : '', unit: t.unit || 'mL', basis: 'dose' }, freq: { type: 'perday', min: num(fr.min), max: has(fr.max) ? num(fr.max) : num(fr.min) }, notRec: r.notRec ? true : undefined, maxDose: null, maxDay: null, duration: '', notes: r.note || '', ref: t.ref || { src: '', date: '', page: '' }, test: null });
+            const fr = r.freq && (has(r.freq.min) || has(r.freq.h)) ? r.freq : t.freq;
+            out.push({ id: 'r' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 4), label: t.label || '', route: t.route || 'PO', status: 'draft', pop, dose: { kind: 'fixed', min: has(r.dose) ? num(r.dose) : 1, max: has(r.doseMax) ? num(r.doseMax) : '', unit: t.unit || 'mL', basis: 'dose' }, freq: fr.type === 'everyh' ? { type: 'everyh', h: num(fr.h), hMax: has(fr.hMax) ? num(fr.hMax) : '' } : { type: 'perday', min: num(fr.min), max: has(fr.max) ? num(fr.max) : num(fr.min) }, notRec: r.notRec ? true : undefined, maxDose: null, maxDay: null, duration: '', notes: r.note || '', ref: t.ref || { src: '', date: '', page: '' }, test: null });
         });
         return out;
     }

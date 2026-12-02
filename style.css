@@ -5695,3 +5695,15 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #doseBody .dc-tbr .fr { white-space: nowrap; min-width: 40px; }
 #doseBody .dc-tbh span { white-space: nowrap; }
 #doseBody .dc-tbr .fr { text-align: center; }
+/* v1013 صفوف الجدول: بطاقات قابلة للطي */
+#doseBody .dc-tbc { border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); padding: 10px; margin: 8px 0; display: grid; gap: 10px; }
+#doseBody .dc-tbc:not(.open) { grid-template-columns: 1fr auto; align-items: center; padding: 6px; }
+#doseBody .dc-tbs { display: grid; gap: 2px; text-align: start; background: none; border: 0; font: inherit; min-height: 48px; padding: 4px 8px; cursor: pointer; }
+#doseBody .dc-tbs span { color: var(--ds-text-mute); }
+#doseBody .dc-tbs.nr span { color: var(--ds-danger); }
+#doseBody .dc-tbl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+#doseBody .dc-tbl > span { color: var(--ds-text-mute); }
+#doseBody .dc-nu { display: flex; align-items: center; gap: 6px; }
+#doseBody .dc-nu .dc-in.v { width: 80px; flex: 0 0 80px; text-align: center; }
+#doseBody .dc-nu .dc-in.fu, #doseBody .dc-nu .dc-in.tu { width: 96px; flex: 0 0 96px; }
+#doseBody .dc-ukg { color: var(--ds-text-mute); white-space: nowrap; }

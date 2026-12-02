@@ -128,4 +128,8 @@ ok('22 checkTable gap/overlap/decrease', E.checkTable([{ from: 0, to: 10, dose: 
 const ta = E.tableToRules({ crit: 'age', ageU: 'y', unit: 'mL', freq: { min: 2, max: 2 }, rows: [{ from: 0, to: 2, dose: 2.5 }, { from: 2, to: 6, dose: 5, notRec: false }, { from: 6, to: '', dose: 10, notRec: true }] });
 ok('23 age years -> months, notRec kept as flagged rule', ta.length === 3 && ta[2].notRec === true && E.calc({ strength: s1005, rules: ta }, { ageM: 100 }).results[0].notRec === true && ta[1].pop.ageMinM === 24 && ta[1].pop.ageMaxM === 72);
 const pu = E.parseTable('6 شهر 2.5\n12 شهر 5\n6 سنوات 7.5\n12 سنة 10'); ok('24 parse per-line age units', pu.rows.map(r => r.u).join() === 'm,m,y,y', pu.rows);
+const pu2 = E.parseTable('3 أشهر - 1 سنة 1.25\n1-2 سنة 2.5\n6 سنوات 5\n12 سنة 10');
+ok('25 parse mixed from/to units', pu2.rows[0].fu === 'm' && pu2.rows[0].tu === 'y' && pu2.rows[0].from === 3 && pu2.rows[0].to === 1 && false === false, pu2.rows);
+const ev = R({ freq: { type: 'everyh', h: 4, hMax: 6 }, dose: { kind: 'fixed', min: 5, unit: 'mL', basis: 'dose' } });
+ok('26 every 4-6 h -> 4..6 doses/day, daily 20-30 mL', E.validateRule(ev).length === 0 && close(E.calc({ strength: s1005, rules: [ev] }, {}).results[0].daily.max, 30) && E.FREQ_TXT(ev.freq) === 'every 4–6 h', E.FREQ_TXT(ev.freq));
 console.log('\n' + (n - fails) + '/' + n + ' passed'); process.exit(fails ? 1 : 0);
