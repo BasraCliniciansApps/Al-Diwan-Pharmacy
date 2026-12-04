@@ -33,7 +33,7 @@ function spAutoRows() {
     if (sp.short > 0 && sgBlock(p)) { sgClampNote(p, sp.short); sp.short = 0; }   // مادة مجرودة: تتوقف الكمية عند المتوفر
 }
 // سجل البدائل: مجموعات يربطها الصيدلاني يدوياً (p.subGid). عند إضافة مادة يُسأل البائع إن وُجد بديل بالمجموعة ينتهي أبكر
-const SP_ALT_GAP_DAYS = 30;
+const SP_ALT_GAP_DAYS = 1;   // أي بديل ينتهي أبكر ولو بيوم واحد
 const spAltAsked = new Set();   // لا يُسأل عن المادة نفسها مرتين في الفاتورة الواحدة
 function spStrSig(p) {   // بصمة التركيز (تستعملها شاشة الاقتراحات في مركز البيانات)
     const m = `${p.activeIngredient || ''} ${p.name || ''} ${p.meta || ''} ${p.details || ''}`.toLowerCase().match(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ml|iu|%|ملغم|ملغ|مغم|مل|غم)(?![a-z])/g) || [];
