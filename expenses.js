@@ -11,7 +11,7 @@ const exNum = v => parseFloat(String(v || '').replace(/[,،\s]/g, '')) || 0;
 function exCats() {
     let c = []; try { c = JSON.parse(lsGet(EX_CATS_LS)) || []; } catch (e) { c = []; }
     if (!c.length) c = EX_DEF_CATS.slice();
-    exAll.forEach(e => { if (e.cat && !c.includes(e.cat)) c.push(e.cat); });
+    exAll.forEach(e => { if (!e.del && e.cat && !c.includes(e.cat)) c.push(e.cat); });
     return c;
 }
 function exCatsSave(c) { lsSet(EX_CATS_LS, JSON.stringify(c)); }
@@ -82,7 +82,7 @@ function exCalc(r) {
         });
         days.set(b.date, d);
     });
-    const exps = exAll.filter(e => exInRange(e.date, r)); let expTot = 0; const cats = new Map();
+    const exps = exAll.filter(e => !e.del && exInRange(e.date, r)); let expTot = 0; const cats = new Map();
     exps.forEach(e => { const a = Number(e.amount) || 0; expTot += a; cats.set(e.cat || 'أخرى', (cats.get(e.cat || 'أخرى') || 0) + a); const d = days.get(e.date) || { sales: 0, profit: 0, exp: 0 }; d.exp += a; days.set(e.date, d); });
     const gross = costRev - cost;
     return { n, sales, cost, gross, noCost, expTot, net: gross - expTot, cats: [...cats.entries()].sort((a, b) => b[1] - a[1]), days: [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])), exps };
@@ -164,7 +164,7 @@ function exRender() {
 
 // ---------- إضافة وتعديل وحذف ----------
 async function exEdit(id) {
-    const cur = id ? exAll.find(e => e.id === id) : null, cats = exCats();
+    const cur = id ? exAll.find(e => e.id === id && !e.del) : null, cats = exCats();
     const r = await Swal.fire({
         title: cur ? 'تعديل مصروف' : 'مصروف جديد', showCancelButton: true, showDenyButton: !!cur, confirmButtonText: 'حفظ', denyButtonText: 'حذف', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f766e', denyButtonColor: '#b91c1c',
         html: `<div class="sw-form"><label>التاريخ<input id="exD" type="date" class="swal2-input" value="${escapeHtml(cur ? cur.date : (exMode === 'day' ? exVal : todayLocalISO()))}"></label>
@@ -197,11 +197,17 @@ async function exEdit(id) {
     if (exOpenFlag) exRender();
 }
 async function exDel(id) {
-    const cur = exAll.find(e => e.id === id); if (!cur) return;
+    const cur = exAll.find(e => e.id === id && !e.del); if (!cur) return;
     const c = await Swal.fire({ icon: 'warning', title: 'حذف المصروف؟', html: `${escapeHtml(cur.cat || '')} — <b>${fmtNum(cur.amount)} د.ع</b><br>لا يمكن التراجع عن الحذف.`, showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'نعم، احذف', cancelButtonText: 'إلغاء', reverseButtons: true });
     if (!c.isConfirmed) return;
     const h = Prog.start('حذف المصروف', { text: 'جارٍ الحذف...' });
-    try { exAll = exAll.filter(e => e.id !== id); exStore(); if (exOpenFlag) exRender(); if (cloudReady()) await fsWrite(db.collection('pharmacy_expenses').doc(id).delete()); h.ok('تم الحذف'); } catch (e) { h.fail('تعذر الحذف من السحابة', e.message || String(e)); }
+    // حذف ناعم (علامة del) بدل المحو: المحو كان يعيد المصروف من السحابة عند فشل الحذف، ولا تعرف الأجهزة الأخرى بحذفه أبداً
+    try {
+        const t = { ...cur, del: true, upd: new Date().toISOString() };
+        exAll = exAll.filter(e => e.id !== id); exAll.push(t); exStore(); if (exOpenFlag) exRender();
+        if (cloudReady()) await fsSet(db.collection('pharmacy_expenses').doc(id), t);
+        h.ok('تم الحذف');
+    } catch (e) { lsSet('diwanNeedsPush', '1'); h.fail('حُذف على هذا الجهاز وتعذر رفع الحذف', 'سيُعاد رفعه تلقائياً. ' + (e.message || '')); }
     if (exOpenFlag) exRender();
 }
 async function exCatsManage() {
@@ -215,7 +221,7 @@ async function exCatsManage() {
     if (r.isDenied) {
         const p = await Swal.fire({ title: 'اختر التصنيف للحذف', input: 'select', inputOptions: Object.fromEntries(cats.map((c, i) => [i, c])), showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#b91c1c' });
         if (p.isConfirmed) {
-            const name = cats[+p.value], used = exAll.filter(e => e.cat === name).length;
+            const name = cats[+p.value], used = exAll.filter(e => !e.del && e.cat === name).length;
             const c = await Swal.fire({ icon: 'warning', title: 'حذف التصنيف؟', text: used ? `«${name}» مستخدم في ${used} مصروف؛ تبقى هذه المصروفات كما هي.` : `سيُحذف التصنيف «${name}».`, showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'نعم، احذف', cancelButtonText: 'إلغاء', reverseButtons: true });
             if (c.isConfirmed) { const left = cats.filter(x => x !== name); exCatsSave(left.length ? left : EX_DEF_CATS.slice()); }
         }
@@ -332,6 +338,8 @@ function sdHtml() {
 // ============================================================================
 let ndmF = 'order', ndmShow = 60, ndmQ = '';
 const ndmMed = a => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+// الطلبات قيد الانتظار فقط (أحدث من مدة الحجز): طلب قديم لم يُؤشَّر مستلماً كان يُحتسب «واصلاً» للأبد فيُخفي النقص
+const ndOpenOrders = () => (typeof ndOrders === 'function' ? ndOrders() : []).filter(o => o.status !== 'received' && ndAgo(o.at || o.date) < ND_HOLD_DAYS);
 const ndmDays = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
 function ndmAuto() {   // مدة التوريد ودورة الطلب من سجلات المخزن نفسها (يوم الإدخال هو يوم الاستلام): بلا إدخال يدوي
     const recs = (typeof puAll !== 'undefined' ? puAll : []).filter(r => r && !r.cancelled && !r.gift && !r.stmt && (r.items || []).length), day = r => String(r.createdTs || r.date || '').slice(0, 10);
@@ -428,7 +436,7 @@ function ndmCalc() {
         });
     });
     const miss = new Map(); try { (fmAll.length ? fmAll : fmLocal()).forEach(r => { const d = String(r.date || ''), mp = typeof fmCanon === 'function' ? fmCanon(r).pid : r.pid; if (mp && d >= from && d <= today) { let m = miss.get(mp); if (!m) { m = new Map(); miss.set(mp, m); } m.set(d, (m.get(d) || 0) + Math.max(1, parseInt(r.qty) || 1)); } }); } catch (e) { /* تجاهل */ }
-    const onOrd = new Map(); try { if (typeof ndOrders === 'function') ndOrders().filter(o => o.status !== 'received').forEach(o => (o.items || []).forEach(x => onOrd.set(x.pid, (onOrd.get(x.pid) || 0) + (parseFloat(x.qty) || 0)))); } catch (e) { /* تجاهل */ }
+    const onOrd = new Map(); try { if (typeof ndOrders === 'function') ndOpenOrders().forEach(o => (o.items || []).forEach(x => onOrd.set(x.pid, (onOrd.get(x.pid) || 0) + (parseFloat(x.qty) || 0)))); } catch (e) { /* تجاهل */ }
     // فئات ABC بحسب الإيراد
     const abc = new Map(); let cum = 0; [...rev.entries()].sort((a, b) => b[1] - a[1]).forEach(([pid, v]) => { const before = cum / (totRev || 1); cum += v; abc.set(pid, before < 0.8 ? 'A' : before < 0.95 ? 'B' : 'C'); });
     const rows = [], manM = ndwManualMap(), pids = new Set([...sales.keys(), ...miss.keys()]), zAll = ndZeroLoad();
@@ -576,7 +584,7 @@ function ndwCalc() {
         }));
         ev.forEach((m, pid) => { m.forEach((v, d) => { if (!(v > 0)) m.delete(d); }); if (!m.size) ev.delete(pid); });
     } catch (e) { /* تجاهل */ }
-    const onOrd = new Map(); try { if (typeof ndOrders === 'function') ndOrders().filter(o => o.status !== 'received').forEach(o => (o.items || []).forEach(x => onOrd.set(x.pid, (onOrd.get(x.pid) || 0) + (parseFloat(x.qty) || 0)))); } catch (e) { /* تجاهل */ }
+    const onOrd = new Map(); try { if (typeof ndOrders === 'function') ndOpenOrders().forEach(o => (o.items || []).forEach(x => onOrd.set(x.pid, (onOrd.get(x.pid) || 0) + (parseFloat(x.qty) || 0)))); } catch (e) { /* تجاهل */ }
     const rows = [], man = ndwManualMap(), sMap = new Map(), abcM = ndAbcMap(), zAll = ndZeroLoad(), obAll = ndOpenLoad();
     try { ndmCalc().rows.forEach(r => sMap.set(r.p.id, r)); } catch (e) { /* تجاهل */ }
     ev.forEach((m, pid) => {

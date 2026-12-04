@@ -139,9 +139,23 @@ function lgSumCalc(year, D) {
 const LG_SUMV = [['unrec', 'عمود غير مقطوع'], ['xfer', 'عمود مرسل'], ['exp', 'عمود تالف'], ['bonus', 'عمود بونص'], ['res', 'جدول نتائج السنة والحكم'], ['act', 'جدول الربح الفعلي من الفواتير']];
 function lgSumView(k) { try { const o = JSON.parse(lsGet('diwanSumView') || '{}') || {}; return o[k] !== false; } catch (e) { return true; } }
 function lgSumViewSet(k, on) { let o = {}; try { o = JSON.parse(lsGet('diwanSumView') || '{}') || {}; } catch (e) { /* تجاهل */ } o[k] = !!on; lsSet('diwanSumView', JSON.stringify(o)); lgRenderSum(true); }
+// فواتير السنة كلها يجب أن تكون محمّلة، وإلا يظهر «الربح الفعلي» أقل من حقيقته (الافتراضي آخر 300 فاتورة فقط)
+let lgSumLoading = '';
+async function lgSumLoad(year) {
+    if (!(year >= 2000 && year <= 2100) || typeof invEnsureSince !== 'function') return;
+    const fr = year + '-01-01';
+    if (window.__exInvFrom && window.__exInvFrom <= fr && Date.now() - (window.__exInvAt || 0) < 30 * 60000) return;
+    if (lgSumLoading === fr) return; lgSumLoading = fr;
+    const h = Prog.start('تحميل فواتير السنة', { text: 'لحساب الربح الفعلي...' });
+    try { await invEnsureSince(fr); window.__exInvFrom = fr; window.__exInvAt = Date.now(); h.ok('تم'); }
+    catch (e) { h.fail('تعذر تحميل فواتير السنة', 'الربح الفعلي المعروض قد يكون ناقصاً'); }
+    lgSumLoading = '';
+    if ($b('lgsBody') && (parseInt($b('lgsYear').value) || 0) === year) lgRenderSum(true);
+}
 function lgRenderSum(keepInputs) {
     if (!$b('lgsBody')) return;
     const year = parseInt($b('lgsYear').value) || new Date().getFullYear(), D = lgSumData(year), C = lgSumCalc(year, D), f = lgFin(), y = C.y;
+    if (String(year).length === 4) lgSumLoad(year);
     const sb = D.sales, profB = D.T('profitB'), revB = [...sb.by.values()].reduce((s, e) => s + e.rev, 0);
     const arrow = n => n > 0 ? '▲' : n < 0 ? '▼' : '■', col = n => n > 0 ? '#047857' : n < 0 ? '#b91c1c' : '#64748b';
     const inp = (id, label, val, ph, onch) => `<label class="pu-mfield"><span>${label}</span><input type="number" id="${id}" inputmode="decimal" value="${val === undefined || val === '' ? '' : val}" placeholder="${ph || ''}" onchange="${onch}"></label>`;

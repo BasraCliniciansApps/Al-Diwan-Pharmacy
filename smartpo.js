@@ -3,7 +3,7 @@
 // معدل البيع من فواتير آخر N أسبوع (علبة؛ والأجزاء تُحسب كسراً من العلبة).
 // ============================================================================
 const SPO_LS = 'diwanPoSmart';
-let spoLoadedKey = '', spoBusy = false;
+let spoLoadedKey = '', spoBusy = false, spoFailAt = 0;   // spoFailAt: آخر فشل تحميل (إعادة المحاولة بعد دقيقة)
 function spoCfg() { let c = {}; try { c = JSON.parse(lsGet(SPO_LS)) || {}; } catch (e) { c = {}; } return { on: c.on !== false, weeks: [2, 4, 8, 12].includes(c.weeks) ? c.weeks : 4, cover: [7, 14, 21, 30].includes(c.cover) ? c.cover : 14 }; }
 function spoSave(c) { lsSet(SPO_LS, JSON.stringify(c)); }
 function spoFrom(c) { const d = new Date(Date.now() - c.weeks * 7 * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -57,8 +57,9 @@ function spoDecorate(c) {
 }
 function spoSet(k, v) { const c = spoCfg(); c[k] = v; spoSave(c); poState = {}; renderPO(); }
 async function spoEnsure(c) {   // الفواتير الافتراضية 300 فقط: نحمّل كل فواتير الفترة مرة واحدة
-    const from = spoFrom(c); if (spoBusy || spoLoadedKey === from + '|' + todayLocalISO()) return; spoBusy = true;
+    const from = spoFrom(c); if (spoBusy || spoLoadedKey === from + '|' + todayLocalISO() || Date.now() - spoFailAt < 60000) return; spoBusy = true;
     const h = Prog.start('تحميل مبيعات الفترة', { text: 'لحساب الاقتراح الذكي...' });
-    try { await invEnsureSince(from); spoLoadedKey = from + '|' + todayLocalISO(); h.ok('تم'); poState = {}; if (currentBillTab === 'po') renderPO(); } catch (e) { h.fail('تعذر التحميل', e.message || String(e)); spoLoadedKey = from + '|' + todayLocalISO(); }
+    try { await invEnsureSince(from); spoLoadedKey = from + '|' + todayLocalISO(); spoFailAt = 0; h.ok('تم'); poState = {}; if (currentBillTab === 'po') renderPO(); }
+    catch (e) { spoFailAt = Date.now(); h.fail('تعذر تحميل المبيعات', 'الاقتراح الآن بحسب فواتير الجهاز فقط وقد يكون أقل من الحاجة. ستُعاد المحاولة تلقائياً.'); }
     spoBusy = false;
 }

@@ -257,8 +257,9 @@ async function fuSave0() {
         if (!old && p && d.deduct !== false && fuStockOk() && (rec.qty > 0 || rec.loose > 0)) {   // خصم من المخزن
             if (rec.qty > fuInt(p.qty)) { const c = await Swal.fire({ icon: 'warning', title: 'الكمية أكبر من المتوفر', text: `المتوفر ${fmtNum(fuInt(p.qty))} علبة. متابعة وجعل الرصيد سالباً؟`, showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'رجوع', confirmButtonColor: '#0f1c38' }); if (!c.isConfirmed) return; }
             if (rec.loose > fuInt(p.loose)) return fuWarn('الأجزاء المتوفرة غير كافية');
-            if (!(await fuStock(rec, -1))) return;
-            rec.stockOut = true;
+            // السجل يُحفظ محلياً أولاً ثم يُخصم المخزن: انقطاع التطبيق بينهما لا يترك خصماً بلا سجل
+            rec.stockOut = true; rec.cyc = 0; await fuPut(rec);
+            if (!(await fuStock(rec, -1))) { await fuRemove(rec.id); return; }
         }
     }
     const h = Prog.start('حفظ المتابعة', { text: 'جارٍ الحفظ...' });
@@ -271,8 +272,11 @@ async function fuStock(rec, sign) {   // sign=-1 خصم، +1 إعادة
     if (!writesAllowed()) return false;
     const q = fuInt(rec.qty) * sign, l = fuInt(rec.loose) * sign, from = { qty: p.qty, loose: p.loose };
     p.qty = fuInt(p.qty) + q; p.loose = fuInt(p.loose) + l;
-    const ok = await saveProductsDelta([{ p, dq: q, dl: l }], { key: 'fu:' + rec.id + ':' + (sign < 0 ? 'out' : 'in') + ':' + Date.now().toString(36), kind: sign < 0 ? 'loan' : 'loan-return', inv: rec.id, no: rec.person || '' });
+    // مفتاح ثابت لكل دورة (خصم/إعادة): تكرار الضغط أو إعادة المحاولة بعد انقطاع لا يخصم ولا يضيف مرتين
+    const op = { key: 'fu:' + rec.id + ':' + (sign < 0 ? 'out' : 'in') + ':' + (rec.cyc || 0), kind: sign < 0 ? 'loan' : 'loan-return', inv: rec.id, no: rec.person || '' };
+    const ok = await saveProductsDelta([{ p, dq: q, dl: l }], op);
     if (!ok) { p.qty = from.qty; p.loose = from.loose; return false; }
+    if (op.already) { try { renderAll(); } catch (e) { /* تجاهل */ } return true; }   // سُجّلت سابقاً: لا تغيير جديد
     try { logAction('qty', p, [{ f: (sign < 0 ? 'مادة مأخوذة للتبديل: ' : 'إعادة مادة مأخوذة: ') + (rec.person || ''), from: String(fuInt(from.qty)), to: String(fuInt(p.qty)) }]); } catch (e) { /* تجاهل */ }
     return true;
 }
@@ -308,8 +312,8 @@ async function fuAct(id, a) {
     if (a === 'received') return save({ ...r, status: 'received', doneAt: today });
     if (a === 'failed') { if (!(await sure('تسجيل أنه لم يُوفِ؟', `ستُسجَّل على المندوب <b>${fuEsc(r.rep)}</b> كوعد لم يتحقق.`, 'نعم، لم يُوفِ', true))) return; return save({ ...r, status: 'failed', doneAt: today }); }
     if (a === 'reopen') {
-        if (r.type === 'loan' && r.stockOut && (r.status === 'returned') ) { if (!(await sure('إعادة فتح المادة؟', 'ستُخصم الكمية من المخزن مرة أخرى.', 'إعادة الفتح'))) return; if (!(await fuStock(r, -1))) return; }
-        const n = { ...r, status: r.type === 'promise' ? (r.pulledAt ? 'wait_bonus' : 'wait_pull') : 'open' }; delete n.doneAt; delete n.settle; return save(n);
+        if (r.type === 'loan' && r.stockOut && (r.status === 'returned') ) { if (!(await sure('إعادة فتح المادة؟', 'ستُخصم الكمية من المخزن مرة أخرى.', 'إعادة الفتح'))) return; if (!(await fuStock({ ...r, cyc: (r.cyc || 0) + 1 }, -1))) return; }
+        const n = { ...r, status: r.type === 'promise' ? (r.pulledAt ? 'wait_bonus' : 'wait_pull') : 'open' }; if (r.type === 'loan' && r.stockOut && r.status === 'returned') n.cyc = (r.cyc || 0) + 1; delete n.doneAt; delete n.settle; return save(n);
     }
     if (a === 'returned') {
         if (!(await sure('تأكيد إعادة المادة؟', r.stockOut ? 'ستُضاف الكمية إلى المخزن.' : 'لن تتغير كمية المخزن (لم تُخصم عند التسجيل).', 'تأكيد الإعادة'))) return;
