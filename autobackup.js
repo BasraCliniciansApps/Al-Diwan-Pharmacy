@@ -24,6 +24,11 @@
         running = true;
         const s = slot();
         try {
+            // النسخة التلقائية قد تعمل قبل اكتمال تحميل الوارد/السجل/الفواتير (30 ثانية بعد الفتح): نكمل التحميل المحلي أولاً كي لا تُكتب نسخة ناقصة
+            try { await window.bigReady; } catch (e) { /* تجاهل */ }
+            try { if (typeof puLoad === 'function' && !(puAll || []).length) await puLoad(); } catch (e) { /* تجاهل */ }
+            try { if (typeof lgLoad === 'function' && !(lgAll || []).length) await lgLoad(); } catch (e) { /* تجاهل */ }
+            try { if (typeof invDbLoad === 'function') await invDbLoad(); } catch (e) { /* تجاهل */ }
             let data; try { data = typeof buildFullBackup === 'function' ? buildFullBackup() : buildBackupObject(); } catch (e) { data = buildBackupObject(); }
             const text = JSON.stringify(data);
             let where = '', err = '';
@@ -31,7 +36,7 @@
             if (!where) where = 'داخل التطبيق';
             await idb('readwrite', st => st.put(text, s)).catch(() => { if (where === 'داخل التطبيق') throw new Error('تعذر الحفظ'); });   // نسخة داخلية دائماً بجانب المستندات
             const all = infoAll(), c = data.counts || {};
-            all[s] = { ts: Date.now(), day: dayKey(), where, err, bytes: text.length, n: c.products || products.length, reason };
+            all[s] = { ts: Date.now(), day: dayKey(), where, err, bytes: text.length, n: c.products || products.length, pu: c.purchases || 0, inv: c.invoices || 0, lg: c.ledger || 0, reason };
             localStorage.setItem(KEY, JSON.stringify(all));
             window.__abDirty = 0; running = false; render(); return true;
         } catch (e) {
@@ -39,7 +44,7 @@
             running = false; render(); return false;
         }
     }
-    const line = (s, i) => 'النسخة ' + s + ': ' + (i && i.ts ? fmtDateTime(i.ts) + ' — ' + (i.n || 0) + ' صنف — ' + (i.where || '') + (i.err ? ' (' + i.err + ')' : '') : 'لا توجد بعد');
+    const line = (s, i) => 'النسخة ' + s + ': ' + (i && i.ts ? fmtDateTime(i.ts) + ' — ' + (i.n || 0) + ' صنف' + (i.pu !== undefined ? ' • ' + i.pu + ' وارد • ' + i.inv + ' فاتورة' : '') + ' — ' + (i.where || '') + (i.err ? ' (' + i.err + ')' : '') : 'لا توجد بعد');
     function render() {
         const el = document.getElementById('abInfo'), sw = document.getElementById('abOn'); if (sw) sw.checked = on();
         if (!el) return; const a = infoAll();

@@ -4806,7 +4806,7 @@ async function trashPut(kind, rec) {
         const entry = { id, kind, data: JSON.parse(JSON.stringify(rec)), deletedAt: new Date().toISOString(), deletedBy: actorName() };
         const local = lsJson(LS_TRASH, []).filter(x => x && x.id !== id);
         local.unshift(entry);
-        lsPut(LS_TRASH, local.slice(0, 300));
+        lsPut(LS_TRASH, local.slice(0, 1000));
         if (cloudReady()) { try { await fsSet(db.collection('pharmacy_trash').doc(id), entry); } catch (e) { console.warn('Trash cloud write failed (محفوظ محلياً):', e && e.message); } }
     } catch (e) { console.warn('trashPut', e); }
 }
@@ -4814,7 +4814,7 @@ async function moveToTrash(p) {
     const entry = { id: p.id, product: JSON.parse(JSON.stringify(p)), deletedAt: new Date().toISOString(), deletedBy: actorName() };
     const local = lsJson(LS_TRASH, []).filter(x => x && x.id !== p.id);
     local.unshift(entry);
-    lsPut(LS_TRASH, local.slice(0, 300));
+    lsPut(LS_TRASH, local.slice(0, 1000));
     if (cloudReady()) {
         try { await fsSet(db.collection('pharmacy_trash').doc(String(p.id)), entry); }
         catch (e) { console.warn('Trash cloud write failed (محفوظ محلياً):', e && e.message); }
@@ -5032,6 +5032,8 @@ async function createCloudBackup(force) {
     try {
         // إضافات السحابة (مستخدمون/مصروفات/متابعات/حركات…) تُقرأ إن لم تكن حديثة (أقل من يوم)، ليحملها كل نسخة سحابية لا التصدير اليدوي فقط
         try { if (typeof bkCloudExtras === 'function' && (!window.__bkCloud || Date.now() - Date.parse(window.__bkCloud.at || 0) > 864e5)) await bkCloudExtras(); } catch (e) { /* تجاهل */ }
+        // الوارد والسجل والفواتير تُحمَّل بعد فتح التطبيق: نكمل تحميلها المحلي أولاً كي لا تُكتب نسخة سحابية ناقصة تحلّ محل نسخة سليمة أقدم
+        try { if (userRole === 'owner') { if (typeof puLoad === 'function' && !(puAll || []).length) await puLoad(); if (typeof lgLoad === 'function' && !(lgAll || []).length) await lgLoad(); if (typeof invDbLoad === 'function') await invDbLoad(); } } catch (e) { /* تجاهل */ }
         const json = typeof buildFullBackup === 'function' ? JSON.stringify(buildFullBackup()) : JSON.stringify(buildBackupObject());
         const meta = { id, at: new Date().toISOString(), count: products.length, by: actorName(), size: json.length };
         let oldMain = null; try { const od = await col.doc(id).get(); if (od.exists) oldMain = od.data(); } catch (e) { /* تجاهل */ }

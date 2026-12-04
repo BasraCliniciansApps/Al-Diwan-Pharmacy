@@ -21,7 +21,7 @@ async function bkRefresh0() {   // نقرأ أحدث نسخة من السحاب�
     try { await bkCloudExtras(); } catch (e) { /* تجاهل */ }
 }
 // ---- النسخة v3: ما كان خارج النسخة (محلي + مستندات سحابية) ----
-const BK_LOCAL_KEYS = ['diwanExpenses', 'diwanExpCats', 'diwanFollowups', 'diwanFuDays', 'diwanCountLists', 'diwanMissed', 'diwanMissedAlias', 'diwanNeedState', 'diwanNeedOrders', 'diwanNeedNo', 'diwanTaxCustom', 'diwanTaxRv', 'diwanQuick', 'diwanPoSmart', 'diwanLabelCfg', 'diwanLblSeq', 'diwanPuWindow', 'diwanIssuing', 'diwanIssuingQ'];
+const BK_LOCAL_KEYS = ['diwanExpenses', 'diwanExpCats', 'diwanFollowups', 'diwanFuDays', 'diwanCountLists', 'diwanMissed', 'diwanMissedAlias', 'diwanNeedState', 'diwanNeedOrders', 'diwanNeedNo', 'diwanTaxCustom', 'diwanTaxRv', 'diwanQuick', 'diwanPoSmart', 'diwanLabelCfg', 'diwanLblSeq', 'diwanPuWindow', 'diwanIssuing', 'diwanIssuingQ', 'diwanNdwManual', 'diwanNdOpen', 'diwanNdZero', 'diwanNdwSet', 'diwanNdwSup', 'diwanNdwPer', 'diwanCapPct', 'diwanOverDays', 'diwanNdCounted', 'diwanMissedTrials', 'diwanLinkAuto', 'diwanRetDays', 'diwanDeadDays', 'diwanTrashDays', 'diwanSubRej', 'diwanSumView', 'diwanLgOpts', 'diwanDocData'];
 const BK_REC_KEYS = { diwanExpenses: 'upd', diwanFollowups: 'upd', diwanCountLists: 'upd', diwanMissed: 'upd' };   // قوائم سجلات تُدمج بالمعرّف والأحدث
 function bkHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + str.length; }
 function bkLocalExtras() {   // نصوص خام كما هي في التخزين المحلي

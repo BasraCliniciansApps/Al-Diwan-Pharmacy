@@ -122,7 +122,7 @@ function shSummary(p) {
         if (p.id === 'maint') return { s: 'المادة الفعالة · المكرر · النواقص · قواعد التصنيف' };
         if (p.id === 'exp') return { s: 'من فواتير الوارد المؤجَّلة' };
         if (p.id === 'cloud') return { s: 'نسخ المخزن المحفوظة على السحابة' };
-        if (p.id === 'trash') return { s: 'الأصناف المحذوفة خلال 30 يوماً' };
+        if (p.id === 'trash') return { s: 'المحذوفات (أصناف ووارد وفواتير وسجلات) خلال ' + fmtNum(typeof trashDays === 'function' ? trashDays() : 30) + ' يوماً' };
         if (p.id === 'scanner') { const c = typeof scCfg === 'function' ? scCfg() : null; return { s: c ? (c.on ? 'مشغّل · ' : 'متوقف · ') + (c.mode === 'safe' ? 'خصم محمي' : 'خصم كامل') : '' }; }
         if (p.id === 'ai') return { s: 'محرك القراءة · المفتاح · اختبار الاتصال' };
         if (p.id === 'docset') return { s: 'الرابط · الأسعار والعدد · طلبات الأطباء' };
