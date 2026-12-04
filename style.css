@@ -5749,3 +5749,12 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #trashScr .sec-acts { display: flex; gap: 6px; flex: 0 0 auto; }
 .trash-days { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .trash-days input { width: 90px; height: var(--ds-field-h); text-align: center; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); }
+
+/* v1020: تنبيه البديل المطابق الأقرب انتهاءً في نافذة البيع */
+.sp-alt { border: 1px solid var(--ds-warning-text); border-radius: var(--ds-r-md); background: var(--ds-gold-soft); padding: 8px 10px; display: grid; gap: 6px; }
+.sp-alt-t { font-size: var(--ds-fs-sm); font-weight: 800; color: var(--ds-warning-text); }
+.sp-alt-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n n" "d g"; align-items: center; gap: 4px 8px; }
+.sp-alt-r + .sp-alt-r { border-top: 1px solid var(--ds-border-soft); padding-top: 6px; }
+.sp-alt-n { grid-area: n; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ds-text); }
+.sp-alt-d { grid-area: d; font-size: var(--ds-fs-sm); color: var(--ds-warning-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-alt-go { grid-area: g; min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--ds-r-md); background: var(--ds-navy); color: var(--ds-surface); font-weight: 800; white-space: nowrap; }
