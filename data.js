@@ -2491,7 +2491,7 @@ async function saveFormProduct() {
     renderAll();
     try { document.dispatchEvent(new CustomEvent('diwan:product', { detail: { id: obj.id } })); } catch (e) { /* تجاهل */ }   // إشعار لحظي لكل الشاشات المفتوحة
 
-    const success = await saveSingleProductToCloud(obj);
+    const success = oldProduct ? await saveFormEdit(obj, oldProduct) : await saveSingleProductToCloud(obj);
     if (typeof onProductSaved === 'function') onProductSaved(obj);
     if (success) {
         logAction(oldProduct ? 'edit' : 'add', obj, oldProduct ? diffProduct(oldProduct, obj) : []);
@@ -2504,6 +2504,23 @@ async function saveFormProduct() {
             timer: 2000
         });
     }
+}
+// حفظ تعديل مادة من النموذج بلا مسح لأي كمية: الحقول العامة وحدها إن لم يتغيّر شيء من حقول المخزون، وإلا الفرق (+/-) عن النسخة التي فتحها النموذج
+async function saveFormEdit(obj, old) {
+    try {
+        if ((window.LAN && LAN.active()) || !(userRole === 'owner' || can('stockEdit'))) return saveSingleProductToCloud(obj);   // مسارات خاصة: تبقى كما كانت
+        const nz = v => (v === undefined || v === null || v === '') ? 0 : v, bl = p => JSON.stringify(getBatches(p).map(b => [b.e, parseInt(b.q) || 0, parseInt(b.l) || 0, +b.pr || 0]).sort());   // مقارنة بالمعنى لا بالشكل (null و0 و«غير موجود» سواء؛ الدفعات المشتقة من الكمية والتاريخ كالمخزّنة)
+        const diff = { qty: () => (parseInt(obj.qty) || 0) !== (parseInt(old.qty) || 0), loose: () => (parseInt(obj.loose) || 0) !== (parseInt(old.loose) || 0), counted: () => !!obj.counted !== !!old.counted, bt: () => bl(obj) !== bl(old), minQty: () => nz(obj.minQty) !== nz(old.minQty), expiryDate: () => false, expiryDates: () => JSON.stringify(getProductExpiryDates(obj)) !== JSON.stringify(getProductExpiryDates(old)), costPrice: () => nz(obj.costPrice) !== nz(old.costPrice), lastPurchase: () => JSON.stringify(obj.lastPurchase || null) !== JSON.stringify(old.lastPurchase || null), markupPct: () => nz(obj.markupPct) !== nz(old.markupPct) };
+        const chg = STOCK_FIELDS.filter(k => diff[k]());
+        if (!chg.length) return saveProductsPub([obj]);
+        const d = deltaFromSnap(obj, old), set = {};
+        if (chg.includes('minQty')) set.minQty = obj.minQty;
+        if (chg.includes('markupPct') && !costSplitOn) set.markupPct = obj.markupPct;
+        d.set = set;
+        if (obj.counted === true && old.counted !== true) d.mark = true;
+        if (chg.includes('bt')) d.btSet = true;
+        return saveProductsDelta([d]);
+    } catch (err) { console.warn('saveFormEdit:', err && err.message); return saveSingleProductToCloud(obj); }
 }
 // دالة الحذف المصححة
 function deleteItem(id) {
@@ -3262,7 +3279,7 @@ async function saveProductsBatch(list) {
 }
 
 // حفظ تعديلات الحقول العامة فقط (اسم، مادة فعالة، شركة، تصنيف، بدائل...): يكتب الحقول المتغيرة وحدها ولا يلمس رصيد المخزون، فلا يمحو بيع جهاز آخر
-async function saveProductsPub(list) { return saveProductsDelta((list || []).filter(Boolean).map(p => ({ p, dq: 0, dl: 0 }))); }
+async function saveProductsPub(list) { return saveProductsDelta((list || []).filter(Boolean).map(p => ({ p, dq: 0, dl: 0, pubOnly: true }))); }
 // حفظ تغييرات المخزون كـ«فروقات» (increment) بدل الأرقام النهائية، حتى لا يضيع تغيير جهاز بتغيير جهاز آخر
 function deltaFromSnap(p, s) {
     const d = { p, dq: (parseInt(p.qty) || 0) - (parseInt(s.qty) || 0), dl: (parseInt(p.loose) || 0) - (parseInt(s.loose) || 0) };
@@ -3290,7 +3307,7 @@ async function saveProductsDelta(entries, op) {
     try { if (window.WA && !window.__waImporting) WA.noteCount(entries); } catch (e) { /* تجاهل */ }   // وقت الجرد: لتجاهل مبيعات أقدم منه عند الاستيراد
     try { if (window.WA && WA.tapStock) WA.tapStock(entries, op); } catch (e) { /* تجاهل */ }   // سجل تبادل واتساب الموازي للسحابة
     if (window.LAN && LAN.active() && entries.some(e => e.dq || e.dl || (op0 && op0.key))) return LAN.captureStock(entries, op0);   // المزامنة عبر الحاسوب: تُرسل العملية للحاسوب بدل السحابة
-    entries.forEach(btPrepare);
+    entries.forEach(e => { if (!e.pubOnly) btPrepare(e); });   // تعديل الحقول العامة وحدها لا يمسّ الدفعات
     try { entries.forEach(e => partNorm(e.p)); } catch (e) { /* تجاهل */ }
     saveLocal();
     if (window.__waImporting && typeof recvOnly === 'function' && recvOnly()) {
@@ -3342,6 +3359,7 @@ async function saveProductsDelta(entries, op) {
                 }
                 else if (can('invList') && e.priceFields) { const pu = { inStock: pub.inStock }; ['price', 'pricing', 'markupPct', 'subPrice', 'subManual'].forEach(k => { if (pub[k] !== undefined) pu[k] = pub[k]; }); batch.update(db.collection('pharmacy_products').doc(String(e.p.id)), pu); }   // قوائم الجرد: الأسعار فقط
                 else batch.update(db.collection('pharmacy_products').doc(String(e.p.id)), { inStock: pub.inStock });   // البائع يحدّث حالة التوفر فقط
+                if (e.pubOnly) return;   // لا كتابة في مستندي المخزون والكلفة: الكميات والدفعات والأسعار الشرائية كما هي في السحابة
                 const ref = db.collection('pharmacy_stock').doc(String(e.p.id));
                 const cur = stockMap[String(e.p.id)];
                 if (cost && userRole === 'owner') batch.set(db.collection('pharmacy_cost').doc(String(e.p.id)), cost, { merge: true });
@@ -3360,6 +3378,7 @@ async function saveProductsDelta(entries, op) {
                 if (e.dl) u.loose = F.increment(e.dl);
                 if (e.mark && (can('stockEdit') || can('invList'))) u.counted = true;
                 if (e.unmark && can('stockEdit')) u.counted = false;
+                if (e.set && _priv) Object.keys(e.set).forEach(k => { const v = e.set[k]; u[k] = (v === undefined || v === null) ? F.delete() : v; });   // إعدادات عدّلها المستخدم صراحة (الحد الأدنى، نسبة الإضافة): تُكتب كما هي
                 if (!costSplitOn) { if (e.cost !== undefined) u.costPrice = e.cost; if (e.lastSet) u.lastPurchase = e.last; }
                 const _canBt = userRole === 'owner' || can('stockEdit') || can('invList');   // البائع تسمح له القواعد بتغيير qty/loose فقط، فلا نكتب الدفعات والتواريخ
                 if (e.btOut && _canBt) {
@@ -5356,6 +5375,7 @@ async function saveInventory() {
         icon: 'question', showCancelButton: true, confirmButtonText: 'نعم، طبّق', cancelButtonText: 'رجوع', confirmButtonColor: '#0f1c38'
     });
     if (!r.isConfirmed) return;
+    const snaps = new Map(changed.map(c => [c.p.id, JSON.parse(JSON.stringify(c.p))]));   // نسخة ما قبل التطبيق: يُحفظ الفرق عنها فلا تُمحى مبيعات الأجهزة الأخرى
     changed.forEach(c => {
         if (c.rt) { if (c.rt.on && c.rt.cnt > 1) { c.p.subCount = c.rt.cnt; c.p.subType = c.rt.type; c.p.subPrice = subPriceCalc(c.p.price, c.rt.cnt); } else { c.p.subCount = ''; c.p.subPrice = ''; } }
         c.oldBt = c.p.bt; c.oldDates = [c.p.expiryDates, c.p.expiryDate];
@@ -5363,7 +5383,8 @@ async function saveInventory() {
         if (invBt[c.p.id]) { const dk = btDateOnly(c.p); c.p.bt = btFromArr(invBt[c.p.id]); btApply(c.p, getBatches(c.p).concat(btDateRows(dk).filter(x => !getBatches(c.p).some(a => a.e === x.e)))); }   // لا نُسقط التواريخ التي بلا أعداد
     });
     const canMark = can('stockEdit'); if (canMark) { changed.forEach(c => { c.p.counted = true; }); same.forEach(p => { p.counted = true; }); }
-    const ok = await saveProductsBatch(changed.map(c => c.p).concat(same));
+    const ents = changed.map(c => { const d = deltaFromSnap(c.p, snaps.get(c.p.id)); if (canMark) d.mark = true; if (invBt[c.p.id]) d.btSet = true; if (c.rt) d.priceFields = true; return d; }).concat(same.map(p => ({ p, dq: 0, dl: 0, mark: canMark })));
+    const ok = await saveProductsDelta(ents);
     if (ok) {
         if (canMark && typeof puCoverLines === 'function') puCoverLines(changed.map(c => c.p.id).concat(same.map(p => p.id)));
         changed.forEach(c => logAction('qty', c.p, [{ f: 'الكمية (جرد)', from: c.fromLabel, to: stockLabel(c.p) }]));
