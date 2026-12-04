@@ -488,7 +488,7 @@ async function taxRvApply() {
     let addedSub = false;   // التصنيفات المختارة تنضاف لقوائم الأقسام إن لم تكن موجودة
     list.forEach(p => { const e = taxRv[p.id]; (e.x || []).forEach(c => { if (c[1] && !(deptSubs[c[0]] || []).includes(c[1])) { deptSubs[c[0]] = (deptSubs[c[0]] || []).concat(c[1]); if (!subCategories.includes(c[1])) subCategories.push(c[1]); addedSub = true; } }); });
     list.forEach(p => { const e = taxRv[p.id]; if (e.s && !(deptSubs[e.d] || []).includes(e.s)) { deptSubs[e.d] = (deptSubs[e.d] || []).concat(e.s); if (!subCategories.includes(e.s)) subCategories.push(e.s); addedSub = true; } });
-    if (addedSub) { try { await pushToCloud(true); } catch (e) { /* تجاهل */ } }
+    if (addedSub) { try { await pushToCloud(true); } catch (e) { lsSet('diwanNeedsPush', '1'); Swal.fire({ toast: true, position: 'bottom', icon: 'warning', title: 'حُفظت التصنيفات محلياً وتعذر رفع قوائم الأقسام؛ ستُرفع عند عودة الاتصال', showConfirmButton: false, timer: 3500 }); } }
     const olds = new Map();
     list.forEach(p => { const e = taxRv[p.id]; olds.set(p.id, { department: p.department, category: p.category, form: p.form, formOther: p.formOther, extraDepartments: p.extraDepartments, extraCategories: p.extraCategories }); p.department = e.d; if (e.s) p.category = e.s; { const xx = e.x || []; const ds = [...new Set(extrasOf(p.extraDepartments).concat(xx.map(c => c[0])))].filter(d => d !== p.department), cs = [...new Set(extrasOf(p.extraCategories).concat(xx.map(c => c[1])))].filter(c => c !== p.category); p.extraDepartments = ds; p.extraCategories = cs; } if (e.f) { p.form = e.f; } });
     const h = Prog.start('تطبيق التصنيف', { text: 'حفظ ' + fmtNum(list.length) + ' مادة...' });
