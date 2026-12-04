@@ -77,11 +77,14 @@ async function unApply() {
         if (!p) { h.fail('المادة غير موجودة'); return; }
         h.set(30, 'تطبيق الاسم على الفواتير...');
         const keys = new Set(sel.map(g => g.key)), names = new Set(sel.flatMap(g => Object.keys(g.names).map(unNorm))), recs = new Map();
-        sel.forEach(g => g.refs.forEach(([rec, i]) => { const l = rec.items[i]; l.name = p.name; l.pid = p.id; if (!l.company && p.brand) l.company = p.brand; l.uni = 1; recs.set(rec.id, rec); }));
+        // سطر أُضيفت كميته فعلاً لمادة أخرى: تغيير مادته يجعل الإلغاء اللاحق ينقص المخزن من مادة لم تستلمها، فيُترك كما هو (الضم من سجل الأدوية هو الطريق الصحيح له)
+        const other = pid => pid != null && pid !== '' && String(pid) !== String(p.id) && products.some(x => String(x.id) === String(pid));
+        let skipped = 0;
+        sel.forEach(g => g.refs.forEach(([rec, i]) => { const l = rec.items[i]; if (other(l.pid) && l.applied !== false) { skipped++; return; } l.name = p.name; l.pid = p.id; if (!l.company && p.brand) l.company = p.brand; l.uni = 1; recs.set(rec.id, rec); }));
         const led = [];
         lgAll.forEach(e => {
             let ch = false;
-            if (e.kind === 'ret') (e.items || []).forEach(it => { if (names.has(unNorm(it.name))) { it.name = p.name; it.pid = p.id; ch = true; } });
+            if (e.kind === 'ret') (e.items || []).forEach(it => { if (names.has(unNorm(it.name))) { if (e.stockOut && other(it.pid)) { skipped++; return; } it.name = p.name; it.pid = p.id; ch = true; } });
             else if (e.kind === 'bimp' && names.has(unNorm(e.name))) { e.name = p.name; e.pid = p.id; ch = true; }
             if (ch) { e.upd = new Date().toISOString(); led.push(e); }
         });
@@ -91,6 +94,6 @@ async function unApply() {
             for (let i = 0; i < jobs.length; i += 20) { await Promise.all(jobs.slice(i, i + 20).map(([c, x]) => fsSet(db.collection(c).doc(String(x.id)), JSON.parse(JSON.stringify(x))))); progTick(Math.min(i + 20, jobs.length), jobs.length, 'حُفظ ' + fmtNum(Math.min(i + 20, jobs.length)) + ' من ' + fmtNum(jobs.length)); }
         }
         unSel.clear(); renderAll(); lgRenderUnify(); h.ok('تم التوحيد');
-        Swal.fire({ icon: 'success', title: 'تم التوحيد', text: `${fmtNum(sel.length)} مادة ← «${p.name}» (${fmtNum(recs.size)} فاتورة)`, confirmButtonColor: '#0f1c38' });
-    } catch (e) { h.fail('تعذر التوحيد', e.message || String(e)); Swal.fire({ icon: 'error', title: 'تعذر التوحيد', text: e.message || String(e), confirmButtonColor: '#0f1c38' }); }
+        Swal.fire({ icon: skipped ? 'warning' : 'success', title: 'تم التوحيد', text: `${fmtNum(sel.length)} مادة ← «${p.name}» (${fmtNum(recs.size)} فاتورة)` + (skipped ? ` — تُرك ${fmtNum(skipped)} سطر مرتبط بمادة أخرى أُضيفت كميته لها، لتجنّب خطأ المخزن عند إلغائه. لدمج المادتين استخدم «ضم» من سجل الأدوية.` : ''), confirmButtonColor: '#0f1c38' });
+    } catch (e) { lsSet('diwanNeedsPush', '1'); h.fail('تعذر التوحيد', e.message || String(e)); Swal.fire({ icon: 'error', title: 'تعذر التوحيد', text: e.message || String(e), confirmButtonColor: '#0f1c38' }); }
 }

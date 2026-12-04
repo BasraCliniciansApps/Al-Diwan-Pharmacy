@@ -250,12 +250,16 @@ async function catMerge(s, d, quiet) {
         const bc = barcodesOf(d); barcodesOf(s).forEach(b => { if (!bc.includes(b)) bc.push(b); }); d.barcodes = bc; d.barcode = bc[0] || '';
         if (expAdd.length) { d.expiryDates = exp0.concat(expAdd).sort(); d.expiryDate = d.expiryDates[0] || ''; }
         const kw = new Set(String(d.keywords || '').split(/[,،\s]+/).filter(Boolean)); [s.name, s.keywords].forEach(t => String(t || '').split(/[,،]+/).map(x => x.trim()).filter(Boolean).forEach(x => kw.add(x))); d.keywords = [...kw].join(', ');
-        ['img', 'activeIngredient', 'details', 'brand', 'meta'].forEach(k => { if (!d[k] && s[k]) d[k] = s[k]; });
+        ['img', 'activeIngredient', 'details', 'brand', 'meta', 'link', 'subGid'].forEach(k => { if (!d[k] && s[k]) d[k] = s[k]; });   // المرافقة ومجموعة البدائل تنتقلان إن لم تكن للباقية
+        if (d.link && d.link.pid === s.id) d.link = null;   // مرافقة المادة المحذوفة هي الباقية نفسها
         if (!(parseFloat(d.price) > 0) && parseFloat(s.price) > 0) d.price = s.price;
         if (!(parseFloat(d.costPrice) > 0) && parseFloat(s.costPrice) > 0) d.costPrice = s.costPrice;
         const sl = s.lastPurchase, dlp = d.lastPurchase; if (sl && (!dlp || String(sl.date || '') > String(dlp.date || ''))) d.lastPurchase = sl;
         const entry = { p: d, dq, dl, expChanged: !!expAdd.length, expAdd, expRemove: [], cost: d.costPrice, lastSet: true, last: d.lastPurchase || null };
         if (!(await saveProductsDelta([entry]))) { Object.assign(d, JSON.parse(snap)); return; }
+        // مواد أخرى مرتبطة بالمحذوفة كمادة مرافقة: يُعاد توجيه ربطها للباقية (وإلا يضيع الربط بصمت)
+        const lkRe = products.filter(x => x.id !== d.id && x.link && x.link.pid === s.id);
+        if (lkRe.length) { lkRe.forEach(x => { x.link = { pid: d.id, qty: x.link.qty }; }); await saveProductsDelta(lkRe.map(x => ({ p: x, dq: 0, dl: 0 }))); }
         // 2) إعادة ربط السجلات
         const re = l => { if (l && l.pid === s.id) { l.pid = d.id; return true; } return false; };
         for (const r of (puAll || []).slice()) { let ch = false; (r.items || []).forEach(l => { if (re(l)) ch = true; }); if (ch) await puSaveRecord(r); }

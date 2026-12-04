@@ -273,7 +273,7 @@ async function dhSaveIng() {
         const r = await Swal.fire({ icon: 'question', title: 'اقتراحات الذكاء الاصطناعي', text: `${ai} مادة فعالة اقترحها الذكاء الاصطناعي ولم تعدّلها. هل راجعتها وتريد حفظها؟`, showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'نعم، احفظ', cancelButtonText: 'رجوع للمراجعة' });
         if (!r.isConfirmed) return;
     }
-    const upd = [];
+    const upd = [], snap = new Map(ch.map(c => [c.p.id, { name: c.p.name, activeIngredient: c.p.activeIngredient, brand: c.p.brand }]));
     ch.forEach(c => {
         const p = c.p, oldN = p.name, oldA = p.activeIngredient || '', f = [];
         if (c.name !== oldN) { p.name = c.name; f.push({ f: 'الاسم (مركز البيانات)', from: oldN, to: c.name }); }
@@ -288,6 +288,9 @@ async function dhSaveIng() {
         try { refreshActiveDatalist(); renderAll(); } catch (e) { /* تجاهل */ }
         Swal.fire({ icon: 'success', title: 'تم حفظ ' + fmtNum(upd.length) + ' مادة', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
         dhRender();
+    } else {   // فشل الحفظ: لا يبقى الاسم/المادة الفعالة/الشركة الجديدة محلياً دون أن تُحفظ
+        ch.forEach(c => { const o = snap.get(c.p.id); if (o) { c.p.name = o.name; c.p.activeIngredient = o.activeIngredient; c.p.brand = o.brand; } });
+        try { renderAll(); } catch (e) { /* تجاهل */ } dhRender();
     }
 }
 
@@ -531,7 +534,7 @@ async function partRetroRun() {
     try {
         for (let i = 0; i < upd.length; i += 300) {
             const part = upd.slice(i, i + 300), ok = await saveProductsPub(part.map(r => r.p));
-            if (!ok) { part.forEach(r => { r.p.subType = r.old; }); break; }
+            if (!ok) { upd.slice(done).forEach(r => { r.p.subType = r.old; }); break; }   // الدفعة الفاشلة وما بعدها (عُدّلت محلياً عند البناء) تعود لقيمتها
             part.forEach(r => { try { logAction('edit', r.p, [{ f: 'حجم الجزء (تحويل تلقائي)', from: r.old, to: r.v }]); } catch (e) { /* تجاهل */ } });
             done += part.length;
         }

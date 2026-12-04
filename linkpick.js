@@ -59,7 +59,7 @@ async function lkCountLink(pid) {
     const cur = lkOf(p);
     if (cur) {
         const r = await Swal.fire({ title: 'المادة المرافقة', html: `<div dir="auto" style="line-height:1.9"><b dir="ltr">${escapeHtml(dispName(cur.p))}</b><br>العدد لكل قطعة مباعة: ${cur.qty}</div>`, showCancelButton: true, showDenyButton: true, confirmButtonText: 'تغيير', denyButtonText: 'إزالة الربط', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38' });
-        if (r.isDenied) { const old = p.link; p.link = null; if (typeof cnRedraw === 'function') cnRedraw(); const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]); if (!ok) { p.link = old; if (typeof cnRedraw === 'function') cnRedraw(); } return; }
+        if (r.isDenied) { if (!(await askSure('إزالة ربط المادة المرافقة؟', cur.p.name, 'إزالة'))) return; const old = p.link; p.link = null; if (typeof cnRedraw === 'function') cnRedraw(); const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]); if (!ok) { p.link = old; if (typeof cnRedraw === 'function') cnRedraw(); } return; }
         if (!r.isConfirmed) return;
     }
     const id = await lkPick(); if (!id) return;

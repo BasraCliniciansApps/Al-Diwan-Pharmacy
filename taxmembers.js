@@ -14,7 +14,7 @@ function tmApply(kind, p, key, to) {   // to = '' للإزالة، وإلا ال
     const d = TM[kind];
     if (kind === 'form') { p.form = to; p.formOther = ''; return; }
     if (kind === 'part') { p.subType = to; return; }
-    if (p[d.f] === key) p[d.f] = to;
+    if (p[d.f] === key) { const ex = extrasOf(p[d.ex]); if (!to && ex.length) { p[d.f] = ex[0]; p[d.ex] = ex.slice(1); } else p[d.f] = to; }   // الإزالة من الأساسي: يرتقي أول إضافي بدل أن تبقى المادة بلا تصنيف
     else { const cur = extrasOf(p[d.ex]).filter(x => x !== key); p[d.ex] = to && !cur.includes(to) && p[d.f] !== to ? cur.concat(to) : cur; }
     if (to && extrasOf(p[d.ex]).includes(to) && p[d.f] === to) p[d.ex] = extrasOf(p[d.ex]).filter(x => x !== to);
 }
@@ -46,6 +46,7 @@ function taxMembers(kind, ref) {
                 if (b.dataset.a === 'edit') { Swal.close(); setTimeout(() => { try { openFormModal(p.id); } catch (e) { /* تجاهل */ } }, 150); return; }
                 if (!writesAllowed() || !can('stockEdit')) { Swal.showValidationMessage('لا تملك صلاحية تعديل المواد.'); return; }
                 if (b.dataset.a === 'rm') {
+                    if ((kind === 'dept' || kind === 'cat') && p[d.f] === key && !extrasOf(p[d.ex]).length) { Swal.showValidationMessage('هذا تصنيفها الوحيد؛ انقلها إلى تصنيف آخر بدل الإزالة.'); return; }
                     const ok = await askSure('إزالة المادة من التصنيف؟', '«' + p.name + '» ستُزال من «' + label + '» ولا تُحذف المادة.', 'نعم، أزل');
                     if (ok) await tmSave(kind, p, key, ''); tmQ = ''; open(); return;
                 }
