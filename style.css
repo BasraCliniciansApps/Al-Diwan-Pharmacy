@@ -5763,7 +5763,16 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .dh-altg, .dh-altr { display: grid; gap: 6px; }
 .dh-altr { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .dh-altm { display: flex; align-items: center; gap: 8px; min-height: 40px; }
-.dh-altm.off .dh-alx { opacity: .45; text-decoration: line-through; }
+.dh-altg .dh-sub { min-height: 0; padding-inline-end: 0; font-weight: 800; }
+.dh-altm { width: 100%; border: 0; background: transparent; padding: 0; font: inherit; text-align: right; cursor: pointer; min-height: var(--ds-tap); }
+.dh-tick { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--ds-navy); background: var(--ds-navy); display: inline-flex; align-items: center; justify-content: center; }
+.dh-tick::after { content: ''; width: 6px; height: 11px; border: solid var(--ds-surface); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.dh-altm.off .dh-tick { background: var(--ds-surface); border-color: var(--ds-border-control); }
+.dh-altm.off .dh-tick::after { content: none; }
+.dh-altm.off .dh-alm { color: var(--ds-text-mute); text-decoration: line-through; }
+.dh-exc { flex: 0 0 auto; font-style: normal; font-size: var(--ds-fs-xs); font-weight: 800; color: var(--ds-danger); white-space: nowrap; }
+.dh-warn { font-size: var(--ds-fs-xs); font-weight: 800; color: var(--ds-warning-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dh-ab:disabled { background: var(--ds-disabled-bg); color: var(--ds-disabled-text); cursor: not-allowed; }
 .dh-alx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
 .dh-alx small { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 .dh-alm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ds-text); text-align: right; }
