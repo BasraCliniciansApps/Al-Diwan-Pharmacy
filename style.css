@@ -5770,3 +5770,6 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .dh-ab.no { border: 1px solid var(--ds-border-control); background: var(--ds-surface); color: var(--ds-text); }
 .dh-xx { min-height: 40px; padding: 0 12px; border: 1px solid var(--ds-border-soft); background: var(--ds-surface); color: var(--ds-danger); }
 .dh-wide { width: 100%; margin: 8px 0; }
+
+/* v1024: ترويسة الشاشات داخل الإعدادات (مركز البيانات، السلة، المستخدمون...) بعرض النافذة تماماً؛ كان هامش -16px يجعلها أعرض من الشاشة */
+#catModal .tax-rv.in-settings > .sh-bar { margin: 0; padding-inline: 16px; }
