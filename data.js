@@ -1781,12 +1781,12 @@ function productCardHtml(p, tagHtml) {
             <div class="bento-card" onclick="openSheet(${p.id})">
                 <div class="bento-img-wrap">
                     <span class="${dotCls}" id="qd_${p.id}" style="top:10px; right:10px;"></span>
-                    <span class="form-badge ${badge.cls} bento-badge-top">${badge.txt}</span>${tagHtml || ''}
-                    <img src="${p.img}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2394a3b8%22 stroke-width=%221.5%22><rect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%224%22/><circle cx=%228.5%22 cy=%228.5%22 r=%221.5%22/><path d=%22M21 15l-5-5L5 21%22/></svg>'">
+                    <span class="form-badge ${badge.cls} bento-badge-top">${escapeHtml(badge.txt)}</span>${tagHtml || ''}
+                    <img src="${escapeHtml(p.img || '')}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2394a3b8%22 stroke-width=%221.5%22><rect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%224%22/><circle cx=%228.5%22 cy=%228.5%22 r=%221.5%22/><path d=%22M21 15l-5-5L5 21%22/></svg>'">
                 </div>
                 <div class="bento-body">
-                    <div class="bento-brand">${p.brand}</div>
-                    <div class="bento-title">${p.name}</div>
+                    <div class="bento-brand">${escapeHtml(p.brand)}</div>
+                    <div class="bento-title">${escapeHtml(p.name)}</div>
                     <div class="bento-price" style="font-weight: 900; color: #b45309; font-size: 0.9rem; margin-bottom: 5px;">${p.price ? fmtNum(p.price) + ' د.ع' : (IS_ADMIN_PAGE ? '0 د.ع' : '')}</div>
                     <div class="bento-sub" dir="ltr">&lrm;${cleanMeta}</div>
                     ${(!IS_ADMIN_PAGE || !can('stockEdit')) ? '' : `<div class="quick-qty" onclick="event.stopPropagation()">
@@ -1876,7 +1876,7 @@ function openSheet(id) {
     const expiryInfo = expDates.length
         ? `<div class="sab-line"><span class="sab-k">📅 ${expDates.length > 1 ? 'تواريخ النفاذ' : 'تاريخ النفاذ'}</span><span class="sab-v">${expDates.map(dt => {
             const st = getExpiryStatus(dt);
-            return `<span style="display:inline-block; margin:0 0 3px 4px; padding:2px 9px; border-radius:6px; background:${st ? st.bg : '#f1f5f9'}; color:${st ? st.color : '#334155'};"><bdi dir="ltr">${dt}</bdi>${btCnt[dt] ? ' × <bdi>' + btCnt[dt].join(' + ') + '</bdi>' : ''}</span>`;
+            return `<span style="display:inline-block; margin:0 0 3px 4px; padding:2px 9px; border-radius:6px; background:${st ? st.bg : '#f1f5f9'}; color:${st ? st.color : '#334155'};"><bdi dir="ltr">${escapeHtml(dt)}</bdi>${btCnt[dt] ? ' × <bdi>' + btCnt[dt].join(' + ') + '</bdi>' : ''}</span>`;
         }).join('')}</span></div>`
         : `<div class="sab-line sab-muted"><span class="sab-k">📅 تاريخ النفاذ</span><span class="sab-v">غير محدد</span></div>`;
 
@@ -1893,16 +1893,16 @@ function openSheet(id) {
     document.getElementById('sheetContent').innerHTML = `
         <div class="sheet-top"><button type="button" class="sh-back" onclick="closeSheet()"><i>›</i> رجوع</button>${IS_ADMIN_PAGE && typeof catMergeStart === 'function' && (userRole === 'owner' || (typeof can === 'function' && can('stockEdit'))) ? `<button type="button" class="cat-btn cat-merge sheet-merge" onclick="catMergeStart(${p.id})" title="ضم لمادة أخرى" aria-label="ضم لمادة أخرى">⇄</button>` : ''}</div>
         <div class="sheet-header">
-            <div class="sheet-img-box${p.img ? '' : ' noimg'}" onclick="${IS_ADMIN_PAGE ? `sheetImgTap(${p.id})` : `zoomImage('${p.img}')`}">${IS_ADMIN_PAGE ? `<span class="img-edit-tag">${p.img ? '🔍' : '📷'}</span>` : ''}
-                ${p.img ? `<img src="${p.img}" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()">` : ''}
+            <div class="sheet-img-box${p.img ? '' : ' noimg'}" onclick="${IS_ADMIN_PAGE ? `sheetImgTap(${p.id})` : `zoomImage(this.dataset.img)`}" data-img="${escapeHtml(p.img || '')}">${IS_ADMIN_PAGE ? `<span class="img-edit-tag">${p.img ? '🔍' : '📷'}</span>` : ''}
+                ${p.img ? `<img src="${escapeHtml(p.img)}" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()">` : ''}
             </div>
             <div class="sheet-title-area">
-                <div class="sheet-brand">${p.brand}</div>
-                <div class="sheet-name sel-ok" dir="ltr" style="text-align:right;">${p.name}</div>
+                <div class="sheet-brand">${escapeHtml(p.brand)}</div>
+                <div class="sheet-name sel-ok" dir="ltr" style="text-align:right;">${escapeHtml(p.name)}</div>
                 ${priceHtml}
                 <div class="sheet-badges">
                     ${stockTag}
-                    <span class="form-badge ${badge.cls}">${badge.txt}</span>
+                    <span class="form-badge ${badge.cls}">${escapeHtml(badge.txt)}</span>
                 </div>
             </div>
         </div>
@@ -1910,7 +1910,7 @@ function openSheet(id) {
         <div class="sheet-section">
             <h4>التركيب والاستخدام الطبي</h4>
             ${activeLine}
-            ${p.details ? `<p>${p.details}</p>` : ''}
+            ${p.details ? `<p>${escapeHtml(p.details)}</p>` : ''}
             <h4 style="margin-top:10px;">العبوة | الشكل الدوائي</h4>
             <p dir="ltr" class="sheet-pack">&lrm;${cleanMeta}</p>
         </div>
@@ -2104,11 +2104,11 @@ function xcAdd(kind) {
     if (again) again.value = '';
 }
 
-function xcRename(kind, index) {
+async function xcRename(kind, index) {
     const list = EXTRA_KINDS[kind].list();
     const old = list[index];
     const keepD = primaryOf('dept'), keepC = primaryOf('cat');
-    if (kind === 'dept') renameDepartment(index); else renameSubCategory(index);
+    if (kind === 'dept') await renameDepartment(index); else await renameSubCategory(index);   // التسمية غير متزامنة (نافذة إدخال): ننتظرها وإلا لا يرى النموذج الاسم الجديد
     const now = list[index];
     if (now !== old) {
         if (extraSel[kind].has(old)) { extraSel[kind].delete(old); extraSel[kind].add(now); }
