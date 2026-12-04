@@ -582,6 +582,8 @@ async function dhQualityScan() {
 // ---------- سجل البدائل: ربط يدوي بين المواد المتماثلة (p.subGid)، ويعتمد عليه تنبيه الاستبدال عند البيع ----------
 const DH_ALTREJ_LS = 'diwanSubRej';
 let dhAltTab = 'sug', dhAltView = [];
+const dhAltOff = new Set();   // مواد استبعدها المستخدم من مجموعة مقترحة (لا تُربط عند الاعتماد)
+function dhAltTog(id, on) { if (on) dhAltOff.delete(id); else dhAltOff.add(id); const g = document.querySelector('.dh-altg[data-sug="1"] .dh-altm[data-id="' + id + '"]'); if (g) g.classList.toggle('off', !on); }
 function dhAltRejList() { try { const a = JSON.parse(localStorage.getItem(DH_ALTREJ_LS)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function dhAltSig(p) {   // مادة فعالة + تركيز؛ لا تُقترح مواد بتركيزين مختلفين معاً
     const k = typeof ingredientKey === 'function' ? ingredientKey(p.activeIngredient) : '', s = typeof spStrSig === 'function' ? spStrSig(p) : '';
@@ -610,9 +612,9 @@ function dhRenderAlt(el) {
     const tabs = T.map(([k, t, n]) => `<button type="button" class="dc-chip ${k === dhAltTab ? 'on' : ''}" onclick="dhAltTabSet('${k}')">${t}<i>${fmtNum(n)}</i></button>`).join('');
     let body = '', note = '';
     if (dhAltTab === 'sug') {
-        dhAltView = sug; note = 'مواد بنفس المادة الفعالة والتركيز. اعتمد المجموعة لتصبح بدائل يظهر تنبيهها عند البيع.';
-        body = sug.slice(0, dhShown).map((g, i) => `<div class="dh-row dh-altg"><div class="dh-sub">${dhEsc(g.ps[0].activeIngredient || '')}</div>${g.ps.map(p => `<div class="dh-altm">${dhAltNm(p)}</div>`).join('')}
-            <div class="dh-altb"><button type="button" class="dh-ab" onclick="dhAltOk(${i})">اعتماد</button><button type="button" class="dh-ab no" onclick="dhAltRej(${i})">ليست بدائل</button></div></div>`).join('');
+        dhAltView = sug; note = 'مواد بنفس المادة الفعالة والتركيز. أطفئ المفتاح عن أي مادة ليست بديلاً ثم اعتمد المحدد، فيظهر تنبيهها عند البيع.';
+        body = sug.slice(0, dhShown).map((g, i) => `<div class="dh-row dh-altg" data-sug="1"><div class="dh-sub">${dhEsc(g.ps[0].activeIngredient || '')}</div>${g.ps.map(p => { const det = [dispForm(p), p.brand || p.company || ''].filter(Boolean).join(' · '); return `<div class="dh-altm ${dhAltOff.has(p.id) ? 'off' : ''}" data-id="${p.id}"><label class="setup-sw"><input type="checkbox" ${dhAltOff.has(p.id) ? '' : 'checked'} onchange="dhAltTog(${p.id}, this.checked)" aria-label="تضمين المادة"><i></i></label><div class="dh-alx">${dhAltNm(p)}${det ? `<small>${dhEsc(det)}</small>` : ''}</div></div>`; }).join('')}
+            <div class="dh-altb"><button type="button" class="dh-ab" onclick="dhAltOk(${i})">اعتماد المحدد</button><button type="button" class="dh-ab no" onclick="dhAltRej(${i})">ليست بدائل</button></div></div>`).join('');
     } else if (dhAltTab === 'ok') {
         dhAltView = ok; note = 'مجموعات مربوطة. عند إضافة مادة منها للفاتورة يُسأل البائع إن وُجد بديل ينتهي أبكر.';
         body = ok.slice(0, dhShown).map((g, i) => `<div class="dh-row dh-altg">${g.ps.map(p => `<div class="dh-altm">${dhAltNm(p)}<button type="button" class="dh-xx" onclick="dhAltDrop(${i},${p.id})" aria-label="إزالة">✕</button></div>`).join('')}
@@ -644,7 +646,12 @@ async function dhAltLinkIds(ids, gid) {
     list.forEach(p => { try { logAction('edit', p, [{ f: 'سجل البدائل', from: before.get(p.id), to: gid }]); } catch (e) { /* تجاهل */ } });
     return true;
 }
-async function dhAltOk(i) { const g = dhAltView[i]; if (g && await dhAltLinkIds(g.ps.map(p => p.id))) dhRender(); }
+async function dhAltOk(i) {
+    const g = dhAltView[i]; if (!g) return;
+    const ids = g.ps.filter(p => !dhAltOff.has(p.id)).map(p => p.id);
+    if (ids.length < 2) { Swal.fire({ icon: 'info', title: 'اختر مادتين على الأقل', text: 'أبقِ المفتاح مفعّلاً لمادتين أو أكثر لتصبح بدائل.', confirmButtonText: 'حسناً' }); return; }
+    if (await dhAltLinkIds(ids)) { g.ps.forEach(p => dhAltOff.delete(p.id)); dhRender(); }
+}
 async function dhAltRej(i) {
     const g = dhAltView[i]; if (!g) return;
     const r = await Swal.fire({ icon: 'question', title: 'استبعاد هذه المجموعة؟', text: 'لن تُقترح مرة أخرى.', showCancelButton: true, confirmButtonText: 'نعم، استبعد', cancelButtonText: 'إلغاء' });
