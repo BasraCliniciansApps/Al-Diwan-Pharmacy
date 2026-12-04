@@ -262,6 +262,7 @@ async function catMerge(s, d, quiet) {
         for (const e of (lgAll || []).slice()) { let ch = false; (e.items || []).forEach(l => { if (re(l)) ch = true; }); if (ch) await lgSave(e); }
         for (const b of (billAll || []).slice()) { let ch = false; (b.items || []).forEach(l => { if (re(l)) ch = true; }); if (ch) await saveInvoiceRecord(b); }
         try { if (typeof cnRepoint === 'function') cnRepoint(s.id, d.id); } catch (e) { /* تجاهل */ }   // قوائم الجرد أيضاً
+        try { if (typeof lgAliasAdd === 'function') await lgAliasAdd(s.id, d.id); } catch (e) { /* تجاهل */ }   // جدول الربط: يغطي ما لم يُحمَّل على هذا الجهاز من فواتير ووارد
         // 3) حذف المادة القديمة إلى السلة
         await moveToTrash(s); logAction('delete', s, [{ f: 'ضم إلى', from: s.name, to: d.name }]);
         products = products.filter(x => x.id !== s.id); saveLocal();

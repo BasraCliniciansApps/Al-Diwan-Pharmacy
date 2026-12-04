@@ -122,3 +122,34 @@ function lgSeqRefresh() {
 // يُستدعى من الجداول: يسجّل ترتيب الأسطر المعروضة ويعيد خلية الرقم القابلة للضغط
 function lgSeqSet(ctx, items) { window.lgSeqCtx = window.lgSeqCtx || {}; window.lgSeqCtx[ctx] = items; }
 const lgSeqCell = (ctx, i) => `<td class="pu-n pu-seq" onclick="lgSeqMove('${ctx}',${i})" title="اضغط لتغيير التسلسل">${i}</td>`;
+
+// =====================================================================
+// جدول ربط المواد المضمومة (kind=alias في pharmacy_ledger): «مادة مضمومة ← مادة باقية».
+// الضم يعيد ربط السجلات المحمّلة على هذا الجهاز فقط؛ فواتير ووارد موجودة بالسحابة أو على جهاز آخر تبقى تشير إلى مادة محذوفة.
+// عند تحميل أي سجل نُحوّل في الذاكرة كل مادة مضمومة إلى الباقية، فيعمل الإلغاء والتعديل على المادة الصحيحة
+// ويُرجِع المخزن؛ والتحويل يُحفظ مع السجل عند أول حفظ له. لا نعدّل السجلات القديمة نفسها.
+// =====================================================================
+function lgAliasMap() { const m = new Map(); lgAll.filter(e => e.kind === 'alias' && !e.del && e.from != null && e.to != null).forEach(e => m.set(e.from, e.to)); return m; }
+function pidResolve(pid, m) { m = m || lgAliasMap(); let n = 0; while (m.has(pid) && n++ < 20) pid = m.get(pid); return pid; }
+async function lgAliasAdd(from, to) {
+    if (from == null || to == null || from === to) return;
+    await lgSave({ id: 'alias-' + from, kind: 'alias', from, to, date: todayLocalISO(), createdTs: new Date().toISOString() });
+    aliasHeal();
+}
+function aliasHeal() {   // يرجع عدد البنود المحوَّلة
+    const m = lgAliasMap(); if (!m.size) return 0;
+    // مادة مضمومة ثم استُرجعت من سلة المحذوفات: تبقى مادة قائمة فلا نحوّل إليها
+    [...m.keys()].forEach(k => { if (products.some(p => p.id === k)) m.delete(k); });
+    if (!m.size) return 0;
+    let n = 0; const fix = l => { if (l && l.pid != null && m.has(l.pid)) { const t = pidResolve(l.pid, m); if (t !== l.pid) { l.pid = t; n++; } } };
+    (puAll || []).forEach(r => (r.items || []).forEach(fix));
+    (lgAll || []).forEach(e => { if (e.kind !== 'alias') (e.items || []).forEach(fix); });
+    (billAll || []).forEach(b => (b.items || []).forEach(fix));
+    return n;
+}
+window.addEventListener('load', () => {   // بعد كل تحميل للوارد والمردود والفواتير
+    ['puLoad', 'lgLoad', 'loadInvoices', 'invEnsureSince', 'invDbLoad'].forEach(nm => {
+        const o = window[nm]; if (typeof o !== 'function') return;
+        window[nm] = function () { const r = o.apply(this, arguments); const done = () => { try { aliasHeal(); } catch (e) { /* تجاهل */ } }; if (r && typeof r.then === 'function') return r.then(v => { done(); return v; }); done(); return r; };
+    });
+});
