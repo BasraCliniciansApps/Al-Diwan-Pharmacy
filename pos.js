@@ -238,7 +238,7 @@ function posStkRefresh() {
 }
 function posStkRedraw() { const h = document.querySelector('.swal2-html-container'); if (h) h.innerHTML = posStkHtml(); }
 function posStkAdd() { posStk.rows.push({ e: '', q: 0, l: 0 }); posStkRedraw(); }
-function posStkDel(i) { posStk.rows.splice(i, 1); posStkRedraw(); }
+async function posStkDel(i) { if (!(await askSure('حذف الدفعة؟', 'تُحذف الدفعة من هذه القائمة، ولا يُحفظ ذلك إلا عند الضغط على حفظ.', 'حذف'))) return; posStk.rows.splice(i, 1); posStkRedraw(); }
 function posStkSet(i, f, v) { posStk.rows[i][f] = f === 'e' ? v : Math.max(0, parseInt(v) || 0); posStkRefresh(); }
 async function posStockOpen(pid) {
     const p = products.find(x => x.id === pid); if (!p || !posStockCan()) return;

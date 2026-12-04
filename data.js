@@ -5134,8 +5134,9 @@ async function restoreCloudBackup(i) {
 async function downloadCloudBackup(i) {
     const b = (window.__cloudBackups || [])[i];
     if (!b) return;
-    try { downloadFile(`diwan-cloud-backup-${b.id}.json`, await cloudBackupJson(b), 'application/json'); }
-    catch (e) { Swal.fire({ icon: 'error', title: 'تعذر قراءة النسخة', text: (e && e.message) || '', confirmButtonColor: '#0f1c38' }); }
+    const h = Prog.start('تنزيل النسخة السحابية', { text: 'قراءة قطع النسخة...' });
+    try { const txt = await cloudBackupJson(b); h.set(80, 'حفظ الملف...'); await downloadFile(`diwan-cloud-backup-${b.id}.json`, txt, 'application/json'); h.ok('تم تنزيل النسخة'); }
+    catch (e) { h.fail('تعذر قراءة النسخة', (e && e.message) || ''); }
 }
 
 // ============================================================================
@@ -5273,7 +5274,7 @@ function invBtSync(p) { const t = invBtTotals(p); invCounts[p.id] = t.q; invLoos
 function invBtInit(p) { if (!invBt[p.id]) invBt[p.id] = getBatches(p).map(b => ({ e: b.e, q: b.q, l: b.l, pr: b.pr, legacy: b.legacy || null })); return invBt[p.id]; }
 function invBtToggle(id) { const p = products.find(x => x.id === id); if (!p) return; invBtOpen[id] = !invBtOpen[id]; if (invBtOpen[id]) invBtInit(p); invRowReplace(p); }
 function invBtAdd(id) { const p = products.find(x => x.id === id); if (!p) return; invBtInit(p).push({ e: '', q: 0, l: 0 }); invBtOpen[id] = true; invRowReplace(p); }
-function invBtDel(id, i) { const p = products.find(x => x.id === id); if (!p || !invBt[id]) return; invBt[id].splice(i, 1); invBtSync(p); invRowReplace(p); }
+async function invBtDel(id, i) { const p = products.find(x => x.id === id); if (!p || !invBt[id]) return; if (!(await askSure('حذف الدفعة؟', 'تُحذف الدفعة من هذه القائمة، ولا يُحفظ ذلك إلا عند الضغط على حفظ.', 'حذف'))) return; if (!invBt[id]) return; invBt[id].splice(i, 1); invBtSync(p); invRowReplace(p); }
 function invBtSet(id, i, f, v) {
     const p = products.find(x => x.id === id); if (!p || !invBt[id] || !invBt[id][i]) return;
     invBt[id][i][f] = f === 'e' ? v : Math.max(0, parseInt(v) || 0);
