@@ -5,7 +5,18 @@
     var ICMAP = { question: 'circle-question-mark', warning: 'triangle-alert', error: 'circle-x', success: 'circle-check', info: 'info' };
     var orig = Swal.fire.bind(Swal);   // ملاحظة: التسعير السريع (qp-pop) يمر عبر الغلاف ليُعرض كصفحة كاملة مثل المفصل
     Swal.fire = function (o) {
-        if (!o || typeof o !== 'object' || o.toast || (o.customClass && o.customClass.popup && o.customClass.popup !== 'lbl-pop' && o.customClass.popup !== 'dw-pop qp-pop')) return orig.apply(null, arguments);
+        if (o && typeof o === 'object' && o.toast) {   // الإشعارات الخفيفة: بطاقة بيضاء أسفل الترويسة بشريط لون يدل على النوع
+            var ot = Object.assign({}, o), ct = Object.assign({}, o.customClass || {}), od0 = o.didOpen;
+            ct.popup = 'dw-toast dw-t-' + (o.icon || 'info') + (ct.popup ? ' ' + ct.popup : ''); ct.container = (ct.container ? ct.container + ' ' : '') + 'dw-cont-toast';
+            ot.customClass = ct; ot.position = 'top';
+            if (o.icon && ICMAP[o.icon] && window.AppIcons && !o.iconHtml) ot.iconHtml = AppIcons.svg(ICMAP[o.icon]);
+            ot.didOpen = function (el) {
+                try { var tb = document.querySelector('.top-bar'), c = el.parentNode; if (tb && c) { var r = tb.getBoundingClientRect(); c.style.paddingTop = (r.bottom > 0 ? Math.round(r.bottom) + 8 : 8) + 'px'; } } catch (er) { /* تجاهل */ }
+                if (od0) return od0.apply(this, arguments);
+            };
+            return orig(ot);
+        }
+        if (!o || typeof o !== 'object' || (o.customClass && o.customClass.popup && o.customClass.popup !== 'lbl-pop' && o.customClass.popup !== 'dw-pop qp-pop')) return orig.apply(null, arguments);
         var o2 = Object.assign({}, o);
         if (o2.confirmButtonText === undefined) o2.confirmButtonText = 'حسناً';   // لا يظهر «OK» الإنجليزي أبداً
         if (o2.cancelButtonText === undefined) o2.cancelButtonText = 'إلغاء';
@@ -41,9 +52,9 @@
         var cc = Object.assign({}, o.customClass || {});
         cc.popup = 'dw-pop ' + (sheet ? 'dw-sheet' : 'dw-card');
         cc.container = (cc.container ? cc.container + ' ' : '') + (sheet ? 'dw-cont-sheet' : 'dw-cont-card');
-        cc.icon = 'dw-ic dw-ic-' + (o.icon || 'none');
+        cc.icon = 'dw-ic dw-ic-' + (o.icon === 'warning' && /^#(b91c1c|dc2626|ef4444|991b1b|c0392b)/i.test(String(o.confirmButtonColor || '')) ? 'error' : (o.icon || 'none'));   // تأكيد الحذف: أيقونة حمراء
         cc.title = 'dw-title' + (o.customClass && o.customClass.title ? ' ' + o.customClass.title : ''); cc.htmlContainer = 'dw-text';
-        cc.confirmButton = 'dw-btn dw-btn-main' + (/^#(b91c1c|dc2626|ef4444|991b1b|c0392b)/i.test(String(o.confirmButtonColor || '')) ? ' dw-btn-danger' : ''); cc.cancelButton = (o.customClass && o.customClass.cancelButton) || 'dw-btn dw-btn-ghost'; cc.denyButton = (o.customClass && o.customClass.denyButton) || 'dw-btn dw-btn-deny';
+        cc.confirmButton = 'dw-btn dw-btn-main' + (/^#(b91c1c|dc2626|ef4444|991b1b|c0392b)/i.test(String(o.confirmButtonColor || '')) ? ' dw-btn-danger' : '') + (o.customClass && o.customClass.confirmButton ? ' ' + o.customClass.confirmButton : ''); cc.cancelButton = (o.customClass && o.customClass.cancelButton) || 'dw-btn dw-btn-ghost'; cc.denyButton = (o.customClass && o.customClass.denyButton) || 'dw-btn dw-btn-deny';
         cc.actions = 'dw-actions';
         o2.customClass = cc;
         if (o.icon && ICMAP[o.icon] && window.AppIcons && !o.iconHtml) o2.iconHtml = AppIcons.svg(ICMAP[o.icon]);

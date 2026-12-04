@@ -59,9 +59,9 @@ async function spAltAsk(pid, had) {   // يرجع المادة البديلة إ
     const x = alts[0], mine = spEarly(p);
     const r = await Swal.fire({
         icon: 'question', title: 'يوجد بديل ينتهي أبكر', showCancelButton: true, confirmButtonText: 'نعم، استبدل', cancelButtonText: 'كلا',
-        html: `<div class="sp-q"><div class="sp-q-r"><small>المختارة</small><b dir="ltr">${escapeHtml(p.name || '')}</b><span>ينتهي <bdi dir="ltr">${escapeHtml(mine.e)}</bdi></span></div>
-            <div class="sp-q-r"><small>البديل</small><b dir="ltr">${escapeHtml(x.a.name || '')}</b><span>ينتهي <bdi dir="ltr">${escapeHtml(x.b.e)}</bdi> • المتوفر ${escapeHtml(stockLabel(x.a))}</span></div>
-            <div class="sp-q-t">هل تستبدل؟</div></div>`
+        customClass: { confirmButton: 'dw-btn-ok' },
+        html: `<div class="sp-q"><div class="sp-q-r"><span><small>المختارة</small><b dir="ltr">${escapeHtml(p.name || '')}</b></span><i class="sp-q-d">${escapeHtml(mine.e)}</i></div>
+            <div class="sp-q-r best"><span><small>البديل • المتوفر ${escapeHtml(stockLabel(x.a))}</small><b dir="ltr">${escapeHtml(x.a.name || '')}</b></span><i class="sp-q-d">${escapeHtml(x.b.e)}</i></div></div>`
     });
     return r.isConfirmed ? x.a : null;
 }
