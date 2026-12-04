@@ -239,6 +239,10 @@ async function catMergeConfirm(dstId) {
 async function catMerge(s, d, quiet) {
     const snap = JSON.stringify(d), dq = parseInt(s.qty) || 0, dl = parseInt(s.loose) || 0;
     const exp0 = getProductExpiryDates(d), expAdd = getProductExpiryDates(s).filter(e => !exp0.includes(e));
+    // السجلات المحمّلة هي ما يُعاد ربطه: نتأكد من تحميل الوارد والمردود والفواتير قبل الضم حتى لا يبقى سجل مرتبطاً بمادة محذوفة
+    try { if (typeof puLoad === 'function' && !(puAll || []).length) await puLoad(); } catch (e) { /* تجاهل */ }
+    try { if (typeof lgLoad === 'function' && !(lgAll || []).length) await lgLoad(); } catch (e) { /* تجاهل */ }
+    try { if (typeof invDbLoad === 'function' && !(billAll || []).length) await invDbLoad(); } catch (e) { /* تجاهل */ }
     try {
         // 1) المادة الباقية تستلم ما عند المحذوفة
         d.qty = (parseInt(d.qty) || 0) + dq; if (dl || d.loose !== undefined) d.loose = (parseInt(d.loose) || 0) + dl;
@@ -256,6 +260,7 @@ async function catMerge(s, d, quiet) {
         for (const r of (puAll || []).slice()) { let ch = false; (r.items || []).forEach(l => { if (re(l)) ch = true; }); if (ch) await puSaveRecord(r); }
         for (const e of (lgAll || []).slice()) { let ch = false; (e.items || []).forEach(l => { if (re(l)) ch = true; }); if (ch) await lgSave(e); }
         for (const b of (billAll || []).slice()) { let ch = false; (b.items || []).forEach(l => { if (re(l)) ch = true; }); if (ch) await saveInvoiceRecord(b); }
+        try { if (typeof cnRepoint === 'function') cnRepoint(s.id, d.id); } catch (e) { /* تجاهل */ }   // قوائم الجرد أيضاً
         // 3) حذف المادة القديمة إلى السلة
         await moveToTrash(s); logAction('delete', s, [{ f: 'ضم إلى', from: s.name, to: d.name }]);
         products = products.filter(x => x.id !== s.id); saveLocal();

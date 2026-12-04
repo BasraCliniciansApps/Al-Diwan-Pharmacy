@@ -5401,7 +5401,7 @@ async function saveInventory() {
         c.p.qty = c.to; c.p.loose = c.toL;
         if (invBt[c.p.id]) { const dk = btDateOnly(c.p); c.p.bt = btFromArr(invBt[c.p.id]); btApply(c.p, getBatches(c.p).concat(btDateRows(dk).filter(x => !getBatches(c.p).some(a => a.e === x.e)))); }   // لا نُسقط التواريخ التي بلا أعداد
     });
-    const canMark = can('stockEdit'); if (canMark) { changed.forEach(c => { c.p.counted = true; }); same.forEach(p => { p.counted = true; }); }
+    const canMark = can('stockEdit'), wasCounted = new Map(); if (canMark) { changed.forEach(c => { wasCounted.set(c.p.id, c.p.counted); c.p.counted = true; }); same.forEach(p => { wasCounted.set(p.id, p.counted); p.counted = true; }); }
     const ents = changed.map(c => { const d = deltaFromSnap(c.p, snaps.get(c.p.id)); if (canMark) d.mark = true; if (invBt[c.p.id]) d.btSet = true; if (c.rt) d.priceFields = true; return d; }).concat(same.map(p => ({ p, dq: 0, dl: 0, mark: canMark })));
     const ok = await saveProductsDelta(ents);
     if (ok) {
@@ -5411,6 +5411,7 @@ async function saveInventory() {
         renderAll();
         Swal.fire({ icon: 'success', title: `تم تحديث ${changed.length} صنف`, toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
     } else {
+        wasCounted.forEach((v, id) => { const q = products.find(x => x.id === id); if (q) { if (v === undefined) delete q.counted; else q.counted = v; } });   // لا تبقى علامة «مجرودة» لما لم يُحفظ
         changed.forEach(c => { c.p.qty = c.from; c.p.loose = c.fromL; Object.assign(c.p, c.oldRt); if (invBt[c.p.id]) { c.p.bt = c.oldBt; c.p.expiryDates = c.oldDates[0]; c.p.expiryDate = c.oldDates[1]; } });   // نُرجع القيم القديمة عند فشل الحفظ
         saveLocal();
         renderInventory();

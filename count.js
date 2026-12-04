@@ -19,12 +19,22 @@ async function cnLoad() {
     if (cloudReady() && navigator.onLine) {
         try {
             const r1 = await cloudDelta('cn', 'pharmacy_counts', cnLists.length > 0, 3, 24, c => c.limit(100)); if (!r1) throw { skip: 1 };
-            const snap = r1.snap, m = new Map(cnLists.map(x => [x.id, x]));
-            snap.forEach(d => { const x = d.data(); if (!x || !x.id) return; const l = m.get(x.id); if (!l || String(x.upd || '') > String(l.upd || '')) m.set(x.id, x); });
+            const snap = r1.snap, m = new Map(cnLists.map(x => [x.id, x])), pushes = [];
+            snap.forEach(d => { const x = d.data(); if (!x || !x.id) return; const l = m.get(x.id); if (!l) { m.set(x.id, x); return; } const g = cnMergeList(l, x); m.set(x.id, g.list); if (g.changed) pushes.push(g.list); });
             cnLists = [...m.values()]; cnStoreLocal();
+            pushes.forEach(l => cnPush(l));   // أسطر أضافها جهاز آخر فاندمجت: تُرفع النسخة المدموجة
         } catch (e) { /* القواعد غير مضافة، أو لا حاجة للقراءة الآن */ }
     }
     cnSort();
+}
+// دمج نسختين من القائمة نفسها (جهازان عدّلاها): الأحدث أساساً، وتُضاف إليه أسطر النسخة الأقدم التي لا وجود لها فيه
+// (غير محذوفة فيه ولا مكررة المادة/الوحدة ولا لمادة محذوفة)، فلا يضيع ما أدخله الجهاز الآخر
+function cnMergeList(loc, cl) {
+    const newer = String(cl.upd || '') > String(loc.upd || ''), base = newer ? cl : loc, other = newer ? loc : cl;
+    const have = new Set((base.rows || []).map(r => r.id)), trash = new Set((base.trash || []).map(r => r.id)), pu = new Set((base.rows || []).map(r => r.pid + '|' + r.unit));
+    const add = (other.rows || []).filter(r => r && r.id && !have.has(r.id) && !trash.has(r.id) && !pu.has(r.pid + '|' + r.unit) && products.some(p => p.id === r.pid));
+    if (!add.length) return { list: base, changed: false };
+    return { list: Object.assign({}, base, { rows: (base.rows || []).concat(add), upd: new Date().toISOString() }), changed: true };
 }
 function cnTouch() {
     if (!cnCur) return;
@@ -396,6 +406,7 @@ async function cnApplyRow(r, what) {
     const part = r.unit === 'part', retail = hasRetail(p), sc = btSc(p);
     if (!(writesAllowed())) return;
     const from = { qty: cnInt(p.qty), loose: cnInt(p.loose) }, to = { ...from }, ch = [];
+    const pSnap = { price: p.price, pricing: p.pricing, markupPct: p.markupPct, subPrice: p.subPrice, subManual: p.subManual };   // للتراجع عن السعر إن فشل الحفظ
     let priceChanged = false;
     if (what === 'cnt' && r.cnt !== '') {
         const n = Math.max(0, cnInt(r.cnt));
@@ -414,7 +425,7 @@ async function cnApplyRow(r, what) {
     const dates = typeof btDateOnly === 'function' ? btDateOnly(p).sort() : [];
     const entry = { p, priceFields: priceChanged, dq: to.qty - from.qty, dl: to.loose - from.loose, ...(what === 'cnt' ? { mark: true } : {}), ...(dates.length && qtyChanged ? { expAdd: [dates[0]] } : {}) };
     const ok = await saveProductsDelta([entry]);
-    if (!ok) { p.qty = from.qty; p.loose = from.loose; return; }
+    if (!ok) { p.qty = from.qty; p.loose = from.loose; Object.assign(p, pSnap); return; }
     if (what === 'cnt') p.counted = true;
     if (qtyChanged) { try { logAction('qty', p, [{ f: 'الكمية (قائمة جرد: ' + cnCur.name + ')', from: stockTxt(p, from), to: stockTxt(p, to) }]); } catch (e) { /* تجاهل */ } }
     if (priceChanged && !part) { const sib = cnCur.rows.find(x => x.pid === r.pid && x.unit === 'part'); if (sib && !p.subManual) { sib.price = String(subPriceOf(p)); const i = document.querySelector('#cnr-' + sib.id + ' .cn-pr'); if (i) i.value = sib.price; cnRefreshTotals(sib); } }
@@ -459,6 +470,7 @@ async function cnMergeOpen(pid) {
     Swal.fire({ icon: ok === srcs.length ? 'success' : 'warning', title: ok === srcs.length ? 'تم الضم' : 'تم ضم ' + ok + ' من ' + srcs.length, toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
 }
 function cnRepoint(from, to) {
+    if (!cnLists.length) cnLists = cnLocal();   // قد لا تكون القوائم محمّلة (الضم من سجل الأدوية)
     cnLists.forEach(l => {
         let ch = false; l.rows.forEach(r => { if (r.pid === from) { r.pid = to; ch = true; } });
         if (!ch) return;
@@ -570,8 +582,7 @@ async function cnPendAdd(pid) {
     const prev = cnCur; cnCur = l;
     const rows = cnUnits(p).map(u => ({ id: cnId(), gid: r.value.gid, pid, unit: u, cnt: String(Math.max(0, cnInt(u === 'part' ? r.value.pp : r.value.q))), price: cnDefPrice(p, u) || '', ts: Date.now() }));
     l.rows.push(...rows); cnTouch();
-    if (l.apply !== false) for (const row of rows) { await cnApplyRow(row, 'cnt'); }
-    await cnPush(l); cnCur = prev;
+    try { if (l.apply !== false) for (const row of rows) { await cnApplyRow(row, 'cnt'); } await cnPush(l); } finally { cnCur = prev; }
     Swal.fire({ icon: 'success', title: 'أُضيفت إلى «' + l.name + '»', toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 });
     cnPendRender();
 }
