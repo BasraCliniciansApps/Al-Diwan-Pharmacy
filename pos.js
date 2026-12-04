@@ -108,6 +108,7 @@ function posAdd(pid, unit, n) {
     else if (over) { try { posBeep('ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
     else if (added > 0) { if (!sgExpNote(pid)) sgLowNote(pid); }
     if (added > 0 && typeof lkOffer === 'function') lkOffer(pid, added, unit);   // اقتراح المادة المرافقة (سرنجة...)
+    if (added > 0 && typeof spAltAsk === 'function') spAltAsk(pid).then(a => { if (a) { const g = posGroups().find(x => x.pid === pid); if (g) posSwap(g.key, a.id); } });   // بديل أبكر انتهاءً: سؤال ثم استبدال
     return added > 0 || !blocked;
 }
 function posGroup(key) { return posGroups().find(g => g.key === key); }
@@ -411,6 +412,14 @@ function posFoot() {
     const el = document.getElementById('posTotal'); if (!el) return;
     const t = billTotals(); el.textContent = fmtNum(t.total);
     const n = document.getElementById('posCnt'); if (n) n.textContent = posGroups().length ? posGroups().length + ' مادة' : 'لا مواد';
+}
+// استبدال المنتج بالبديل المطابق الأقرب انتهاءً بنفس الكمية والوحدة؛ إن تعذّرت الإضافة يبقى المنتج الأصلي
+function posSwap(key, id) {
+    const g = posGroup(key); if (!g) return;
+    const qty = posTotalQty(g), unit = g.unit, lines = new Set(g.lines), before = bill.items.slice();
+    bill.items = bill.items.filter(it => !lines.has(it));
+    if (posAdd(id, unit, qty) === false || !bill.items.some(it => it.pid === id)) { bill.items = before; posRender(); return; }
+    posDone_();
 }
 function posCardHtml(g) {
     const p = g.pid ? products.find(x => x.id === g.pid) : null, first = g.lines[0], qty = posTotalQty(g);

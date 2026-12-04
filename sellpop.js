@@ -32,10 +32,11 @@ function spAutoRows() {
     sp.short = out.filter(a => a.over).reduce((s, a) => s + a.n, 0);
     if (sp.short > 0 && sgBlock(p)) { sgClampNote(p, sp.short); sp.short = 0; }   // مادة مجرودة: تتوقف الكمية عند المتوفر
 }
-// بدائل مطابقة (المادة الفعالة والتركيز والشكل) تنتهي صلاحيتها أبكر من المنتج المختار: تنبيه فقط، والقرار للبائع
+// سجل البدائل: مجموعات يربطها الصيدلاني يدوياً (p.subGid). عند إضافة مادة يُسأل البائع إن وُجد بديل بالمجموعة ينتهي أبكر
 const SP_ALT_GAP_DAYS = 30;
-function spStrSig(p) {
-    const m = `${p.name || ''} ${p.meta || ''} ${p.details || ''}`.toLowerCase().match(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ml|iu|%|ملغم|ملغ|مغم|مل|غم)(?![a-z])/g) || [];
+const spAltAsked = new Set();   // لا يُسأل عن المادة نفسها مرتين في الفاتورة الواحدة
+function spStrSig(p) {   // بصمة التركيز (تستعملها شاشة الاقتراحات في مركز البيانات)
+    const m = `${p.activeIngredient || ''} ${p.name || ''} ${p.meta || ''} ${p.details || ''}`.toLowerCase().match(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ml|iu|%|ملغم|ملغ|مغم|مل|غم)(?![a-z])/g) || [];
     return [...new Set(m.map(x => x.replace(/\s+/g, '').replace(',', '.')))].sort().join('|');
 }
 function spEarly(p) {   // أبكر دفعة صالحة متوفرة
@@ -43,18 +44,28 @@ function spEarly(p) {   // أبكر دفعة صالحة متوفرة
     getBatches(p).forEach(b => { if (!b.e || !((b.q | 0) > 0 || (b.l | 0) > 0) || billExpired(b.e)) return; if (!best || String(b.e) < String(best.e)) best = b; });
     return best;
 }
+function spGroupMates(p) { return p && p.subGid ? products.filter(x => x.id !== p.id && !x.arch && x.subGid === p.subGid) : []; }
 function spEarlierAlts(p) {
-    const mine = spEarly(p), sig = spStrSig(p); if (!mine || !sig) return [];   // التركيز إلزامي: بلا تركيز مقروء لا يُقترح بديل
+    const mine = spEarly(p); if (!mine) return [];
     const dm = spDays(mine.e); if (dm === null) return [];
-    const frm = String(p.form || '').trim().toLowerCase();
-    return getAlternatives(p).filter(a => isInStock(a) && spStrSig(a) === sig && (!frm || !a.form || String(a.form).trim().toLowerCase() === frm))
-        .map(a => ({ a, b: spEarly(a) })).filter(x => x.b && spDays(x.b.e) !== null && dm - spDays(x.b.e) >= SP_ALT_GAP_DAYS)
-        .sort((x, y) => String(x.b.e).localeCompare(String(y.b.e))).slice(0, 2);
+    return spGroupMates(p).filter(a => isInStock(a)).map(a => ({ a, b: spEarly(a) }))
+        .filter(x => x.b && spDays(x.b.e) !== null && dm - spDays(x.b.e) >= SP_ALT_GAP_DAYS)
+        .sort((x, y) => String(x.b.e).localeCompare(String(y.b.e)));
 }
-function spAltHtml(p) {
-    let alts = []; try { alts = spEarlierAlts(p); } catch (e) { return ''; }
-    if (!alts.length) return '';
-    return `<div class="sp-alt"><div class="sp-alt-t">يوجد بديل مطابق ينتهي أبكر</div>${alts.map(x => `<div class="sp-alt-r"><span class="sp-alt-n" dir="ltr">${escapeHtml(x.a.name || '')}</span><span class="sp-alt-d">ينتهي <bdi dir="ltr">${escapeHtml(x.b.e)}</bdi> • المتوفر ${escapeHtml(stockLabel(x.a))}</span><button type="button" class="sp-alt-go" onclick="spSwitchTo(${Number(x.a.id)})">بيع هذا</button></div>`).join('')}</div>`;
+async function spAltAsk(pid) {   // يرجع المادة البديلة إن وافق البائع على الاستبدال، وإلا null
+    const p = products.find(x => x.id === pid); if (!p || !p.subGid) return null;
+    const k = ((bill && bill.id) || '') + ':' + pid; if (spAltAsked.has(k)) return null;
+    let alts = []; try { alts = spEarlierAlts(p); } catch (e) { return null; }
+    if (!alts.length) return null;
+    spAltAsked.add(k);
+    const x = alts[0], mine = spEarly(p);
+    const r = await Swal.fire({
+        icon: 'question', title: 'يوجد بديل ينتهي أبكر', showCancelButton: true, confirmButtonText: 'نعم، استبدل', cancelButtonText: 'كلا',
+        html: `<div class="sp-q"><div class="sp-q-r"><small>المختارة</small><b dir="ltr">${escapeHtml(p.name || '')}</b><span>ينتهي <bdi dir="ltr">${escapeHtml(mine.e)}</bdi></span></div>
+            <div class="sp-q-r"><small>البديل</small><b dir="ltr">${escapeHtml(x.a.name || '')}</b><span>ينتهي <bdi dir="ltr">${escapeHtml(x.b.e)}</bdi> • المتوفر ${escapeHtml(stockLabel(x.a))}</span></div>
+            <div class="sp-q-t">هل تستبدل؟</div></div>`
+    });
+    return r.isConfirmed ? x.a : null;
 }
 function spSwitchTo(id) { const scan = sp && sp.scan; spClose(); spOpen(id, { scan }); }
 function spOpen(pid, opts) {
@@ -82,6 +93,7 @@ function spOpen(pid, opts) {
     spEnsureDom(); spRender();
     document.getElementById('spModal').style.display = 'flex';
     document.documentElement.classList.add('lk');
+    if (!sp.edit) spAltAsk(pid).then(a => { if (a && sp && sp.pid === pid) spSwitchTo(a.id); });
     if (!sp.edit && !(parseFloat(sp.price) > 0)) setTimeout(() => { const pi = document.querySelector('#spCard .sp-price'); if (pi) pi.focus(); }, 80);
 }
 function spClose() { const m = document.getElementById('spModal'); if (m) m.style.display = 'none'; document.documentElement.classList.remove('lk'); sp = null; }
@@ -155,7 +167,6 @@ function spRender() {
             <button type="button" class="sp-close" onclick="spClose()" aria-label="إغلاق">✕</button></div>
         ${retail && !sellLocked(p) ? `<div class="sp-unit"><button type="button" class="${sp.unit === 'pack' ? 'on' : ''}" onclick="spUnitSwitch('pack')">علب</button><button type="button" class="${sp.unit === 'part' ? 'on' : ''}" onclick="spUnitSwitch('part')">${escapeHtml(subTypeOf(p))} (${sc} بالعبوة)</button></div>` : ''}
         <div class="sp-line"><span>العدد (${escapeHtml(unitName)})</span><div class="sp-st big"><button type="button" onclick="spQty(-1)" aria-label="إنقاص">−</button><input type="number" inputmode="numeric" min="1" value="${total}" onchange="spQtySet(this.value)"><button type="button" onclick="spQty(1)" aria-label="زيادة">+</button></div></div>
-        ${sp.edit ? '' : spAltHtml(p)}
         <div class="sp-sec">الدفعات (تاريخ النفاذ)</div>
         ${rowsHtml || '<div class="sp-empty">لا توجد دفعات متاحة</div>'}
         ${sp.short ? `<div class="sp-alert">⚠️ المطلوب أكبر من المتاح بـ ${sp.short} — تُضاف كمية بلا دفعة.</div>` : ''}

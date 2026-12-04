@@ -5750,11 +5750,23 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .trash-days { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .trash-days input { width: 90px; height: var(--ds-field-h); text-align: center; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); }
 
-/* v1020: تنبيه البديل المطابق الأقرب انتهاءً في نافذة البيع */
-.sp-alt { border: 1px solid var(--ds-warning-text); border-radius: var(--ds-r-md); background: var(--ds-gold-soft); padding: 8px 10px; display: grid; gap: 6px; }
-.sp-alt-t { font-size: var(--ds-fs-sm); font-weight: 800; color: var(--ds-warning-text); }
-.sp-alt-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n n" "d g"; align-items: center; gap: 4px 8px; }
-.sp-alt-r + .sp-alt-r { border-top: 1px solid var(--ds-border-soft); padding-top: 6px; }
-.sp-alt-n { grid-area: n; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ds-text); }
-.sp-alt-d { grid-area: d; font-size: var(--ds-fs-sm); color: var(--ds-warning-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp-alt-go { grid-area: g; min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--ds-r-md); background: var(--ds-navy); color: var(--ds-surface); font-weight: 800; white-space: nowrap; }
+/* v1020: نافذة سؤال الاستبدال بالبديل الأقرب انتهاءً */
+.sp-q { display: grid; gap: 8px; text-align: start; }
+.sp-q-r { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--ds-border-soft); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); }
+.sp-q-r small { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); }
+.sp-q-r b { text-align: right; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-q-r span { color: var(--ds-warning-text); font-size: var(--ds-fs-sm); }
+.sp-q-t { font-weight: 800; text-align: center; color: var(--ds-text); }
+
+/* v1020: سجل البدائل */
+.dh-tabs2 { grid-template-columns: 1fr 1fr; }
+.dh-altg, .dh-altr { display: grid; gap: 6px; }
+.dh-altr { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.dh-altm { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.dh-alm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ds-text); text-align: right; }
+.dh-altb { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dh-ab, .dh-xx { min-height: 44px; padding: 0 14px; border-radius: var(--ds-r-md); font-weight: 800; font-size: var(--ds-fs-sm); white-space: nowrap; }
+.dh-ab { border: 0; background: var(--ds-navy); color: var(--ds-surface); }
+.dh-ab.no { border: 1px solid var(--ds-border-control); background: var(--ds-surface); color: var(--ds-text); }
+.dh-xx { min-height: 40px; padding: 0 12px; border: 1px solid var(--ds-border-soft); background: var(--ds-surface); color: var(--ds-danger); }
+.dh-wide { width: 100%; margin: 8px 0; }

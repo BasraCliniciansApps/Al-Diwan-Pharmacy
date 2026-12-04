@@ -2460,6 +2460,7 @@ async function saveFormProduct() {
         ...readRetailForm(),
         ...(typeof lkFormRead === 'function' ? lkFormRead() : {}),
         ...((() => { const o = editId ? products.find(x => x.id === parseInt(editId)) : null; return o && o.lastPurchase ? { lastPurchase: o.lastPurchase } : {}; })()),
+        ...((() => { const o = editId ? products.find(x => x.id === parseInt(editId)) : null; return o && o.subGid ? { subGid: o.subGid } : {}; })()),
         expiryDates: expiryDates,
         expiryDate: expiryDates[0] || '',   // الأقرب نفاذاً (للتوافق مع الأكواد القديمة)
         ...(fbt.bt ? { bt: fbt.bt } : {}),

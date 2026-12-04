@@ -58,7 +58,7 @@ function dhClose() {
     shUnmountHub(dhEl());
     try { renderAll(); } catch (e) { /* تجاهل */ }
 }
-function dhGo(s) { dhScreen = s; dhQ = ''; dhShown = 40; if (s === 'ing') dhFilter = 'miss'; dhRender(); }
+function dhGo(s) { dhScreen = s; dhQ = ''; dhShown = 40; if (s === 'ing') dhFilter = 'miss'; if (s === 'alt') dhAltTab = 'sug'; dhRender(); }
 function dhHead(title, back) {
     return `<div class="tr-head"><button type="button" class="tr-back" onclick="dhBack()"><i>›</i> رجوع</button><b>${title}</b></div>`;
 }
@@ -72,6 +72,7 @@ function dhRender0(keep) {
     if (dhScreen === 'brand') return dhRenderBrand(el);
     if (dhScreen === 'fnm') return dhRenderFnm(el);
     if (dhScreen === 'psz') return dhRenderPsz(el);
+    if (dhScreen === 'alt') return dhRenderAlt(el);
     dhRenderHome(el);
 }
 
@@ -93,6 +94,7 @@ function dhRenderHome(el) {
         ${dhCard('🏭', 'تعبئة الشركات تلقائياً', (n => n ? `${fmtNum(n)} مادة بلا شركة يمكن تعبئتها من مواد بنفس الاسم التجاري` : 'لا يوجد ما يمكن تعبئته الآن')(dhBrandPlan().fill.length + dhBrandPlan().ask.length), null, "dhGo('brand')")}
         ${dhCard('✂️', 'الشكل الدوائي المكرر في الاسم', (n => n ? `${fmtNum(n)} مادة فيها الشكل مكتوب في الاسم وفي حقل الشكل معاً` : 'لا توجد أسماء فيها شكل دوائي مكرر')(dhFnmPlan().length), null, "dhGo('fnm')")}
         ${dhCard('🧩', 'حجم الجزء التلقائي', (n => n ? `${fmtNum(n)} مادة بالتجزئة يمكن حساب حجم جزئها من العبوة ÷ عدد الأجزاء` : 'لا توجد مواد تحتاج حجم جزء')(dhPszPlan().length), null, "dhGo('psz')")}
+        ${dhCard('🔗', 'سجل البدائل', `${fmtNum(dhAltGroups().length)} مجموعة معتمدة • ${fmtNum(dhAltSug().length)} مقترحة • بلا بديل ${fmtNum(dhAltNone().length)}`, null, "dhGo('alt')")}
         ${dhCard('⚙️', 'قواعد تصنيفي الخاصة', dhRules.length ? `${fmtNum(dhRules.length)} قاعدة مضافة` : 'أضف قاعدة بنفسك: كلمة بالاسم ← تصنيف', null, "dhGo('rules')")}
     </div>`;
 }
@@ -570,5 +572,112 @@ async function dhQualityScan() {
     const r = await Swal.fire({ title: 'فحص الجودة', html: `<div style="text-align:right;font-size:.85rem">وُجد <b>${fmtNum(fixes.length)}</b> تصحيح مقترح${fixes.length > 40 ? ' (المعروض 40)' : ''}. تُجهَّز التصحيحات للمراجعة ولا تُحفظ إلا بعد ضغط «حفظ».</div><div class="lbl-ilist" style="margin-top:10px">${rows}</div>`, showCancelButton: true, confirmButtonText: 'تجهيز التصحيحات', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38' });
     if (!r.isConfirmed) return;
     fixes.forEach(f => { const e = dhEdits.get(f.p.id) || {}; e.ai = f.to; e.aiGen = true; dhEdits.set(f.p.id, e); });
+    dhRender();
+}
+
+
+// ---------- سجل البدائل: ربط يدوي بين المواد المتماثلة (p.subGid)، ويعتمد عليه تنبيه الاستبدال عند البيع ----------
+const DH_ALTREJ_LS = 'diwanSubRej';
+let dhAltTab = 'sug', dhAltView = [];
+function dhAltRejList() { try { const a = JSON.parse(localStorage.getItem(DH_ALTREJ_LS)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function dhAltSig(p) {   // مادة فعالة + تركيز؛ لا تُقترح مواد بتركيزين مختلفين معاً
+    const k = typeof ingredientKey === 'function' ? ingredientKey(p.activeIngredient) : '', s = typeof spStrSig === 'function' ? spStrSig(p) : '';
+    return k && s ? k + '#' + s : '';
+}
+function dhAltGroups() {
+    const m = new Map();
+    products.filter(p => !p.arch && p.subGid).forEach(p => { if (!m.has(p.subGid)) m.set(p.subGid, []); m.get(p.subGid).push(p); });
+    return [...m.entries()].map(([gid, ps]) => ({ gid, ps }));
+}
+function dhAltSug() {
+    const m = new Map(), rej = new Set(dhAltRejList());
+    products.filter(p => !p.arch && dhHas(p)).forEach(p => { const s = dhAltSig(p); if (!s) return; if (!m.has(s)) m.set(s, []); m.get(s).push(p); });
+    return [...m.entries()].filter(([s, ps]) => ps.length >= 2 && !rej.has(s) && !ps.every(p => p.subGid && p.subGid === ps[0].subGid)).map(([sig, ps]) => ({ sig, ps }));
+}
+function dhAltNone() {
+    const inSug = new Set(); dhAltSug().forEach(g => g.ps.forEach(p => inSug.add(p.id)));
+    return products.filter(p => !p.arch && dhHas(p) && !p.subGid && !inSug.has(p.id));
+}
+function dhAltNoAI() { return products.filter(p => !p.arch && !dhHas(p)); }
+function dhAltTabSet(t) { dhAltTab = t; dhShown = 40; dhRender(); }
+function dhAltNm(p) { return `<span class="dh-alm" dir="ltr">${dhEsc(p.name || '')}</span>`; }
+function dhRenderAlt(el) {
+    const sug = dhAltSug(), ok = dhAltGroups(), none = dhAltNone(), noai = dhAltNoAI();
+    const T = [['sug', 'مقترحة', sug.length], ['ok', 'معتمدة', ok.length], ['none', 'بلا بديل', none.length], ['noai', 'بلا مادة فعالة', noai.length]];
+    const tabs = T.map(([k, t, n]) => `<button type="button" class="dc-chip ${k === dhAltTab ? 'on' : ''}" onclick="dhAltTabSet('${k}')">${t}<i>${fmtNum(n)}</i></button>`).join('');
+    let body = '', note = '';
+    if (dhAltTab === 'sug') {
+        dhAltView = sug; note = 'مواد بنفس المادة الفعالة والتركيز. اعتمد المجموعة لتصبح بدائل يظهر تنبيهها عند البيع.';
+        body = sug.slice(0, dhShown).map((g, i) => `<div class="dh-row dh-altg"><div class="dh-sub">${dhEsc(g.ps[0].activeIngredient || '')}</div>${g.ps.map(p => `<div class="dh-altm">${dhAltNm(p)}</div>`).join('')}
+            <div class="dh-altb"><button type="button" class="dh-ab" onclick="dhAltOk(${i})">اعتماد</button><button type="button" class="dh-ab no" onclick="dhAltRej(${i})">ليست بدائل</button></div></div>`).join('');
+    } else if (dhAltTab === 'ok') {
+        dhAltView = ok; note = 'مجموعات مربوطة. عند إضافة مادة منها للفاتورة يُسأل البائع إن وُجد بديل ينتهي أبكر.';
+        body = ok.slice(0, dhShown).map((g, i) => `<div class="dh-row dh-altg">${g.ps.map(p => `<div class="dh-altm">${dhAltNm(p)}<button type="button" class="dh-xx" onclick="dhAltDrop(${i},${p.id})" aria-label="إزالة">✕</button></div>`).join('')}
+            <div class="dh-altb"><button type="button" class="dh-ab" onclick="dhAltAdd(${i})">إضافة مادة</button><button type="button" class="dh-ab no" onclick="dhAltUnlink(${i})">فك الربط</button></div></div>`).join('');
+    } else if (dhAltTab === 'none') {
+        dhAltView = none; note = 'مواد لها مادة فعالة ولا توجد مادة مطابقة لها. اربطها يدوياً بمادة تراها بديلاً.';
+        body = none.slice(0, dhShown).map((p, i) => `<div class="dh-row dh-altr">${dhAltNm(p)}<button type="button" class="dh-ab" onclick="dhAltLinkOne(${i})">ربط</button></div>`).join('');
+    } else {
+        dhAltView = noai; note = 'مواد بلا مادة فعالة، لا يمكن اقتراح بدائل لها قبل إكمالها.';
+        body = `<button type="button" class="dh-ab dh-wide" onclick="dhGo('ing')">إكمال المادة الفعالة</button>` + noai.slice(0, dhShown).map(p => `<div class="dh-row dh-altr">${dhAltNm(p)}</div>`).join('');
+    }
+    const total = dhAltView.length;
+    el.innerHTML = `${dhHead('🔗 سجل البدائل', true)}<div class="dh-body"><div class="sec-tabs dh-tabs2">${tabs}</div>
+        <div class="tr-prog">${note}</div>
+        <div class="tr-list">${body || '<div class="sec-empty">لا توجد عناصر</div>'}${total > dhShown ? `<button type="button" class="dh-ab dh-wide" onclick="dhMore()">عرض المزيد</button>` : ''}</div></div>`;
+}
+// يربط المواد بمجموعة واحدة: تُدمج المجموعات الموجودة لأي منها، وتحفظ مع تسجيل التعديل
+async function dhAltLinkIds(ids, gid) {
+    if (!writesAllowed()) return false;
+    const ps = ids.map(id => products.find(x => x.id === id)).filter(Boolean); if (ps.length < 2 && !gid) return false;
+    const old = new Set(ps.map(p => p.subGid).filter(Boolean)); if (gid) old.add(gid);
+    gid = gid || [...old][0] || 'g' + Date.now().toString(36);
+    const touched = new Map(); ps.forEach(p => touched.set(p.id, p));
+    products.forEach(p => { if (p.subGid && old.has(p.subGid)) touched.set(p.id, p); });
+    const list = [...touched.values()], before = new Map(list.map(p => [p.id, p.subGid || '']));
+    list.forEach(p => { p.subGid = gid; });
+    const ok = await saveProductsBatch(list);
+    if (!ok) { list.forEach(p => { if (before.get(p.id)) p.subGid = before.get(p.id); else delete p.subGid; }); return false; }
+    list.forEach(p => { try { logAction('edit', p, [{ f: 'سجل البدائل', from: before.get(p.id), to: gid }]); } catch (e) { /* تجاهل */ } });
+    return true;
+}
+async function dhAltOk(i) { const g = dhAltView[i]; if (g && await dhAltLinkIds(g.ps.map(p => p.id))) dhRender(); }
+async function dhAltRej(i) {
+    const g = dhAltView[i]; if (!g) return;
+    const r = await Swal.fire({ icon: 'question', title: 'استبعاد هذه المجموعة؟', text: 'لن تُقترح مرة أخرى.', showCancelButton: true, confirmButtonText: 'نعم، استبعد', cancelButtonText: 'إلغاء' });
+    if (!r.isConfirmed) return;
+    const a = dhAltRejList(); a.push(g.sig); try { localStorage.setItem(DH_ALTREJ_LS, JSON.stringify(a)); } catch (e) { /* تجاهل */ }
+    dhRender();
+}
+async function dhAltAdd(i) {
+    const g = dhAltView[i]; if (!g) return;
+    const id = await lkPick('اختر المادة المراد إضافتها'); if (!id) return;
+    if (g.ps.some(p => p.id === id)) { Swal.fire({ icon: 'info', title: 'المادة موجودة بالمجموعة', timer: 1600, showConfirmButton: false }); return; }
+    if (await dhAltLinkIds([id], g.gid)) dhRender();
+}
+async function dhAltLinkOne(i) {
+    const p = dhAltView[i]; if (!p) return;
+    const id = await lkPick('اختر المادة البديلة'); if (!id) return;
+    if (id === p.id) { Swal.fire({ icon: 'info', title: 'اختر مادة أخرى', timer: 1600, showConfirmButton: false }); return; }
+    if (await dhAltLinkIds([p.id, id])) dhRender();
+}
+async function dhAltDrop(i, pid) {
+    const g = dhAltView[i], p = products.find(x => x.id === pid); if (!g || !p) return;
+    const r = await Swal.fire({ icon: 'warning', title: 'إزالة المادة من المجموعة؟', text: p.name || '', showCancelButton: true, confirmButtonText: 'نعم، أزل', cancelButtonText: 'إلغاء' });
+    if (!r.isConfirmed || !writesAllowed()) return;
+    const was = p.subGid; delete p.subGid;
+    const alone = g.ps.filter(x => x.id !== pid), rest = alone.length === 1 ? alone[0] : null, was2 = rest ? rest.subGid : '';
+    if (rest) delete rest.subGid;   // مادة وحيدة لا تشكّل مجموعة
+    if (!(await saveProductsBatch(rest ? [p, rest] : [p]))) { p.subGid = was; if (rest) rest.subGid = was2; return; }
+    try { logAction('edit', p, [{ f: 'سجل البدائل', from: was, to: '' }]); } catch (e) { /* تجاهل */ }
+    dhRender();
+}
+async function dhAltUnlink(i) {
+    const g = dhAltView[i]; if (!g) return;
+    const r = await Swal.fire({ icon: 'warning', title: 'فك ربط المجموعة؟', text: g.ps.length + ' مواد ستصبح بلا ربط.', showCancelButton: true, confirmButtonText: 'نعم، فك', cancelButtonText: 'إلغاء' });
+    if (!r.isConfirmed || !writesAllowed()) return;
+    const was = g.gid; g.ps.forEach(p => { delete p.subGid; });
+    if (!(await saveProductsBatch(g.ps))) { g.ps.forEach(p => { p.subGid = was; }); return; }
+    g.ps.forEach(p => { try { logAction('edit', p, [{ f: 'سجل البدائل', from: was, to: '' }]); } catch (e) { /* تجاهل */ } });
     dhRender();
 }
