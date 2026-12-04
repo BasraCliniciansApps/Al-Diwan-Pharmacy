@@ -21,7 +21,13 @@ const { chromium } = require('playwright');
     const old = new Date(Date.now() - 40 * 864e5).toISOString(), now = new Date().toISOString();
     ndOrdersSave([{ id: 'o1', status: 'sent', date: old.slice(0, 10), at: old, items: [{ pid: 1, qty: 5 }] }, { id: 'o2', status: 'sent', date: now.slice(0, 10), at: now, items: [{ pid: 2, qty: 5 }] }]);
     out.open = ndOpenOrders().map(o => o.id).join(',');
-    ndOrdersSave([]); products.pop(); return out; });
+    ndOrdersSave([]); products.pop();
+    // 4) حذف معلّق: فشل حذف السحابة لا يُعيد السجل
+    window.cloudReady = () => true; window.fsWrite = async () => { throw new Error('off'); }; db = { collection: () => ({ doc: () => ({ delete: () => 0 }) }) };
+    fuAll = [{ id: 'q1', type: 'loan', status: 'open' }]; fuStore();
+    const rr = await fuRemove('q1'); out.pend = rr === false && dqGet('diwanFuDelQ').includes('q1') && !fuAll.length;
+    window.fsWrite = async () => 1; await dqFlush('diwanFuDelQ', 'pharmacy_followups'); out.flushed = !dqGet('diwanFuDelQ').length;
+    return out; });
   console.log(JSON.stringify(r));
-  const ok = r.softDel && r.hidden && r.calc && r.keyStable && r.keyCycle && r.open === 'o2' && !errs.length;
+  const ok = r.softDel && r.hidden && r.calc && r.keyStable && r.keyCycle && r.open === 'o2' && r.pend && r.flushed && !errs.length;
   console.log(ok ? 'PASS part7' : 'FAIL ' + JSON.stringify(errs)); await b.close(); process.exit(ok ? 0 : 1); })();

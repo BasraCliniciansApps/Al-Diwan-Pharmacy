@@ -27,6 +27,14 @@ function fuLocal() { try { return (JSON.parse(lsGet(FU_LS)) || []).filter(x => x
 function fuLoadLocal() { if (!fuAll.length || !fuOpenFlag) fuAll = fuLocal(); }
 function fuStore() { lsSet(FU_LS, JSON.stringify(fuAll)); }
 function fuSort() { fuAll.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.ts || '').localeCompare(String(a.ts || ''))); }
+// حذف معلّق: معرّفات حُذفت محلياً وتعذّر حذفها من السحابة؛ لا تُعاد عند التحميل، ويُعاد الحذف تلقائياً
+function dqGet(k) { try { const a = JSON.parse(lsGet(k)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function dqAdd(k, id) { if (typeof cloudReady === 'function' && !cloudReady()) return; const a = dqGet(k); if (!a.includes(id)) { a.push(id); lsSet(k, JSON.stringify(a)); } }
+function dqDone(k, id) { lsSet(k, JSON.stringify(dqGet(k).filter(x => x !== id))); }
+async function dqFlush(k, coll) {
+    if (!cloudReady() || !navigator.onLine) return;
+    for (const id of dqGet(k)) { try { await fsWrite(db.collection(coll).doc(id).delete()); dqDone(k, id); } catch (e) { /* يُعاد لاحقاً */ } }
+}
 async function fuLoad() {
     const m = new Map(fuLocal().map(x => [x.id, x]));
     if (cloudReady() && navigator.onLine) {
@@ -39,7 +47,8 @@ async function fuLoad() {
             }
         } catch (e) { /* القاعدة قد لا تكون مضافة بعد */ }
     }
-    fuAll = [...m.values()]; fuSort(); fuStore();
+    try { await dqFlush('diwanFuDelQ', 'pharmacy_followups'); } catch (e) { /* تجاهل */ }
+    const dq = new Set(dqGet('diwanFuDelQ')); fuAll = [...m.values()].filter(x => !dq.has(x.id)); fuSort(); fuStore();
 }
 async function fuPut(rec) {
     rec.upd = new Date().toISOString(); delete rec.sy;
@@ -48,8 +57,8 @@ async function fuPut(rec) {
     return true;
 }
 async function fuRemove(id) {
-    fuAll = fuAll.filter(x => x.id !== id); fuStore();
-    if (cloudReady()) { try { await fsWrite(db.collection('pharmacy_followups').doc(id).delete()); } catch (e) { return false; } }
+    fuAll = fuAll.filter(x => x.id !== id); fuStore(); dqAdd('diwanFuDelQ', id);
+    if (cloudReady()) { try { await fsWrite(db.collection('pharmacy_followups').doc(id).delete()); dqDone('diwanFuDelQ', id); } catch (e) { return false; } }
     return true;
 }
 
@@ -411,7 +420,8 @@ async function fmLoad() {
             }
         } catch (e) { /* القاعدة قد لا تكون مضافة بعد */ }
     }
-    fmAll = [...m.values()]; fmSort(); fmStore();
+    try { await dqFlush('diwanFmDelQ', FM_COLL); } catch (e) { /* تجاهل */ }
+    const dq = new Set(dqGet('diwanFmDelQ')); fmAll = [...m.values()].filter(x => !dq.has(x.id)); fmSort(); fmStore();
 }
 async function fmPush(rec) {
     try { const { sy, ...c } = rec; await fsSet(db.collection(FM_COLL).doc(rec.id), c); rec.sy = 1; return true; } catch (e) { return false; }
@@ -530,8 +540,8 @@ async function fmCallAct(id, a) {
     if (a === 'del' && !(await sure('حذف هذا الطلب؟', 'لا يمكن التراجع عن الحذف.', 'نعم، احذف', true))) return;
     const h = Prog.start('حفظ', { text: 'جارٍ الحفظ...' });
     if (a === 'del') {
-        fmAll = fmAll.filter(x => x.id !== id); fmStore(); let ok = true;
-        if (cloudReady()) { try { await fsWrite(db.collection(FM_COLL).doc(id).delete()); } catch (e) { ok = false; } }
+        fmAll = fmAll.filter(x => x.id !== id); fmStore(); let ok = true; dqAdd('diwanFmDelQ', id);
+        if (cloudReady()) { try { await fsWrite(db.collection(FM_COLL).doc(id).delete()); dqDone('diwanFmDelQ', id); } catch (e) { ok = false; } }
         ok ? h.ok('تم الحذف') : h.fail('تعذر الحذف من السحابة', 'سيبقى في السحابة.');
     } else {
         const n = { ...r, status: a }; if (a === 'called') n.calledAt = todayLocalISO(); else delete n.calledAt;
@@ -682,8 +692,8 @@ async function fmDelGroup(key) {
     const x = await Swal.fire({ icon: 'warning', title: 'حذف سجلات هذه المادة؟', html: `سيُحذف <b>${fmtNum(rows.length)}</b> سجلاً نهائياً ولا يمكن التراجع.`, showCancelButton: true, confirmButtonText: 'نعم، احذف', cancelButtonText: 'إلغاء', confirmButtonColor: '#b91c1c', reverseButtons: true });
     if (!x.isConfirmed) return;
     const h = Prog.start('حذف السجلات', { text: 'جارٍ الحذف...' }); let ok = true;
-    const ids = new Set(rows.map(r => r.id)); fmAll = fmAll.filter(r => !ids.has(r.id)); fmStore();
-    if (cloudReady()) for (const r of rows) { try { await fsWrite(db.collection(FM_COLL).doc(r.id).delete()); } catch (e) { ok = false; } }
+    const ids = new Set(rows.map(r => r.id)); fmAll = fmAll.filter(r => !ids.has(r.id)); fmStore(); rows.forEach(r => dqAdd('diwanFmDelQ', r.id));
+    if (cloudReady()) { for (const r of rows) { try { await fsWrite(db.collection(FM_COLL).doc(r.id).delete()); dqDone('diwanFmDelQ', r.id); } catch (e) { ok = false; } } }
     ok ? h.ok('تم الحذف') : h.fail('تعذر الحذف من السحابة', 'سيبقى بعضها في السحابة.');
     if (fuOpenFlag && fuScr === 'list') fuListRender();
 }
