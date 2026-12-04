@@ -31,7 +31,7 @@ async function pzOpen(loss, keep) {
     pzDraft.clear();
     if (!upd.length) return;
     const h = Prog.open('حفظ أسعار المواد', { text: fmtNum(upd.length) + ' مادة' });
-    const ok = await saveProductsBatch(upd);
+    const ok = await saveProductsDelta(upd.map(p => ({ p, dq: 0, dl: 0, cost: Number(p.costPrice) || 0 })));   // السعر والكلفة فقط: لا تُكتب الكمية فتمحو بيع جهاز آخر
     Prog.end(h, ok ? 'ok' : 'err', ok ? 'تم تسعير ' + fmtNum(upd.length) + ' مادة' : 'فشل الحفظ');
     if (ok) renderAll();
 }
@@ -71,7 +71,7 @@ async function pzDetail(i) {
         const v = r.value, old = JSON.parse(JSON.stringify(p));
         Object.assign(p, { price: v.price, costPrice: v.costPrice, pricing: v.pricing, markupPct: v.markupPct, ...v.retail });
         const h = Prog.open('حفظ تسعير المادة', { text: p.name });
-        const ok = await saveProductsBatch([p]);
+        const ok = await saveProductsDelta([{ p, dq: 0, dl: 0, cost: Number(p.costPrice) || 0 }]);
         Prog.end(h, ok ? 'ok' : 'err', ok ? 'تم الحفظ' : 'فشل الحفظ');
         if (!ok) Object.assign(p, old); else { pzDraft.delete(p.id); try { const ch = diffProduct(old, p); if (ch.length) logAction('edit', p, ch); } catch (e) { /* تجاهل */ } renderAll(); }
     }

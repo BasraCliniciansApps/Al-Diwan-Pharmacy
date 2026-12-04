@@ -274,7 +274,11 @@ function startCostListener() {
         snap.forEach(doc => { if (doc.id === '_meta') on = !!(doc.data() || {}).on; else m[doc.id] = doc.data(); });
         costMap = m; costSplitOn = on;
         if (cloudPub.length) scheduleRebuild();
-    }, err => { console.warn('Cost listener:', err.message); if (unsubCost) { try { unsubCost(); } catch (e) { /* تجاهل */ } } unsubCost = null; costSplitOn = false; });
+    }, err => {
+        console.warn('Cost listener:', err.message); if (unsubCost) { try { unsubCost(); } catch (e) { /* تجاهل */ } } unsubCost = null;
+        if (err && err.code === 'permission-denied') costSplitOn = false;   // لا صلاحية لقراءة الكلفة (مستخدم عادي): تبقى الكلفة في مكانها القديم
+        else setTimeout(() => { if (currentUser) startCostListener(); }, 4000);   // انقطاع عابر: نعيد التشغيل ونُبقي وضع الفصل كما هو حتى لا تُكتب الكلفة في مستند المخزون بالخطأ
+    });
 }
 function syncStockLocal(list) {   // بعد نجاح الحفظ نحدّث نسخة المخزون محلياً فوراً (لا ننتظر المراقب)
     (list || []).forEach(p => { const sp = splitProduct(p); stockMap[String(p.id)] = sp.stock; if (sp.cost) costMap[String(p.id)] = sp.cost; });
@@ -1150,6 +1154,7 @@ async function renameDepartment(index) {
     const newName = await askText('تعديل اسم القسم الرئيسي', 'الاسم الجديد', oldName);
     if (newName && newName.trim() && newName.trim() !== oldName) {
         const clean = newName.trim();
+        if (departments.includes(clean)) { askNotice('الاسم موجود', 'يوجد قسم بهذا الاسم مسبقاً.', 'info'); return; }
         departments[index] = clean;
         if (deptSubs[oldName]) { deptSubs[clean] = deptSubs[oldName]; delete deptSubs[oldName]; }
         taxLegacy.d = taxLegacy.d.map(x => x === oldName ? clean : x);
@@ -1184,6 +1189,7 @@ async function renameSubCategory(index) {
     const newName = await askText('تعديل اسم التصنيف الفرعي', 'الاسم الجديد', oldName);
     if (newName && newName.trim() && newName.trim() !== oldName) {
         const clean = newName.trim();
+        if (subCategories.includes(clean)) { askNotice('التصنيف موجود', 'هذا التصنيف موجود مسبقاً.', 'info'); return; }
         subCategories[index] = clean;
         Object.keys(deptSubs).forEach(d => { deptSubs[d] = (deptSubs[d] || []).map(x => x === oldName ? clean : x); });
         taxLegacy.c = taxLegacy.c.map(x => x === oldName ? clean : x);
@@ -3384,7 +3390,7 @@ async function saveProductsDelta(entries, op) {
                 if (e.mark && (can('stockEdit') || can('invList'))) u.counted = true;
                 if (e.unmark && can('stockEdit')) u.counted = false;
                 if (e.set && _priv) Object.keys(e.set).forEach(k => { const v = e.set[k]; u[k] = (v === undefined || v === null) ? F.delete() : v; });   // إعدادات عدّلها المستخدم صراحة (الحد الأدنى، نسبة الإضافة): تُكتب كما هي
-                if (!costSplitOn) { if (e.cost !== undefined) u.costPrice = e.cost; if (e.lastSet) u.lastPurchase = e.last; }
+                if (!costSplitOn) { if (e.cost !== undefined) { u.costPrice = e.cost; if (e.p.markupPct !== undefined && !(e.set && 'markupPct' in e.set)) u.markupPct = e.p.markupPct === null ? F.delete() : e.p.markupPct; } if (e.lastSet) u.lastPurchase = e.last; }   // نسبة الإضافة تنتقل مع تعديل الكلفة (مشتقّة منها)
                 const _canBt = userRole === 'owner' || can('stockEdit') || can('invList');   // البائع تسمح له القواعد بتغيير qty/loose فقط، فلا نكتب الدفعات والتواريخ
                 if (e.btOut && _canBt) {
                     const dts = getProductExpiryDates(e.p); u.expiryDates = dts; u.expiryDate = dts[0] || '';
@@ -3623,13 +3629,16 @@ async function clearMissList() {
     missSeenThisSession.clear();
     const cloudIds = currentMissList.filter(m => m.cloudId).map(m => m.cloudId);
     if (cloudIds.length && isFirebaseReady && currentUser && navigator.onLine) {
+        const PO = Prog.open('جاري مسح السجل من السحابة');
         try {
             for (let i = 0; i < cloudIds.length; i += 400) {
                 const batch = db.batch();
                 cloudIds.slice(i, i + 400).forEach(id => batch.delete(db.collection('pharmacy_search_misses').doc(id)));
                 await batch.commit();
+                progTick(Math.min(i + 400, cloudIds.length), cloudIds.length, 'مُسح ' + fmtNum(Math.min(i + 400, cloudIds.length)) + ' من ' + fmtNum(cloudIds.length));
             }
-        } catch (e) { console.warn('Clear misses error:', e); }
+            Prog.end(PO, 'ok', 'تم مسح السجل');
+        } catch (e) { console.warn('Clear misses error:', e); Prog.end(PO, 'fail', 'تعذّر مسح السجل من السحابة', e && e.message); }
     }
     currentMissList = [];
     renderMissList();
@@ -3895,7 +3904,7 @@ async function applyBackupData(data) {
                     replayed++;
                 });
             } catch (e) { Prog.end(PH, 'quiet'); await Swal.fire({ icon: 'error', title: 'تعذّر قراءة حركات المخزون اللاحقة', text: 'أُوقف الاسترجاع ولم يتغيّر شيء. تأكد من الاتصال بالإنترنت وأعد المحاولة.' }); return; }
-        } else data.products.forEach(p => byId.set(p.id, p));
+        } else data.products.forEach(bp => { const c = byId.get(bp.id); if (!c) { byId.set(bp.id, bp); return; } const m = Object.assign({}, bp); keepKeys.forEach(k => { if (k in c) m[k] = c[k]; else delete m[k]; }); byId.set(bp.id, m); });   // استيراد أصناف: الموجود يأخذ معلومات الملف ويحتفظ بمخزونه وكلفته ودفعاته (لا يُصفَّر)
         products = [...byId.values()].sort((a, b) => b.id - a.id);
 
         if (Array.isArray(data.departments)) departments = [...new Set([...departments, ...data.departments])];
@@ -3912,7 +3921,7 @@ async function applyBackupData(data) {
         if (isImp) {   // الاستيراد: نكتب الأصناف الجديدة فقط ونُظهر أي خطأ من السحابة بوضوح
             PH.set(12, 'حفظ الإعدادات...'); await pushToCloud(true);
             PH.span(15, 90);
-            const okSave = await saveProductsBatch(data.products);
+            const okSave = await saveProductsBatch(data.products.map(bp => byId.get(bp.id) || bp));   // المدموج (الموجود يحتفظ بمخزونه)
             if (!okSave) {
                 const bad = new Set(data.products.map(p => p.id));
                 products = products.filter(p => !bad.has(p.id) || existingIds.has(p.id));
@@ -5133,7 +5142,12 @@ async function downloadCloudBackup(i) {
 
 // ---------------- تعديل الكمية السريع من بطاقة الصنف ----------------
 const qtyTimers = {};
-const qtyStart = {};
+const qtyDelta = {}, qtyObj = {};   // التغيير المتراكم (لا القيمة المطلقة): إن وصل تحديث من جهاز آخر خلال المهلة وأُعيد بناء المادة فلا يضيع ضغطك ولا يتضاعف بيع الجهاز الآخر
+function qtyPick(id) {
+    const p = products.find(x => x.id === id); if (!p) return null;
+    if (qtyObj[id] && qtyObj[id] !== p && qtyDelta[id]) p.qty = Math.max(0, (parseInt(p.qty) || 0) + qtyDelta[id]);   // المادة أُعيد بناؤها من السحابة: نعيد عليها ما لم يُحفظ بعد
+    qtyObj[id] = p; return p;
+}
 
 // عرض العدد المختصر: علب + أجزاء مفتوحة (للأصناف التي لها تجزئة)
 function qtyShort(p) { const q = parseInt(p.qty) || 0, l = parseInt(p.loose) || 0; return (hasRetail(p) && l > 0) ? `${q}+${l}` : String(q); }
@@ -5145,10 +5159,11 @@ function normCount(p, boxes, parts) {   // يحوّل الأجزاء الزائ�
 function quickQty(id, delta, ev) {
     if (ev) { ev.stopPropagation(); ev.preventDefault(); }
     if (!writesAllowed()) return;
-    const p = products.find(x => x.id === id);
+    const p = qtyPick(id);
     if (!p) return;
-    if (qtyStart[id] === undefined) qtyStart[id] = parseInt(p.qty) || 0;
-    p.qty = Math.max(0, (parseInt(p.qty) || 0) + delta);
+    const before = parseInt(p.qty) || 0;
+    p.qty = Math.max(0, before + delta);
+    qtyDelta[id] = (qtyDelta[id] || 0) + (p.qty - before);
     const num = document.getElementById('qs_' + id);
     if (num) num.innerText = qtyShort(p);
     const dot = document.getElementById('qd_' + id);
@@ -5159,14 +5174,13 @@ function quickQty(id, delta, ev) {
 }
 
 async function flushQty(id) {
-    const p = products.find(x => x.id === id);
-    const from = qtyStart[id];
-    delete qtyStart[id];
-    if (!p || from === undefined) return;
+    const p = qtyPick(id);
+    const d = qtyDelta[id] || 0;
+    delete qtyDelta[id]; delete qtyObj[id];
+    if (!p || !d) return;
     const to = parseInt(p.qty) || 0;
-    if (from === to) return;
-    const ok = await saveProductsDelta([{ p, dq: to - from, dl: 0, mark: true }]);
-    if (ok) logAction('qty', p, [{ f: 'الكمية', from: String(from), to: String(to) }]);
+    const ok = await saveProductsDelta([{ p, dq: d, dl: 0, mark: true }]);
+    if (ok) logAction('qty', p, [{ f: 'الكمية', from: String(Math.max(0, to - d)), to: String(to) }]);
     updateExpiryBadge();
 }
 
@@ -6024,6 +6038,7 @@ async function migrateStockPrivate() {
     if (!cloudReady()) { Swal.fire({ icon: 'error', title: 'سجّل دخول الصيدلي أولاً', confirmButtonColor: '#0f1c38' }); return; }
     if (!requireOnline()) return;
     const leak = publicStockLeakCount();
+    if (!leak) { await Swal.fire({ icon: 'info', title: 'المخزون محمي مسبقاً', text: 'لا توجد كميات ظاهرة للعامة، فلا حاجة إلى النقل. (إعادة الكتابة الكاملة قد تُلغي مبيعات الأجهزة الأخرى.)', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); return; }
     const r = await Swal.fire({
         icon: 'question', title: 'حماية بيانات المخزون',
         html: `سيتم نقل <b>الكمية وحد التنبيه وتواريخ الصلاحية</b> إلى مجموعة خاصة بك فقط، ويبقى الزبون يرى «متوفر / غير متوفر» فقط.<br><br>عدد الأصناف التي ما زالت كمياتها ظاهرة للعامة: <b>${leak}</b> من ${products.length}.<br><small>تُنشأ نسخة احتياطية سحابية قبل البدء.</small>`,

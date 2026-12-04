@@ -5,10 +5,12 @@
 (function () {
     'use strict';
     const K = { mode: 'diwanLanMode', hub: 'diwanLanHub', dev: 'diwanLanDev', out: 'diwanLanOut', arch: 'diwanLanArch', done: 'diwanLanApplied', auto: 'diwanLanAuto', feed: 'diwanLanFeed', snapAt: 'diwanLanSnapAt' };
+    let fullAt = 0;   // ذاكرة الجهاز ممتلئة: لا تُترك الكتابة الفاشلة بصمت (عملية في الطابور أو سجل مبيعات قد لا تُحفظ)
+    function noteFull(k) { if (Date.now() - fullAt < 60000) return; fullAt = Date.now(); try { Swal.fire({ icon: 'error', title: 'ذاكرة الجهاز ممتلئة', text: 'تعذّر حفظ بيانات المزامنة. أرسل العمليات المتراكمة أو أفرغ مساحة ثم أعد المحاولة.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); } catch (e) { /* تجاهل */ } }
     const D = window.diwanDesktop && window.diwanDesktop.lan ? window.diwanDesktop : null;   // الحاسوب فقط
     const ls = {
         get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { noteFull(k); return false; } },
         raw(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
     };
     const esc = s => (typeof escapeHtml === 'function' ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
@@ -112,7 +114,7 @@
             const now = new Date().toISOString();
             const ops = parts.map((p, i) => ({ id: 'snap:' + sid + ':' + i, type: 'snapshot', ts: now, data: Object.assign({ sid, n: i, total: parts.length }, p) }));
             const arch = archive(); outbox().forEach(o => { if (o.type !== 'snapshot' && !arch.some(x => x.id === o.id)) arch.push(o); });   // العمليات المنتظرة مشمولة بالنسخة، فلا تُرسل ثانية
-            ls.set(K.arch, arch); ls.set(K.out, ops);
+            ls.set(K.arch, arch); if (!ls.set(K.out, ops)) throw new Error('ذاكرة الجهاز ممتلئة، تعذّر تجهيز النسخة');
             h.set(30, 'جاري الإرسال إلى الحاسوب...');
             await flush(true);
             const left = outbox().length;
@@ -468,9 +470,9 @@
             if (o.data.op && o.data.op.already) { entries.forEach(e => { e.p.qty = snapNum(e.p.qty) + e.dq; e.p.loose = snapNum(e.p.loose) + e.dl; }); saveLocal(); }   // العملية مسجلة سابقاً: لا نمس الأعداد المحلية
             if (!ok) throw new Error('تعذر حفظ حركة المخزون');
         } else if (o.type === 'invoice') {
-            if (cloudReady()) await fsSet(db.collection('pharmacy_invoices').doc(o.data.rec.id), stripPre(o.data.rec));
+            if (!cloudReady()) throw new Error('السحابة غير جاهزة بعد'); await fsSet(db.collection('pharmacy_invoices').doc(o.data.rec.id), stripPre(o.data.rec));
         } else if (o.type === 'purchase') {
-            if (cloudReady()) await fsSet(db.collection('pharmacy_purchases').doc(o.data.rec.id), stripPre(o.data.rec));
+            if (!cloudReady()) throw new Error('السحابة غير جاهزة بعد'); await fsSet(db.collection('pharmacy_purchases').doc(o.data.rec.id), stripPre(o.data.rec));
         }
     }
     function stripPre(r) { const c = JSON.parse(JSON.stringify(r)); delete c.__pre; return c; }

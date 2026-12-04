@@ -34,7 +34,7 @@
         // ---- المفاتيح ----
         S.rulesOk = () => L.get('diwanSuRules') === '1';
         S.flagOn = () => L.get('diwanSuOn') === '1';
-        S.killed = () => { const k = +L.get('diwanSuKill') || 0, w = String(L.get('diwanSuWhy') || ''), win = /ASSERTION|unavailable|deadline|cancelled|aborted/i.test(w) ? 5 * 60e3 : 24 * 3600e3; return k > env.now() - win; };   // أعطال الاتصال العابرة توقف النمط 5 دقائق فقط، والقواعد/الصلاحيات 24 ساعة
+        S.killed = () => { const k = +L.get('diwanSuKill') || 0, w = String(L.get('diwanSuWhy') || ''), win = /ASSERTION|unavailable|deadline|cancelled|aborted|from-cache|load-timeout|offline/i.test(w) ? 5 * 60e3 : 24 * 3600e3; return k > env.now() - win; };   // أعطال الاتصال العابرة توقف النمط 5 دقائق فقط، والقواعد/الصلاحيات 24 ساعة
         S.on = () => S.rulesOk() && S.flagOn() && !S.killed();
         S.lastFull = () => +L.get('diwanSuFull') || 0;
         function kill(why) { L.set('diwanSuKill', env.now()); L.set('diwanSuWhy', String(why || '').slice(0, 120)); log('susync fallback:', why); }

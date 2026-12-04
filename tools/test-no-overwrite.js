@@ -39,7 +39,10 @@ const { chromium } = require('playwright');
     // T6: ربط بديل (حقل عام) لمادة لها دفعات: لا تُمسّ الدفعات
     const P6 = setup(910006, 7, true); P6.subGid = 'g9'; await saveProductsPub([P6]); await new Promise(r => setTimeout(r, 300));
     out.t6 = { gid: pubOf(910006).subGid, cloudQty: stockOf(910006).qty, cloudBtQ: Object.values(stockOf(910006).bt || {}).map(x => x.q).join() };
+    // T7: أداة تسعير المواد (سعر وكلفة فقط) على جهاز قديم: الكمية في السحابة لا تُمسّ
+    const P7 = setup(910007, 7, false); P7.price = 2500; P7.costPrice = 1800; P7.pricing = 'manual'; await saveProductsDelta([{ p: P7, dq: 0, dl: 0, cost: 1800 }]); await new Promise(r => setTimeout(r, 300));
+    out.t7 = { price: pubOf(910007).price, cloudQty: stockOf(910007).qty, cost: (stockOf(910007) || {}).costPrice };
     db = realDb; return out; });
   console.log(JSON.stringify(r), errs.length ? errs : 'no page errors');
-  const ok = r.t1.price === 1500 && r.t1.cloudQty === 7 && r.t2.price === 1500 && r.t2.cloudQty === 7 && r.t2.cloudBtQ === '7' && r.t3.minQty === 9 && r.t3.cloudQty === 7 && r.t4.cloudQty === 9 && r.t5.cloudQty === 17 && r.t6.gid === 'g9' && r.t6.cloudQty === 7 && r.t6.cloudBtQ === '7';
+  const ok = r.t1.price === 1500 && r.t1.cloudQty === 7 && r.t2.price === 1500 && r.t2.cloudQty === 7 && r.t2.cloudBtQ === '7' && r.t3.minQty === 9 && r.t3.cloudQty === 7 && r.t4.cloudQty === 9 && r.t5.cloudQty === 17 && r.t6.gid === 'g9' && r.t6.cloudQty === 7 && r.t6.cloudBtQ === '7' && r.t7.price === 2500 && r.t7.cloudQty === 7;
   console.log(ok ? 'PASS no save overwrites another device\'s stock' : 'FAIL'); await b.close(); process.exit(ok ? 0 : 1); })();
