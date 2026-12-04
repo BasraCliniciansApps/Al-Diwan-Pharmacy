@@ -891,7 +891,7 @@ async function syncLocalRecords(auto) {
 async function puBackfill() {
     await puLoad();
     const best = new Map();   // آخر سطر لكل مادة
-    const now = new Date().toISOString().slice(0, 7), yearAgo = new Date(Date.now() - puWindowMonths() * 30.4375 * 864e5).toISOString().slice(0, 10);
+    const now = (typeof todayLocalISO === 'function' ? todayLocalISO() : new Date().toISOString()).slice(0, 7), yearAgo = new Date(Date.now() - puWindowMonths() * 30.4375 * 864e5).toISOString().slice(0, 10);
     const exps = new Map();   // تواريخ نفاذ حديثة وغير منتهية
     puAll.filter(r => !r.cancelled && !puIsBonusOnly(r)).forEach(r => (r.items || []).forEach(l => {
         const k = l.pid, cur = best.get(k);

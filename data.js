@@ -475,7 +475,7 @@ function ssState() {
     let tone = 'ok', head = 'متزامن', sub = ago ? 'آخر مزامنة ناجحة ' + ago : 'لا توجد مزامنة مسجّلة بعد';
     if (lan) {
         if (window.diwanDesktop) { head = 'المزامنة عبر الحاسوب'; sub = 'هذا البرنامج يستقبل عمليات الهواتف على الشبكة'; tone = 'lan'; }
-        else if (lanErr) { tone = 'err'; head = 'الحاسوب غير متصل'; sub = lanErr; }
+        else if (lanErr) { tone = 'err'; head = 'الحاسوب غير متصل'; sub = escapeHtml(String(lanErr)); }
         else { tone = 'lan'; head = 'متصل بالحاسوب'; sub = pend ? opsTxt(pend) + ' بانتظار الإرسال إليه' : 'كل العمليات وصلت إلى الحاسوب'; }
     } else if (usagePaused === 'wa') { const n = window.WA ? WA.pendingCount() : 0; tone = n ? 'busy' : 'lan'; head = 'وضع واتساب'; sub = n ? opsTxt(n) + ' لم تُرسل إلى المدير بعد' : 'لا توجد مبيعات بانتظار الإرسال'; }
     else if (!isFirebaseReady) { tone = 'warn'; head = 'محلي فقط'; sub = 'لا يوجد اتصال بالسحابة'; }
@@ -3631,8 +3631,9 @@ function buildBackupObject() {
     };
 }
 
-function todayStamp() {
-    return new Date().toISOString().slice(0, 10);
+function todayStamp() {   // تاريخ اليوم المحلي (وليس UTC): بين 12 و3 ليلاً بتوقيت بغداد كان يعطي تاريخ الأمس
+    const n = new Date(), p = v => String(v).padStart(2, '0');
+    return n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate());
 }
 function timeStamp() {   // تاريخ + ساعة لأسماء نسخ الأمان كي لا تُكتب فوق بعضها
     const n = new Date(), p = x => String(x).padStart(2, '0');
