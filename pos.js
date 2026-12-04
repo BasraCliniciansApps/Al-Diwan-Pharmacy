@@ -89,6 +89,7 @@ function posAdd(pid, unit, n) {
     if (sgExpOnly(pid)) { sgExpNote(pid, true); return false; }   // كل المتوفر منتهٍ: لا يُضاف للبيع
     unit = sellLocked(p) ? sellDefUnit(p) : (unit === 'part' && hasRetail(p) ? 'part' : 'pack'); n = n || 1;
     const defPrice = unit === 'part' ? subPriceOf(p) : (parseFloat(p.price) || 0);
+    const had = bill.items.some(it => it.pid === pid);
     const mine = bill.items.filter(it => it.pid === pid && posUnitOf(it) === unit), last = mine[mine.length - 1];
     const sim = spSim(p, unit, false);
     const out = billAllocate(sim, p, unit, n, last && last.exp, last && last.bpr);
@@ -108,7 +109,7 @@ function posAdd(pid, unit, n) {
     else if (over) { try { posBeep('ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
     else if (added > 0) { if (!sgExpNote(pid)) sgLowNote(pid); }
     if (added > 0 && typeof lkOffer === 'function') lkOffer(pid, added, unit);   // اقتراح المادة المرافقة (سرنجة...)
-    if (added > 0 && typeof spAltAsk === 'function') spAltAsk(pid).then(a => { if (a) { const g = posGroups().find(x => x.pid === pid); if (g) posSwap(g.key, a.id); } });   // بديل أبكر انتهاءً: سؤال ثم استبدال
+    if (added > 0 && typeof spAltAsk === 'function') spAltAsk(pid, had).then(a => { if (a) { const g = posGroups().find(x => x.pid === pid); if (g) posSwap(g.key, a.id); } });   // بديل أبكر انتهاءً: سؤال ثم استبدال
     return added > 0 || !blocked;
 }
 function posGroup(key) { return posGroups().find(g => g.key === key); }

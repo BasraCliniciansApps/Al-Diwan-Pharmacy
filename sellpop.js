@@ -34,7 +34,6 @@ function spAutoRows() {
 }
 // سجل البدائل: مجموعات يربطها الصيدلاني يدوياً (p.subGid). عند إضافة مادة يُسأل البائع إن وُجد بديل بالمجموعة ينتهي أبكر
 const SP_ALT_GAP_DAYS = 1;   // أي بديل ينتهي أبكر ولو بيوم واحد
-const spAltAsked = new Set();   // لا يُسأل عن المادة نفسها مرتين في الفاتورة الواحدة
 function spStrSig(p) {   // بصمة التركيز (تستعملها شاشة الاقتراحات في مركز البيانات)
     const m = `${p.activeIngredient || ''} ${p.name || ''} ${p.meta || ''} ${p.details || ''}`.toLowerCase().match(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ml|iu|%|ملغم|ملغ|مغم|مل|غم)(?![a-z])/g) || [];
     return [...new Set(m.map(x => x.replace(/\s+/g, '').replace(',', '.')))].sort().join('|');
@@ -52,12 +51,11 @@ function spEarlierAlts(p) {
         .filter(x => x.b && spDays(x.b.e) !== null && dm - spDays(x.b.e) >= SP_ALT_GAP_DAYS)
         .sort((x, y) => String(x.b.e).localeCompare(String(y.b.e)));
 }
-async function spAltAsk(pid) {   // يرجع المادة البديلة إن وافق البائع على الاستبدال، وإلا null
+async function spAltAsk(pid, had) {   // يرجع المادة البديلة إن وافق البائع على الاستبدال، وإلا null
     const p = products.find(x => x.id === pid); if (!p || !p.subGid) return null;
-    const k = ((bill && bill.id) || '') + ':' + pid; if (spAltAsked.has(k)) return null;
+    if (had) return null;   // المادة موجودة أصلاً في الفاتورة: لا يُسأل مرة ثانية؛ أما بعد حذفها وإعادة إضافتها فيُسأل من جديد
     let alts = []; try { alts = spEarlierAlts(p); } catch (e) { return null; }
     if (!alts.length) return null;
-    spAltAsked.add(k);
     const x = alts[0], mine = spEarly(p);
     const r = await Swal.fire({
         icon: 'question', title: 'يوجد بديل ينتهي أبكر', showCancelButton: true, confirmButtonText: 'نعم، استبدل', cancelButtonText: 'كلا',
@@ -93,7 +91,7 @@ function spOpen(pid, opts) {
     spEnsureDom(); spRender();
     document.getElementById('spModal').style.display = 'flex';
     document.documentElement.classList.add('lk');
-    if (!sp.edit) spAltAsk(pid).then(a => { if (a && sp && sp.pid === pid) spSwitchTo(a.id); });
+    if (!sp.edit) spAltAsk(pid, bill.items.some(it => it.pid === pid)).then(a => { if (a && sp && sp.pid === pid) spSwitchTo(a.id); });
     if (!sp.edit && !(parseFloat(sp.price) > 0)) setTimeout(() => { const pi = document.querySelector('#spCard .sp-price'); if (pi) pi.focus(); }, 80);
 }
 function spClose() { const m = document.getElementById('spModal'); if (m) m.style.display = 'none'; document.documentElement.classList.remove('lk'); sp = null; }
