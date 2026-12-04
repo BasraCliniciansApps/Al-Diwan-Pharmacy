@@ -20,7 +20,8 @@ async function lgBreqStockRevert(e) {   // يعكس أثر بونص سابق ع�
     if (!e || !e.applied || !e.pid) return true;
     const p = products.find(x => x.id === e.pid); if (!p) return true;
     const r = lgbStockDelta(p, -(parseInt(e.qty) || 0), e.expAdded ? e.expiry : '', false);
-    if (!(await saveProductsDelta([deltaFromSnap(p, r.s)]))) { r.undo(); return false; }
+    // مفتاح ثابت لكل دورة (e.gen): تكرار الحذف/التعديل بعد انقطاع لا ينقص المخزن مرتين
+    if (!(await saveProductsDelta([deltaFromSnap(p, r.s)], { key: 'breq:' + e.id + ':rev:' + (e.gen || 0), kind: 'breq', inv: e.id, no: e.listNo || '' }))) { r.undo(); return false; }
     try { logAction('qty', p, [{ f: 'الكمية (عكس بونص ' + (e.supplier || e.rep || '') + ')', from: String(r.s.qty), to: String(p.qty) }]); } catch (x) { /* تجاهل */ }
     renderAll(); return true;
 }
@@ -57,7 +58,7 @@ async function lgBreqAdd(eid) {
     const ed = eid ? lgAll.find(x => x.id === eid) : null, v = k => escapeHtml(String(ed && ed[k] != null ? ed[k] : '')).replace(/"/g, '&quot;');
     const inp = (id, label, extra) => `<label style="display:block;text-align:right;font-size:.8rem;font-weight:800;margin-top:6px">${label}<input id="${id}" class="swal2-input" style="margin:4px 0 0;width:100%" ${extra || ''}></label>`;
     const names = [...new Set(products.map(p => p.name))].sort((a, b) => String(a).localeCompare(String(b)));
-    const wasApplied = !!(ed && ed.applied);
+    const wasApplied = !!(ed && ed.applied), oldGen = ed ? (ed.gen || 0) : 0;
     const r = await Swal.fire({ title: ed ? 'تعديل البونص' : 'إضافة بونص مستلم (هدية مندوب / عرض)', showCancelButton: true, showDenyButton: !!ed, denyButtonText: 'حذف', denyButtonColor: '#b91c1c', confirmButtonColor: '#0f1c38', confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء',
         html: `<datalist id="lgbNames">${names.map(n => `<option value="${escapeHtml(n).replace(/"/g, '&quot;')}">`).join('')}</datalist>` + `<div style="display:flex;gap:8px;align-items:flex-end">` + `<div style="flex:1;min-width:0">${inp('swQN', 'المادة', `dir="ltr" list="lgbNames" autocomplete="off" value="${v('name')}" oninput="lgbPick()"`)}</div><button type="button" class="bill-tb-btn bill-scan" onclick="lgbScan()" aria-label="مسح باركود" style="margin-bottom:2px">▦ باركود</button></div>` + inp('swQC', 'الشركة', `dir="ltr" value="${v('company')}"`) + inp('swQQ', 'الكمية', `type="number" inputmode="numeric" value="${v('qty')}" oninput="lgbPick()"`) + inp('swQV', 'قيمة البونص بسعر البيع (د.ع) — اختياري', `type="number" inputmode="numeric" placeholder="تُحسب تلقائياً: الكمية × سعر البيع" value="${v('sale')}"`) + inp('swQX', 'تاريخ الانتهاء (اختياري)', `type="month" value="${ed && ed.expiry ? v('expiry') : ''}"`)
             + `<label id="swQKw" class="pu-chk" style="margin-top:10px"><input id="swQK" type="checkbox" ${(!ed || ed.stockAdd === true) ? 'checked' : ''}><span>إضافة الكمية إلى المخزن</span></label><small id="swQKn" style="display:block;text-align:right;color:#64748b;margin-top:4px;line-height:1.6"></small>`
@@ -82,8 +83,8 @@ async function lgBreqAdd(eid) {
     if (want) {
         if (setupSkip(p)) { rec.applied = false; rec.setupSkip = true; }
         else {
-            const x = lgbStockDelta(p, val.qty, val.expiry, true);
-            if (!(await saveProductsDelta([deltaFromSnap(p, x.s)]))) { x.undo(); if (ed) { await lgSave(rec); lgBreqRefresh(); } return; }   // التعديل عكس القديم أصلاً: نحفظ السجل «غير مضاف» ليطابق المخزن
+            const x = lgbStockDelta(p, val.qty, val.expiry, true); rec.gen = oldGen + 1;
+            if (!(await saveProductsDelta([deltaFromSnap(p, x.s)], { key: 'breq:' + rec.id + ':add:' + rec.gen, kind: 'breq', inv: rec.id, no: val.listNo || '' }))) { x.undo(); rec.gen = oldGen; if (ed) { await lgSave(rec); lgBreqRefresh(); } return; }   // التعديل عكس القديم أصلاً: نحفظ السجل «غير مضاف» ليطابق المخزن
             rec.applied = true; rec.expAdded = !!x.added;
             try { logAction('qty', p, [{ f: 'الكمية (بونص ' + (val.supplier || (val.rep ? 'مندوب ' + val.rep : '')) + ')', from: String(x.s.qty), to: String(p.qty) }]); } catch (e) { /* تجاهل */ }
             renderAll();

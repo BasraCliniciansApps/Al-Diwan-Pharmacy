@@ -27,7 +27,12 @@ const { chromium } = require('playwright');
     fuAll = [{ id: 'q1', type: 'loan', status: 'open' }]; fuStore();
     const rr = await fuRemove('q1'); out.pend = rr === false && dqGet('diwanFuDelQ').includes('q1') && !fuAll.length;
     window.fsWrite = async () => 1; await dqFlush('diwanFuDelQ', 'pharmacy_followups'); out.flushed = !dqGet('diwanFuDelQ').length;
+    // 5) عكس البونص بمفتاح ثابت لكل دورة
+    const bk = []; window.saveProductsDelta = async (en, op) => { bk.push(op && op.key); return true; };
+    products.push({ id: 95002, name: 'Y', qty: 10, loose: 0 });
+    const be = { id: 'b9', kind: 'breq', applied: true, pid: 95002, qty: 2, gen: 3 };
+    await lgBreqStockRevert(be); await lgBreqStockRevert(be); out.breqKey = bk[0] === 'breq:b9:rev:3' && bk[0] === bk[1]; products.pop();
     return out; });
   console.log(JSON.stringify(r));
-  const ok = r.softDel && r.hidden && r.calc && r.keyStable && r.keyCycle && r.open === 'o2' && r.pend && r.flushed && !errs.length;
+  const ok = r.softDel && r.hidden && r.calc && r.keyStable && r.keyCycle && r.open === 'o2' && r.pend && r.flushed && r.breqKey && !errs.length;
   console.log(ok ? 'PASS part7' : 'FAIL ' + JSON.stringify(errs)); await b.close(); process.exit(ok ? 0 : 1); })();
