@@ -370,7 +370,7 @@ async function lgDelRet(id) {
         if (!writesAllowed()) return;
         const snaps = new Map(), touched = [];
         e.items.forEach(l => { const p = products.find(x => x.id === l.pid); if (!p || setupSkip(p)) return; if (!snaps.has(p.id)) snaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase }); p.qty = (parseInt(p.qty) || 0) + puNum(l.qty) + puNum(l.bq); touched.push(p); });
-        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id)))))) { touched.forEach(p => { p.qty = snaps.get(p.id).qty; }); return; }
+        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id))), { key: 'lgdel:' + e.id, kind: 'lgdel', inv: e.id, no: e.supplier || '' }))) { touched.forEach(p => { p.qty = snaps.get(p.id).qty; }); return; }
         renderAll();
     }
     e.del = true; await lgSave(e); puRefreshCurrent(); lgTabBadge();
@@ -414,7 +414,7 @@ function lgrClose() { const m = $b('lgRet'); if (m) m.style.display = 'none'; lg
 function lgOpenReturn(opts) {
     opts = opts || {};
     lgrEnsure();
-    lgr = { listId: opts.listId || '', lines: [], modeAuto: true };
+    lgr = { listId: opts.listId || '', lines: [], modeAuto: true, evId: lgId() };   // معرّف ثابت للنافذة: يمنع تكرار المردود والخصم عند ضغطتين
     const r = lgr.listId ? puAll.find(x => x.id === lgr.listId) : null;
     $b('lgrSup').value = r ? r.supplier : (opts.supplier || '');
     $b('lgrDate').value = todayLocalISO(); $b('lgrAmount').value = ''; $b('lgrNote').value = ''; $b('lgrCn').value = ''; $b('lgrCnDate').value = '';
@@ -482,6 +482,11 @@ function lgrAddProd(id) {
     $b('lgrSearch').value = ''; $b('lgrResults').style.display = 'none'; lgrRender();
 }
 async function lgrSave() {
+    if (!lgr || lgr.busy) return;
+    lgr.busy = true; const _l = lgr;
+    try { return await lgrSave_(); } finally { _l.busy = false; }
+}
+async function lgrSave_() {
     if (!lgr) return;
     const sup = $b('lgrSup').value.trim(), date = $b('lgrDate').value || todayLocalISO(), lines = lgr.lines.filter(l => l.qty > 0 || (l.bon && l.bq > 0)); lines.forEach(l => { l.bq = l.bon ? (l.bq || 0) : 0; });
     const hasBq = lines.some(l => l.bq > 0);
@@ -498,11 +503,11 @@ async function lgrSave() {
         if (short.length) { const r = await Swal.fire({ icon: 'question', title: 'الكمية أكبر من الموجود في المخزن', text: short.map(l => l.name).join('، ') + ' — سيصبح رصيدها صفراً. متابعة؟', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'متابعة', cancelButtonText: 'رجوع' }); if (!r.isConfirmed) return; }
         const snaps = new Map(), touched = [];
         lines.forEach(l => { const p = products.find(x => x.id === l.pid); if (!p || setupSkip(p)) return; if (!snaps.has(p.id)) snaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase }); p.qty = Math.max((parseInt(p.qty) || 0) - l.qty - (l.bq || 0), 0); touched.push(p); });
-        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id)))))) { touched.forEach(p => { p.qty = snaps.get(p.id).qty; }); renderAll(); return; }
+        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id))), { key: 'lgret:' + lgr.evId, kind: 'lgret', inv: lgr.evId, no: sup }))) { touched.forEach(p => { p.qty = snaps.get(p.id).qty; }); renderAll(); return; }
         lines.forEach(l => { const p = products.find(x => x.id === l.pid); const o = snaps.get(l.pid); if (p && o) logAction('qty', p, [{ f: 'الكمية (مردود إلى ' + sup + ')', from: String(o.qty), to: String(p.qty) }]); });
         renderAll();
     }
-    const ev = { id: lgId(), kind: 'ret', date, supplier: sup, listId: list ? list.id : '', listNo: list ? list.no : '', items: lines.map(l => ({ pid: l.pid, name: l.name, qty: l.qty, cost: l.cost || 0, bq: l.bq || 0 })), amount: amt, reason: $b('lgrReason').value, note: $b('lgrNote').value.trim(), mode: $b('lgrMode').value, cnNo: $b('lgrCn').value.trim(), cnDate: $b('lgrCn').value.trim() ? ($b('lgrCnDate').value || date) : '', stmt: $b('lgrStmt').checked, stockOut: deduct, deductMonth: '', createdTs: new Date().toISOString() };
+    const ev = { id: lgr.evId || lgId(), kind: 'ret', date, supplier: sup, listId: list ? list.id : '', listNo: list ? list.no : '', items: lines.map(l => ({ pid: l.pid, name: l.name, qty: l.qty, cost: l.cost || 0, bq: l.bq || 0 })), amount: amt, reason: $b('lgrReason').value, note: $b('lgrNote').value.trim(), mode: $b('lgrMode').value, cnNo: $b('lgrCn').value.trim(), cnDate: $b('lgrCn').value.trim() ? ($b('lgrCnDate').value || date) : '', stmt: $b('lgrStmt').checked, stockOut: deduct, deductMonth: '', createdTs: new Date().toISOString() };
     await lgSave(ev);
     await puUpsertSupplier(sup);
     lgrClose();

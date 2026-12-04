@@ -83,7 +83,7 @@ async function lgBreqAdd(eid) {
         if (setupSkip(p)) { rec.applied = false; rec.setupSkip = true; }
         else {
             const x = lgbStockDelta(p, val.qty, val.expiry, true);
-            if (!(await saveProductsDelta([deltaFromSnap(p, x.s)]))) { x.undo(); return; }
+            if (!(await saveProductsDelta([deltaFromSnap(p, x.s)]))) { x.undo(); if (ed) { await lgSave(rec); lgBreqRefresh(); } return; }   // التعديل عكس القديم أصلاً: نحفظ السجل «غير مضاف» ليطابق المخزن
             rec.applied = true; rec.expAdded = !!x.added;
             try { logAction('qty', p, [{ f: 'الكمية (بونص ' + (val.supplier || (val.rep ? 'مندوب ' + val.rep : '')) + ')', from: String(x.s.qty), to: String(p.qty) }]); } catch (e) { /* تجاهل */ }
             renderAll();

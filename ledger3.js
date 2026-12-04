@@ -121,7 +121,7 @@ function lgxClose() { const m = $b('lgX'); if (m) m.style.display = 'none'; lgx 
 function lgxFillPh(sel) { const arr = lgPharmacies(); $b('lgxPh').innerHTML = (arr.length ? '' : '<option value="">— أضف صيدلية أولاً —</option>') + arr.map(n => `<option>${escapeHtml(n)}</option>`).join(''); if (sel) $b('lgxPh').value = sel; }
 function lgxOpen(kind, opts) {
     opts = opts || {}; lgxEnsure();
-    lgx = { kind, lines: [], editId: '' };
+    lgx = { kind, lines: [], editId: '', evId: lgId() };   // معرّف ثابت للنافذة: ضغطتا حفظ لا تكرران الخصم
     const isX = kind === 'xfer';
     $b('lgxTitle').textContent = isX ? '🔁 مناقلة بين الصيدليات' : '🗑️ تسجيل مادة منتهية / تالفة';
     $b('lgxPhW').style.display = $b('lgxDirW').style.display = $b('lgxModeW').style.display = isX ? '' : 'none';
@@ -208,6 +208,11 @@ function lgxRender() {
 const lgxSum = () => lgx.lines.filter(l => l.qty > 0).reduce((s, l) => s + l.qty * (l.cost || 0), 0);
 function lgxRecalc() { if (lgx) $b('lgxTotal').innerHTML = 'المبلغ: <b>' + fmtNum(lgxSum()) + '</b> د.ع'; }
 async function lgxSave() {
+    if (!lgx || lgx.busy) return;
+    lgx.busy = true; const _l = lgx;
+    try { return await lgxSave_(); } finally { _l.busy = false; }
+}
+async function lgxSave_() {
     if (!lgx) return;
     const isX = lgx.kind === 'xfer', lines = lgx.lines.filter(l => l.qty > 0), date = $b('lgxDate').value || todayLocalISO();
     const warn = t => Swal.fire({ icon: 'warning', title: t, confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' });
@@ -231,12 +236,12 @@ async function lgxSave() {
             } else { lgxApplyQty(p, l.qty, l.unit, 1); if (l.expiry) puExpiryPush(p, l.expiry); }
             touched.push(p);
         });
-        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id)))))) { touched.forEach(p => { Object.assign(p, snaps.get(p.id)); }); renderAll(); return; }
+        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id))), { key: 'lgx:' + lgx.evId, kind: 'lgx', inv: lgx.evId, no: isX ? ph : $b('lgxReason').value }))) { touched.forEach(p => { Object.assign(p, snaps.get(p.id)); }); renderAll(); return; }
         lines.forEach(l => { const p = products.find(x => x.id === l.pid), o = snaps.get(l.pid); if (p && o) logAction('qty', p, [{ f: 'الكمية (' + (isX ? (dir === 'out' ? 'مناقلة إلى ' : 'مناقلة من ') + ph : $b('lgxReason').value) + ')', from: String(o.qty), to: String(p.qty) }]); });
         renderAll();
     }
     const old = lgx.editId ? lgAll.find(x => x.id === lgx.editId) : null;
-    const ev = { id: old ? old.id : lgId(), kind: lgx.kind, date, items: lines.map(l => ({ pid: l.pid, name: l.name, qty: l.qty, cost: l.cost || 0, expiry: l.expiry || '', ...(l.unit === 'part' ? { unit: 'part' } : {}) })), amount: lgxSum(), note: $b('lgxNote').value.trim(), stockApplied: old ? !!old.stockApplied : touch, createdTs: old ? (old.createdTs || new Date().toISOString()) : new Date().toISOString() };
+    const ev = { id: old ? old.id : (lgx.evId || lgId()), kind: lgx.kind, date, items: lines.map(l => ({ pid: l.pid, name: l.name, qty: l.qty, cost: l.cost || 0, expiry: l.expiry || '', ...(l.unit === 'part' ? { unit: 'part' } : {}) })), amount: lgxSum(), note: $b('lgxNote').value.trim(), stockApplied: old ? !!old.stockApplied : touch, createdTs: old ? (old.createdTs || new Date().toISOString()) : new Date().toISOString() };
     if (old && old.oldAmount !== undefined) ev.oldAmount = old.oldAmount;
     if (isX) Object.assign(ev, { pharmacy: ph, dir, mode: $b('lgxMode').value }); else ev.reason = $b('lgxReason').value;
     await lgSave(ev); const kind = lgx.kind; lgxClose();
@@ -299,7 +304,7 @@ async function lgDelEvent(id) {   // حذف مناقلة / منتهي / دفعة
         if (!writesAllowed()) return;
         const wasDec = e.kind === 'exp' || e.dir === 'out', snaps = new Map(), touched = [];
         e.items.forEach(l => { const p = products.find(x => x.id === l.pid); if (!p || setupSkip(p)) return; if (!snaps.has(p.id)) snaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase }); lgxApplyQty(p, l.qty, l.unit, wasDec ? 1 : -1); if (wasDec && l.expiry) puExpiryPush(p, l.expiry); touched.push(p); });
-        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id)))))) { touched.forEach(p => Object.assign(p, snaps.get(p.id))); return; }
+        if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, snaps.get(p.id))), { key: 'lgdel:' + e.id, kind: 'lgdel', inv: e.id, no: e.pharmacy || e.reason || '' }))) { touched.forEach(p => Object.assign(p, snaps.get(p.id))); return; }
         renderAll();
     }
     e.del = true; await lgSave(e); puRefreshCurrent();

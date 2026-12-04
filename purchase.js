@@ -54,9 +54,9 @@ async function puLoad(ttl) {   // ttl: مهلة إعادة الجلب بالدق
             const snap = r1.snap, cloud = new Map();
             snap.forEach(d => { const x = d.data(); if (x && x.id) cloud.set(x.id, x); });
             // حماية من التكرار: سجل محلي فقط (غير موجود بالسحابة) له نفس المذخر والرقم والتاريخ لسجل سحابي بمعرّف مختلف = نسخة مكررة، فلا نبقيها ولا نرسلها
-            const ck = r => puKey(r.supplier) + '|' + puKey(r.no) + '|' + String(r.date || '');
-            const ckeys = new Set([...cloud.values()].map(ck));
-            [...map.values()].forEach(x => { if (!cloud.has(x.id) && ckeys.has(ck(x))) map.delete(x.id); });
+            const ck = r => puKey(r.supplier) + '|' + puKey(r.no) + '|' + String(r.date || '') + '|' + puTotalOf(r);   // الرقم والمبلغ معاً: قائمتان بلا رقم أو بمبلغين مختلفين لا تُعدّان نسخة مكررة
+            const ckeys = new Set([...cloud.values()].filter(r => puKey(r.no)).map(ck));
+            [...map.values()].forEach(x => { if (!cloud.has(x.id) && puKey(x.no) && ckeys.has(ck(x))) map.delete(x.id); });
             cloud.forEach((x, id) => map.set(id, x));
         } catch (e) { /* القواعد غير مضافة، أو لا حاجة للقراءة الآن */ }
         try { const r2 = await cloudDelta('pus', 'pharmacy_suppliers', smap.size > 0, TT, 24, c => c.limit(500)); if (r2) r2.snap.forEach(d => { const x = d.data(); if (x && x.id) smap.set(x.id, x); }); } catch (e) { /* القواعد غير مضافة */ }
@@ -504,7 +504,7 @@ async function puSave0() {
     const oldLines = editing ? (editing.items || []) : [];
     const oldBy = new Map(oldLines.map(l => [l.pid, l])), upd = pu.updStock !== false;
     const snaps = new Map(), lines = [];
-    const snap = p => { if (!snaps.has(p.id)) snaps.set(p.id, { p, qty: p.qty, loose: p.loose, costPrice: p.costPrice, price: p.price, pricing: p.pricing, markupPct: p.markupPct, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase }); };
+    const snap = p => { if (!snaps.has(p.id)) snaps.set(p.id, { p, qty: p.qty, loose: p.loose, costPrice: p.costPrice, price: p.price, pricing: p.pricing, markupPct: p.markupPct, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase, subCount: p.subCount, subType: p.subType, subPrice: p.subPrice, subManual: p.subManual, badd: (p._badd || []).slice() }); };
     // 1) الأصناف التي أُزيلت من الفاتورة عند التعديل: نُنقص كميتها السابقة
     const newIds = new Set(items.map(it => it.pid));
     oldLines.filter(l => !newIds.has(l.pid)).forEach(l => {
@@ -568,7 +568,7 @@ async function puSave0() {
     });
     const touched = [...snaps.values()].map(s => s.p);
     let ok; window.__fsWait = 200; try { ok = await saveProductsDelta([...snaps.values()].map(s => deltaFromSnap(s.p, s)), { key: 'pu:' + recId + ':' + pu.uid, kind: 'purchase', inv: recId, no }); } finally { window.__fsWait = null; }   // الحفظ محلي فوراً والمزامنة تكمل بالخلفية
-    if (!ok) { snaps.forEach(s => { s.p.qty = s.qty; s.p.costPrice = s.costPrice; s.p.expiryDates = s.expiryDates; s.p.expiryDate = s.expiryDate; s.p.lastPurchase = s.lastPurchase; s.p.price = s.price; s.p.pricing = s.pricing; s.p.markupPct = s.markupPct; }); renderAll(); return; }
+    if (!ok) { snaps.forEach(s => { s.p.qty = s.qty; s.p.loose = s.loose; s.p.costPrice = s.costPrice; s.p.expiryDates = s.expiryDates; s.p.expiryDate = s.expiryDate; s.p.lastPurchase = s.lastPurchase; s.p.price = s.price; s.p.pricing = s.pricing; s.p.markupPct = s.markupPct; s.p.subCount = s.subCount; s.p.subType = s.subType; s.p.subPrice = s.subPrice; s.p.subManual = s.subManual; s.p._badd = s.badd; }); renderAll(); return; }
     // تحقق من وصول الكميات للسحابة بالخلفية (لا يوقف العمل)
     setTimeout(async () => {
         try {
@@ -711,7 +711,7 @@ async function puCancel(id) {
     const touched = [], csnaps = new Map();
     (r.items || []).forEach(l => {
         const p = products.find(x => x.id === l.pid); if (!p) return;
-        if (!csnaps.has(p.id)) csnaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase });
+        if (!csnaps.has(p.id)) csnaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase, badd: (p._badd || []).slice() });
         p.qty = Math.max((parseInt(p.qty) || 0) - puLQ(l), 0);
         puBatchHint(p, null, l);
         if (l.applied !== false && l.cost > 0 && puNum(p.costPrice) === l.cost) p.costPrice = l.prevCost || 0;
@@ -722,7 +722,11 @@ async function puCancel(id) {
     r.cancelled = true;   // مؤقتاً لإعادة حساب «آخر وارد» دون هذه الفاتورة
     touched.forEach(pp => { const rest = puLinesOf(pp.id)[0]; pp.lastPurchase = rest ? { supplier: rest.r.supplier, no: rest.r.no, date: rest.r.date, qty: rest.l.qty, cost: rest.l.cost, batch: rest.l.batch || '', expiry: rest.l.expiry || '' } : null; });
     r.cancelled = false;
-    if (touched.length && !(await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, csnaps.get(p.id)))))) return;
+    if (touched.length) {   // مفتاح عملية ثابت: إلغاء الوارد نفسه من جهازين لا يُنقص المخزن مرتين
+        const _cop = { key: 'pu:' + r.id + ':cancel', kind: 'pucancel', inv: r.id, no: r.no };
+        const okc = await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, csnaps.get(p.id))), _cop);
+        if (!okc) { [...new Set(touched)].forEach(p => { const sn = csnaps.get(p.id); p.qty = sn.qty; p.loose = sn.loose; p.costPrice = sn.costPrice; p.expiryDates = sn.expiryDates; p.expiryDate = sn.expiryDate; p.lastPurchase = sn.lastPurchase; p._badd = sn.badd; }); renderAll(); return; }
+    }
     r.cancelled = true; r.cancelledAt = todayLocalISO();
     await puSaveRecord(r); renderAll(); puRefreshCurrent();
     try { if (typeof docOnRevert === 'function') docOnRevert(r.id); } catch (e) { /* تجاهل */ }
@@ -870,8 +874,9 @@ async function syncLocalRecords(auto) {
         try { n += await pushLocalInvoices(); } catch (e) { if (!_denied(e)) allOk = false; /* القواعد */ }
         try {
             const snap = await fsGetAllPaged('pharmacy_purchases'); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
-            const hk = new Set([...have.values()].map(c => puKey(c.supplier) + '|' + puKey(c.no) + '|' + String(c.date || '')));
-            for (const r of puLocalList()) { const c = have.get(r.id); if (!c && hk.has(puKey(r.supplier) + '|' + puKey(r.no) + '|' + String(r.date || ''))) continue; /* نسخة مكررة: لا تُرسل للسحابة */ if (!c || (!!r.cancelled && !c.cancelled) || String(r.editedAt || '') > String(c.editedAt || '') || (r.payments || []).length > (c.payments || []).length) { await fsSet(db.collection('pharmacy_purchases').doc(r.id), JSON.parse(JSON.stringify(r))); n++; } }
+            const dk = c => puKey(c.supplier) + '|' + puKey(c.no) + '|' + String(c.date || '') + '|' + puTotalOf(c);   // نفس معيار puLoad: الرقم والمبلغ معاً
+            const hk = new Set([...have.values()].filter(c => puKey(c.no)).map(dk));
+            for (const r of puLocalList()) { const c = have.get(r.id); if (!c && puKey(r.no) && hk.has(dk(r))) continue; /* نسخة مكررة: لا تُرسل للسحابة */ if (!c || (!!r.cancelled && !c.cancelled) || String(r.editedAt || '') > String(c.editedAt || '') || (r.payments || []).length > (c.payments || []).length) { await fsSet(db.collection('pharmacy_purchases').doc(r.id), JSON.parse(JSON.stringify(r))); n++; } }
             const ss = await db.collection('pharmacy_suppliers').limit(500).get(); const sh = new Map(); ss.forEach(d => sh.set(d.id, d.data() || {}));
             let sup = []; try { sup = JSON.parse(lsGet(PU_LS.sup)) || []; } catch (e) { sup = []; }
             for (const s of sup) { const c = sh.get(s.id); if (!c || c.name !== s.name || (c.phone || '') !== (s.phone || '') || !!c.closed !== !!s.closed) { await fsSet(db.collection('pharmacy_suppliers').doc(s.id), s); n++; } }   // المفقود أو المعدَّل
@@ -1027,7 +1032,7 @@ async function puApplyDialog(id) {
     const items = r.items || [];
     const rows = items.map((l, i) => {
         const p = products.find(x => x.id === l.pid), un = l.applied === false;
-        return `<label class="pu-chk pa-row"><input type="checkbox" class="paCk" data-i="${i}" ${un && p && !l.setupSkip && !l.covered ? 'checked' : ''} ${p && !l.covered ? '' : 'disabled'}><span dir="ltr"><b>${escapeHtml(l.name)}</b> — ${fmtNum(puNum(l.qty))}${l.bonus ? ' + ' + fmtNum(puNum(l.bonus)) + ' بونص' : ''}</span>${p ? (un ? '<em class="tg warn">' + puLineTag(l) + '</em>' : '<em class="tg">محدَّث</em>') : '<em class="tg bad">المادة محذوفة</em>'}</label>`;
+        return `<label class="pu-chk pa-row"><input type="checkbox" class="paCk" data-i="${i}" ${un && p && !l.setupSkip && !l.covered ? 'checked' : ''} ${p && !l.covered && un ? '' : 'disabled'}><span dir="ltr"><b>${escapeHtml(l.name)}</b> — ${fmtNum(puNum(l.qty))}${l.bonus ? ' + ' + fmtNum(puNum(l.bonus)) + ' بونص' : ''}</span>${p ? (un ? '<em class="tg warn">' + puLineTag(l) + '</em>' : '<em class="tg">محدَّث</em>') : '<em class="tg bad">المادة محذوفة</em>'}</label>`;
     }).join('');
     const res = await Swal.fire({ title: 'تحديث المخزن من هذه القائمة', showCancelButton: true, confirmButtonText: '📦 حدّث المخزن', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', width: 'min(94vw, 520px)', customClass: { popup: 'dw-pop' },
         html: `<div class="sw-form"><div class="sw-info">${escapeHtml(r.supplier)} — <span dir="ltr">${escapeHtml(r.no)}</span><br><small>اختر المواد التي تريد إضافة كمياتها إلى المخزن. أما المعلَّمة «محدَّث» فلا تحدّثها مرة أخرى حتى لا تتكرر الكمية.</small></div><div class="pa-list">${rows}</div></div>`,
@@ -1040,8 +1045,9 @@ async function puApplyLines(r, idxs) {
     const snaps = new Map(), done = [];
     idxs.forEach(i => {
         const l = (r.items || [])[i]; if (!l) return;
+        if (l.applied !== false || l.covered) return;   // السطر محدَّث أصلاً أو مشمول بالجرد: لا تُضاف كميته مرة ثانية
         const p = products.find(x => x.id === l.pid); if (!p) return;
-        if (!snaps.has(p.id)) snaps.set(p.id, { p, qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase, line: l });
+        if (!snaps.has(p.id)) snaps.set(p.id, { p, qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase, line: l, badd: (p._badd || []).slice() });
         const before = parseInt(p.qty) || 0, n = (parseInt(l.qty) || 0) + (parseInt(l.bonus) || 0), cost = puNum(l.cost);
         l.prevQty = before; l.prevCost = p.costPrice || 0;
         p.qty = before + n;
@@ -1054,8 +1060,8 @@ async function puApplyLines(r, idxs) {
         done.push({ p, l, before, n });
     });
     if (!done.length) return;
-    const ok = await saveProductsDelta([...snaps.values()].map(s => deltaFromSnap(s.p, s)));
-    if (!ok) { snaps.forEach(s => { s.p.qty = s.qty; s.p.costPrice = s.costPrice; s.p.expiryDates = s.expiryDates; s.p.expiryDate = s.expiryDate; s.p.lastPurchase = s.lastPurchase; }); return; }
+    const ok = await saveProductsDelta([...snaps.values()].map(s => deltaFromSnap(s.p, s)), { key: 'puapply:' + r.id + ':' + done.map(d => (r.items || []).indexOf(d.l)).sort((x, y) => x - y).join(','), kind: 'puapply', inv: r.id, no: r.no });   // نفس القائمة والمواد من جهازين: تُطبَّق مرة واحدة
+    if (!ok) { snaps.forEach(s => { s.p.qty = s.qty; s.p.costPrice = s.costPrice; s.p.expiryDates = s.expiryDates; s.p.expiryDate = s.expiryDate; s.p.lastPurchase = s.lastPurchase; s.p._badd = s.badd; }); return; }
     done.forEach(d => { d.l.applied = true; delete d.l.expOnly; logAction('qty', d.p, [{ f: 'الكمية (تحديث المخزن من وارد ' + r.no + ' - ' + r.supplier + ')', from: String(d.before), to: String(d.before + d.n) }]); });
     await puSaveRecord(r);
     try { renderAll(); } catch (e) { /* تجاهل */ }

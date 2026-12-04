@@ -87,7 +87,7 @@ async function ptCommit() {
     }
     if (!p) return warn('اختر مادة من القائمة أو اضغط «مادة جديدة»');
     const ex = pu.items.find(it => it.pid === p.id);
-    if (ex) { ex.qty = (parseInt(ex.qty) || 0) + qty; ex.bonus = (parseInt(ex.bonus) || 0) + bonus || ''; if (cost) ex.cost = cost; if (expiry) ex.expiry = expiry; }
+    if (ex) { if (puHasX(ex)) { ex.q0 = (parseInt(ex.q0) || 0) + qty; puSyncQty(ex); } else ex.qty = (parseInt(ex.qty) || 0) + qty; ex.bonus = (parseInt(ex.bonus) || 0) + bonus || ''; if (cost) ex.cost = cost; if (expiry) ex.expiry = expiry; }
     else pu.items.push({ pid: p.id, name: p.name, qty, bonus: bonus || '', cost: cost || p.costPrice || '', expiry, batch: '', open: false });
     ['ptName', 'ptBrand', 'ptQty', 'ptBonus', 'ptCost', 'ptExp'].forEach(i => { $b(i).value = ''; });
     ptSel = null; ptNewMode = false; ptFound = []; $b('ptBrand').style.display = 'none'; $b('ptRes').style.display = 'none';
