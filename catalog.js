@@ -194,6 +194,7 @@ async function catBarcode(id) {
         html: `<div class="sw-form"><div class="sw-info" dir="ltr"><b>${escapeHtml(p.name)}</b></div>${list.map(b => `<div class="sw-info" dir="ltr">▦ ${escapeHtml(b)}</div>`).join('')}</div>` });
     if (r.isConfirmed) catScan(id);
     else if (r.isDenied) {
+        if (!(await askSure('حذف باركودات المادة؟', p.name, 'حذف'))) return;
         const old = { barcodes: p.barcodes, barcode: p.barcode }; p.barcodes = []; p.barcode = '';
         renderCatalog();
         if (!(await saveProductsDelta([{ p, dq: 0, dl: 0 }]))) { p.barcodes = old.barcodes; p.barcode = old.barcode; renderCatalog(); return; }
@@ -393,6 +394,10 @@ function catQtyApply(p, to) {
 }
 function catQty(id, d) { const p = products.find(x => x.id === id); if (p) catQtyApply(p, (parseInt(p.qty) || 0) + d); }
 function catQtySet(id, v) { const p = products.find(x => x.id === id); if (p) catQtyApply(p, v); }
+// كتابة الكميات المعلّقة (الضغطات المجمّعة) فوراً عند إخفاء الصفحة أو إغلاقها
+function catQtyFlushAll() { Object.keys(catQStart).forEach(id => { clearTimeout(catQTimer[id]); catQtyFlush(+id); }); }
+window.addEventListener('pagehide', catQtyFlushAll);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') catQtyFlushAll(); });
 async function catQtyFlush(id) {
     const p = products.find(x => x.id === id), from = catQStart[id]; delete catQStart[id];
     if (!p || from === undefined) return;

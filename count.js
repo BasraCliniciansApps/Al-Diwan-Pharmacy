@@ -18,7 +18,7 @@ async function cnLoad() {
     cnLists = cnLocal();
     if (cloudReady() && navigator.onLine) {
         try {
-            const r1 = await cloudDelta('cn', 'pharmacy_counts', cnLists.length > 0, 3, 24, c => c.limit(100)); if (!r1) throw { skip: 1 };
+            const r1 = await cloudDelta('cn', 'pharmacy_counts', cnLists.length > 0, 3, 24, c => c.limit(500)); if (!r1) throw { skip: 1 };
             const snap = r1.snap, m = new Map(cnLists.map(x => [x.id, x])), pushes = [];
             snap.forEach(d => { const x = d.data(); if (!x || !x.id) return; const l = m.get(x.id); if (!l) { m.set(x.id, x); return; } const g = cnMergeList(l, x); m.set(x.id, g.list); if (g.changed) pushes.push(g.list); });
             cnLists = [...m.values()]; cnStoreLocal();
@@ -41,8 +41,11 @@ function cnTouch() {
     cnCur.upd = new Date().toISOString(); cnStoreLocal();
     clearTimeout(cnSaveT); cnSaveT = setTimeout(cnPush, 800);
 }
+const cnBigWarned = new Set();
 async function cnPush(list) {
     list = list || cnCur; if (!list) return;
+    // وثيقة Firestore حدها نحو 1 ميغابايت: القائمة الضخمة لا تُرفع، فنُنبّه المستخدم ليقسمها بدل الفشل الصامت
+    try { if (JSON.stringify(list).length > 900000 && !cnBigWarned.has(list.id)) { cnBigWarned.add(list.id); Swal.fire({ icon: 'warning', title: 'قائمة الجرد كبيرة جداً', text: 'قائمة «' + list.name + '» اقتربت من الحد الأقصى للحفظ في السحابة. أنشئ قائمة جديدة للمواد الباقية حتى لا يتوقف رفعها.', confirmButtonText: 'حسناً' }); } } catch (e) { /* تجاهل */ }
     if (cloudReady()) { try { await fsSet(db.collection('pharmacy_counts').doc(list.id), list); } catch (e) { lsSet('diwanNeedsPush', '1'); } }
 }
 const cnGroupName = (l, gid) => { const g = (l.groups || []).find(x => x.id === gid); return g ? g.name : 'بدون مجموعة'; };

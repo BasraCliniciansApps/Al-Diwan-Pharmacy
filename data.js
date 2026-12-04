@@ -5231,6 +5231,7 @@ function openInventory() {
     if (q) q.value = '';
     renderInventory();
     document.getElementById('inventoryModal').style.display = 'flex';
+    invDraftOffer();
 }
 
 function closeInventory() {
@@ -5343,7 +5344,34 @@ function renderInventory() {
     refreshInvFooter();
 }
 
+// مسودة الجرد الشامل: الأعداد المدخلة تُحفظ على الجهاز فلا تضيع إن أُغلق التطبيق قبل «طبّق»
+const INV_DRAFT = 'diwanInvDraft';
+let invDraftT = null, invDraftHold = false;
+function invDraftSave() {
+    clearTimeout(invDraftT); if (invDraftHold) return;   // أثناء سؤال الاسترجاع لا تُمسح المسودة
+    invDraftT = setTimeout(() => {
+        try {
+            const has = Object.keys(invCounts).length || Object.keys(invLoose).length || Object.keys(invRt).length || Object.keys(invBt).length;
+            if (!has) { localStorage.removeItem(INV_DRAFT); return; }
+            localStorage.setItem(INV_DRAFT, JSON.stringify({ at: Date.now(), counts: invCounts, loose: invLoose, rt: invRt, bt: invBt }));
+        } catch (e) { /* تجاهل */ }
+    }, 400);
+}
+function invDraftClear() { clearTimeout(invDraftT); try { localStorage.removeItem(INV_DRAFT); } catch (e) { /* تجاهل */ } }
+async function invDraftOffer() {
+    let d = null; try { d = JSON.parse(localStorage.getItem(INV_DRAFT)); } catch (e) { d = null; }
+    if (!d || !d.at || Date.now() - d.at > 14 * 864e5) { invDraftClear(); return; }
+    const n = Object.keys(d.counts || {}).length + Object.keys(d.loose || {}).length;
+    if (!n && !Object.keys(d.rt || {}).length && !Object.keys(d.bt || {}).length) { invDraftClear(); return; }
+    invDraftHold = true;
+    const r = await Swal.fire({ icon: 'question', title: 'جرد غير مُطبَّق', text: 'توجد أعداد مدخلة بتاريخ ' + fmtDateDMY(new Date(d.at).toISOString().slice(0, 10)) + ' لم تُطبَّق على المخزن. هل تريد استرجاعها؟', showCancelButton: true, confirmButtonText: 'استرجاع', cancelButtonText: 'تجاهلها' });
+    invDraftHold = false;
+    if (!r.isConfirmed) { invDraftClear(); return; }
+    invCounts = d.counts || {}; invLoose = d.loose || {}; invRt = d.rt || {}; invBt = d.bt || {};
+    renderInventory();
+}
 function refreshInvFooter() {
+    invDraftSave();
     const n = invChangedCount();
     const btn = document.getElementById('invSaveBtn');
     const lab = document.getElementById('invCount');
@@ -5407,6 +5435,7 @@ async function saveInventory() {
     if (ok) {
         if (canMark && typeof puCoverLines === 'function') puCoverLines(changed.map(c => c.p.id).concat(same.map(p => p.id)));
         changed.forEach(c => logAction('qty', c.p, [{ f: 'الكمية (جرد)', from: c.fromLabel, to: stockLabel(c.p) }]));
+        invDraftClear();
         closeInventory();
         renderAll();
         Swal.fire({ icon: 'success', title: `تم تحديث ${changed.length} صنف`, toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
