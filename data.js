@@ -781,7 +781,7 @@ async function initFirebase() {
                 
                 // فحص ما إذا كانت قاعدة منتجات السحابة فارغة لرفع الـ 166 منتجاً لأول مرة
                 try {
-                    const snap = await db.collection('pharmacy_products').limit(1).get();
+                    const snap = await db.collection('pharmacy_products').limit(1).get({ source: 'server' });   // من الخادم فقط: نسخة الكاش الفارغة (جهاز جديد أو شبكة ضعيفة) لا تعني أن السحابة فارغة، وإلا رُفعت المواد الافتراضية فوق البيانات الحقيقية
                     if (snap.empty && products.length > 0 && navigator.onLine && userRole === 'owner') pushToCloud(false);
                 } catch (e) { /* بدون اتصال: نكمل من النسخة المحلية */ }
                 if (can('stockView') || can('sell')) startStockListener();
@@ -2478,7 +2478,11 @@ async function saveFormProduct() {
     let oldProduct = null;
     if (editId) {
         const idx = products.findIndex(x => x.id === parseInt(editId));
-        if (idx > -1) { oldProduct = JSON.parse(JSON.stringify(products[idx])); products[idx] = obj; }
+        if (idx > -1) {
+            oldProduct = JSON.parse(JSON.stringify(products[idx]));
+            ['arch', 'metaUpdatedAt', 'hidden'].forEach(k => { if (oldProduct[k] !== undefined && obj[k] === undefined) obj[k] = oldProduct[k]; });   // حقول لا يعرفها النموذج: تبقى كما هي (الأرشفة وختم آخر تعديل)
+            products[idx] = obj;
+        }
     } else {
         products.unshift(obj);
     }
