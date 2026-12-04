@@ -820,7 +820,7 @@ async function initFirebase() {
                 saveLocal();
                 renderAll();
             }
-        });
+        }, err => { console.warn('metadata listener:', err && err.message); try { setSyncText('⚠️ تعذّرت مزامنة الأقسام'); } catch (e) { /* تجاهل */ } });
 
         // 2. مراقبة المنتجات والصور من السحابة (تحديث فوري لكل الأجهزة)
         if (window.SU && SU.on()) SU.startProducts(); else startProductsLegacy();
@@ -951,7 +951,7 @@ async function pushToCloud(onlyMetadata = false, strict = false) {
                 subTypes,
                 formCfg: typeof formCfg !== 'undefined' ? formCfg : null,
                 updatedAt: new Date().toISOString()
-            });
+            }, { merge: true });   // دمج: لا يمسح حقولاً كتبتها أجزاء أخرى (المسح الضوئي مثلاً)
 
             if (!onlyMetadata) {
                 const PO = Prog.open('جاري رفع الأصناف للسحابة');
@@ -1038,11 +1038,16 @@ async function performLogin() {
     }
 
     btn.innerText = "جاري التحقق...";
+    errBox.style.display = 'none';
+    const PO = Prog.open('جاري تسجيل الدخول');
     try {
         await auth.signInWithEmailAndPassword(email, pass);
+        Prog.end(PO, 'ok', 'تم تسجيل الدخول');
         closeLoginModal();
     } catch (e) {
-        errBox.innerText = "بيانات الدخول غير صحيحة أو الحساب غير مسجل في Firebase Auth";
+        const net = e && (e.code === 'auth/network-request-failed' || !navigator.onLine);
+        Prog.end(PO, 'fail', net ? 'لا يوجد اتصال' : 'فشل تسجيل الدخول');
+        errBox.innerText = net ? "تعذّر الاتصال بالإنترنت، تحقّق من الشبكة ثم أعد المحاولة" : "بيانات الدخول غير صحيحة أو الحساب غير مسجل";
         errBox.style.display = 'block';
     } finally {
         btn.innerText = "تسجيل الدخول";
