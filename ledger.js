@@ -32,6 +32,7 @@ async function lgLoad(ttl) {
 }
 async function lgSave(ev) {
     ev.upd = new Date().toISOString();
+    if (ev.del && !ev.delAt) { ev.delAt = ev.upd; ev.delBy = actorName(); } else if (!ev.del && ev.delAt) { delete ev.delAt; delete ev.delBy; }   // تاريخ الحذف لسلة المحذوفات
     lgAll = lgAll.filter(x => x.id !== ev.id); lgAll.push(ev);
     lsSet(LG_LS.list, JSON.stringify(lgAll));
     if (cloudReady() && (navigator.onLine || persistenceOn)) {

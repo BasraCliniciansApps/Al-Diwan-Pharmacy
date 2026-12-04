@@ -639,6 +639,7 @@ async function puDeletePermanently(id) {
     const c = await Swal.fire({ icon: 'warning', title: 'حذف وارد ' + escapeHtml(r.supplier) + ' (' + escapeHtml(r.no) + ') نهائياً؟', html: 'سيُحذف من هذا الجهاز ومن السحابة ولا يمكن استرجاعه.<br>لا يتأثر المخزون ولا مستحقات المذاخر (فهو ملغى أصلاً).', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'احذف نهائياً', cancelButtonText: 'تراجع' });
     if (!c.isConfirmed) return;
     if (cloudReady() && !navigator.onLine && !persistenceOn) { Swal.fire({ icon: 'error', title: 'لا يوجد اتصال', text: 'الحذف النهائي يحتاج اتصالاً حتى لا يعود الوارد من السحابة.', confirmButtonColor: '#0f1c38' }); return; }
+    await trashPut('purchase', r);   // نسخة في سلة المحذوفات
     const _was = puAll.slice();
     puAll = puAll.filter(x => x.id !== r.id);   // يختفي فوراً، ويُعاد إن رفضت السحابة الحذف
     lsSet(PU_LS.list, JSON.stringify(puAll));

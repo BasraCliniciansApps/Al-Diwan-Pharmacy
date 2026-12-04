@@ -4714,7 +4714,7 @@ async function fillFromTypedName() {
 // ============================================================================
 // 16. الأمان: سلة المحذوفات، سجل التعديلات، ونسخ احتياطية سحابية تلقائية
 // ============================================================================
-const TRASH_DAYS = 30;
+const TRASH_DAYS = 30;   // الافتراضي؛ المدة الفعلية من trashDays()
 const LOG_KEEP_LOCAL = 200;
 const LOG_KEEP_CLOUD_DAYS = 90;
 const AUTO_BACKUP_DAYS = 7;
@@ -4746,40 +4746,74 @@ function fmtDateTime(v) {
     return fmtDate(d) + ' ' + fmtTime(d);
 }
 
-// ---------------- سلة المحذوفات ----------------
+// ---------------- سلة المحذوفات الموحَّدة ----------------
+// الأنواع: product (مادة) • purchase (وارد) • invoice (فاتورة بيع) • record (سجل من السجلات: مردود، مناقلة، دفعة...)
+// كل ما يُحذف نهائياً من هذه الأقسام ينتقل إلى السلة ويبقى المدة المحددة ثم يُحذف تلقائياً.
+const LS_TRASH_DAYS = 'diwanTrashDays';
+function trashDays() { const n = parseInt(localStorage.getItem(LS_TRASH_DAYS)); return n >= 1 && n <= 365 ? n : TRASH_DAYS; }
+const TRASH_KINDS = [['product', 'المواد'], ['purchase', 'الوارد'], ['invoice', 'الفواتير'], ['record', 'السجلات']];
+const TRASH_REC_LBL = { ret: 'مردود', xfer: 'مناقلة', xpay: 'دفعة مناقلة', exp: 'منتهي الصلاحية', pay: 'دفعة لمذخر', recv: 'وصل قبض', breq: 'طلب بونص' };
+let trashTab = 'product', trashView = [];
+
+async function trashPut(kind, rec) {
+    try {
+        const id = kind + '_' + rec.id;
+        const entry = { id, kind, data: JSON.parse(JSON.stringify(rec)), deletedAt: new Date().toISOString(), deletedBy: actorName() };
+        const local = lsJson(LS_TRASH, []).filter(x => x && x.id !== id);
+        local.unshift(entry);
+        lsPut(LS_TRASH, local.slice(0, 300));
+        if (cloudReady()) { try { await fsSet(db.collection('pharmacy_trash').doc(id), entry); } catch (e) { console.warn('Trash cloud write failed (محفوظ محلياً):', e && e.message); } }
+    } catch (e) { console.warn('trashPut', e); }
+}
 async function moveToTrash(p) {
     const entry = { id: p.id, product: JSON.parse(JSON.stringify(p)), deletedAt: new Date().toISOString(), deletedBy: actorName() };
     const local = lsJson(LS_TRASH, []).filter(x => x && x.id !== p.id);
     local.unshift(entry);
-    lsPut(LS_TRASH, local.slice(0, 200));
+    lsPut(LS_TRASH, local.slice(0, 300));
     if (cloudReady()) {
         try { await fsSet(db.collection('pharmacy_trash').doc(String(p.id)), entry); }
         catch (e) { console.warn('Trash cloud write failed (محفوظ محلياً):', e && e.message); }
     }
 }
-
+// السجلات المحذوفة حذفاً منطقياً (del) تبقى في دفتر السجلات؛ نعرضها هنا بتاريخ حذفها
+function trashRecords() {
+    if (typeof lgAll === 'undefined') return [];
+    const now = new Date().toISOString(); let stamped = false;
+    lgAll.forEach(e => { if (e && e.del && TRASH_REC_LBL[e.kind] && !e.delAt) { e.delAt = now; stamped = true; if (typeof lgSave === 'function') lgSave(e); } });
+    return lgAll.filter(e => e && e.del && TRASH_REC_LBL[e.kind] && e.delAt)
+        .map(e => ({ id: 'record_' + e.id, kind: 'record', data: e, deletedAt: e.delAt, deletedBy: e.delBy || '' }));
+}
 async function getTrashList() {
     const byId = new Map();
-    lsJson(LS_TRASH, []).forEach(x => { if (x && x.product) byId.set(x.id, x); });
+    const add = x => { if (!x) return; const kind = x.kind || 'product', data = x.data || x.product; if (!data) return; byId.set(x.id, { ...x, kind, data }); };
+    lsJson(LS_TRASH, []).forEach(add);
     if (cloudReady() && navigator.onLine) {
         try {
-            const snap = await db.collection('pharmacy_trash').orderBy('deletedAt', 'desc').limit(200).get();
-            snap.forEach(doc => { const d = doc.data(); if (d && d.product) byId.set(d.id, d); });
+            const snap = await db.collection('pharmacy_trash').orderBy('deletedAt', 'desc').limit(300).get();
+            snap.forEach(doc => add(doc.data()));
         } catch (e) { console.warn('Trash read failed:', e && e.message); }
     }
-    const limit = Date.now() - TRASH_DAYS * 864e5;
+    trashRecords().forEach(x => byId.set(x.id, x));
+    const limit = Date.now() - trashDays() * 864e5;
     return [...byId.values()].filter(x => new Date(x.deletedAt).getTime() >= limit)
         .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
 }
-
 async function removeTrashEntry(id) {
     lsPut(LS_TRASH, lsJson(LS_TRASH, []).filter(x => x && x.id !== id));
     if (cloudReady()) { try { await db.collection('pharmacy_trash').doc(String(id)).delete(); } catch (e) { /* تجاهل */ } }
 }
-
 async function purgeOldTrash() {
-    const limit = new Date(Date.now() - TRASH_DAYS * 864e5).toISOString();
+    const limit = new Date(Date.now() - trashDays() * 864e5).toISOString();
     lsPut(LS_TRASH, lsJson(LS_TRASH, []).filter(x => x && String(x.deletedAt) >= limit));
+    try {   // السجلات المنتهية مدتها تُحذف نهائياً من الدفتر
+        if (typeof lgAll !== 'undefined') {
+            const old = lgAll.filter(e => e && e.del && e.delAt && String(e.delAt) < limit);
+            if (old.length) {
+                if (cloudReady() && navigator.onLine) for (const e of old) { try { await fsWrite(db.collection('pharmacy_ledger').doc(String(e.id)).delete()); } catch (x) { /* تجاهل */ } }
+                const ids = new Set(old.map(e => e.id)); lgAll = lgAll.filter(e => !ids.has(e.id)); lsSet(LG_LS.list, JSON.stringify(lgAll));
+            }
+        }
+    } catch (e) { /* تجاهل */ }
     if (!cloudReady() || !navigator.onLine) return;
     try {
         const snap = await db.collection('pharmacy_trash').where('deletedAt', '<', limit).limit(50).get();
@@ -4788,49 +4822,83 @@ async function purgeOldTrash() {
         if (n) await batch.commit();
     } catch (e) { /* تجاهل */ }
 }
-
-async function restoreFromTrash(id) {
-    if (!requireOnline()) return;
-    const list = await getTrashList();
-    const entry = list.find(x => x.id === id);
-    if (!entry) return;
-    const p = entry.product;
-    if (products.some(x => x.id === p.id)) {
-        Swal.fire({ icon: 'info', title: 'الصنف موجود أصلاً', confirmButtonColor: '#0f1c38' });
-        await removeTrashEntry(id);
-        return;
+function trashToast(t) { Swal.fire({ icon: 'success', title: t, toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 }); }
+async function trashRestoreEntry(x) {
+    const d = x.data;
+    if (x.kind === 'product') {
+        if (products.some(p => p.id === d.id)) { Swal.fire({ icon: 'info', title: 'الصنف موجود أصلاً' }); await removeTrashEntry(x.id); return true; }
+        products.unshift(d); products.sort((a, b) => b.id - a.id); saveLocal(); renderAll();
+        await saveSingleProductToCloud(d); await removeTrashEntry(x.id); logAction('restore', d, []); return true;
     }
-    products.unshift(p);
-    products.sort((a, b) => b.id - a.id);
-    saveLocal();
-    renderAll();
-    await saveSingleProductToCloud(p);
-    await removeTrashEntry(id);
-    logAction('restore', p, []);
-    await openTrashModal();
-    Swal.fire({ icon: 'success', title: 'تمت الاستعادة', toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 });
+    if (x.kind === 'purchase') {
+        if (puAll.some(p => p.id === d.id)) { Swal.fire({ icon: 'info', title: 'الوارد موجود أصلاً' }); await removeTrashEntry(x.id); return true; }
+        await puSaveRecord(d); await removeTrashEntry(x.id); return true;   // يعود ملغى كما حُذف؛ لا أثر على المخزن
+    }
+    if (x.kind === 'invoice') {
+        if (billAll.some(p => p.id === d.id)) { Swal.fire({ icon: 'info', title: 'الفاتورة موجودة أصلاً' }); await removeTrashEntry(x.id); return true; }
+        await saveInvoiceRecord(d); await removeTrashEntry(x.id); return true;   // تعود ملغاة؛ الكميات أُرجعت عند الإلغاء
+    }
+    if (x.kind === 'record') {
+        const e = lgAll.find(r => r.id === d.id); if (!e) return false;
+        e.del = false; delete e.delAt; delete e.delBy; await lgSave(e);
+        if (typeof puRefreshCurrent === 'function') puRefreshCurrent(); return true;
+    }
+    return false;
 }
-
-async function deleteTrashForever(id) {
-    const r = await Swal.fire({ icon: 'warning', title: 'حذف نهائي؟', text: 'لن يمكن استرجاعه بعد ذلك.', showCancelButton: true, confirmButtonText: 'حذف نهائي', cancelButtonText: 'إلغاء', confirmButtonColor: '#b91c1c' });
+async function trashAct(act, i) {
+    const x = trashView[i]; if (!x) return;
+    if (act === 'r') {
+        if (!requireOnline()) return;
+        if (x.kind === 'record') {
+            const c = await Swal.fire({ icon: 'question', title: 'استعادة هذا السجل؟', text: 'يُستعاد السجل فقط، ولا يُعاد أثره على المخزن إن كان قد عُكس عند الحذف.', showCancelButton: true, confirmButtonText: 'استعادة', cancelButtonText: 'إلغاء' });
+            if (!c.isConfirmed) return;
+        }
+        if (await trashRestoreEntry(x)) trashToast('تمت الاستعادة');
+        await openTrashModal(); return;
+    }
+    const r = await Swal.fire({ icon: 'warning', title: 'حذف نهائي؟', text: 'لن يمكن استرجاعه بعد ذلك.', showCancelButton: true, confirmButtonText: 'حذف نهائي', cancelButtonText: 'إلغاء' });
     if (!r.isConfirmed) return;
-    await removeTrashEntry(id);
+    if (x.kind === 'record') {
+        try { if (cloudReady()) await fsWrite(db.collection('pharmacy_ledger').doc(String(x.data.id)).delete()); } catch (e) { /* تجاهل */ }
+        lgAll = lgAll.filter(e => e.id !== x.data.id); lsSet(LG_LS.list, JSON.stringify(lgAll));
+    } else await removeTrashEntry(x.id);
     await openTrashModal();
 }
-
+async function deleteTrashForever(id) { const x = trashView.findIndex(v => v.id === id); if (x >= 0) await trashAct('d', x); }
+async function restoreFromTrash(id) { const x = trashView.findIndex(v => v.id === id); if (x >= 0) await trashAct('r', x); }
+function trashTabSet(k) { trashTab = k; openTrashModal(); }
+function trashDaysSet(v) {
+    const n = parseInt(v); if (!(n >= 1 && n <= 365)) { Swal.fire({ icon: 'info', title: 'أدخل مدة بين 1 و365 يوماً' }); openTrashModal(); return; }
+    try { localStorage.setItem(LS_TRASH_DAYS, String(n)); } catch (e) { /* تجاهل */ }
+    trashToast('حُفظت مدة الاحتفاظ'); openTrashModal();
+}
+function trashTitle(x) {
+    const d = x.data || {};
+    if (x.kind === 'product') return [escapeHtml(d.name || ''), escapeHtml(d.brand || '')];
+    if (x.kind === 'purchase') { let t = 0; try { t = puNetOf(d); } catch (e) { /* تجاهل */ } return [escapeHtml(d.supplier || '') + ' <span dir="ltr">' + escapeHtml(d.no || '') + '</span>', (d.items || []).length + ' مادة • ' + fmtNum(t)];
+    }
+    if (x.kind === 'invoice') { let t = 0; try { t = invTotalOf(d); } catch (e) { t = d.total || 0; } return ['فاتورة <span dir="ltr">' + escapeHtml(d.no || '') + '</span>', fmtNum(t)]; }
+    return [escapeHtml(TRASH_REC_LBL[d.kind] || 'سجل') + ' — ' + escapeHtml(d.supplier || d.name || d.ph || ''), (d.amt || d.amount) ? fmtNum(d.amt || d.amount) : ''];
+}
 async function openTrashModal() {
-    const list = await getTrashList();
-    const rows = list.map(x => `
+    const all = await getTrashList();
+    const cnt = k => all.filter(x => x.kind === k).length;
+    trashView = all.filter(x => x.kind === trashTab);
+    const tabs = TRASH_KINDS.map(([k, t]) => `<button type="button" class="dc-chip ${k === trashTab ? 'on' : ''}" onclick="trashTabSet('${k}')">${t}<i>${cnt(k)}</i></button>`).join('');
+    const rows = trashView.map((x, i) => { const t = trashTitle(x); return `
         <div class="sec-row">
-            <div class="sec-main"><b>${escapeHtml(x.product.name || '')}</b>
-                <small>${escapeHtml(x.product.brand || '')} • حُذف ${escapeHtml(fmtDateTime(x.deletedAt))}</small></div>
-            <div class="sec-acts"><button type="button" class="sec-btn" onclick="restoreFromTrash(${Number(x.id)})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> استعادة</button>
-            <button type="button" class="sec-btn sec-ic sec-del" aria-label="حذف نهائي" onclick="deleteTrashForever(${Number(x.id)})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>
-        </div>`).join('');
-    const html = `<div class="sec-list">${rows || '<div class="sec-empty">السلة فارغة</div>'}</div>
-               <p class="sec-note">تُحذف الأصناف نهائياً بعد ${TRASH_DAYS} يوماً.</p>`;
+            <div class="sec-main"><b>${t[0]}</b>
+                <small>${t[1] ? t[1] + ' • ' : ''}${escapeHtml(fmtDate(x.deletedAt))}</small></div>
+            <div class="sec-acts"><button type="button" class="sec-btn" onclick="trashAct(\'r\',${i})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> استعادة</button>
+            <button type="button" class="sec-btn sec-ic sec-del" aria-label="حذف نهائي" onclick="trashAct(\'d\',${i})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>
+        </div>`; }).join('');
+    const html = `<div class="sec-tabs">${tabs}</div>
+               <div class="sec-list">${rows || '<div class="sec-empty">لا توجد عناصر في هذا القسم</div>'}</div>
+               <div class="trash-days"><label for="trashDaysIn">مدة الاحتفاظ (يوم)</label>
+               <input type="number" id="trashDaysIn" min="1" max="365" value="${trashDays()}" onchange="trashDaysSet(this.value)"></div>
+               <p class="sec-note">يُحذف العنصر نهائياً بعد ${trashDays()} يوماً.</p>`;
     if (typeof shScreen === 'function' && shScreen('trashScr', 'سلة المحذوفات', html)) return;
-    Swal.fire({ title: '🗑️ سلة المحذوفات', html, showConfirmButton: true, confirmButtonText: 'إغلاق', confirmButtonColor: '#0f1c38' });
+    Swal.fire({ title: '🗑️ سلة المحذوفات', html, showConfirmButton: true, confirmButtonText: 'إغلاق' });
 }
 
 // ---------------- سجل التعديلات ----------------

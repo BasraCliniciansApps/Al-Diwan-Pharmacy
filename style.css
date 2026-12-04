@@ -5736,3 +5736,16 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 
 /* v1018: English rule entry (LTR), header nowrap */
 #doseBody .dc-tbh1 span { white-space: nowrap; }
+
+/* v1019: سلة المحذوفات الموحَّدة */
+.sec-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.sec-tabs .dc-chip { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 0 4px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-pill); background: var(--ds-surface); color: var(--ds-text); white-space: nowrap; font-size: var(--ds-fs-sm); }
+.sec-tabs .dc-chip i { font-style: normal; color: var(--ds-text-mute); }
+.sec-tabs .dc-chip.on { background: var(--ds-navy); color: var(--ds-surface); }
+.sec-tabs .dc-chip.on i { color: var(--ds-gold); }
+#trashScr .sec-row { display: flex; align-items: center; gap: 8px; }
+#trashScr .sec-main { flex: 1 1 auto; min-width: 0; }
+#trashScr .sec-main b, #trashScr .sec-main small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#trashScr .sec-acts { display: flex; gap: 6px; flex: 0 0 auto; }
+.trash-days { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.trash-days input { width: 90px; height: var(--ds-field-h); text-align: center; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); }
