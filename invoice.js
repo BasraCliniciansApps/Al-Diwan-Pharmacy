@@ -8,7 +8,14 @@ let billAll = [];            // كل الفواتير الصادرة (محلي +
 let currentBillTab = 'new';
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* تجاهل */ } }
+let lsFullAt = 0;
+function lsSet(k, v) {
+    try { localStorage.setItem(k, v); return true; }
+    catch (e) {   // الذاكرة ممتلئة: لا نفشل بصمت (الدفتر والمسودة وترقيم الفواتير تعتمد على هذا الحفظ)
+        if (Date.now() - lsFullAt > 60000) { lsFullAt = Date.now(); try { Swal.fire({ icon: 'error', title: 'ذاكرة الجهاز ممتلئة', text: 'تعذّر حفظ بيانات على هذا الجهاز. أفرغ مساحة أو أرسل البيانات المتراكمة إلى السحابة ثم أعد المحاولة.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); } catch (e2) { /* تجاهل */ } }
+        return false;
+    }
+}
 function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* تجاهل */ } }
 const $b = id => document.getElementById(id);
 
@@ -760,7 +767,11 @@ async function saveInvoiceRecord(b) {
     let list = [];
     try { list = JSON.parse(lsGet(BILL_LS.list)) || []; } catch (e) { list = []; }
     list = list.filter(x => x.id !== rec.id); list.unshift(rec);
-    lsSet(BILL_LS.list, JSON.stringify(list.slice(0, 300)));
+    {   // آخر 300 فاتورة، ولا تُسقَط من القائمة المحلية فاتورة لم يتأكد وصولها للسحابة بعد (قد تتجاوز 300 عند عمل طويل بلا اتصال)
+        let sent = {}; try { sent = JSON.parse(lsGet(INV_SENT_K)) || {}; } catch (e) { sent = {}; }
+        const keepOld = list.slice(300).filter(x => x && x.id && x.issued && sent[x.id] !== invSig(x));
+        lsSet(BILL_LS.list, JSON.stringify(list.slice(0, 300).concat(keepOld)));
+    }
     billAll = billAll.filter(x => x.id !== rec.id); billAll.unshift(rec); try { if (typeof InvDB !== 'undefined') InvDB.touch(rec.id); if (typeof invDbSave === 'function') invDbSave(); if (typeof exOpenFlag !== 'undefined' && exOpenFlag && ['need', 'need2', 'xf'].includes(exTab)) exRender(); } catch (e) { /* تجاهل */ }
     try { if (window.WA && WA.tapRecord) WA.tapRecord('invoice', rec); } catch (e) { /* تجاهل */ }
     if (window.LAN && LAN.active()) { LAN.captureRecord('invoice', rec); return; }

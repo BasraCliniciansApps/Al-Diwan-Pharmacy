@@ -50,7 +50,7 @@ const BigStore = (() => {
 (function () {   // اعتراض lsGet/lsSet لمفاتيح القوائم الكبيرة فقط
     const g = window.lsGet, s = window.lsSet;
     window.lsGet = function (k) { return BigStore.KEYS.has(k) ? BigStore.get(k) : g(k); };
-    window.lsSet = function (k, v) { if (BigStore.KEYS.has(k)) BigStore.set(k, v); else s(k, v); };
+    window.lsSet = function (k, v) { if (BigStore.KEYS.has(k)) { BigStore.set(k, v); return true; } return s(k, v); };
 })();
 window.bigReady = BigStore.init();
 window.BigStore = BigStore;
