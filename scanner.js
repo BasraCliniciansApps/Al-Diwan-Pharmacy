@@ -33,7 +33,7 @@ async function scRecalcAll() {
     const list = []; products.forEach(p => { const v = scLimitFor(p); if (v !== undefined && p.dlim !== v) { p.dlim = v; list.push(p); } });
     if (!list.length) { Swal.fire({ icon: 'info', title: 'كل الحدود محدّثة', toast: true, position: 'bottom', showConfirmButton: false, timer: 2000 }); return; }
     const h = Prog.start('إعادة حساب حد الخصم', { text: fmtNum(list.length) + ' مادة...' });
-    const ok = await saveProductsBatch(list);
+    const ok = await saveProductsPub(list);
     if (ok) h.ok('تم تحديث ' + fmtNum(list.length) + ' مادة'); else h.fail('تعذر الحفظ');
 }
 // ---- سجلات الشراء للمدير ----

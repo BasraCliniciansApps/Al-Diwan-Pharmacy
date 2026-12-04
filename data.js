@@ -2106,6 +2106,7 @@ function xcRename(kind, index) {
 }
 
 // حذف قسم/تصنيف: الأصناف التي كان أساسياً لها تنتقل لأول خيار إضافي لها، وإلا لأول عنصر متبقٍ
+let _rmTouched = [];   // المواد التي تغيّرت بسبب آخر حذف لعنصر قائمة (لحفظها وحدها بدل رفع كل الأصناف)
 async function removeListItem(kind, index) {
     const list = EXTRA_KINDS[kind].list();
     const name = list[index];
@@ -2133,13 +2134,16 @@ async function removeListItem(kind, index) {
         confirmButtonColor: '#b91c1c'
     });
     if (!r.isConfirmed) return false;
+    _rmTouched = [];
     products.forEach(p => {
         const ex = extrasOf(p[extra]).filter(x => x !== name);
         if (p[field] === name) {
             const next = ex.find(x => x !== name && list.includes(x));
             p[field] = next || fallback;
             p[extra] = ex.filter(x => x !== p[field]);
+            _rmTouched.push(p);
         } else if (extrasOf(p[extra]).length) {
+            if (extrasOf(p[extra]).length !== ex.length) _rmTouched.push(p);
             p[extra] = ex;
         }
     });
@@ -2157,7 +2161,7 @@ async function xcDelete(kind, index) {
     const keepD = primaryOf('dept'), keepC = primaryOf('cat');
     if (!(await removeListItem(kind, index))) return;
     extraSel[kind].delete(old);
-    pushToCloud(false);
+    const touched = _rmTouched.slice(); await pushToCloud(true); if (touched.length) await saveProductsPub(touched);   // القوائم ثم المواد المتأثرة وحدها
     renderManagerLists();
     repopulateFormSelects(keepD, keepC);
     renderAll();
@@ -2166,7 +2170,7 @@ async function xcDelete(kind, index) {
 // من نافذة الإعدادات
 async function deleteManagerItem(kind, index) {
     if (!(await removeListItem(kind, index))) return;
-    pushToCloud(false);
+    const touched = _rmTouched.slice(); await pushToCloud(true); if (touched.length) await saveProductsPub(touched);
     renderManagerLists();
     renderAll();
 }
@@ -3253,6 +3257,8 @@ async function saveProductsBatch(list) {
     }
 }
 
+// حفظ تعديلات الحقول العامة فقط (اسم، مادة فعالة، شركة، تصنيف، بدائل...): يكتب الحقول المتغيرة وحدها ولا يلمس رصيد المخزون، فلا يمحو بيع جهاز آخر
+async function saveProductsPub(list) { return saveProductsDelta((list || []).filter(Boolean).map(p => ({ p, dq: 0, dl: 0 }))); }
 // حفظ تغييرات المخزون كـ«فروقات» (increment) بدل الأرقام النهائية، حتى لا يضيع تغيير جهاز بتغيير جهاز آخر
 function deltaFromSnap(p, s) {
     const d = { p, dq: (parseInt(p.qty) || 0) - (parseInt(s.qty) || 0), dl: (parseInt(p.loose) || 0) - (parseInt(s.loose) || 0) };
@@ -3444,7 +3450,7 @@ async function saveIngredients() {
         if (p) { p.activeIngredient = v; changed.push(p); }
     });
     if (!changed.length) { closeIngredientModal(); return; }
-    const ok = await saveProductsBatch(changed);
+    const ok = await saveProductsPub(changed);
     if (ok) {
         closeIngredientModal();
         renderAll();
@@ -6127,7 +6133,7 @@ async function renameSubType(i) {
     const target = dup >= 0 ? subTypes[dup > i ? dup - 1 : dup] : v;
     hit.forEach(p => { p.subType = target; });
     saveLocal();
-    if (hit.length && typeof saveProductsBatch === 'function') await saveProductsBatch(hit); else pushToCloud(true);
+    if (hit.length && typeof saveProductsPub === 'function') await saveProductsPub(hit); else pushToCloud(true);
     renderSubTypeSelect(target); renderAll(); renderPartManager();
     Swal.fire({ icon: 'success', title: 'تم تغيير الاسم', toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 });
 }

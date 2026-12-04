@@ -281,7 +281,7 @@ async function dhSaveIng() {
         if (c.br !== String(p.brand || '').trim()) { const oldB = p.brand || ''; p.brand = c.br; f.push({ f: 'الشركة (مركز البيانات)', from: oldB, to: c.br }); }
         upd.push({ p, f });
     });
-    const ok = await saveProductsBatch(upd.map(u => u.p));
+    const ok = await saveProductsPub(upd.map(u => u.p));
     if (ok) {
         upd.forEach(u => { try { logAction('edit', u.p, u.f); } catch (e) { /* تجاهل */ } });
         ch.forEach(c => dhEdits.delete(c.p.id));
@@ -399,7 +399,7 @@ async function dhBrandApply() {
     if (!upd.length) { Swal.fire({ icon: 'info', title: 'لا توجد تعديلات للحفظ', timer: 1600, showConfirmButton: false }); return; }
     if (!(await askSure('تعبئة ' + fmtNum(upd.length) + ' شركة؟', 'ستُكتب الشركة في المواد المحددة فقط، ولا تتأثر المواد التي عندها شركة.', 'نعم، عبّئ'))) return;
     upd.forEach(u => { u.p.brand = u.b; });
-    const ok = await saveProductsBatch(upd.map(u => u.p));
+    const ok = await saveProductsPub(upd.map(u => u.p));
     if (!ok) { upd.forEach(u => { u.p.brand = ''; }); return; }
     upd.forEach(u => { try { logAction('edit', u.p, [{ f: 'الشركة (تعبئة تلقائية)', from: '', to: u.b }]); } catch (e) { /* تجاهل */ } });
     dhBrandSel.clear(); try { renderAll(); } catch (e) { /* تجاهل */ }
@@ -463,7 +463,7 @@ async function dhFnmApply() {
     if (!upd.length) { Swal.fire({ icon: 'info', title: 'لا توجد تعديلات للحفظ', timer: 1600, showConfirmButton: false }); return; }
     if (!(await askSure('تنظيف ' + fmtNum(upd.length) + ' اسماً؟', 'سيُحذف الشكل الدوائي المكرر من الاسم التجاري للمواد المحددة فقط، ويبقى في حقل الشكل الدوائي.', 'نعم، نظّف'))) return;
     upd.forEach(r => { r.p.name = r.nn; });
-    const ok = await saveProductsBatch(upd.map(r => r.p));
+    const ok = await saveProductsPub(upd.map(r => r.p));
     if (!ok) { upd.forEach(r => { r.p.name = r.old; }); return; }
     upd.forEach(r => { try { logAction('edit', r.p, [{ f: 'الاسم (إزالة الشكل المكرر)', from: r.old, to: r.nn }]); } catch (e) { /* تجاهل */ } });
     try { renderAll(); } catch (e) { /* تجاهل */ }
@@ -506,7 +506,7 @@ async function dhPszApply() {
     for (let i = 0; i < upd.length; i += 300) {
         const part = upd.slice(i, i + 300);
         part.forEach(r => { r.p.subType = r.v; });
-        const ok = await saveProductsBatch(part.map(r => r.p));
+        const ok = await saveProductsPub(part.map(r => r.p));
         if (!ok) { part.forEach(r => { r.p.subType = r.cur; }); failed = true; break; }
         part.forEach(r => { try { logAction('edit', r.p, [{ f: 'حجم الجزء (تعبئة تلقائية)', from: r.cur, to: r.v }]); } catch (e) { /* تجاهل */ } });
         done += part.length;
@@ -530,7 +530,7 @@ async function partRetroRun() {
     let done = 0;
     try {
         for (let i = 0; i < upd.length; i += 300) {
-            const part = upd.slice(i, i + 300), ok = await saveProductsBatch(part.map(r => r.p));
+            const part = upd.slice(i, i + 300), ok = await saveProductsPub(part.map(r => r.p));
             if (!ok) { part.forEach(r => { r.p.subType = r.old; }); break; }
             part.forEach(r => { try { logAction('edit', r.p, [{ f: 'حجم الجزء (تحويل تلقائي)', from: r.old, to: r.v }]); } catch (e) { /* تجاهل */ } });
             done += part.length;
@@ -636,7 +636,7 @@ async function dhAltLinkIds(ids, gid) {
     products.forEach(p => { if (p.subGid && old.has(p.subGid)) touched.set(p.id, p); });
     const list = [...touched.values()], before = new Map(list.map(p => [p.id, p.subGid || '']));
     list.forEach(p => { p.subGid = gid; });
-    const ok = await saveProductsBatch(list);
+    const ok = await saveProductsPub(list);
     if (!ok) { list.forEach(p => { if (before.get(p.id)) p.subGid = before.get(p.id); else delete p.subGid; }); return false; }
     list.forEach(p => { try { logAction('edit', p, [{ f: 'سجل البدائل', from: before.get(p.id), to: gid }]); } catch (e) { /* تجاهل */ } });
     return true;
@@ -668,7 +668,7 @@ async function dhAltDrop(i, pid) {
     const was = p.subGid; delete p.subGid;
     const alone = g.ps.filter(x => x.id !== pid), rest = alone.length === 1 ? alone[0] : null, was2 = rest ? rest.subGid : '';
     if (rest) delete rest.subGid;   // مادة وحيدة لا تشكّل مجموعة
-    if (!(await saveProductsBatch(rest ? [p, rest] : [p]))) { p.subGid = was; if (rest) rest.subGid = was2; return; }
+    if (!(await saveProductsPub(rest ? [p, rest] : [p]))) { p.subGid = was; if (rest) rest.subGid = was2; return; }
     try { logAction('edit', p, [{ f: 'سجل البدائل', from: was, to: '' }]); } catch (e) { /* تجاهل */ }
     dhRender();
 }
@@ -677,7 +677,7 @@ async function dhAltUnlink(i) {
     const r = await Swal.fire({ icon: 'warning', title: 'فك ربط المجموعة؟', text: g.ps.length + ' مواد ستصبح بلا ربط.', showCancelButton: true, confirmButtonText: 'نعم، فك', cancelButtonText: 'إلغاء' });
     if (!r.isConfirmed || !writesAllowed()) return;
     const was = g.gid; g.ps.forEach(p => { delete p.subGid; });
-    if (!(await saveProductsBatch(g.ps))) { g.ps.forEach(p => { p.subGid = was; }); return; }
+    if (!(await saveProductsPub(g.ps))) { g.ps.forEach(p => { p.subGid = was; }); return; }
     g.ps.forEach(p => { try { logAction('edit', p, [{ f: 'سجل البدائل', from: was, to: '' }]); } catch (e) { /* تجاهل */ } });
     dhRender();
 }
