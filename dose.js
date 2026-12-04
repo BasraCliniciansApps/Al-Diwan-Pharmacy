@@ -160,7 +160,7 @@
         if (!E.validStrength(st)) { toast('Enter a valid strength (amount, unit and per-volume)'); return; }
         const it = ensure(selR), unitRules = it.rules.filter(r => r.status === 'verified' && r.dose && E.PUNITS.includes(r.dose.unit));
         if (unitRules.length && it.strength && !E.sameConc(it.strength, st)) {   // قواعد معتمدة بوحدة المنتج (مل/حبة) كُتبت لتركيز آخر
-            const c = await Swal.fire({ icon: 'warning', title: 'Change the strength?', html: unitRules.length + ' verified rule(s) are written in product units (mL / tablet) for the old strength.<br>They go back to draft and must be verified again.', showCancelButton: true, confirmButtonText: 'Yes, change', cancelButtonText: 'Cancel', confirmButtonColor: '#0f1c38' });
+            const c = await Swal.fire({ icon: 'warning', title: 'Change the strength?', html: unitRules.length + ' verified rule(s) are written in product units (mL / tablet) for the old strength.<br>They go back to draft and must be verified again.', showCancelButton: true, confirmButtonText: 'Yes, change', cancelButtonText: 'Cancel' });
             if (!c.isConfirmed) return; unitRules.forEach(r => { r.status = 'draft'; delete r.verifiedAt; }); dcLog('Strength changed: rules back to draft', selR, String(unitRules.length));
         }
         const h = Prog.start('Save strength', { text: 'Saving...' }); it.strength = st; touch(it); save(); h.ok('Saved'); render();
