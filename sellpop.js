@@ -44,17 +44,17 @@ function spEarly(p) {   // أبكر دفعة صالحة متوفرة
     return best;
 }
 function spEarlierAlts(p) {
-    const mine = spEarly(p), sig = spStrSig(p); if (!mine) return [];
+    const mine = spEarly(p), sig = spStrSig(p); if (!mine || !sig) return [];   // التركيز إلزامي: بلا تركيز مقروء لا يُقترح بديل
     const dm = spDays(mine.e); if (dm === null) return [];
     const frm = String(p.form || '').trim().toLowerCase();
-    return getAlternatives(p).filter(a => isInStock(a) && (!sig || !spStrSig(a) || spStrSig(a) === sig) && (!frm || !a.form || String(a.form).trim().toLowerCase() === frm))
-        .map(a => ({ a, b: spEarly(a), chk: !sig || !spStrSig(a) })).filter(x => x.b && spDays(x.b.e) !== null && dm - spDays(x.b.e) >= SP_ALT_GAP_DAYS)
+    return getAlternatives(p).filter(a => isInStock(a) && spStrSig(a) === sig && (!frm || !a.form || String(a.form).trim().toLowerCase() === frm))
+        .map(a => ({ a, b: spEarly(a) })).filter(x => x.b && spDays(x.b.e) !== null && dm - spDays(x.b.e) >= SP_ALT_GAP_DAYS)
         .sort((x, y) => String(x.b.e).localeCompare(String(y.b.e))).slice(0, 2);
 }
 function spAltHtml(p) {
     let alts = []; try { alts = spEarlierAlts(p); } catch (e) { return ''; }
     if (!alts.length) return '';
-    return `<div class="sp-alt"><div class="sp-alt-t">${alts.some(x => x.chk) ? 'بديل بنفس المادة الفعالة ينتهي أبكر — تحقق من التركيز' : 'يوجد بديل مطابق ينتهي أبكر'}</div>${alts.map(x => `<div class="sp-alt-r"><span class="sp-alt-n" dir="ltr">${escapeHtml(x.a.name || '')}</span><span class="sp-alt-d">ينتهي <bdi dir="ltr">${escapeHtml(x.b.e)}</bdi> • المتوفر ${escapeHtml(stockLabel(x.a))}</span><button type="button" class="sp-alt-go" onclick="spSwitchTo(${Number(x.a.id)})">بيع هذا</button></div>`).join('')}</div>`;
+    return `<div class="sp-alt"><div class="sp-alt-t">يوجد بديل مطابق ينتهي أبكر</div>${alts.map(x => `<div class="sp-alt-r"><span class="sp-alt-n" dir="ltr">${escapeHtml(x.a.name || '')}</span><span class="sp-alt-d">ينتهي <bdi dir="ltr">${escapeHtml(x.b.e)}</bdi> • المتوفر ${escapeHtml(stockLabel(x.a))}</span><button type="button" class="sp-alt-go" onclick="spSwitchTo(${Number(x.a.id)})">بيع هذا</button></div>`).join('')}</div>`;
 }
 function spSwitchTo(id) { const scan = sp && sp.scan; spClose(); spOpen(id, { scan }); }
 function spOpen(pid, opts) {
