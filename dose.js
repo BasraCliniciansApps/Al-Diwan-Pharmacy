@@ -154,11 +154,16 @@
             + '<div class="dc-tg" id="dcSplitRow"><span>Splittable (half tablet)</span><label class="setup-sw"><input type="checkbox" id="dcSplit" ' + (s.split === false ? '' : 'checked') + '><i></i></label></div><button type="button" class="dc-btn main" onclick="dcSaveStrength()">Save strength</button></div>';
     }
     window.dcSplitShow = function () { const r = $('dcSplitRow'); if (r) r.style.display = $('dcSpu') && $('dcSpu').value === 'tab' ? '' : 'none'; };
-    window.dcSaveStrength = function () {
+    window.dcSaveStrength = async function () {
         const st = { a: E.num($('dcSa').value), au: $('dcSau').value, per: E.num($('dcSp').value), pu: $('dcSpu').value };
         if (st.pu === 'tab') st.split = $('dcSplit').checked;
         if (!E.validStrength(st)) { toast('Enter a valid strength (amount, unit and per-volume)'); return; }
-        const h = Prog.start('Save strength', { text: 'Saving...' }); const it = ensure(selR); it.strength = st; touch(it); save(); h.ok('Saved'); render();
+        const it = ensure(selR), unitRules = it.rules.filter(r => r.status === 'verified' && r.dose && E.PUNITS.includes(r.dose.unit));
+        if (unitRules.length && it.strength && !E.sameConc(it.strength, st)) {   // قواعد معتمدة بوحدة المنتج (مل/حبة) كُتبت لتركيز آخر
+            const c = await Swal.fire({ icon: 'warning', title: 'Change the strength?', html: unitRules.length + ' verified rule(s) are written in product units (mL / tablet) for the old strength.<br>They go back to draft and must be verified again.', showCancelButton: true, confirmButtonText: 'Yes, change', cancelButtonText: 'Cancel', confirmButtonColor: '#0f1c38' });
+            if (!c.isConfirmed) return; unitRules.forEach(r => { r.status = 'draft'; delete r.verifiedAt; }); dcLog('Strength changed: rules back to draft', selR, String(unitRules.length));
+        }
+        const h = Prog.start('Save strength', { text: 'Saving...' }); it.strength = st; touch(it); save(); h.ok('Saved'); render();
     };
     function ruleCard(r, i, ro) {
         const bad = E.validateRule(r), v = r.status === 'verified';
@@ -343,7 +348,7 @@
         const te = n('dcF-te'), test = te === '' ? null : { w: n('dcF-tw'), ageM: n('dcF-ta'), expect: te };
         return { id: old.id, label: v('dcF-label'), route: v('dcF-route'), status: 'draft', pop, dose: { kind: v('dcF-kind'), min: n('dcF-dmin'), max: n('dcF-dmax'), unit: v('dcF-dunit'), basis: v('dcF-basis') }, freq, maxDose: cap('md'), maxDay: cap('mdy'), adultMax: cap('ad'), maxDoses: n('dcF-mdoses'), neonatal: !!($('dcF-neo') && $('dcF-neo').checked), duration: v('dcF-dur'), notes: v('dcF-notes'), ref: { src: v('dcF-rsrc'), date: v('dcF-rdate'), page: v('dcF-rpage') }, test };
     }
-    const core = r => JSON.stringify([r.pop, r.dose, r.freq, r.maxDose, r.maxDay, r.adultMax, r.maxDoses, !!r.neonatal]);
+    const core = r => JSON.stringify([r.pop, r.dose, r.freq, r.maxDose, r.maxDay, r.adultMax, r.maxDoses, !!r.neonatal, r.route || '', (r.ref && r.ref.src) || '', (r.ref && r.ref.date) || '', (r.ref && r.ref.page) || '']);   // تغيير المسار أو المرجع يلغي الاعتماد
     window.dcSaveRule = async function () {
         const it = ensure(selR), old = ed.rule, r = readForm(old), errs = E.validateRule(r), box = $('dcFErr');
         if (errs.length) { box.innerHTML = '<div class="dc-w red">' + errs.map(esc).join('<br>') + '</div>'; box.scrollIntoView({ block: 'center' }); return; }
@@ -396,7 +401,12 @@
         it.linkedTo = id; touch(it); save(); render();
     };
     window.dcUnlink = async function () { const c = await Swal.fire({ icon: 'warning', title: 'Unlink?', text: 'Linked rules will disappear from this product.', showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'Back', confirmButtonColor: '#0f1c38' }); if (!c.isConfirmed) return; const it = item(selR); it.linkedTo = null; touch(it); save(); render(); };
-    window.dcDetach = function () { const it = item(selR), t = item(it.linkedTo); if (!t) { it.linkedTo = null; save(); render(); return; } it.rules = JSON.parse(JSON.stringify(t.rules)).map(r => Object.assign(r, { id: blank().id })); it.linkedTo = null; touch(it); save(); render(); };
+    // القواعد بوحدة المنتج (مل/حبة) المعتمدة على تركيز المصدر: إن اختلف تركيزه عن تركيز هذا المنتج تعود مسودة وتحتاج مراجعة
+    window.dcDetach = function () {
+        const it = item(selR), t = item(it.linkedTo); if (!t) { it.linkedTo = null; save(); render(); return; }
+        let dem = 0; it.rules = JSON.parse(JSON.stringify(t.rules)).map(r => { r.id = blank().id; if (E.PUNITS.includes(r.dose.unit) && !E.sameConc(t.strength, it.strength) && r.status === 'verified') { r.status = 'draft'; delete r.verifiedAt; dem++; } return r; });
+        it.linkedTo = null; dcLog('Detach and copy', selR, dem ? dem + ' rule(s) back to draft' : ''); touch(it); save(); if (dem) toast(dem + ' rule(s) are in product units with a different strength: back to draft, verify again', 'info'); render();
+    };
 
     // ---------- الرسم ----------
     function render() {
