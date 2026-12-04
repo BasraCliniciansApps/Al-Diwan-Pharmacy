@@ -31,7 +31,7 @@ function ssAttach(sel) {
 }
 function ssInit() { SS_IDS.forEach(id => ssAttach(document.getElementById(id))); document.querySelectorAll(SS_DYN).forEach(ssAttach); }
 try { new MutationObserver(() => { if (document.querySelector('.swal2-container #trD, .swal2-container #trXD')) document.querySelectorAll(SS_DYN).forEach(ssAttach); }).observe(document.body || document.documentElement, { childList: true, subtree: true }); } catch (e) { /* تجاهل */ }
-setInterval(() => { document.querySelectorAll('.ss-btn').forEach(b => { const sel = document.getElementById(b.dataset.for); if (sel && b.dataset.v !== sel.value + '|' + sel.options.length) ssSync(sel); }); }, 350);   // يلتقط التغيير البرمجي (التعبئة التلقائية)
+setInterval(() => { if (document.hidden) return; document.querySelectorAll('.ss-btn').forEach(b => { const sel = document.getElementById(b.dataset.for); if (sel && b.dataset.v !== sel.value + '|' + sel.options.length) ssSync(sel); }); }, 350);   // يلتقط التغيير البرمجي (التعبئة التلقائية)
 function ssItems(sel) {
     const out = []; let grp = '';
     [...sel.children].forEach(ch => {

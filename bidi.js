@@ -16,5 +16,5 @@
     }
     const scan = () => { document.querySelectorAll('input, textarea').forEach(fix); };
     ['input', 'change', 'focusin'].forEach(t => document.addEventListener(t, e => fix(e.target), true));
-    setInterval(scan, 800); scan();
+    setInterval(() => { if (!document.hidden) scan(); }, 800); scan();
 })();

@@ -28,7 +28,7 @@ function pcOpen() {
     const set = () => { const b = document.querySelector('.home-view > .brand-bar'); if (b && b.offsetHeight > 0) document.documentElement.style.setProperty('--bb-h', b.offsetHeight + 'px'); };
     window.addEventListener('resize', set); window.addEventListener('load', set);
     try { const b = document.querySelector('.home-view > .brand-bar'); if (b && window.ResizeObserver) new ResizeObserver(set).observe(b); } catch (e) { /* تجاهل */ }
-    setInterval(set, 1500); set();
+    setInterval(() => { if (!document.hidden) set(); }, 1500); set();   // لا قياس والتطبيق بالخلفية (توفير بطارية)
 })();
 
 // ارتفاع ترويسة كل شاشة يُقاس (لتثبّت التبويبات تحتها مباشرة)
@@ -38,7 +38,7 @@ function pcOpen() {
         if (bt) { h = bt.getBoundingClientRect().height; const b0 = bt.querySelector(':scope > .brand-bar'); if (b0 && b0.offsetHeight > 0) v.style.setProperty('--bb-h', b0.getBoundingClientRect().height + 'px'); } else { const bb = v.querySelector(':scope > .brand-bar'), pt = v.querySelector(':scope > .page-title'); if (bb && pt) { h = bb.getBoundingClientRect().height + pt.getBoundingClientRect().height; if (bb.offsetHeight > 0) v.style.setProperty('--bb-h', bb.getBoundingClientRect().height + 'px'); } }
         if (h > 0) v.style.setProperty('--hd-h', h + 'px');
     });
-    window.addEventListener('resize', set); window.addEventListener('load', set); setInterval(set, 1000); set();
+    window.addEventListener('resize', set); window.addEventListener('load', set); setInterval(() => { if (!document.hidden) set(); }, 1000); set();
 })();
 
 /* v583: قائمة ⋯ في ترويسة المخزن */

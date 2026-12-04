@@ -54,7 +54,7 @@
         mount();
         // مراقبة خفيفة: لا نفحص العقد المضافة، بل نجدول مسحاً واحداً لكل إطار، ونتجاهل تغييرات أزرارنا نفسها
         new MutationObserver(ms => { for (const m of ms) { if (m.target && m.target.closest && m.target.closest('.hdt')) continue; if (m.addedNodes.length) { sched(); return; } } }).observe(document.body, { childList: true, subtree: true });
-        setInterval(refresh, 3000);
+        setInterval(() => { if (!document.hidden) refresh(); }, 3000);
     }
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 
