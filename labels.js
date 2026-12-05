@@ -137,10 +137,13 @@ function lblOpen(arg, opt) {   // arg: مصفوفة مواد/عناصر، أو �
 }
 function lblPickRecalc() {
     const act = products.filter(p => !p.arch);
-    if (lblSt.src === 'nobc') lblSt.items = lblItemsOf(act.filter(p => !barcodesOf(p).length));
-    else if (lblSt.src === 'cnobc') lblSt.items = lblItemsOf(act.filter(p => p.counted === true && !barcodesOf(p).length));
-    else if (lblSt.src === 'all') lblSt.items = lblItemsOf(act);
-    else lblSt.items = lblItemsOf(lblSt.picked.map(id => products.find(p => p.id === id)).filter(Boolean));
+    let base = [];
+    if (lblSt.src === 'nobc') base = act.filter(p => !barcodesOf(p).length);
+    else if (lblSt.src === 'cnobc') base = act.filter(p => p.counted === true && !barcodesOf(p).length);
+    else if (lblSt.src === 'all') base = act;
+    const ids = new Set(base.map(p => p.id));
+    // المواد المضافة بالاسم تُضاف فوق أي مصدر مختار (بلا تكرار)
+    lblSt.items = lblItemsOf(base.concat(lblSt.picked.map(id => products.find(p => p.id === id)).filter(p => p && !ids.has(p.id))));
 }
 function lblDlgHtml() {
     const c = lblSt.cfg, cu = c.custom;
@@ -148,7 +151,7 @@ function lblDlgHtml() {
     const num = (id, v, t, st) => `<label class="lbl-f"><span>${t}</span><input id="${id}" type="number" inputmode="decimal" step="${st || 'any'}" min="0" value="${v === undefined || v === null ? '' : v}" dir="ltr"></label>`;
     return `<div class="lbl-box">
         ${lblSt.picker ? `<label class="lbl-f"><span>المواد المطلوب طباعتها</span><select id="lbSrc"><option value="nobc">المواد التي بلا باركود</option><option value="cnobc">المواد المجرودة التي بلا باركود</option><option value="all">كل المواد</option><option value="pick">اختيار مواد بالاسم</option></select></label>
-        <div id="lbPick" hidden><input id="lbQ" type="search" placeholder="ابحث باسم المادة..." autocomplete="off"><div id="lbRes" class="lbl-res"></div><div id="lbChips" class="lbl-chips"></div></div>` : ''}
+        <div id="lbPick"><input id="lbQ" type="search" placeholder="إضافة مادة أخرى: ابحث باسمها..." autocomplete="off"><div id="lbRes" class="lbl-res"></div><div id="lbChips" class="lbl-chips"></div></div>` : ''}
         <div id="lbSum" class="lbl-sum"></div><div id="lbGenW"></div>
         <label class="lbl-f"><span>نوع تقسيم الورقة (A4)</span><select id="lbSheet">${LBL_SHEETS.map(s => `<option value="${s[0]}">${s[0]} ملصقاً — ${s[1]}×${s[2]} — ${s[3]}×${s[4]} ملم</option>`).join('')}<option value="custom">مخصّص (أدخل القياسات)</option></select></label>
         <div id="lbCust" class="lbl-grid" hidden>${num('cuCols', cu.cols, 'عدد الأعمدة', 1)}${num('cuRows', cu.rows, 'عدد الصفوف', 1)}${num('cuW', cu.w, 'عرض الملصق (ملم)')}${num('cuH', cu.h, 'ارتفاع الملصق (ملم)')}${num('cuGx', cu.gx, 'مسافة أفقية (ملم)')}${num('cuGy', cu.gy, 'مسافة عمودية (ملم)')}${num('cuMl', cu.ml, 'هامش أيسر (فارغ = وسط)')}${num('cuMt', cu.mt, 'هامش علوي (فارغ = وسط)')}</div>
@@ -193,7 +196,7 @@ function lblWire() {
     document.querySelectorAll('.lbl-box input, .lbl-box select').forEach(e => { if (e.id !== 'lbQ') { e.addEventListener('input', any); e.addEventListener('change', any); } });
     if (lblSt.picker) {
         $('lbSrc').value = lblSt.src;
-        $('lbSrc').onchange = () => { lblSt.src = $('lbSrc').value; $('lbPick').hidden = lblSt.src !== 'pick'; lblPickRecalc(); lblPickDraw(); lblRefresh(); };
+        $('lbSrc').onchange = () => { lblSt.src = $('lbSrc').value; lblPickRecalc(); lblPickDraw(); lblRefresh(); };
         $('lbQ').oninput = lblPickDraw;
         lblPickDraw();
     }
@@ -202,7 +205,7 @@ function lblWire() {
 function lblPickDraw() {
     const $ = id => document.getElementById(id); if (!$('lbRes')) return;
     const q = normSearch($('lbQ').value || ''), toks = q.split(' ');
-    const res = q ? products.filter(p => !p.arch && !lblSt.picked.includes(p.id) && searchScore(p, q, toks) > 0).slice(0, 8) : [];
+    const res = q ? products.filter(p => !p.arch && !lblSt.picked.includes(p.id) && !lblSt.items.some(i => i.id === p.id) && searchScore(p, q, toks) > 0).slice(0, 8) : [];
     $('lbRes').innerHTML = res.map(p => `<button type="button" data-a="${p.id}"><span dir="auto">${escapeHtml(p.name)}</span><i>＋</i></button>`).join('');
     $('lbChips').innerHTML = lblSt.picked.map(id => { const p = products.find(x => x.id === id); return p ? `<span class="lbl-chip"><span dir="auto">${escapeHtml(p.name)}</span><button type="button" data-r="${id}" aria-label="إزالة">✕</button></span>` : ''; }).join('');
     $('lbRes').querySelectorAll('button').forEach(b => b.onclick = () => { lblSt.picked.push(+b.dataset.a); $('lbQ').value = ''; lblPickRecalc(); lblPickDraw(); lblRefresh(); });
