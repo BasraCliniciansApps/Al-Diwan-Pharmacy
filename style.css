@@ -5828,3 +5828,9 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .dw-sheet > .dw-ic-info { background: var(--ds-info-soft); color: var(--ds-info-solid); }
 
 .cn-resbox[hidden] { display: none; }
+
+.alt-form { display: grid; gap: 6px; }
+.alt-chip { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); min-height: var(--ds-tap); }
+.alt-chip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.alt-add { min-height: var(--ds-tap); border: 1.5px dashed var(--ds-border-control); border-radius: var(--ds-r-md); background: transparent; color: var(--ds-text-mute); font: inherit; font-weight: 800; cursor: pointer; }
+.alt-hint { display: block; margin-top: 6px; color: var(--ds-text-mute); line-height: 1.7; }

@@ -104,3 +104,44 @@ function lkOffer(pid, units, unit) {
         if (r.isConfirmed) lkAddLinked(l, n);
     }, 450);
 }
+
+// ---- البدائل داخل نموذج المادة (سجل البدائل) ----
+let altForm = { self: null, base: [], cur: [] };   // معرّفات بقية مواد مجموعة البدائل (دون المادة نفسها)
+function altFormLoad(p) {
+    const g = p && p.subGid; altForm = { self: p ? p.id : null, base: g ? products.filter(x => x.subGid === g && x.id !== p.id).map(x => x.id) : [], cur: [] };
+    altForm.cur = altForm.base.slice(); altFormRender();
+}
+function altFormRender() {
+    const box = document.getElementById('fAltBox'); if (!box) return;
+    box.innerHTML = altForm.cur.map(id => { const p = products.find(x => x.id === id); return p ? `<div class="alt-chip"><span dir="ltr">${dispNameHtml(p)}</span><button type="button" class="lk-x" onclick="altFormDel(${id})" aria-label="إزالة البديل">✕</button></div>` : ''; }).join('')
+        + '<button type="button" class="alt-add" onclick="altFormAdd()">＋ إضافة بديل</button>';
+}
+async function altFormAdd() {
+    const id = await lkPick('اختيار مادة بديلة'); if (!id) return;
+    if (id === altForm.self) { Swal.fire({ icon: 'info', title: 'هذه المادة نفسها', confirmButtonText: 'حسناً' }); return; }
+    if (!altForm.cur.includes(id)) altForm.cur.push(id);
+    altFormRender();
+}
+async function altFormDel(id) {
+    const p = products.find(x => x.id === id);
+    if (!(await askSure('إزالة البديل؟', p ? p.name : '', 'إزالة'))) return;
+    altForm.cur = altForm.cur.filter(x => x !== id); altFormRender();
+}
+async function altFormApply(obj) {   // بعد حفظ المادة: يطبّق فروق البدائل على مجموعة الربط
+    try {
+        const base = altForm.base, cur = altForm.cur; if (altForm.self !== null && altForm.self !== obj.id) return;
+        const removed = base.filter(x => !cur.includes(x)), added = cur.filter(x => !base.includes(x));
+        if (!removed.length && !added.length) return;
+        if (!writesAllowed()) return;
+        if (removed.length) {
+            const gid = products.find(x => x.id === removed[0]).subGid, rs = new Set(removed), touched = [], was = new Map();
+            removed.forEach(id => { const p = products.find(x => x.id === id); if (p) { was.set(p.id, p.subGid); delete p.subGid; touched.push(p); } });
+            const rest = products.filter(x => x.subGid === gid && !rs.has(x.id));
+            if (rest.length < 2) rest.forEach(p => { was.set(p.id, p.subGid); delete p.subGid; touched.push(p); });
+            if (!(await saveProductsPub(touched))) { touched.forEach(p => { if (was.get(p.id)) p.subGid = was.get(p.id); }); Swal.fire({ icon: 'warning', title: 'تعذر تحديث البدائل', confirmButtonText: 'حسناً' }); return; }
+            touched.forEach(p => { try { logAction('edit', p, [{ f: 'سجل البدائل', from: was.get(p.id), to: '' }]); } catch (e) { /* تجاهل */ } });
+        }
+        if (added.length) { const cur2 = products.find(x => x.id === obj.id); if (cur2 && !(await dhAltLinkIds([obj.id, ...cur], cur2.subGid))) Swal.fire({ icon: 'warning', title: 'تعذر ربط البدائل', confirmButtonText: 'حسناً' }); }
+        if (typeof renderAll === 'function') renderAll();
+    } catch (e) { console.warn('altFormApply:', e && e.message); }
+}
