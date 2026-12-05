@@ -125,7 +125,7 @@ function fuCardHtml(r) {
     const who = r.type === 'promise' ? [r.rep, r.company].filter(Boolean).join(' • ') : [r.person, r.rep ? 'المندوب: ' + r.rep : '', r.company].filter(Boolean).join(' • ');
     const qty = r.type === 'promise' ? (r.bonus ? 'بونص: ' + r.bonus : '') : (r.mode === 'amount' ? 'مبلغ: ' + fmtNum(r.amount) + ' د.ع' : [r.qty ? fuInt(r.qty) + ' علبة' : '', r.loose ? fuInt(r.loose) + ' جزء' : ''].filter(Boolean).join(' + '));
     return `<div class="cu-row fu-row ${late ? 'fu-late' : ''}" onclick="fuDetail('${r.id}')"><div class="cu-av fu-av ${st ? st[1] : ''}">${r.type === 'promise' ? '🎁' : '↔'}</div>
-        <div><b>${fuEsc(r.item || (r.type === 'loan' && r.mode === 'amount' ? 'تعويض بمبلغ' : '—'))}</b><small>${fuEsc(who)}${qty ? ' • ' + fuEsc(qty) : ''}</small><small>${fuEsc(fmtDateDMY(r.date))}${fuIsOpen(r) && d ? ' • منذ ' + fmtNum(d) + ' يوم' : ''}</small></div>
+        <div><b>${fuEsc(r.item || (r.type === 'loan' && r.mode === 'amount' ? 'تعويض بمبلغ' : '—'))}</b><small>${fuEsc(who)}${qty ? ' • ' + fuEsc(qty) : ''}</small><small>${fuEsc(fmtDateDMY(r.date))}${fuIsOpen(r) && d ? ' • منذ ' + fmtNum(d) + ' يوم' : ''}${r.puId ? ' • 📄 فاتورة' + (r.puNo ? ' ' + fuEsc(r.puNo) : '') : ''}</small></div>
         <div class="fu-st ${st ? st[1] : ''}">${late ? '⚠ متأخرة' : (st ? st[0] : '')}</div></div>`;
 }
 function fuListRender() {
@@ -188,9 +188,30 @@ function fuSearch() {
 function fuPick(id) { const p = products.find(x => x.id === id); if (!p) return; fuForm.d.pid = p.id; fuForm.d.item = dispName(p); fuForm.dirty = true; fuFormRender(); }
 function fuPickFree() { const q = document.getElementById('fuQ').value.trim(); if (!q) return; fuForm.d.pid = null; fuForm.d.item = q; fuForm.dirty = true; fuFormRender(); }
 function fuClearItem() { fuForm.d.pid = null; fuForm.d.item = ''; fuFormRender(); }
+// ---------- ربط الوعد بفاتورة وارد ----------
+const fuInvLbl = r => [r.supplier, r.no ? 'رقم ' + r.no : 'بلا رقم'].filter(Boolean).join(' — ') + (r.date ? ' (' + fmtDateDMY(r.date) + ')' : '');
+function fuInvSearch() {
+    const box = document.getElementById('fuInvRes'), q = normSearch((document.getElementById('fuInvQ') || {}).value || ''); if (!box) return;
+    const list = (typeof puAll !== 'undefined' ? puAll : []).filter(r => !r.cancelled && (!q || normSearch([r.supplier, r.no, r.date, ...(r.items || []).map(i => i.name)].join(' ')).includes(q))).slice(0, 8);
+    box.hidden = !list.length;
+    box.innerHTML = list.map(r => `<button type="button" onclick="fuInvPick('${r.id}')"><span>${fuEsc(fuInvLbl(r))}</span></button>`).join('');
+}
+function fuInvPick(id) {
+    const r = (typeof puAll !== 'undefined' ? puAll : []).find(x => x.id === id); if (!r) return;
+    fuForm.d.puId = r.id; fuForm.d.puNo = r.no || ''; fuForm.d.puSup = r.supplier || ''; fuForm.d.puDate = r.date || ''; fuForm.dirty = true;
+    if (!String(fuForm.d.supplier || '').trim()) fuForm.d.supplier = r.supplier || '';
+    fuFormRender();
+}
+function fuInvClear() { ['puId', 'puNo', 'puSup', 'puDate'].forEach(k => { fuForm.d[k] = ''; }); fuForm.dirty = true; fuFormRender(); }
+async function fuOpenInv(id) {
+    try { if (typeof puLoad === 'function' && !(typeof puAll !== 'undefined' && puAll.some(x => x.id === id))) await puLoad(); } catch (e) { /* تجاهل */ }
+    if (typeof puOpen === 'function' && (typeof puAll !== 'undefined' && puAll.some(x => x.id === id))) puOpen(id);
+    else Swal.fire({ icon: 'info', title: 'تعذر فتح الفاتورة', text: 'الفاتورة غير موجودة على هذا الجهاز أو حُذفت.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' });
+}
 
 // ---------- النموذج ----------
 function fuNew(type) {
+    try { if (type === 'promise' && typeof puLoad === 'function' && typeof puAll !== 'undefined' && !puAll.length) puLoad(); } catch (e) { /* تجاهل */ }
     const d = type === 'loan' ? { type: 'loan', person: '', rep: '', company: '', phone: '', pid: null, item: '', mode: 'item', qty: '', loose: '', amount: '', date: todayLocalISO(), note: '' }
         : { type: 'promise', rep: '', company: '', phone: '', pid: null, item: '', qty: '', supplier: '', bonus: '', date: todayLocalISO(), pulled: false, note: '' };
     fuForm = { d, dirty: false, editId: null }; fuFormRender();
@@ -214,6 +235,7 @@ function fuFormRender() {
         <div class="fu-l">المادة المطلوب سحبها${itemBox}</div>
         <div class="fu-two"><label class="fu-l">الكمية المطلوب سحبها<input class="fu-in" type="number" inputmode="numeric" min="0" value="${fuEsc(d.qty)}" oninput="fuFld('qty',this.value)"></label>
         <label class="fu-l">المذخر الذي تسحب منه<input class="fu-in" list="fuSups" value="${fuEsc(d.supplier)}" oninput="fuFld('supplier',this.value)"></label></div><datalist id="fuSups">${sups.map(s => `<option value="${fuEsc(s)}">`).join('')}</datalist>
+        <div class="fu-l">ربط بفاتورة وارد (اختياري)${d.puId ? `<div class="fu-item"><span>${fuEsc(fuInvLbl({ supplier: d.puSup, no: d.puNo, date: d.puDate }))}</span><button type="button" class="cn-x" onclick="fuInvClear()" aria-label="إزالة الربط">✕</button></div>` : `<input id="fuInvQ" class="fu-in" type="search" autocomplete="off" placeholder="ابحث باسم المذخر أو رقم الفاتورة أو المادة" oninput="fuInvSearch()" onfocus="fuInvSearch()"><div id="fuInvRes" class="cn-resbox" hidden></div>`}</div>
         <label class="fu-l">البونص الموعود<input class="fu-in" value="${fuEsc(d.bonus)}" oninput="fuFld('bonus',this.value)" placeholder="مثال: 2 علبة، أو خصم 10٪"></label>
         <div class="fu-two"><label class="fu-l">تاريخ الوعد<input class="fu-in" type="date" value="${fuEsc(d.date)}" onchange="fuFld('date',this.value)"></label>
         <div class="fu-l fu-sw"><span>تم سحب المادة بالفعل</span><label class="setup-sw"><input type="checkbox" ${d.pulled ? 'checked' : ''} onchange="fuFld('pulled',this.checked)"><i></i></label></div></div>`;
@@ -255,7 +277,7 @@ async function fuSave0() {
     if (!d.date) return fuWarn('اختر التاريخ');
     let rec;
     if (isP) {
-        rec = { ...(old || {}), id: old ? old.id : fuId(), type: 'promise', rep: String(d.rep).trim(), company: String(d.company || '').trim(), phone: String(d.phone || '').trim(), pid: d.pid || null, item: String(d.item).trim(), qty: fuInt(d.qty), supplier: String(d.supplier || '').trim(), bonus: String(d.bonus || '').trim(), date: d.date, note: String(d.note || '').trim() };
+        rec = { ...(old || {}), id: old ? old.id : fuId(), type: 'promise', rep: String(d.rep).trim(), company: String(d.company || '').trim(), phone: String(d.phone || '').trim(), pid: d.pid || null, item: String(d.item).trim(), qty: fuInt(d.qty), supplier: String(d.supplier || '').trim(), bonus: String(d.bonus || '').trim(), puId: d.puId || '', puNo: d.puNo || '', puSup: d.puSup || '', puDate: d.puDate || '', date: d.date, note: String(d.note || '').trim() };
         if (!old) { rec.status = d.pulled ? 'wait_bonus' : 'wait_pull'; if (d.pulled) rec.pulledAt = todayLocalISO(); rec.ts = new Date().toISOString(); rec.by = (typeof userName !== 'undefined' && userName) || 'المدير'; }
         else if (d.pulled && rec.status === 'wait_pull') { rec.status = 'wait_bonus'; rec.pulledAt = todayLocalISO(); }
         else if (!d.pulled && rec.status === 'wait_bonus') { rec.status = 'wait_pull'; delete rec.pulledAt; }
@@ -294,7 +316,7 @@ async function fuStock(rec, sign) {   // sign=-1 خصم، +1 إعادة
 function fuDetail(id) {
     const r = fuAll.find(x => x.id === id); if (!r) return;
     const isP = r.type === 'promise', st = isP ? FU_PST[r.status] : FU_LST[r.status], late = fuOverdue(r);
-    const rows = isP ? [['المندوب', r.rep], ['الشركة', r.company], ['الهاتف', r.phone ? `<a href="tel:${fuEsc(r.phone)}" dir="ltr">${fuEsc(r.phone)}</a>` : ''], ['المادة', r.item], ['الكمية المطلوب سحبها', r.qty ? fmtNum(r.qty) : ''], ['المذخر', r.supplier], ['البونص الموعود', r.bonus], ['تاريخ الوعد', fmtDateDMY(r.date)], ['تاريخ السحب', r.pulledAt ? fmtDateDMY(r.pulledAt) : ''], ['تاريخ الإنهاء', r.doneAt ? fmtDateDMY(r.doneAt) : ''], ['ملاحظة', r.note]]
+    const rows = isP ? [['المندوب', r.rep], ['الشركة', r.company], ['الهاتف', r.phone ? `<a href="tel:${fuEsc(r.phone)}" dir="ltr">${fuEsc(r.phone)}</a>` : ''], ['المادة', r.item], ['الكمية المطلوب سحبها', r.qty ? fmtNum(r.qty) : ''], ['المذخر', r.supplier], ['البونص الموعود', r.bonus], ['الفاتورة', r.puId ? `<button type="button" class="fu-ab" onclick="Swal.close();fuOpenInv('${r.puId}')">📄 ${fuEsc(fuInvLbl({ supplier: r.puSup, no: r.puNo, date: r.puDate }))}</button>` : ''], ['تاريخ الوعد', fmtDateDMY(r.date)], ['تاريخ السحب', r.pulledAt ? fmtDateDMY(r.pulledAt) : ''], ['تاريخ الإنهاء', r.doneAt ? fmtDateDMY(r.doneAt) : ''], ['ملاحظة', r.note]]
         : [['الشخص', r.person], ['المندوب', r.rep], ['الشركة', r.company], ['الهاتف', r.phone ? `<a href="tel:${fuEsc(r.phone)}" dir="ltr">${fuEsc(r.phone)}</a>` : ''], ['المادة', r.item], ['العلب', r.qty ? fmtNum(r.qty) : ''], ['الأجزاء', r.loose ? fmtNum(r.loose) : ''], ['المبلغ المتفق عليه', r.amount ? fmtNum(r.amount) + ' د.ع' : ''], ['خُصمت من المخزن', r.stockOut ? (r.status === 'open' ? 'نعم' : 'نعم وأُعيدت/سُوّيت') : 'لا'], ['التاريخ', fmtDateDMY(r.date)], ['تاريخ الإنهاء', r.doneAt ? fmtDateDMY(r.doneAt) : ''], ['التسوية', r.settle], ['ملاحظة', r.note]];
     const acts = [];
     if (isP) {
@@ -308,7 +330,7 @@ function fuDetail(id) {
     acts.push(['edit', 'تعديل', '']); acts.push(['del', 'حذف', 'bad']);
     Swal.fire({
         title: isP ? 'وعد بونص' : 'مادة مأخوذة', showConfirmButton: false, showCloseButton: true,
-        html: `<div class="fu-det" dir="rtl"><div class="fu-st ${st ? st[1] : ''} fu-det-st">${late ? '⚠ متأخرة — ' : ''}${st ? st[0] : ''}</div>${rows.filter(x => x[1]).map(([k, v]) => `<div class="fu-dr"><span>${k}</span><b>${k === 'الهاتف' ? v : fuEsc(v)}</b></div>`).join('')}
+        html: `<div class="fu-det" dir="rtl"><div class="fu-st ${st ? st[1] : ''} fu-det-st">${late ? '⚠ متأخرة — ' : ''}${st ? st[0] : ''}</div>${rows.filter(x => x[1]).map(([k, v]) => `<div class="fu-dr"><span>${k}</span><b>${k === 'الهاتف' || k === 'الفاتورة' ? v : fuEsc(v)}</b></div>`).join('')}
         <div class="fu-acts">${acts.map(([k, l, c]) => `<button type="button" class="fu-ab ${c}" onclick="Swal.close();fuAct('${id}','${k}')">${l}</button>`).join('')}</div></div>`
     });
 }

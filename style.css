@@ -5826,3 +5826,5 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .dw-sheet > .dw-ic-error { background: var(--ds-danger-soft); color: var(--ds-danger-solid); }
 .dw-sheet > .dw-ic-success { background: var(--ds-success-soft); color: var(--ds-success-solid); }
 .dw-sheet > .dw-ic-info { background: var(--ds-info-soft); color: var(--ds-info-solid); }
+
+.cn-resbox[hidden] { display: none; }
