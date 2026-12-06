@@ -5834,3 +5834,6 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .alt-chip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .alt-add { min-height: var(--ds-tap); border: 1.5px dashed var(--ds-border-control); border-radius: var(--ds-r-md); background: transparent; color: var(--ds-text-mute); font: inherit; font-weight: 800; cursor: pointer; }
 .alt-hint { display: block; margin-top: 6px; color: var(--ds-text-mute); line-height: 1.7; }
+
+.fu-row > div:nth-child(2) > b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere; text-align: right; line-height: 1.5; }
+.fu-row .fu-inv { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
