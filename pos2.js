@@ -91,7 +91,7 @@ function p2HeldSnap() { let tot = 0; try { tot = billTotals().total; } catch (e)
 function p2Hold() {
     if (!p2HeldOk()) return;
     const a = p2HeldGet();
-    if (a.length >= P2_HELD_MAX) { Swal.fire({ icon: 'info', title: 'بلغت الحد الأقصى', text: 'يمكن تعليق ' + fmtNum(P2_HELD_MAX) + ' فواتير فقط. أصدر إحداها أو احذفها أولاً.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); return; }
+    if (a.length >= P2_HELD_MAX) { Swal.fire({ icon: 'info', title: 'بلغت الحد الأقصى', text: 'يمكن تعليق ' + fmtNum(P2_HELD_MAX) + ' فواتير فقط. أصدر إحداها أو احذفها أولاً.', confirmButtonText: 'حسناً' }); return; }
     try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
     a.push(p2HeldSnap()); p2HeldSet(a); p2New();
     Swal.fire({ icon: 'success', title: 'عُلّقت الفاتورة', toast: true, position: 'bottom', showConfirmButton: false, timer: 1400 });
