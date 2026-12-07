@@ -5845,3 +5845,11 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 
 .bc-last > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bc-last .bc-pr { flex: none; white-space: nowrap; }
+
+.p2-held { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.p2-hold { min-height: var(--ds-tap); padding: 0 14px; border: 1.5px solid var(--ds-navy); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font: inherit; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.p2-hc { display: flex; align-items: stretch; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); overflow: hidden; }
+.p2-hr { display: grid; gap: 1px; padding: 4px 12px; border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; min-height: var(--ds-tap); }
+.p2-hr b { font-size: var(--ds-fs-sm); white-space: nowrap; }
+.p2-hr small { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); white-space: nowrap; }
+.p2-hx { width: 36px; border: 0; background: transparent; color: var(--ds-danger); cursor: pointer; }
