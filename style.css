@@ -5853,3 +5853,7 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .p2-hr b { font-size: var(--ds-fs-sm); white-space: nowrap; }
 .p2-hr small { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); white-space: nowrap; }
 .p2-hx { width: 36px; border: 0; background: transparent; color: var(--ds-danger); cursor: pointer; }
+
+#fmAlt { gap: 6px; }
+#fmAlt button { flex: 1 1 auto; min-width: max-content; padding: 0 8px; font-size: var(--ds-fs-sm); }
+@media (max-width: 380px) { #fmAlt { gap: 4px; } #fmAlt button { padding: 0 4px; font-size: var(--ds-fs-xs); } }
