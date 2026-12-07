@@ -5842,3 +5842,6 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-dd-i.on { background: var(--ds-surface-alt, #eef2f9); font-weight: 800; }
 .cn-dd-tick { flex: 0 0 auto; width: 22px; height: 22px; display: inline-block; }
 .cn-dd-i.on .cn-dd-tick::after { content: ''; display: block; width: 6px; height: 12px; margin: 2px 8px; border: solid var(--ds-navy); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+
+.bc-last > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bc-last .bc-pr { flex: none; white-space: nowrap; }

@@ -5664,7 +5664,9 @@ function bcShowLast(c) {
     const el = document.getElementById('bcLast'); if (!el) return;
     let p = null; try { p = findByBarcode(c); } catch (e) { /* تجاهل */ }
     el.className = 'bc-last ' + (p ? 'ok' : 'no');
-    el.textContent = p ? ('✓ ' + p.name) : ('باركود غير مسجّل: ' + c);
+    if (!p) { el.textContent = 'باركود غير مسجّل: ' + c; return; }
+    const pr = parseFloat(p.price) || 0;   // الاسم والسعر يبقيان ظاهرين حتى قراءة باركود آخر
+    el.innerHTML = '<span>✓ <bdi dir="ltr">' + escapeHtml(p.name || '') + '</bdi></span><b class="bc-pr">' + (pr ? fmtNum(pr) + ' د.ع' : 'بلا سعر') + '</b>';
 }
 function barcodeFound(code, force) {
     const g = parseGS1(code);                       // باركود GS1: نحفظ GTIN فقط (الرقم التسلسلي يتغير لكل علبة)
