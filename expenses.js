@@ -89,7 +89,8 @@ function exCalc(r) {
     let own = 0, fixed = 0, variable = 0;
     exps.forEach(e => { const a = Number(e.amount) || 0, ty = exTypeOf(e); if (ty === 'own') { own += a; return; } if (ty === 'fixed') fixed += a; else variable += a; expTot += a; cats.set(e.cat || 'أخرى', (cats.get(e.cat || 'أخرى') || 0) + a); const d = days.get(e.date) || { sales: 0, profit: 0, exp: 0 }; d.exp += a; days.set(e.date, d); });
     const gross = costRev - cost;
-    return { n, sales, cost, costRev, allRev, cover: allRev > 0 ? costRev / allRev : 1, own, fixed, variable, gross, noCost, expTot, net: gross - expTot, cats: [...cats.entries()].sort((a, b) => b[1] - a[1]), days: [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])), exps };
+    let loss = 0; try { (typeof lgExps === 'function' ? lgExps() : []).forEach(e => { if (exInRange(e.date, r)) loss += Number(e.amount) || 0; }); } catch (e) { /* تجاهل */ }   // خسارة المنتهي والتالف المسجلة (بسعر الشراء)
+    return { n, sales, cost, costRev, allRev, cover: allRev > 0 ? costRev / allRev : 1, own, fixed, variable, gross, noCost, expTot, loss, net: gross - expTot - loss, cats: [...cats.entries()].sort((a, b) => b[1] - a[1]), days: [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])), exps };
 }
 
 // ---------- الواجهة ----------
@@ -122,7 +123,7 @@ async function exRefresh() {
         if (exOpenFlag) exRender(); return;
     }
     const r = exRange(), h = Prog.start('تحميل البيانات', { text: 'المصروفات والفواتير...', indeterminate: false });
-    try { await exLoad(); h.set(40);
+    try { await exLoad(); if ((exTab === 'rep' || exTab === 'health') && typeof lgAll !== 'undefined' && !lgAll.length && typeof lgLoad === 'function') { try { await lgLoad(); } catch (e) { /* تجاهل */ } } h.set(40);
     const fr = exTab === 'dash' ? sdFrom() : r.from; if (!(window.__exInvFrom && window.__exInvFrom <= fr && Date.now() - (window.__exInvAt || 0) < 30 * 60000)) { await invEnsureSince(fr); window.__exInvFrom = fr; window.__exInvAt = Date.now(); } h.ok('تم التحميل'); } catch (e) { h.fail('تعذر التحميل', e.message || String(e)); }
     if (exOpenFlag) exRender();
 }
@@ -152,6 +153,7 @@ function exRender() {
             <div><span>كلفة البضاعة</span><b>${fmtNum(c.cost)}</b></div>
             <div><span>الربح الإجمالي</span><b>${fmtNum(c.gross)}</b></div>
             <div><span>المصروفات</span><b>${fmtNum(c.expTot)}</b></div>
+            ${c.loss ? `<div><span>خسارة المنتهي والتالف</span><b>${fmtNum(Math.round(c.loss))}</b></div>` : ''}
             <div class="ex-net ${c.net >= 0 ? 'pos' : 'neg'}"><span>صافي الربح</span><b>${fmtNum(c.net)}</b></div>${c.own ? `<div><span>سحوبات المالك (خارج الربح)</span><b>${fmtNum(c.own)}</b></div>` : ''}</div>
             ${c.cover < 0.95 ? `<div class="bill-set-hint">كلفة ${fmtNum(Math.round(c.cover * 100))}% فقط من المبيعات معروفة، فالربح الظاهر أقل من الفعلي على الأرجح.</div>` : ''}
             ${c.noCost ? `<div class="bill-set-hint">الربح الإجمالي محسوب من المواد التي لها سعر شراء فقط (${c.noCost} سطر بلا سعر شراء).</div>` : ''}
@@ -207,7 +209,8 @@ function exHealth(c, r) {
     }
     if (doi !== null && doi > 150) dx.push(['مخزون راكد يحجز رأس المال', 'يغطي المخزون ' + fmtNum(Math.round(doi)) + ' يوماً من البيع؛ قلّل الشراء للمواد البطيئة وصرّف الراكد بعروض.']);
     if (dso !== null && dso > 30) dx.push(['الآجل يحجز السيولة', 'يعادل الآجل ' + fmtNum(Math.round(dso)) + ' يوماً من المبيعات؛ تابع التحصيل وحدّد سقفاً للدين.']);
-    if (stock > 0 && exp / stock > 0.01) dx.push(['بضاعة منتهية في المخزن', 'كلفتها ' + fmtNum(Math.round(exp)) + ' د.ع ولم تُسجَّل كخسارة بعد؛ ستنقص الربح الفعلي عند إتلافها.']);
+    if (stock > 0 && exp / stock > 0.01) dx.push(['بضاعة منتهية في المخزن', 'كلفتها ' + fmtNum(Math.round(exp)) + ' د.ع؛ سجّلها في «منتهي / تالف» لتدخل بحساب الربح.']);
+    if (c.loss > 0 && sales > 0 && c.loss / sales > 0.02) dx.push(['خسارة المنتهي والتالف مرتفعة', 'بلغت ' + fmtNum(Math.round(c.loss)) + ' د.ع (' + (Math.round(c.loss / sales * 1000) / 10) + '% من المبيعات)؛ قلّل شراء المواد بطيئة البيع وصرّف القريبة من الانتهاء قبل موعدها.']);
     if (c.own > 0 && c.own > Math.max(0, c.net)) dx.push(['السحوبات تتجاوز الربح', 'سُحب ' + fmtNum(Math.round(c.own)) + ' د.ع بينما صافي الربح ' + fmtNum(Math.round(c.net)) + '، فيتآكل رأس المال.']);
     return { m, dx, be, sales, days };
 }
