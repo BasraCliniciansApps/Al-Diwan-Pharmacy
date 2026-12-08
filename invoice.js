@@ -447,13 +447,15 @@ function billPlan() {
         const avail = unit === 'part' ? e.to.qty * sc + e.to.loose : e.to.qty;
         if (avail < n) e.short = true;
         e.to = stockAfterSale({ ...p, qty: e.to.qty, loose: e.to.loose }, n, unit);
-        billAllocate(e, p, unit, n, it.exp, it.bpr).forEach(a => {   // توزيع الكمية على الدفعات: الدفعة المحددة أولاً ثم الأقرب نفاذاً
+        const _al = billAllocate(e, p, unit, n, it.exp, it.bpr); BILL_ALLOC.set(it, _al.map(a => ({ e: a.e, n: a.n })));   // الدفعات التي سُحب منها هذا السطر (لحساب كلفته)
+        _al.forEach(a => {   // توزيع الكمية على الدفعات: الدفعة المحددة أولاً ثم الأقرب نفاذاً
             e.lines.push({ pid: p.id, unit, n: a.n, exp: a.e, ...(a.pr ? { pr: a.pr } : {}), ...(a.over ? { over: true } : {}) });
             if (e.track && !a.over) e.hints.push({ e: a.e, pr: a.pr, q: unit === 'pack' ? -a.n : 0, l: unit === 'part' ? -a.n : 0 });
         });
     });
     return [...map.values()];
 }
+const BILL_ALLOC = new WeakMap();
 function billExpired(e) { if (!e) return false; const d = typeof expiryDaysOf === 'function' ? expiryDaysOf(e) : null; return d !== null && d <= 0; }
 function billAllocate(en, p, unit, n, prefer, preferPr) {   // يرجع [{e, n}]؛ المنتهية لا تُباع (ما لا يُغطّى يُعدّ زائداً over)
     const sc = btSc(p), per = unit === 'part' ? 1 : sc, out = [];
@@ -536,8 +538,18 @@ function billHasExpired() {   // بيع دفعة منتهية ممنوع نها�
     Swal.fire({ icon: 'error', title: 'دفعة منتهية الصلاحية', html: 'لا يمكن بيع دفعة منتهية:<br>' + bad.map(it => escapeHtml(it.name) + ' (' + escapeHtml(it.exp) + ')').join('<br>') + '<br><small>احذف السطر أو غيّر الدفعة.</small>', confirmButtonColor: '#0f1c38' });
     return true;
 }
-function billSnapCosts() {   // سعر الشراء وقت الإصدار (لحساب الربح لاحقاً)
-    bill.items.forEach(it => { const p = itemProduct(it); const c = p ? parseFloat(p.costPrice) || 0 : 0; if (c > 0) { const sc = subCountOf(p); it.cost = it.unit === 'part' && hasRetail(p) ? c / sc : c; } else delete it.cost; });
+function billSnapCosts(prev) {   // كلفة الشراء وقت الإصدار (لحساب الربح لاحقاً): من الدفعات التي سُحب منها السطر فعلاً، والسطر المعدَّل بلا تغيير يحتفظ بكلفته السابقة
+    const un = x => x.unit === 'part' ? 'part' : 'pack';
+    bill.items.forEach(it => {
+        const p = itemProduct(it); if (!p) { delete it.cost; return; }
+        const keep = (prev || []).find(x => x.pid === it.pid && un(x) === un(it) && (x.exp || '') === (it.exp || '') && (x.bpr || 0) === (it.bpr || 0) && x.cost > 0);
+        if (keep) { it.cost = keep.cost; return; }
+        const base = parseFloat(p.costPrice) || 0, al = BILL_ALLOC.get(it);
+        let tot = 0, w = 0;
+        (al && al.length ? al : [{ e: it.exp || '', n: 1 }]).forEach(a => { tot += (batchCostOf(p, a.e) || base) * a.n; w += a.n; });
+        const c = w > 0 ? tot / w : base;
+        if (c > 0) it.cost = it.unit === 'part' && hasRetail(p) ? c / subCountOf(p) : c; else delete it.cost;
+    });
 }
 
 // ---------- تعديل فاتورة صادرة (مع تصحيح المخزن بالفرق) ----------
@@ -651,7 +663,7 @@ async function saveInvoiceEdit(doPrintAfter) {
         snaps.forEach(s => { const from = { qty: parseInt(s.qty) || 0, loose: parseInt(s.loose) || 0 }, to = { qty: parseInt(s.p.qty) || 0, loose: parseInt(s.p.loose) || 0 }; if (from.qty !== to.qty || from.loose !== to.loose) logAction('qty', s.p, [{ f: 'الكمية (تعديل فاتورة ' + bill.no + ')', from: stockTxt(s.p, from), to: stockTxt(s.p, to) }]); });
         renderAll();
     }
-    billSnapCosts();
+    billSnapCosts(old.items);
     bill.deducted = lines.length > 0; bill.deductedLines = lines;
     bill.editing = false; bill.editedAt = new Date().toISOString(); billEditBase = null;
     billSeqBump(bill.no);

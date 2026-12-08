@@ -55,6 +55,16 @@ async function puPriceReview(items, gift, upd) {   // يرجع Map(pid → 'keep
         didOpen: el => { el.querySelectorAll('.pr-row').forEach(row => row.querySelectorAll('.pr-seg button').forEach(b => b.addEventListener('click', () => { row.querySelectorAll('.pr-seg button').forEach(x => x.classList.toggle('on', x === b)); const pid = cand.find(c => String(c.p.id) === row.dataset.pid); if (pid) dec.set(pid.p.id, b.dataset.m); }))); } });
     return r.isConfirmed ? dec : null;
 }
+// كلفة عبوة دفعة بتاريخ نفاذ معيّن: من آخر وارد مسجّل بهذا التاريخ (للمالك فقط). 0 = غير معروفة فتُستعمل آخر كلفة للمادة
+function batchCostOf(p, e) {
+    if (!p || !e || (typeof userRole !== 'undefined' && userRole !== 'owner')) return 0;
+    for (const { l } of puLinesOf(p.id)) {
+        if (l.applied === false) continue;
+        const c = puNum(l.ecost) || puNum(l.cost); if (!(c > 0)) continue;
+        if ((l.expiry || '') === e || (l.xb || []).some(b => (b.expiry || '') === e)) return c;
+    }
+    return 0;
+}
 function puBatchHint(p, newL, oldL) {   // الفرق بين السطر الجديد والقديم يُرسل كتلميح لدفعات المادة
     const a = puBatchMap(newL), b = puBatchMap(oldL), out = [];
     new Set([...Object.keys(a), ...Object.keys(b)]).forEach(e => { const d = (a[e] || 0) - (b[e] || 0); if (d) out.push({ e, q: d }); });
