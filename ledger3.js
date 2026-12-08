@@ -163,9 +163,9 @@ function lgxExpFill(p) {   // سطر للعلب الكاملة وسطر للأج
     try {
         const sc = subCountOf(p), has = (e, u) => lgx.lines.some(l => l.pid === p.id && l.expiry === e && (l.unit || '') === u);
         getBatches(p).filter(b => b.e && billExpired(b.e)).forEach(b => {
-            const q = parseInt(b.q) || 0, l = sc ? (parseInt(b.l) || 0) : 0;
-            if (q > 0 && !has(b.e, '')) { lgx.lines.push({ pid: p.id, name: p.name, qty: q, cost: p.costPrice || 0, expiry: b.e, unit: '' }); n++; }
-            if (l > 0 && !has(b.e, 'part')) { lgx.lines.push({ pid: p.id, name: p.name, qty: l, cost: Math.round((p.costPrice || 0) / sc), expiry: b.e, unit: 'part' }); n++; }
+            const q = parseInt(b.q) || 0, l = sc ? (parseInt(b.l) || 0) : 0, bc = (typeof batchCostOf === 'function' && batchCostOf(p, b.e)) || p.costPrice || 0;   // كلفة الدفعة نفسها لا كلفة المادة الحالية
+            if (q > 0 && !has(b.e, '')) { lgx.lines.push({ pid: p.id, name: p.name, qty: q, cost: bc, expiry: b.e, unit: '' }); n++; }
+            if (l > 0 && !has(b.e, 'part')) { lgx.lines.push({ pid: p.id, name: p.name, qty: l, cost: Math.round(bc / sc), expiry: b.e, unit: 'part' }); n++; }
         });
     } catch (e) { n = 0; }
     return n;

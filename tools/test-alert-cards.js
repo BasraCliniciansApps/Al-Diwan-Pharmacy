@@ -1,0 +1,24 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(() => { const o = {}; userRole = 'owner';
+    const mk = (id, name, qty, bt) => ({ id, name, price: 5000, costPrice: 3000, qty, loose: 0, subCount: 0, counted: true, bt, minQty: 1 });
+    products.length = 0; products.push(mk(960001, 'AlExp', 10, { '2020_01~5000': { q: 4 } }), mk(960002, 'AlOk', 8, null), mk(960003, 'AlLow', 0, null));
+    document.getElementById('alertsContainer') || 0; renderAlerts();
+    const cards = [...document.querySelectorAll('#alCards .al-card')]; o.nCards = cards.length; o.noSelect = !document.getElementById('alertFilter');
+    o.expCount = cards.find(c => c.classList.contains('al-expired')).querySelector('b').textContent;
+    setAlertFilter('expired'); o.filtered = [...document.querySelectorAll('#alertsContainer .al-it')].map(x => +x.dataset.id);
+    setAlertFilter('expired'); o.toggledBack = alertFilterV;
+    // تحديد وإتلاف
+    setAlertFilter('expired'); alSelToggle(); const it = document.querySelector('#alertsContainer .al-it'); it.querySelector('.bento-card').click(); o.sel = [...alSel]; o.bar = !document.getElementById('alSelBar').hidden;
+    let opened = null; window.showView = () => {}; window.puTab = () => {}; const ol = window.lgxOpen; window.lgxOpen = (k, op) => { opened = { k, items: op.items }; };
+    alSelDispose(); o.opened = opened; o.reset = alSel.size === 0 && !alSelOn;
+    window.lgxOpen = ol; return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('dropdown replaced by cards', r.nCards >= 5 && r.noSelect);
+  ok('expired card counts and filter list', r.expCount === '1' && r.filtered.length === 1 && r.filtered[0] === 960001);
+  ok('tapping active card returns to all', r.toggledBack === 'all');
+  ok('selection mode selects instead of opening and shows bar', r.sel.length === 1 && r.bar);
+  ok('dispose opens exp register with selected items', r.opened && r.opened.k === 'exp' && r.opened.items[0].pid === 960001 && r.reset);
+  ok('no page errors', !errs.length); await b.close(); })();

@@ -747,14 +747,13 @@
     <div id="alPaneDr" style="display:none"><div id="docAlertBox"></div></div>
     <div id="alPanePh">
     <div class="alerts-controls">
-        <label class="alerts-select"><span>تصفية التنبيهات</span>
-            <select id="alertFilter" onchange="setAlertFilter(this.value)"></select>
-        </label>
+        <div class="al-cards" id="alCards"></div>
         <input type="search" id="alertSearch" class="alerts-search" placeholder="🔍 ابحث داخل التنبيهات..." oninput="renderAlerts()">
     </div>
     <div class="info-strip alerts-info"><span id="alertTitle">كل التنبيهات</span><span id="alertCount">0 صنف</span></div>
-    <button type="button" class="alerts-po-btn" id="alertPoBtn" onclick="alertsToPO()">🛒 أضف أصناف هذه القائمة إلى قائمة النواقص</button>
+    <div class="al-tools"><button type="button" class="al-tbtn" id="alSelBtn" onclick="alSelToggle()">تحديد</button><button type="button" class="alerts-po-btn" id="alertPoBtn" onclick="alertsToPO()">🛒 أضف أصناف هذه القائمة إلى قائمة النواقص</button></div>
     <div class="grid-layout alerts-grid" id="alertsContainer"></div>
+    <div class="al-selbar" id="alSelBar" hidden><span id="alSelN"></span><button type="button" onclick="alSelAll()">تحديد الكل</button><button type="button" onclick="alSelPO()">للنواقص</button><button type="button" class="al-del" onclick="alSelDispose()">إتلاف</button></div>
     </div>
 </div>
 

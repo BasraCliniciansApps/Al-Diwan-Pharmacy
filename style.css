@@ -5895,3 +5895,18 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .hl-d { display: grid; gap: 3px; padding: 10px 12px; margin-bottom: 6px; border: 1px solid var(--ds-warning-line); border-radius: var(--ds-r-md); background: var(--ds-warning-soft); color: var(--ds-warning-on-soft); }
 .hl-d.hl-ok { border-color: var(--ds-success-line); background: var(--ds-success-soft); color: var(--ds-success-on-soft); }
 .hl-d span { font-size: var(--ds-fs-sm); line-height: 1.6; }
+.al-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.al-card { display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'n l' 'v v'; align-items: center; column-gap: 8px; min-height: 64px; padding: 8px 12px; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-lg, 14px); background: var(--ds-surface); font: inherit; text-align: right; cursor: pointer; min-width: 0; }
+.al-card b { grid-area: n; font-size: var(--ds-fs-xl); line-height: 1; } .al-card span { grid-area: l; font-size: var(--ds-fs-sm); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-card small { grid-area: v; min-height: 1em; font-size: var(--ds-fs-xs); color: var(--ds-text-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-card.al-expired b { color: var(--ds-danger); } .al-card.al-m1 b { color: var(--ds-warning-text); } .al-card.al-low b { color: var(--ds-navy); }
+.al-card.on { border-color: var(--ds-navy); background: var(--ds-surface-alt); box-shadow: 0 0 0 1px var(--ds-navy) inset; }
+.al-tools { display: flex; gap: 8px; padding: 0 16px 8px; } .al-tools .alerts-po-btn { flex: 1; min-width: 0; margin: 0; }
+.al-tbtn { flex: none; min-height: var(--ds-tap); padding: 0 14px; border: 1.5px solid var(--ds-navy); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font: inherit; font-size: var(--ds-fs-sm); font-weight: 800; white-space: nowrap; cursor: pointer; }
+.al-tbtn.on { background: var(--ds-navy); color: var(--ds-surface); }
+.al-it { position: relative; min-width: 0; } .al-ck { display: none; position: absolute; top: 8px; inset-inline-start: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--ds-navy); background: var(--ds-surface); z-index: 3; pointer-events: none; }
+.al-selmode .al-ck { display: block; } .al-it.sel .al-ck { background: var(--ds-navy); box-shadow: 0 0 0 3px var(--ds-surface) inset; } .al-it.sel .bento-card { outline: 2px solid var(--ds-navy); }
+.al-selbar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--ds-surface); border-top: 1px solid var(--ds-border-control); }
+.al-selbar[hidden] { display: none; } .al-selbar span { flex: 1; font-weight: 800; font-size: var(--ds-fs-sm); white-space: nowrap; }
+.al-selbar button { min-height: var(--ds-tap); padding: 0 12px; border: 1.5px solid var(--ds-navy); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font: inherit; font-size: var(--ds-fs-sm); font-weight: 800; white-space: nowrap; cursor: pointer; }
+.al-selbar .al-del { background: var(--ds-danger-solid); border-color: var(--ds-danger-solid); color: var(--ds-surface); }

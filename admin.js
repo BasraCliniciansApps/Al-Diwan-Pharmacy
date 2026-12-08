@@ -181,7 +181,31 @@ function alSetTab(t) {
     alUpdateTabs();
 }
 function goAlerts(f) { alertFilterV = f || 'all'; showView('alerts'); }
-function setAlertFilter(v) { alertFilterV = v; renderAlerts(); }
+function setAlertFilter(v) { alertFilterV = (alertFilterV === v && v !== 'all') ? 'all' : v; renderAlerts(); }   // الضغط على البطاقة المحددة يعيد «الكل»
+// ---- تحديد المواد وإتلافها / إضافتها للنواقص ----
+let alSel = new Set(), alSelOn = false;
+function alSelToggle() { alSelOn = !alSelOn; if (!alSelOn) alSel.clear(); renderAlerts(); }
+function alSelAll() { alSel = new Set(alertListIds); renderAlerts(); }
+function alSelUi() {
+    const bar = document.getElementById('alSelBar'), b = document.getElementById('alSelBtn'); if (!bar || !b) return;
+    bar.hidden = !alSelOn || !alSel.size; b.textContent = alSelOn ? 'إلغاء التحديد' : 'تحديد'; b.classList.toggle('on', alSelOn);
+    document.getElementById('alSelN').textContent = alSel.size + ' محددة';
+}
+function alSelPO() {
+    if (!alSel.size) return; const ns = ndState(); alSel.forEach(id => { delete ns.off[id]; delete ns.ordered[id]; if (!ns.extra.includes(id)) ns.extra.push(id); }); ndSave(ns); ndOpen();
+    Swal.fire({ icon: 'success', title: 'أضيف ' + alSel.size + ' صنف إلى قائمة النواقص', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
+}
+function alSelDispose() {
+    if (!alSel.size || typeof lgxOpen !== 'function') return;
+    const ids = [...alSel]; alSelOn = false; alSel = new Set();
+    showView('purch'); puTab('exp'); lgxOpen('exp', { items: ids.map(pid => ({ pid })) });   // تُعبَّأ الدفعات المنتهية بكمياتها تلقائياً، وتراجعها قبل الحفظ
+}
+function alExpVal(p) {   // كلفة الدفعات المنتهية (للمالك فقط)
+    let v = 0; try { getBatches(p).forEach(b => { if (b.e && billExpired(b.e)) { const c = (typeof batchCostOf === 'function' && batchCostOf(p, b.e)) || parseFloat(p.costPrice) || 0; v += (parseInt(b.q) || 0) * c; } }); } catch (e) { /* تجاهل */ }
+    return v;
+}
+const AL_SHORT = { expired: 'منتهية', low: 'مخزون منخفض', dead: 'راكدة' };
+const alShort = k => AL_SHORT[k] || ('خلال ' + monthsTxt(alertMonths[k === 'm1' ? 0 : k === 'm3' ? 1 : 2]));
 let alertListIds = [];
 function alertsToPO() {
     if (!alertListIds.length) { Swal.fire({ icon: 'info', title: 'القائمة فارغة', confirmButtonColor: '#0f1c38' }); return; }
@@ -190,13 +214,15 @@ function alertsToPO() {
     Swal.fire({ icon: 'success', title: 'أضيف ' + alertListIds.length + ' صنف إلى قائمة النواقص', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
 }
 function renderAlerts() {
-    const sel = document.getElementById('alertFilter');
+    const sel = document.getElementById('alCards');
     if (typeof deadReset === 'function') deadReset();
     const all = products.map(p => ({ p, k: alertKinds(p, true) }));
     const deadOk = typeof deadReady === 'function' && deadReady();
     const cnt = key => all.filter(x => key === 'all' ? x.k.any : x.k[key]).length;
-    const opt = key => `<option value="${key}" ${alertFilterV === key ? 'selected' : ''}>${ALERT_LABELS[key]}${key === 'dead' && !deadOk ? '' : ' (' + cnt(key) + ')'}</option>`;
-    sel.innerHTML = opt('all') + `<optgroup label="الصلاحية">${opt('expired')}${opt('m1')}${opt('m3')}${opt('m6')}</optgroup><optgroup label="المخزون">${opt('low')}${typeof deadOf === 'function' ? opt('dead') : ''}</optgroup>`;
+    const own = typeof userRole !== 'undefined' && userRole === 'owner', val = { expired: 0, m1: 0, m3: 0, m6: 0, low: 0, dead: 0 };
+    if (own) all.forEach(x => { const k = x.k, sv = Math.max(parseInt(x.p.qty) || 0, 0) * (parseFloat(x.p.costPrice) || 0); if (k.expired) val.expired += alExpVal(x.p); ['m1', 'm3', 'm6', 'low', 'dead'].forEach(key => { if (k[key]) val[key] += sv; }); });
+    const keys = ['expired', 'm1', 'm3', 'm6', 'low'].concat(typeof deadOf === 'function' ? ['dead'] : []);
+    sel.innerHTML = keys.map(key => `<button type="button" class="al-card al-${key} ${alertFilterV === key ? 'on' : ''}" onclick="setAlertFilter('${key}')"><b>${key === 'dead' && !deadOk ? '…' : fmtNum(cnt(key))}</b><span>${alShort(key)}</span>${own && val[key] > 0 && !(key === 'dead' && !deadOk) ? `<small>${fmtNum(Math.round(val[key]))} د.ع</small>` : '<small></small>'}</button>`).join('');
     const q = normSearch(document.getElementById('alertSearch').value);
     const toks = q ? q.split(' ') : [];
     let list = all.filter(x => (alertFilterV === 'all' ? x.k.any : x.k[alertFilterV]) && (!q || searchScore(x.p, q, toks) > 0));
@@ -213,9 +239,13 @@ function renderAlerts() {
         const cls = k.m1 ? 't-m1' : k.m3 ? 't-m3' : 't-m6';
         return `<span class="exp-tag ${cls}">⏳ ${k.date} · ${k.days} يوم${k.bq ? ' · ' + btFmt(k.bq, p) : ''}</span>`;
     };
-    document.getElementById('alertsContainer').innerHTML = list.map(x => productCardHtml(x.p, tag(x))).join('') ||
+    const cont = document.getElementById('alertsContainer'); if (!cont.__alSel) { cont.__alSel = 1; cont.addEventListener('click', ev => { if (!alSelOn) return; const it = ev.target.closest('.al-it'); if (!it) return; ev.preventDefault(); ev.stopPropagation(); const id = parseInt(it.dataset.id); if (alSel.has(id)) alSel.delete(id); else alSel.add(id); it.classList.toggle('sel', alSel.has(id)); alSelUi(); }, true); }
+    alSel = new Set([...alSel].filter(id => alertListIds.includes(id)));
+    cont.classList.toggle('al-selmode', alSelOn);
+    cont.innerHTML = list.map(x => `<div class="al-it ${alSel.has(x.p.id) ? 'sel' : ''}" data-id="${x.p.id}">${productCardHtml(x.p, tag(x))}<i class="al-ck"></i></div>`).join('') ||
         (alertFilterV === 'dead' && !deadOk ? `<div class="empty-state empty-wide"><div class="empty-ico">⏳</div><div>جارٍ تحميل مبيعات الفترة لتحديد المواد الراكدة...</div></div>` : `<div class="empty-state empty-wide"><div class="empty-ico">✅</div><div>لا توجد أصناف ضمن هذا التنبيه</div></div>`);
     if (alertFilterV === 'dead' && !deadOk && typeof deadEnsure === 'function') deadEnsure();
+    alSelUi();
     alPhN = all.filter(x => x.k.any).length;
     try { if (typeof docRenderAlertBox === 'function') docRenderAlertBox(alTab === 'dr'); } catch (e) { /* تجاهل */ }
     alUpdateTabs();
