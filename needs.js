@@ -3,12 +3,12 @@
 // تحدد منها ما تريد، ثم تُصدر طلب شراء بمفرده (رقم، مذخر، تاريخ) ويُرسَل واتساب أو يُطبع.
 // الحالة والطلبات الصادرة محفوظة على الجهاز (لا تلمس الفواتير ولا المخزن).
 // ============================================================================
-const ND_ST = 'diwanNeedState', ND_OR = 'diwanNeedOrders', ND_NO = 'diwanNeedNo', ND_HOLD_DAYS = 14;
+const ND_ST = 'diwanNeedState', ND_OR = 'diwanNeedOrders', ND_NO = 'diwanNeedNo', ND_STALE_DAYS = 30;   // طلب أقدم من هذا لا تُحسب كميته «قيد الطلب»
 const ND_CNT = 'diwanNdCounted';
 const ndCountedOnly = () => { try { return localStorage.getItem(ND_CNT) !== '0'; } catch (e) { return true; } };
 let ndOpenFlag = false, ndScr = 'list', ndTab = 'list', ndSupF = '', ndQ = '', ndSel = new Set(), ndAddRes = [], ndView = null;
 const ndEsc = s => escapeHtml(String(s == null ? '' : s));
-function ndState() { let s = {}; try { s = JSON.parse(lsGet(ND_ST)) || {}; } catch (e) { s = {}; } return { qty: s.qty || {}, off: s.off || {}, extra: s.extra || [], ordered: s.ordered || {}, custom: s.custom || [], cseq: s.cseq || 0, sup: s.sup || {} }; }
+function ndState() { let s = {}; try { s = JSON.parse(lsGet(ND_ST)) || {}; } catch (e) { s = {}; } return { qty: s.qty || {}, off: s.off || {}, extra: s.extra || [], ordered: s.ordered || {}, custom: s.custom || [], cseq: s.cseq || 0, sup: s.sup || {}, keep: s.keep || {} }; }
 let ndSupC = null;
 function ndSave(s) { ndSupC = null; lsSet(ND_ST, JSON.stringify(s)); }
 function ndOrders() { try { return (JSON.parse(lsGet(ND_OR)) || []).filter(x => x && x.id); } catch (e) { return []; } }
@@ -16,24 +16,41 @@ function ndOrdersSave(a) { lsSet(ND_OR, JSON.stringify(a)); }
 const ndAgo = iso => Math.max(0, Math.round((new Date(todayLocalISO() + 'T00:00:00') - new Date(String(iso).slice(0, 10) + 'T00:00:00')) / 864e5));
 
 // ---------- بناء القائمة ----------
+function ndOnOrder() {   // pid → الكمية المطلوبة ولم تصل بعد (من الطلبات المفتوحة غير المتقادمة)
+    const m = new Map();
+    ndOrders().forEach(o => { if (o.status === 'received' || ndAgo(o.date) > ND_STALE_DAYS) return; (o.items || []).forEach(x => { const r = Math.max(0, (parseInt(x.qty) || 0) - (parseInt(x.rcv) || 0)); if (r > 0 && x.pid) m.set(x.pid, (m.get(x.pid) || 0) + r); }); });
+    return m;
+}
+function ndSupPrices() {   // pid → { مذخر → كلفة العبوة الفعلية (مع البونص) من آخر وارد }، مرة واحدة لكل بناء
+    const m = new Map(); let src = []; try { src = (typeof puAll !== 'undefined' && puAll.length) ? puAll : (typeof puLocalList === 'function' ? puLocalList() : []); } catch (e) { src = []; }
+    const lim = spoFromDays(180);
+    src.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(r => {
+        if (!r || r.cancelled || r.gift || r.bonusOnly || !r.supplier || String(r.date) < lim) return;
+        (r.items || []).forEach(l => { const q = parseInt(l.qty) || 0, b = parseInt(l.bonus) || 0, c = parseFloat(l.cost) || 0; if (!l.pid || !(q > 0) || !(c > 0) || l.applied === false) return; const e = c * q / (q + b); const o = m.get(l.pid) || {}; o[r.supplier] = e; m.set(l.pid, o); });
+    });
+    return m;
+}
 function ndList() {
-    ndList.hid = 0; const cntOnly = ndCountedOnly();
-    const st = ndState(), c = typeof spoCfg === 'function' ? spoCfg() : { on: false, weeks: 4, cover: 14 }, sold = c.on && typeof spoSold === 'function' ? spoSold(c) : new Map(), out = [], seen = new Set();
-    const held = pid => { const o = st.ordered[pid]; return o && ndAgo(o.at) < ND_HOLD_DAYS; };
+    ndList.hid = 0; ndList.dead = []; const cntOnly = ndCountedOnly();
+    const st = ndState(), c = typeof spoCfg === 'function' ? spoCfg() : { on: false }, X = c.on && typeof spoCtx === 'function' ? spoCtx(c) : null, oo = ndOnOrder(), out = [];
+    ndList.sp = null; ndList.ready = X ? X.ready : false;
     products.forEach(p => {
-        if (p.arch || st.off[p.id] || held(p.id)) return;
-        const i = c.on && typeof spoInfo === 'function' ? spoInfo(p, sold, c) : { rate: 0, left: null, sug: 0 };
-        const low = !isInStock(p) || isLowStock(p), fast = i.sug > 0 && i.left !== null && i.left < c.cover, manual = st.extra.includes(p.id);
+        if (p.arch || st.off[p.id]) return;
+        const onO = oo.get(p.id) || 0, manual = st.extra.includes(p.id), keep = !!st.keep[p.id];
+        const i = X ? spoRop(p, X, onO) : { rate: 0, usable: 0, near: 0, onOrder: onO, avail: onO, rop: 0, max: 0, short: false, sug: 0, req: 0, left: null, dead: false };
+        const q0 = parseInt(p.qty) || 0, l0 = parseInt(p.loose) || 0, isOut = q0 === 0 && l0 === 0, lowQ = isLowStock(p) || (q0 === 0 && l0 > 0), low = isOut || lowQ, fast = i.short;
         if (!low && !fast && !manual) return;
+        if (!manual && onO > 0 && (i.rate > 0 ? i.avail >= i.rop : true)) return;   // لها كمية قيد الطلب تغطي الحاجة
+        const hasMin = p.minQty !== undefined && p.minQty !== null && p.minQty !== '';
+        if (!manual && !keep && X && c.deadOn && i.dead && !hasMin) { ndList.dead.push({ p, i, out: isOut }); return; }   // بلا مبيعات منذ مدة طويلة: لا تُطلب تلقائياً
         if (!manual && cntOnly && p.counted !== true) { ndList.hid++; return; }   // غير مجرودة: كميتها غير موثوقة فلا تدخل القائمة التلقائية
-        const dflt = i.sug > 0 ? i.sug : Math.max(getMinQty(p) * 2 - (parseInt(p.qty) || 0), 1);
-        out.push({ p, i, qty: Math.max(1, parseInt(st.qty[p.id]) || dflt), manual: manual && !low && !fast, mine: manual, auto: (low || fast) && (!cntOnly || p.counted === true), out: !isInStock(p) });
-        seen.add(p.id);
+        const dflt = i.sug > 0 ? i.sug : Math.max(getMinQty(p) * 2 - q0, 1);
+        out.push({ p, i, qty: Math.max(1, parseInt(st.qty[p.id]) || dflt), manual: manual && !low && !fast, mine: manual, auto: (low || fast) && (!cntOnly || p.counted === true), out: isOut });
     });
     // مواد أضفتها يدوياً وهي غير موجودة بالمخزن (معرّفها سالب كي لا تتعارض مع معرّفات المخزن)
-    st.custom.forEach(c => {
-        if (st.off[c.id]) return;
-        out.push({ p: { id: c.id, custom: true, name: c.name, brand: '' }, i: { rate: 0, left: null, sug: 0 }, qty: Math.max(1, parseInt(st.qty[c.id]) || 1), manual: true, mine: true, auto: false, out: false });
+    st.custom.forEach(cu => {
+        if (st.off[cu.id]) return;
+        out.push({ p: { id: cu.id, custom: true, name: cu.name, brand: '' }, i: { rate: 0, left: null, sug: 0, onOrder: 0, near: 0, req: 0 }, qty: Math.max(1, parseInt(st.qty[cu.id]) || 1), manual: true, mine: true, auto: false, out: false });
     });
     out.sort((a, b) => (b.out - a.out) || ((a.i.left === null ? 1e9 : a.i.left) - (b.i.left === null ? 1e9 : b.i.left)) || (parseInt(a.p.qty) || 0) - (parseInt(b.p.qty) || 0));
     return out;
@@ -43,7 +60,8 @@ function ndBadge() {
     try {
         const el = document.getElementById('homePoCount'); if (!el) return;
         if (userRole !== 'owner' || currentView !== 'home') { el.style.display = 'none'; return; }
-        const n = ndList().length; el.innerText = n; el.style.display = n ? 'flex' : 'none';
+        if (!ndBadge.asked && typeof spoEnsure === 'function') { ndBadge.asked = true; const c0 = spoCfg(); if (c0.on) spoEnsure(c0).then(() => ndBadge()).catch(() => {}); }
+        const n = ndList().filter(x => x.auto).length; el.innerText = n; el.style.display = n ? 'flex' : 'none';
     } catch (e) { /* تجاهل */ }
 }
 
@@ -71,16 +89,34 @@ function ndBack() { if (ndScr !== 'list') { ndScr = 'list'; ndView = null; ndRen
 function ndRender() { if (ndScr === 'order') return ndOrderRender(); if (ndScr === 'add') return ndAddRender(); ndListRender(); }
 
 // ---------- شاشة القائمة ----------
+function ndExtras(p, i) {   // سطر ثانٍ قصير: قيد الطلب، قريب الانتهاء، المطلوب، آخر كلفة، الأرخص
+    const t = [];
+    if (i.onOrder > 0) t.push('قيد الطلب ' + fmtNum(i.onOrder));
+    if (i.near > 0.5) t.push('قريب الانتهاء ' + fmtNum(Math.round(i.near)));
+    if (i.req > 0) t.push('مطلوب ' + fmtNum(i.req) + ' مرة');
+    if (!p.custom) {
+        const lp = p.lastPurchase && parseFloat(p.lastPurchase.cost) > 0 ? parseFloat(p.lastPurchase.cost) : 0; if (lp) t.push('آخر كلفة ' + fmtNum(lp));
+        if (!ndList.sp) ndList.sp = ndSupPrices(); const sp = ndList.sp.get(p.id), cur = ndSupOf(p);
+        if (sp) { const e = Object.entries(sp).sort((a, b) => a[1] - b[1]); if (e.length > 1 && e[0][0] !== cur && (!cur || !sp[cur] || e[0][1] < sp[cur] * 0.97)) t.push('الأرخص: ' + e[0][0]); }
+    }
+    return t.length ? `<small class="nd-ex">${ndEsc(t.join(' • '))}</small>` : '';
+}
 function ndRowsHtml(list) {
     return list.map(({ p, i, qty, manual, out }) => {
         const info = i.rate > 0 ? `يُباع ${Math.round(i.rate * 10) / 10} علبة/يوم • يكفي ${i.left < 1 ? 'أقل من يوم' : Math.floor(i.left) + ' يوماً'}` : (out ? 'نافدة' : 'كمية قليلة');
         return `<div class="nd-row ${ndSel.has(p.id) ? 'on' : ''}" data-id="${p.id}">
             <label class="nd-chk"><input type="checkbox" ${ndSel.has(p.id) ? 'checked' : ''} onchange="ndToggle(${p.id},this.checked)"><i></i></label>
-            <div class="nd-main">${p.custom ? `<b dir="auto">${ndEsc(p.name)}</b><small>مادة خارج المخزن • مضافة يدوياً</small>` : `<b dir="ltr">${dispNameHtml(p)}</b><small>المتوفر: ${ndEsc(stockLabel(p))} • ${info}${ndSupOf(p) ? ' • ' + ndEsc(ndSupOf(p)) : ''}${manual && ndTab !== 'mine' ? ' • مضافة يدوياً' : ''}</small>`}</div>
+            <div class="nd-main">${p.custom ? `<b dir="auto">${ndEsc(p.name)}</b><small>مادة خارج المخزن • مضافة يدوياً</small>` : `<b dir="ltr">${dispNameHtml(p)}</b><small>المتوفر: ${ndEsc(stockLabel(p))} • ${info}${ndSupOf(p) ? ' • ' + ndEsc(ndSupOf(p)) : ''}${manual && ndTab !== 'mine' ? ' • مضافة يدوياً' : ''}</small>${ndExtras(p, i)}`}</div>
             <div class="nd-qty"><button type="button" onclick="ndStep(${p.id},-1)" aria-label="إنقاص">−</button><input type="number" inputmode="numeric" min="1" value="${qty}" oninput="ndQty(${p.id},this.value)" onfocus="this.select()"><button type="button" onclick="ndStep(${p.id},1)" aria-label="زيادة">+</button></div>
             <button type="button" class="nd-x" onclick="${ndTab === 'mine' ? 'ndUnmine' : 'ndRemove'}(${p.id})" aria-label="إزالة من القائمة">✕</button></div>`;
     }).join('');
 }
+function ndDeadHtml(list) {   // مواد ناقصة لكن بلا مبيعات منذ مدة: لا تُطلب إلا إذا أبقيتها
+    const c = spoCfg();
+    return list.map(({ p, out }) => `<div class="nd-row nd-dead" data-id="${p.id}"><div class="nd-main"><b dir="ltr">${dispNameHtml(p)}</b><small>المتوفر: ${ndEsc(stockLabel(p))} • بلا مبيعات منذ ${fmtNum(c.dead)} يوماً</small></div>
+        <button type="button" class="nd-keep" onclick="ndKeep(${p.id})">أبقِ في النواقص</button></div>`).join('') || '<div class="cu-none">لا توجد مواد راكدة.</div>';
+}
+function ndKeep(id) { const s = ndState(); s.keep[id] = 1; ndSave(s); ndRender(); ndBadge(); Swal.fire({ icon: 'success', title: 'تُطلب هذه المادة عند نقصها', toast: true, position: 'bottom', showConfirmButton: false, timer: 1500 }); }
 function ndFiltered() {
     let list = ndList().filter(x => ndTab === 'mine' ? x.mine : x.auto); const q = ndQ ? normSearch(ndQ) : '', toks = q ? q.split(' ') : [];
     if (ndSupF) list = list.filter(x => (ndSupF === '__none' ? !ndSupOf(x.p) : ndSupOf(x.p) === ndSupF));
@@ -89,10 +125,13 @@ function ndFiltered() {
 }
 function ndListRender() {
     ndScr = 'list'; const all = ndList(), sups = [...new Set(all.map(x => ndSupOf(x.p)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')), noSup = all.some(x => !ndSupOf(x.p));
+    if (ndTab === 'dead' && !ndList.dead.length) ndTab = 'list';
     const orders = ndOrders(), openOrd = orders.filter(o => o.status !== 'received').length;
-    const tabs = `<div class="cu-seg"><button type="button" class="${ndTab === 'list' ? 'on' : ''}" onclick="ndTab='list';ndRender()">النواقص (${fmtNum(all.filter(x => x.auto).length)})</button><button type="button" class="${ndTab === 'mine' ? 'on' : ''}" onclick="ndTab='mine';ndRender()">قائمتي (${fmtNum(all.filter(x => x.mine).length)})</button><button type="button" class="${ndTab === 'orders' ? 'on' : ''}" onclick="ndTab='orders';ndRender()">الطلبات الصادرة${openOrd ? ' (' + fmtNum(openOrd) + ')' : ''}</button></div>`;
+    const nDead = ndList.dead.length;
+    const tabs = `<div class="cu-seg nd-tabs"><button type="button" class="${ndTab === 'list' ? 'on' : ''}" onclick="ndTab='list';ndRender()">النواقص (${fmtNum(all.filter(x => x.auto).length)})</button><button type="button" class="${ndTab === 'mine' ? 'on' : ''}" onclick="ndTab='mine';ndRender()">قائمتي (${fmtNum(all.filter(x => x.mine).length)})</button>${nDead ? `<button type="button" class="${ndTab === 'dead' ? 'on' : ''}" onclick="ndTab='dead';ndRender()">راكدة (${fmtNum(nDead)})</button>` : ''}<button type="button" class="${ndTab === 'orders' ? 'on' : ''}" onclick="ndTab='orders';ndRender()">الطلبات${openOrd ? ' (' + fmtNum(openOrd) + ')' : ''}</button></div>`;
     let body, bar = '';
     if (ndTab === 'orders') body = ndOrdersHtml(orders);
+    else if (ndTab === 'dead' && nDead) body = '<div class="bill-set-hint">مواد نافدة أو قليلة لكن لم تُبَع منذ ' + fmtNum(spoCfg().dead) + ' يوماً، فلا تُطلب تلقائياً.<br>اضغط «أبقِ في النواقص» لمادة تريد طلبها رغم ذلك.</div>' + ndDeadHtml(ndList.dead);
     else {
         const list = ndFiltered(), allOn = list.length && list.every(x => ndSel.has(x.p.id)), nSel = [...ndSel].filter(id => all.some(x => x.p.id === id)).length;
         const hid = ndTab === 'list' ? ndList.hid : 0;
@@ -132,9 +171,15 @@ function ndSetHtml(hid) {
         <label class="fu-l">الحد العام: المادة ناقصة إذا بقي منها (علب) أو أقل
         <input class="fu-in" type="number" inputmode="numeric" min="0" value="${fuIntSafe(lowStockThreshold)}" onchange="ndLowSet(this.value)"></label>
         <div class="nd-hint">لمادة بعينها حدّ خاص بها: افتح المادة وعدّل حقل «تنبيه عند (علب)».</div>
-        ${c ? `<div class="nd-hint">وتُعدّ ناقصة أيضاً إذا كان رصيدها يكفي أقل من المدة التالية بحسب سرعة بيعها:</div>
-        <div class="fu-two"><label class="fu-l">مدة التغطية<select class="fu-in" onchange="ndSpoSet('cover',+this.value)">${opt([7, 14, 21, 30], c.cover, x => x + ' يوماً')}</select></label>
-        <label class="fu-l">قياس المبيعات<select class="fu-in" onchange="ndSpoSet('weeks',+this.value)">${opt([2, 4, 8, 12], c.weeks, x => 'آخر ' + x + ' أسابيع')}</select></label></div>` : ''}
+        ${c ? `<div class="nd-hint">وتُعدّ ناقصة أيضاً إذا كان المتوفر الصالح (مع الكمية قيد الطلب) أقل من حد إعادة الطلب:<br>حد الطلب = معدل البيع اليومي × (مدة التوريد + أيام الأمان + مدة المراجعة)</div>
+        <div class="fu-two"><label class="fu-l">مدة التوريد<select class="fu-in" onchange="ndSpoSet('lead',+this.value)">${opt([1, 2, 3, 5, 7, 10, 14], c.lead, x => x + ' يوماً')}</select></label>
+        <label class="fu-l">أيام الأمان<select class="fu-in" onchange="ndSpoSet('safe',+this.value)">${opt([0, 2, 3, 5, 7], c.safe, x => x + ' يوماً')}</select></label></div>
+        <div class="fu-two"><label class="fu-l">مدة المراجعة<select class="fu-in" onchange="ndSpoSet('review',+this.value)">${opt([3, 7], c.review, x => x + ' أيام')}</select></label>
+        <label class="fu-l">مدة التغطية للطلب<select class="fu-in" onchange="ndSpoSet('cover',+this.value)">${opt([7, 14, 21, 30], c.cover, x => x + ' يوماً')}</select></label></div>
+        <div class="fu-two"><label class="fu-l">قياس المبيعات<select class="fu-in" onchange="ndSpoSet('weeks',+this.value)">${opt([2, 4, 8, 12], c.weeks, x => 'آخر ' + x + ' أسبوعاً')}</select></label>
+        <label class="fu-l">الراكدة بعد<select class="fu-in" onchange="ndSpoSet('dead',+this.value)">${opt([60, 90, 120, 180], c.dead, x => x + ' يوماً')}</select></label></div>
+        <div class="fu-l fu-sw"><span>إخفاء المواد الراكدة من النواقص</span><label class="setup-sw"><input type="checkbox" ${c.deadOn ? 'checked' : ''} onchange="ndSpoSet('deadOn',this.checked)"><i></i></label></div>
+        <div class="nd-hint">المادة الراكدة: لا مبيعات لها خلال المدة المحددة ولا طلبات زبائن. تظهر في تبويب «راكدة».</div>` : ''}
         </div></details>`;
 }
 const fuIntSafe = v => parseInt(v) || 0;
@@ -193,20 +238,28 @@ async function ndAddCustom(name) {
 async function ndIssue() {
     const ids = new Set(ndSel), items = ndList().filter(x => ids.has(x.p.id)); if (!items.length) return;
     const sups = typeof puSupplierNames === 'function' ? puSupplierNames(true) : [];
-    const guess = ndSupF && ndSupF !== '__none' ? ndSupF : (() => { const c = new Map(); items.forEach(x => { const s = ndSupOf(x.p); if (s) c.set(s, (c.get(s) || 0) + 1); }); return [...c.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || ''; })();
+    const groups = new Map(); items.forEach(x => { const s = ndSupOf(x.p) || ''; if (!groups.has(s)) groups.set(s, []); groups.get(s).push(x); });
+    const multi = groups.size > 1, noneG = groups.get('');
+    const gl = multi ? [...groups.entries()].map(([s, a]) => `<div class="nd-gl"><b>${ndEsc(s || 'بلا مذخر معروف')}</b><span>${fmtNum(a.length)} مادة</span></div>`).join('') : '';
+    const guess = !multi ? ([...groups.keys()][0] || (ndSupF && ndSupF !== '__none' ? ndSupF : '')) : '';
     const r = await Swal.fire({
-        title: 'إصدار طلب شراء', confirmButtonText: 'إصدار الطلب', showCancelButton: true, cancelButtonText: 'إلغاء', confirmButtonColor: '#0f766e', reverseButtons: true,
-        html: `<div dir="rtl" style="text-align:right;display:grid;gap:10px"><div style="font-size:.86rem;color:#475569">عدد المواد: <b>${fmtNum(items.length)}</b></div>
-            <label class="fu-l">المذخر<input id="ndSupIn" class="fu-in" list="ndSupDl" value="${ndEsc(guess)}" placeholder="اسم المذخر"></label><datalist id="ndSupDl">${sups.map(s => `<option value="${ndEsc(s)}">`).join('')}</datalist>
+        title: multi ? 'إصدار ' + fmtNum(groups.size) + ' طلبات حسب المذخر' : 'إصدار طلب شراء', confirmButtonText: multi ? 'إصدار الطلبات' : 'إصدار الطلب', showCancelButton: true, cancelButtonText: 'إلغاء', reverseButtons: true,
+        html: `<div dir="rtl" class="nd-dlg"><div class="nd-hint">عدد المواد: <b>${fmtNum(items.length)}</b></div>${multi ? `<div class="nd-gls">${gl}</div>` : ''}
+            ${!multi || noneG ? `<label class="fu-l">${multi ? 'مذخر المواد غير المعروف مذخرها' : 'المذخر'}<input id="ndSupIn" class="fu-in" list="ndSupDl" value="${ndEsc(multi ? '' : guess)}" placeholder="اسم المذخر"></label><datalist id="ndSupDl">${sups.map(s => `<option value="${ndEsc(s)}">`).join('')}</datalist>` : ''}
             <label class="fu-l">ملاحظة (اختياري)<input id="ndNoteIn" class="fu-in" placeholder="مثال: التوصيل صباحاً"></label></div>`,
-        preConfirm: () => ({ supplier: document.getElementById('ndSupIn').value.trim(), note: document.getElementById('ndNoteIn').value.trim() })
+        preConfirm: () => ({ supplier: (document.getElementById('ndSupIn') || { value: '' }).value.trim(), note: document.getElementById('ndNoteIn').value.trim() })
     });
     if (!r.isConfirmed) return;
-    const no = (parseInt(lsGet(ND_NO)) || 0) + 1; lsSet(ND_NO, String(no));
-    const o = { id: 'nd' + Date.now().toString(36), no: 'ط-' + String(no).padStart(4, '0'), date: todayLocalISO(), at: new Date().toISOString(), supplier: r.value.supplier, note: r.value.note, status: 'sent', items: items.map(x => ({ pid: x.p.id, name: x.p.custom ? x.p.name : dispName(x.p), brand: x.p.brand || '', qty: x.qty })) };
-    const all = ndOrders(); all.unshift(o); ndOrdersSave(all);
-    const s = ndState(); items.forEach(x => { s.ordered[x.p.id] = { oid: o.id, at: o.at }; s.extra = s.extra.filter(e => e !== x.p.id); s.custom = s.custom.filter(e => e.id !== x.p.id); delete s.qty[x.p.id]; ndSel.delete(x.p.id); }); ndSave(s);
-    ndView = o.id; ndScr = 'order'; ndRender(); ndBadge();
+    const made = [];
+    groups.forEach((arr, s) => {
+        const no = (parseInt(lsGet(ND_NO)) || 0) + 1; lsSet(ND_NO, String(no));
+        const o = { id: 'nd' + Date.now().toString(36) + made.length, no: 'ط-' + String(no).padStart(4, '0'), date: todayLocalISO(), at: new Date().toISOString(), supplier: s || r.value.supplier, note: r.value.note, status: 'sent', items: arr.map(x => ({ pid: x.p.id, name: x.p.custom ? x.p.name : dispName(x.p), brand: x.p.brand || '', qty: x.qty })) };
+        made.push(o);
+    });
+    const all = ndOrders(); made.slice().reverse().forEach(o => all.unshift(o)); ndOrdersSave(all);
+    const s = ndState(); items.forEach(x => { s.extra = s.extra.filter(e => e !== x.p.id); s.custom = s.custom.filter(e => e.id !== x.p.id); delete s.qty[x.p.id]; ndSel.delete(x.p.id); }); ndSave(s);
+    if (made.length === 1) { ndView = made[0].id; ndScr = 'order'; } else { ndTab = 'orders'; ndScr = 'list'; }
+    ndRender(); ndBadge();
 }
 
 // ---------- عرض الطلب ----------
@@ -220,17 +273,19 @@ function ndText(o) {
 function ndOrderRender() {
     const o = ndOrders().find(x => x.id === ndView); if (!o) { ndScr = 'list'; return ndListRender(); }
     const done = o.status === 'received';
-    document.getElementById('ndBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="ndBack()" aria-label="رجوع">→</button><b>${ndEsc(o.no)}</b><span>${done ? 'مستلم' : 'بانتظار الاستلام'}</span></div>
+    document.getElementById('ndBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="ndBack()" aria-label="رجوع">→</button><b>${ndEsc(o.no)}</b><span>${ndStatTxt(o)}</span></div>
         <div class="cn-body"><div class="nd-ohead"><div><span>المذخر</span><b>${ndEsc(o.supplier || '—')}</b></div><div><span>التاريخ</span><b>${ndEsc(fmtDateDMY(o.date))}</b></div><div><span>المواد</span><b>${fmtNum(o.items.length)}</b></div></div>
         ${o.note ? `<div class="bill-set-hint">ملاحظة: ${ndEsc(o.note)}</div>` : ''}
-        <div class="nd-items">${o.items.map((x, i) => `<div class="nd-it"><em>${i + 1}</em><b dir="ltr">${ndEsc(x.name)}</b><span>× ${fmtNum(x.qty)}</span></div>`).join('')}</div>
+        <div class="nd-items">${o.items.map((x, i) => `<div class="nd-it"><em>${i + 1}</em><b dir="ltr">${ndEsc(x.name)}</b><span>${(parseInt(x.rcv) || 0) > 0 ? fmtNum(Math.min(x.rcv, x.qty)) + ' / ' : ''}× ${fmtNum(x.qty)}</span></div>`).join('')}</div>
         <div class="fu-acts"><button type="button" class="fu-ab ok" onclick="ndSendWa('${o.id}')">إرسال واتساب</button><button type="button" class="fu-ab" onclick="ndPrint('${o.id}')">طباعة</button>
         <button type="button" class="fu-ab" onclick="ndCopy('${o.id}')">نسخ النص</button>${done ? `<button type="button" class="fu-ab" onclick="ndReopen('${o.id}')">إعادة فتح</button>` : `<button type="button" class="fu-ab ok" onclick="ndReceive('${o.id}')">تم الاستلام</button>`}
         <button type="button" class="fu-ab bad" style="grid-column:1/3" onclick="ndDelOrder('${o.id}')">حذف الطلب</button></div></div>`;
 }
+const ndLate = o => o.status !== 'received' && ndAgo(o.date) > (spoCfg().lead || 2) + 2;   // تأخر عن مدة التوريد المعتادة
+const ndStatTxt = o => o.status === 'received' ? 'مستلم' : (o.status === 'partial' ? 'استُلم جزئياً' : (ndLate(o) ? 'متأخر' : 'بانتظار الاستلام'));
 function ndOrdersHtml(orders) {
     return orders.map(o => `<div class="cu-row fu-row" onclick="ndView='${o.id}';ndScr='order';ndRender()"><div class="cu-av fu-av ${o.status === 'received' ? 'ok' : 'wb'}">🛒</div>
-        <div><b>${ndEsc(o.no)} • ${ndEsc(o.supplier || 'بلا مذخر')}</b><small>${ndEsc(fmtDateDMY(o.date))} • ${fmtNum(o.items.length)} مادة</small></div><div class="fu-st ${o.status === 'received' ? 'ok' : 'wb'}">${o.status === 'received' ? 'مستلم' : 'بانتظار الاستلام'}</div></div>`).join('') || '<div class="cu-none">لم تُصدر أي طلبات بعد.</div>';
+        <div><b>${ndEsc(o.no)} • ${ndEsc(o.supplier || 'بلا مذخر')}</b><small>${ndEsc(fmtDateDMY(o.date))} • ${fmtNum(o.items.length)} مادة</small></div><div class="fu-st ${o.status === 'received' ? 'ok' : (ndLate(o) ? 'late' : 'wb')}">${ndStatTxt(o)}</div></div>`).join('') || '<div class="cu-none">لم تُصدر أي طلبات بعد.</div>';
 }
 function ndSendWa(id) {
     const o = ndOrders().find(x => x.id === id); if (!o) return; const ph = ndSupPhone(o.supplier);
@@ -253,26 +308,31 @@ function ndPrint(id) {
     window.addEventListener(PEV, done);
     setTimeout(() => { window.print(); if (!(window.NAT && NAT.is)) setTimeout(done, 1500); }, 60);
 }
-function ndFree(o) { const s = ndState(); o.items.forEach(x => { if (s.ordered[x.pid] && s.ordered[x.pid].oid === o.id) delete s.ordered[x.pid]; }); ndSave(s); }
+function ndFree(o) { /* الكمية قيد الطلب تُحسب من الطلبات نفسها، فلا حالة منفصلة لتحريرها */ }
 async function ndReceive(id) {
     const all = ndOrders(), o = all.find(x => x.id === id); if (!o) return;
-    const r = await Swal.fire({ icon: 'question', title: 'تأكيد الاستلام؟', text: 'تُعتبر المواد مستلمة، وتعود للقائمة إن بقيت ناقصة.', showCancelButton: true, confirmButtonText: 'تم الاستلام', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f766e', reverseButtons: true });
-    if (!r.isConfirmed) return; o.status = 'received'; ndOrdersSave(all); ndFree(o); ndRender(); ndBadge();
+    const r = await Swal.fire({ icon: 'question', title: 'تأكيد الاستلام؟', text: 'تُعتبر كل مواد الطلب مستلمة، وتعود للقائمة إن بقيت ناقصة.', showCancelButton: true, confirmButtonText: 'تم الاستلام', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f766e', reverseButtons: true });
+    if (!r.isConfirmed) return; o.status = 'received'; o.items.forEach(x => { x.rcv = x.qty; }); ndOrdersSave(all); ndRender(); ndBadge();
 }
-function ndReopen(id) { const all = ndOrders(), o = all.find(x => x.id === id); if (!o) return; o.status = 'sent'; ndOrdersSave(all); const s = ndState(); o.items.forEach(x => { s.ordered[x.pid] = { oid: o.id, at: new Date().toISOString() }; }); ndSave(s); ndRender(); }
+function ndReopen(id) { const all = ndOrders(), o = all.find(x => x.id === id); if (!o) return; o.status = 'sent'; o.items.forEach(x => { x.rcv = 0; }); ndOrdersSave(all); ndRender(); ndBadge(); }
 async function ndDelOrder(id) {
     const all = ndOrders(), o = all.find(x => x.id === id); if (!o) return;
     const r = await Swal.fire({ icon: 'warning', title: 'حذف هذا الطلب؟', html: `${ndEsc(o.no)} — ${ndEsc(o.supplier || '')}<br><small>تعود مواده للقائمة إن بقيت ناقصة. لا يمكن التراجع.</small>`, showCancelButton: true, confirmButtonText: 'نعم، احذف', cancelButtonText: 'إلغاء', confirmButtonColor: '#b91c1c', reverseButtons: true });
     if (!r.isConfirmed) return; ndFree(o); ndOrdersSave(all.filter(x => x.id !== id)); ndScr = 'list'; ndView = null; ndTab = 'orders'; ndRender(); ndBadge();
 }
-// عند حفظ وارد جديد: المواد الواصلة تخرج من «قيد الطلب» وتُغلق الطلبات المكتملة
+// عند حفظ وارد جديد: تُوزَّع الكميات الواصلة على أقدم الطلبات المفتوحة للمادة (استلام جزئي)، ويُغلق الطلب إذا اكتملت كل مواده
 function ndAfterPurchase(rec) {
     try {
-        const pids = new Set((rec.items || []).map(l => l.pid).filter(Boolean)); if (!pids.size) return;
-        const s = ndState(); let ch = false; Object.keys(s.ordered).forEach(k => { if (pids.has(parseInt(k))) { delete s.ordered[k]; ch = true; } }); if (ch) ndSave(s);
-        const all = ndOrders(); let c2 = false;
-        all.forEach(o => { if (o.status !== 'received' && o.items.every(x => !s.ordered[x.pid])) { o.status = 'received'; c2 = true; } });
-        if (c2) ndOrdersSave(all);
+        const got = new Map(); (rec.items || []).forEach(l => { if (!l.pid || l.applied === false) return; const q = (parseInt(l.qty) || 0) + (parseInt(l.bonus) || 0); if (q > 0) got.set(l.pid, (got.get(l.pid) || 0) + q); });
+        if (!got.size) return;
+        const all = ndOrders(); let ch = false;
+        all.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(o => {
+            if (o.status === 'received') return;
+            (o.items || []).forEach(x => { const g = got.get(x.pid) || 0; if (g <= 0) return; const need = Math.max(0, (parseInt(x.qty) || 0) - (parseInt(x.rcv) || 0)), take = Math.min(need, g); if (take > 0) { x.rcv = (parseInt(x.rcv) || 0) + take; got.set(x.pid, g - take); ch = true; } });
+            const full = (o.items || []).every(x => (parseInt(x.rcv) || 0) >= (parseInt(x.qty) || 0)), any = (o.items || []).some(x => (parseInt(x.rcv) || 0) > 0);
+            const st = full ? 'received' : (any ? 'partial' : o.status); if (st !== o.status) { o.status = st; ch = true; }
+        });
+        if (ch) ndOrdersSave(all);
     } catch (e) { /* تجاهل */ }
 }
 setTimeout(() => { try { ndBadge(); } catch (e) { /* تجاهل */ } }, 3000);

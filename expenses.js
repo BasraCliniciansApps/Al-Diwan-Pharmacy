@@ -339,7 +339,7 @@ function sdHtml() {
 let ndmF = 'order', ndmShow = 60, ndmQ = '';
 const ndmMed = a => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
 // الطلبات قيد الانتظار فقط (أحدث من مدة الحجز): طلب قديم لم يُؤشَّر مستلماً كان يُحتسب «واصلاً» للأبد فيُخفي النقص
-const ndOpenOrders = () => (typeof ndOrders === 'function' ? ndOrders() : []).filter(o => o.status !== 'received' && ndAgo(o.at || o.date) < ND_HOLD_DAYS);
+const ndOpenOrders = () => (typeof ndOrders === 'function' ? ndOrders() : []).filter(o => o.status !== 'received' && ndAgo(o.at || o.date) < ND_STALE_DAYS);
 const ndmDays = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
 function ndmAuto() {   // مدة التوريد ودورة الطلب من سجلات المخزن نفسها (يوم الإدخال هو يوم الاستلام): بلا إدخال يدوي
     const recs = (typeof puAll !== 'undefined' ? puAll : []).filter(r => r && !r.cancelled && !r.gift && !r.stmt && (r.items || []).length), day = r => String(r.createdTs || r.date || '').slice(0, 10);
