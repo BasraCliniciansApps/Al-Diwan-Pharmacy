@@ -21,9 +21,9 @@ function p2Ensure() {
     const d = document.createElement('div'); d.id = 'p2Ov'; d.className = 'p2-ov no-print'; d.setAttribute('dir', 'rtl'); d.style.display = 'none';
     d.innerHTML = `<div class="bill-top p2-top"><div class="brand-bar"><div class="brand-id"><span class="brand-logo"><img src="icon.jpg" alt=""><i class="sync-dot" data-state="ok"></i></span><span class="brand-name">صيدلية الديوان</span></div><div class="brand-actions"><button type="button" class="small-icon-btn" onclick="p2Home()" aria-label="الرئيسية">🏠</button><button type="button" class="small-icon-btn" onclick="helpOpen()" aria-label="مركز المعلومات" title="مركز المعلومات">ℹ️</button></div></div>
         <div class="page-title"><span id="p2Title">🛒 شاشة البيع</span><span class="p2-no" dir="ltr" id="p2No"></span></div></div>
+        <div class="p2-hw" id="p2HeldWrap" hidden><button type="button" class="p2-hbar" id="p2HBar" onclick="p2HeldToggle()" aria-expanded="false" aria-controls="p2Held"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span id="p2HLbl"></span></button><div id="p2Held" class="p2-held" hidden></div></div>
         <div class="p2-main" id="p2Main">
             <section class="p2-items" id="p2Items">
-                <div id="p2Held" class="p2-held"></div>
                 <div class="p2-bar"><input id="p2Q" type="search" autocomplete="off" placeholder="امسح الباركود أو اكتب اسم المادة" oninput="p2SearchInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();p2Enter();}"><button type="button" class="p2-auto" id="p2Auto" onclick="p2AutoToggle()" aria-label="فتح الكاميرا تلقائياً عند بدء البيع" aria-pressed="false" title="فتح الكاميرا تلقائياً"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg></button><button type="button" class="p2-cam" onclick="p2Scan()" aria-label="مسح بالكاميرا"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
                 <div id="p2Res" class="p2-resbox" style="display:none"></div>
                 <div id="p2List" class="p2-list"></div>
@@ -93,14 +93,14 @@ function p2Hold() {
     const a = p2HeldGet();
     if (a.length >= P2_HELD_MAX) { Swal.fire({ icon: 'info', title: 'بلغت الحد الأقصى', text: 'يمكن تعليق ' + fmtNum(P2_HELD_MAX) + ' فواتير فقط. أصدر إحداها أو احذفها أولاً.', confirmButtonText: 'حسناً' }); return; }
     try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
-    a.push(p2HeldSnap()); p2HeldSet(a); p2New();
+    a.push(p2HeldSnap()); p2HeldSet(a); p2HeldOpen = false; p2New();
     Swal.fire({ icon: 'success', title: 'عُلّقت الفاتورة', toast: true, position: 'bottom', showConfirmButton: false, timer: 1400 });
 }
 function p2Resume(id) {
     let a = p2HeldGet(); const h = a.find(x => x.id === id); if (!h) return;
     if (p2HeldOk()) { try { readInvoiceFields(); } catch (e) { /* تجاهل */ } a = a.map(x => x.id === id ? p2HeldSnap() : x); }   // الفاتورة الحالية تأخذ مكان المستأنَفة
     else a = a.filter(x => x.id !== id);
-    p2HeldSet(a);
+    p2HeldSet(a); p2HeldOpen = false;
     bill = h.bill; bill.no = nextInvoiceNumber(); lsSet(BILL_LS.draft, JSON.stringify(bill));
     Object.assign(p2, { done: false, extra: false, acc: null, zero: false, rndUndo: null, found: [], paid: h.paid || '', credit: !!h.credit, recv: h.recv || '' });
     try { initBillEditor(); } catch (e) { /* تجاهل */ }
@@ -109,16 +109,25 @@ function p2Resume(id) {
 async function p2HeldDrop(id) {
     const h = p2HeldGet().find(x => x.id === id); if (!h) return;
     if (!(await askSure('حذف الفاتورة المعلّقة؟', fmtNum(h.bill.items.length) + ' مادة • ' + fmtNum(h.tot || 0) + ' د.ع — ستُمسح ولا تُسترجع.', 'حذف'))) return;
-    p2HeldSet(p2HeldGet().filter(x => x.id !== id)); p2HeldRender();
+    p2HeldSet(p2HeldGet().filter(x => x.id !== id)); if (!p2HeldGet().length) p2HeldOpen = false; p2HeldRender();
 }
+let p2HeldOpen = false;
+function p2HeldClose() { if (!p2HeldOpen) return; p2HeldOpen = false; p2HeldRender(); }
+function p2HeldToggle() { p2HeldOpen = !p2HeldOpen; p2HeldRender(); }
 function p2HeldRender() {
-    const box = p2El('p2Held'); if (!box) return;
+    const wrap = p2El('p2HeldWrap'), box = p2El('p2Held'); if (!wrap || !box) return;
     const a = p2HeldGet(), canHold = p2HeldOk(), editing = !!(bill && bill.editing);
-    if (editing || (!a.length && !canHold)) { box.style.display = 'none'; box.innerHTML = ''; return; }
-    box.style.display = '';
+    if (editing || (!a.length && !canHold)) { p2HeldOpen = false; wrap.hidden = true; box.hidden = true; box.innerHTML = ''; return; }
+    if (!a.length && !canHold) p2HeldOpen = false;
+    wrap.hidden = false;
+    const bar = p2El('p2HBar'); bar.setAttribute('aria-expanded', p2HeldOpen ? 'true' : 'false');
+    p2El('p2HLbl').innerHTML = a.length ? '<b class="p2-hn">' + fmtNum(a.length) + '</b> معلّقة' : 'تعليق الفاتورة';
+    if (!p2HeldOpen) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
     box.innerHTML = (canHold ? '<button type="button" class="p2-hold" onclick="p2Hold()">تعليق الفاتورة</button>' : '')
         + a.map((h, i) => `<div class="p2-hc"><button type="button" class="p2-hr" onclick="p2Resume('${h.id}')"><b>معلّقة ${fmtNum(i + 1)}</b><small>${fmtNum(h.bill.items.length)} مادة • ${fmtNum(h.tot || 0)}</small></button><button type="button" class="p2-hx" onclick="p2HeldDrop('${h.id}')" aria-label="حذف الفاتورة المعلّقة">✕</button></div>`).join('');
 }
+document.addEventListener('click', e => { if (p2HeldOpen && !(e.target.closest && e.target.closest('#p2HeldWrap'))) p2HeldClose(); });
 function p2New() {
     bill = emptyInvoice(); lsSet(BILL_LS.draft, JSON.stringify(bill)); p2.done = false; p2.extra = false; try { p2El('p2Title').textContent = '🛒 شاشة البيع'; } catch (e) { /* تجاهل */ } p2.recv = ''; p2.credit = false; p2.zero = false; p2.paid = '';
     try { initBillEditor(); } catch (e) { /* تجاهل */ }
@@ -134,6 +143,7 @@ function p2AddProduct(pid) {
     p2Focus();
 }
 function p2SearchInput() {
+    p2HeldClose();
     const qn = normSearch(p2El('p2Q').value);
     if (!qn) { p2.found = []; return p2Results(); }
     const toks = qn.split(' ');
@@ -169,6 +179,7 @@ function p2ByCode(code, inline) {
     return false;
 }
 function p2Enter() {
+    p2HeldClose();
     const raw = p2El('p2Q').value.trim(), code = cleanBarcode(raw);
     if (code && code.length >= 4 && /\d/.test(code) && /^[0-9A-Za-z\-]+$/.test(raw)) {
         const p = findByBarcode(code);
@@ -177,7 +188,8 @@ function p2Enter() {
     }
     if (p2.found.length) p2AddProduct(p2.found[0].id);
 }
-function p2Scan() {   // كاميرا: تستمر بعد كل قراءة لحين الإغلاق
+function p2Scan() {
+    p2HeldClose();   // كاميرا: تستمر بعد كل قراءة لحين الإغلاق
     const cb = code => { if (!p2.open) return 'close'; return p2ByCode(code, true); };
     openBarcodeScanner(cb, { keep: true, alive: () => p2.open });
 }
