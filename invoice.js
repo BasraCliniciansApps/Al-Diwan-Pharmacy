@@ -631,7 +631,7 @@ async function saveInvoiceEdit(doPrintAfter) {
     }
     const old = billEditBase || bill;
     const hadDeduct = !!old.deducted;
-    const snaps = new Map(), snap = p => { if (!snaps.has(p.id)) snaps.set(p.id, { p, qty: p.qty, loose: p.loose }); };
+    const snaps = new Map(), snap = p => { if (!snaps.has(p.id)) snaps.set(p.id, { p, qty: p.qty, loose: p.loose, b: btSnapOf(p) }); };
     let lines = [], plan = [];
     if (hadDeduct) {
         restoreDeducted(old.deductedLines, snap);      // 1) إرجاع ما خُصم سابقاً
@@ -639,9 +639,9 @@ async function saveInvoiceEdit(doPrintAfter) {
         plan.forEach(e => { snap(e.p); });
     }
     const short = plan.filter(e => e.short);
-    if (short.length && !(await sgGate(short))) { snaps.forEach(s => { s.p.qty = s.qty; s.p.loose = s.loose; delete s.p._badd; }); return; }
+    if (short.length && !(await sgGate(short))) { snaps.forEach(s => { s.p.qty = s.qty; s.p.loose = s.loose; delete s.p._badd; btBack(s.p, s.b); }); return; }
     const r = await Swal.fire({ icon: 'question', title: 'حفظ تعديل الفاتورة ' + escapeHtml(bill.no) + '؟', html: `المبلغ الكلي: <b>${fmtNum(billTotals().total)} د.ع</b>` + (hadDeduct ? '<br>سيُصحَّح المخزن بالفرق عن الفاتورة السابقة.' : '') + (short.length ? `<div style="margin-top:10px;color:#b45309;font-weight:700;font-size:.85rem;">⚠️ كميات غير كافية:<br>${short.map(e => escapeHtml(e.p.name) + ' (المتوفر ' + stockLabel(e.p) + ')').join('<br>')}</div>` : ''), showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'حفظ', cancelButtonText: 'رجوع' });
-    const rollback = () => { snaps.forEach(s => { s.p.qty = s.qty; s.p.loose = s.loose; delete s.p._badd; }); };
+    const rollback = () => { snaps.forEach(s => { s.p.qty = s.qty; s.p.loose = s.loose; delete s.p._badd; btBack(s.p, s.b); }); };
     if (!r.isConfirmed) { rollback(); return; }
     if (hadDeduct) {
         if (!writesAllowed()) { rollback(); return; }
@@ -706,7 +706,7 @@ async function cancelInvoice(target) {
         const touched = new Map();
         (b.deductedLines || []).forEach(l => {
             const p = products.find(x => x.id === l.pid); if (!p) return;
-            if (!touched.has(p.id)) touched.set(p.id, { p, from: { qty: parseInt(p.qty) || 0, loose: parseInt(p.loose) || 0 } });
+            if (!touched.has(p.id)) touched.set(p.id, { p, from: { qty: parseInt(p.qty) || 0, loose: parseInt(p.loose) || 0, b: btSnapOf(p) } });
             if (l.unit === 'part' && hasRetail(p)) {
                 const tot = totalParts(p) + l.n, sc = subCountOf(p);
                 p.qty = Math.floor(tot / sc); p.loose = tot % sc;
@@ -715,8 +715,8 @@ async function cancelInvoice(target) {
         });
         const _cop = { key: b.id + ':cancel', kind: 'cancel', inv: b.id, no: b.no };
         const ok = await saveProductsDelta([...touched.values()].map(e => ({ p: e.p, dq: (parseInt(e.p.qty) || 0) - e.from.qty, dl: (parseInt(e.p.loose) || 0) - e.from.loose })), _cop);
-        if (!ok) { touched.forEach(e => { e.p.qty = e.from.qty; e.p.loose = e.from.loose; delete e.p._badd; }); renderAll(); return; }
-        if (_cop.already) { touched.forEach(e => { delete e.p._badd; }); renderAll(); Swal.fire({ icon: 'info', title: 'أُرجعت كميات هذه الفاتورة مسبقاً', text: 'لن تتكرر الكميات في المخزن.', confirmButtonColor: '#0f1c38' }); }
+        if (!ok) { touched.forEach(e => { e.p.qty = e.from.qty; e.p.loose = e.from.loose; delete e.p._badd; btBack(e.p, e.from.b); }); renderAll(); return; }
+        if (_cop.already) { touched.forEach(e => { delete e.p._badd; btBack(e.p, e.from.b); }); renderAll(); Swal.fire({ icon: 'info', title: 'أُرجعت كميات هذه الفاتورة مسبقاً', text: 'لن تتكرر الكميات في المخزن.', confirmButtonColor: '#0f1c38' }); }
         else touched.forEach(e => logAction('qty', e.p, [{ f: 'الكمية (إلغاء فاتورة ' + b.no + ')', from: stockTxt(e.p, e.from), to: stockTxt(e.p, { qty: parseInt(e.p.qty) || 0, loose: parseInt(e.p.loose) || 0 }) }]));
         renderAll();
     }

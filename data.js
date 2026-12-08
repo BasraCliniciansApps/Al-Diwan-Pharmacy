@@ -2615,7 +2615,7 @@ function getBatches(p, o) {
     let list = [];
     if (p.bt && typeof p.bt === 'object') {
         const um = {}; Object.keys(p.bt).forEach(k => { const b = p.bt[k] || {}; um[k] = unitsOf(b.q, b.l); });
-        if (Array.isArray(p._badd)) p._badd.forEach(h => { const k = btKey(h.e); um[k] = Math.max(0, (um[k] || 0) + (parseInt(h.q) || 0) * sc + (sc > 1 ? (parseInt(h.l) || 0) : (parseInt(h.l) || 0) * 0)); });   // تلميحات معلّقة (وارد/فاتورة) بالوحدات
+        if (Array.isArray(p._badd)) p._badd.forEach(h => { const k = btKey(h.e, h.pr); um[k] = Math.max(0, (um[k] || 0) + (parseInt(h.q) || 0) * sc + (sc > 1 ? (parseInt(h.l) || 0) : (parseInt(h.l) || 0) * 0)); });   // تلميحات معلّقة (وارد/فاتورة) بالوحدات
         Object.keys(um).forEach(k => { if (um[k] > 0) list.push({ e: btDate(k), u: um[k], pr: btPr(k, p.bt[k]) }); });
     } else {
         const ds = getProductExpiryDates(p);
@@ -2637,6 +2637,9 @@ function btApply(p, arr) {   // يضبط p.bt ويشتق منه تواريخ ا�
     p.expiryDates = ds; p.expiryDate = ds[0] || '';
 }
 function btFmt(b, p) { const sc = btSc(p); return (b.q ? b.q + ' علبة' : '') + (b.q && b.l ? ' + ' : '') + (b.l ? b.l + ' ' + (p.subType || 'جزء') : '') || '0'; }
+// لقطة الدفعات والتواريخ قبل الحفظ، وعكسها عند فشل الحفظ (حتى لا يبقى مجموع الدفعات مخالفاً لكمية المادة)
+function btSnapOf(p) { return { bt: p.bt ? JSON.parse(JSON.stringify(p.bt)) : p.bt, ed: Array.isArray(p.expiryDates) ? p.expiryDates.slice() : p.expiryDates, ex: p.expiryDate }; }
+function btBack(p, s) { if (!p || !s) return; if (s.bt === undefined) delete p.bt; else p.bt = s.bt; p.expiryDates = s.ed; p.expiryDate = s.ex; }
 // تجهيز إدخال الحفظ: يحدّث دفعات المادة حسب تغيّر الكمية، ويحمل تلميحات الوارد p._badd = [{e, q, l}] (قد تكون سالبة)
 function btPrepare(e) {
     const p = e.p, cur = stockMap[String(p.id)] || {};

@@ -79,7 +79,7 @@ function spOpen(pid, opts) {
     if (sp.edit) {
         const mine = own.filter(it => (it.unit === 'part' ? 'part' : 'pack') === unit);
         sp.qty = mine.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0) || 1;
-        sp.price = mine[0] ? mine[0].price : '';
+        { const base = mine.find(it => !(it.bpr > 0)); sp.price = base ? base.price : (unit === 'part' ? subPriceOf(p) : (p.price || '')); }   // سعر الدفعة الخاص لا يصير سعراً افتراضياً لباقي الصفوف
         const sim = spSim(p, unit, true); sp.sim = sim.bat.map(b => ({ ...b }));
         sp.rows = mine.map(it => ({ e: it.exp || '', pr: it.bpr || 0, n: parseFloat(it.qty) || 0 }));
         const cov = sp.rows.reduce((s, r) => s + r.n, 0);
@@ -109,6 +109,15 @@ const spFind = (list, e, pr) => (list || []).find(x => spKey(x.e, x.pr) === spKe
 function spRowPrice(p, r, unit) {
     if (r.pr > 0) return unit === 'part' ? (subPriceCalc(r.pr, btSc(p)) || 0) : r.pr;
     return parseFloat(sp.price) || 0;
+}
+// حقل السعر: إذا كانت كل الدفعات المختارة ذات سعر خاص فالمحاسبة بسعر الدفعة، فيُعرض هذا السعر نفسه (للقراءة) بدل سعر المادة
+function spPriceField(p) {
+    const act = (sp.rows || []).filter(r => r.n > 0 && !billExpired(r.e));
+    if (act.length && !(sp.short > 0) && act.every(r => r.pr > 0)) {
+        const ps = [...new Set(act.map(r => spRowPrice(p, r, sp.unit)))];
+        return `<input class="sp-price" type="text" inputmode="decimal" readonly value="${ps.length === 1 ? escapeHtml(String(ps[0])) : ''}" placeholder="حسب الدفعة">`;
+    }
+    return `<input class="sp-price" type="number" inputmode="decimal" min="0" value="${escapeHtml(String(sp.price))}" oninput="spPrice(this.value)">`;
 }
 function spUnitSwitch(u) { if (!sp || sp.unit === u) return; const p = products.find(x => x.id === sp.pid); sp.unit = u; sp.price = u === 'part' ? subPriceOf(p) : (p.price || ''); sp.qty = 1; spAutoRows(); spRender(); }
 function spQty(d) { if (!sp) return; sp.qty = Math.max(1, (sp.qty || 0) + d); spAutoRows(); spRender(); }
@@ -170,7 +179,7 @@ function spRender() {
         ${sp.short ? `<div class="sp-alert">⚠️ المطلوب أكبر من المتاح بـ ${sp.short} — تُضاف كمية بلا دفعة.</div>` : ''}
         ${expiredHave.length ? `<div class="sp-alert">⛔ دفعات منتهية لا تُباع: ${expiredHave.map(b => escapeHtml(b.e)).join('، ')}</div>` : ''}
         <button type="button" class="sp-add" onclick="spRowAdd()">＋ دفعة أخرى</button>
-        <div class="sp-line"><span>سعر ${escapeHtml(unitName)}</span><input class="sp-price" type="number" inputmode="decimal" min="0" value="${escapeHtml(String(sp.price))}" oninput="spPrice(this.value)"></div>
+        <div class="sp-line"><span>سعر ${escapeHtml(unitName)}</span>${spPriceField(p)}</div>
         <div class="sp-sum"><span>المجموع</span><b id="spTot"></b></div>
         <div class="sp-act"><button type="button" class="sp-go" onclick="spCommit(false)">${sp.edit ? 'حفظ التعديل' : 'إضافة للفاتورة'}</button>${sp.edit ? '' : '<button type="button" class="sp-go next" onclick="spCommit(true)">إضافة ومسح التالي</button>'}</div>`;
     spTotalRefresh();
