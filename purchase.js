@@ -19,6 +19,42 @@ function puBatchMap(l) {   // توزيع كمية السطر على تواريخ
     xb.forEach(b => { m[b.expiry || ''] = (m[b.expiry || ''] || 0) + (parseInt(b.q) || 0); });
     return m;
 }
+// ---- مراجعة السعر عند الوارد: سعر مادة تغيّر وعندها مخزون قديم → إبقاء القديم بسعره (يُختم على دفعاته) أو استبداله بالجديد ----
+function puNewPriceOf(it, p, gift) {   // سعر البيع الذي سيُطبَّق على المادة من هذا السطر (0 = لا تغيير)
+    const ecost = gift ? puNum(it.cost) : puEffCost(it);
+    if (gift) return puNum(it.pprice) > 0 ? puNum(it.pprice) : 0;
+    const pm = puPM(it);
+    if (pm === 'percent') return ecost > 0 ? (markupCalc(ecost, puNum(puMk(it))) || 0) : 0;
+    if (pm === 'syndicate') return ecost > 0 ? (syndPrice(ecost) || 0) : 0;
+    return puNum(it.pprice) > 0 ? puNum(it.pprice) : 0;
+}
+function puStampOld(p, price) {   // يختم سعر المادة الحالي على كل دفعاتها غير المسعّرة (الكميات والتواريخ لا تتغير)
+    if (!(price > 0)) return false;
+    const arr = getBatches(p); if (!arr.length || arr.some(b => b.legacy)) return false;
+    if (!arr.some(b => !(b.pr > 0))) return false;
+    const keep = btDateRows(btDateOnly(p)).filter(x => !arr.some(a => a.e === x.e));
+    btApply(p, arr.map(b => b.pr > 0 ? b : { ...b, pr: Math.round(price) }).concat(keep));
+    return true;
+}
+async function puPriceReview(items, gift, upd) {   // يرجع Map(pid → 'keep'|'replace') أو null إذا ألغى الصيدلي
+    const dec = new Map();
+    if (!upd || !qkCfg().prrev) return dec;
+    const cand = [];
+    items.forEach(it => {
+        const p = products.find(x => x.id === it.pid); if (!p || setupSkip(p) || cand.some(c => c.p.id === p.id)) return;
+        const oldP = Number(p.price) || 0, newP = puNewPriceOf(it, p, gift);
+        if (!(oldP > 0) || !(newP > 0) || Math.round(oldP) === Math.round(newP)) return;
+        if (!((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0)) return;
+        const arr = getBatches(p); if (!arr.length || arr.some(b => b.legacy) || !arr.some(b => !(b.pr > 0))) return;
+        cand.push({ p, oldP, newP });
+    });
+    if (!cand.length) return dec;
+    cand.forEach(c => dec.set(c.p.id, 'keep'));
+    const rows = cand.map(c => `<div class="pr-row" data-pid="${escapeHtml(String(c.p.id))}"><b class="pr-nm">${escapeHtml(dispName(c.p))}</b><small class="pr-in">${escapeHtml(btFmt({ q: parseInt(c.p.qty) || 0, l: parseInt(c.p.loose) || 0 }, c.p))} قديمة • ${fmtNum(c.oldP)} ← ${fmtNum(c.newP)}</small><div class="pr-seg"><button type="button" class="on" data-m="keep">إبقاء القديم</button><button type="button" data-m="replace">استبدال بالجديد</button></div></div>`).join('');
+    const r = await Swal.fire({ icon: 'question', title: 'مراجعة أسعار الوارد', html: `<div class="pr-help"><div>إبقاء: القديم بسعره والوارد بالجديد</div><div>استبدال: كل المخزون بالسعر الجديد</div></div><div class="pr-list">${rows}</div>`, showCancelButton: true, confirmButtonText: 'اعتماد', cancelButtonText: 'رجوع', allowOutsideClick: false,
+        didOpen: el => { el.querySelectorAll('.pr-row').forEach(row => row.querySelectorAll('.pr-seg button').forEach(b => b.addEventListener('click', () => { row.querySelectorAll('.pr-seg button').forEach(x => x.classList.toggle('on', x === b)); const pid = cand.find(c => String(c.p.id) === row.dataset.pid); if (pid) dec.set(pid.p.id, b.dataset.m); }))); } });
+    return r.isConfirmed ? dec : null;
+}
 function puBatchHint(p, newL, oldL) {   // الفرق بين السطر الجديد والقديم يُرسل كتلميح لدفعات المادة
     const a = puBatchMap(newL), b = puBatchMap(oldL), out = [];
     new Set([...Object.keys(a), ...Object.keys(b)]).forEach(e => { const d = (a[e] || 0) - (b[e] || 0); if (d) out.push({ e, q: d }); });
@@ -501,6 +537,8 @@ async function puSave0() {
     if (typeof lgGuardClosed === 'function' && !(await lgGuardClosed([pu.date, editing && editing.date].filter(Boolean).map(d => puMonthOf({ date: d, useEntry: pu.useEntry, createdTs: editing && editing.createdTs }))))) return;
     const total = items.reduce((s, it) => s + puNum(it.qty) * puNum(it.cost), 0), ret = puNum(pu.returnAmt);
     if (ret > total) return warn('مبلغ الاسترجاع أكبر من مجموع الفاتورة');
+    const prDec = editing ? new Map() : await puPriceReview(items, gift, pu.updStock !== false);   // التعديل لا يُسأل: السعر المُطبَّق سابقاً يبقى
+    if (prDec === null) return;
     const oldLines = editing ? (editing.items || []) : [];
     const oldBy = new Map(oldLines.map(l => [l.pid, l])), upd = pu.updStock !== false;
     const snaps = new Map(), lines = [];
@@ -526,6 +564,8 @@ async function puSave0() {
         const applied = old ? old.applied !== false : (upd && !setupSkip(p));   // السطر القديم يبقى على حاله؛ الجديد لا يحدّث مادة غير مجرودة (وضع التأسيس)
         if (!applied && !old) line.setupSkip = !!(upd && setupSkip(p));
         line.applied = applied;
+        const prevPriceTop = Number(p.price) || 0, dec1 = applied ? prDec.get(p.id) : null;
+        if (dec1 === 'keep') puStampOld(p, prevPriceTop);
         if (old && old.covered && !applied) line.covered = true;
         if (old && old.setupSkip && !applied) line.setupSkip = true;   // لا تضيع علامة «مؤجَّل» عند تعديل الفاتورة
         if (xb.length) line.xb = xb;
@@ -534,6 +574,7 @@ async function puSave0() {
         if (gift) { if (puNum(it.pprice) > 0) { p.markupPct = null; p.pricing = 'manual'; p.price = puNum(it.pprice); } }   // البونص بلا كلفة: السعر الجديد فقط إن كتبته، وإلا يبقى سعر المادة الحالي
         else { const pm = puPM(it); if (pm === 'percent') { const mk = puNum(puMk(it)); p.pricing = 'percent'; p.markupPct = mk; if (ecost > 0) p.price = markupCalc(ecost, mk); } else if (pm === 'syndicate') { p.markupPct = null; p.pricing = 'syndicate'; if (ecost > 0) p.price = syndPrice(ecost); } else { p.markupPct = null; p.pricing = pm === 'free' ? 'free' : 'manual'; if (puNum(it.pprice) > 0) p.price = puNum(it.pprice); } }
         line.salePrice = Number(p.price) || 0;   // سعر البيع وقت الوارد (للرجوع إليه)
+        { const pp = old && old.prevPrice > 0 ? old.prevPrice : prevPriceTop; if (applied && pp > 0 && pp !== line.salePrice) line.prevPrice = pp; if (dec1) line.prDec = dec1; }
         if (!applied) {   // مادة غير مجرودة / «لا تحدّث المخزن»: الكمية ما تتغير لكن قيمة البونص تنحسب
             line.bonusSale = isBc ? 0 : bn * (Number(p.price) || 0);
             if (line.setupSkip) {   // التأسيس يؤجّل الكمية فقط؛ تاريخ الانتهاء حقيقي فيُضاف للمادة دائماً (ويُتتبَّع ليُزال عند التعديل أو الإلغاء)
@@ -711,12 +752,13 @@ async function puCancel(id) {
     const touched = [], csnaps = new Map();
     (r.items || []).forEach(l => {
         const p = products.find(x => x.id === l.pid); if (!p) return;
-        if (!csnaps.has(p.id)) csnaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase, badd: (p._badd || []).slice(), b: btSnapOf(p) });
+        if (!csnaps.has(p.id)) csnaps.set(p.id, { qty: p.qty, loose: p.loose, costPrice: p.costPrice, price: p.price, subPrice: p.subPrice, expiryDates: p.expiryDates, expiryDate: p.expiryDate, lastPurchase: p.lastPurchase, badd: (p._badd || []).slice(), b: btSnapOf(p) });
         p.qty = Math.max((parseInt(p.qty) || 0) - puLQ(l), 0);
         puBatchHint(p, null, l);
         if (l.applied !== false && l.cost > 0 && puNum(p.costPrice) === l.cost) p.costPrice = l.prevCost || 0;
         if ((l.applied !== false || l.expOnly) && l.expAdded && l.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== l.expiry); p.expiryDate = p.expiryDates[0] || ''; }
         if ((l.applied !== false || l.expOnly) && l.expAddedX && l.expAddedX.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !l.expAddedX.includes(e)); p.expiryDate = p.expiryDates[0] || ''; }
+        if (l.applied !== false && l.prevPrice > 0 && Number(p.price) === Number(l.salePrice)) { p.price = l.prevPrice; if (hasRetail(p) && !puSubManual(p) && subCountOf(p) > 1) p.subPrice = subPriceCalc(p.price, subCountOf(p)); }   // إلغاء الوارد يرجع السعر السابق إن لم يتغير بعده
         touched.push(p);
     });
     r.cancelled = true;   // مؤقتاً لإعادة حساب «آخر وارد» دون هذه الفاتورة
@@ -725,7 +767,7 @@ async function puCancel(id) {
     if (touched.length) {   // مفتاح عملية ثابت: إلغاء الوارد نفسه من جهازين لا يُنقص المخزن مرتين
         const _cop = { key: 'pu:' + r.id + ':cancel', kind: 'pucancel', inv: r.id, no: r.no };
         const okc = await saveProductsDelta([...new Set(touched)].map(p => deltaFromSnap(p, csnaps.get(p.id))), _cop);
-        if (!okc) { [...new Set(touched)].forEach(p => { const sn = csnaps.get(p.id); p.qty = sn.qty; p.loose = sn.loose; p.costPrice = sn.costPrice; p.expiryDates = sn.expiryDates; p.expiryDate = sn.expiryDate; p.lastPurchase = sn.lastPurchase; p._badd = sn.badd; btBack(p, sn.b); }); renderAll(); return; }
+        if (!okc) { [...new Set(touched)].forEach(p => { const sn = csnaps.get(p.id); p.qty = sn.qty; p.loose = sn.loose; p.costPrice = sn.costPrice; p.price = sn.price; p.subPrice = sn.subPrice; p.expiryDates = sn.expiryDates; p.expiryDate = sn.expiryDate; p.lastPurchase = sn.lastPurchase; p._badd = sn.badd; btBack(p, sn.b); }); renderAll(); return; }
     }
     r.cancelled = true; r.cancelledAt = todayLocalISO();
     await puSaveRecord(r); renderAll(); puRefreshCurrent();

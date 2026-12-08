@@ -5863,3 +5863,13 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 #fmAlt { gap: 6px; }
 #fmAlt button { flex: 1 1 auto; min-width: max-content; padding: 0 8px; font-size: var(--ds-fs-sm); }
 @media (max-width: 380px) { #fmAlt { gap: 4px; } #fmAlt button { padding: 0 4px; font-size: var(--ds-fs-xs); } }
+
+.pr-help { display: grid; gap: 2px; margin-bottom: 8px; color: var(--ds-text-mute); font-size: var(--ds-fs-sm); text-align: right; }
+.pr-help > div { white-space: nowrap; }
+.pr-list { display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; overflow-x: hidden; text-align: right; }
+.pr-row { display: grid; gap: 4px; padding: 8px 10px; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); }
+.pr-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ds-fs-sm); }
+.pr-in { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); white-space: nowrap; }
+.pr-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pr-seg button { min-height: var(--ds-tap); padding: 0 6px; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font: inherit; font-size: var(--ds-fs-sm); font-weight: 800; white-space: nowrap; cursor: pointer; }
+.pr-seg button.on { background: var(--ds-navy); color: var(--ds-surface); border-color: var(--ds-navy); }

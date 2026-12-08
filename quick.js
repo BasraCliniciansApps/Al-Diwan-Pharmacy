@@ -4,8 +4,8 @@
 // ما يغيّر شي اخترته أنت يدوياً، ويطبّق على الأصناف الجديدة (القسم/الشركة/المادة)، والشكل يطبَّق حتى عند التعديل إذا ما اخترته.
 // =====================================================================
 const QK_LS = 'diwanQuick';
-const QK_DEF = { form: true, dept: true, like: true };
-const QK_LABELS = { form: ['الشكل الدوائي تلقائياً', 'من الاسم والعبوة، مثل Tablet أو Gummies'], dept: ['القسم والتصنيف تلقائياً', 'يقترحهم من اسم الدواء (للصنف الجديد)'], like: ['تعبئة الشركة والمادة الفعالة', 'من مادة مشابهة موجودة عندك (للصنف الجديد)'] };
+const QK_DEF = { form: true, dept: true, like: true, prrev: true };
+const QK_LABELS = { form: ['الشكل الدوائي تلقائياً', 'من الاسم والعبوة، مثل Tablet أو Gummies'], dept: ['القسم والتصنيف تلقائياً', 'يقترحهم من اسم الدواء (للصنف الجديد)'], like: ['تعبئة الشركة والمادة الفعالة', 'من مادة مشابهة موجودة عندك (للصنف الجديد)'], prrev: ['مراجعة السعر عند الوارد', 'إذا تغيّر سعر مادة لها مخزون قديم يُسأل: يبقى القديم بسعره أم يُستبدل'] };
 function qkCfg() { let c = {}; try { c = JSON.parse(localStorage.getItem(QK_LS)) || {}; } catch (e) { c = {}; } return Object.assign({}, QK_DEF, c); }
 function qkSet(k, v) { const c = qkCfg(); c[k] = !!v; try { localStorage.setItem(QK_LS, JSON.stringify(c)); } catch (e) { /* تجاهل */ } qkHint(); }
 const qkUser = { form: false, dept: false, brand: false, active: false };
