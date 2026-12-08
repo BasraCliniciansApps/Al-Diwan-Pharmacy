@@ -5884,3 +5884,14 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .nd-gl { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); font-size: var(--ds-fs-sm); }
 .nd-gl b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nd-gl span { flex: none; color: var(--ds-text-mute); white-space: nowrap; }
+.hl-v { display: grid; gap: 4px; text-align: center; padding: 14px 10px; margin-bottom: 8px; border-radius: var(--ds-r-lg, 14px); border: 1px solid var(--ds-border-control); }
+.hl-v b { font-size: var(--ds-fs-lg, 1.1rem); } .hl-v span { font-size: var(--ds-fs-sm); }
+.hl-v.hl-g, .hl-c.hl-g { background: var(--ds-success-soft); border-color: var(--ds-success-line); color: var(--ds-success-on-soft); }
+.hl-v.hl-y, .hl-c.hl-y { background: var(--ds-warning-soft); border-color: var(--ds-warning-line); color: var(--ds-warning-on-soft); }
+.hl-v.hl-r, .hl-c.hl-r { background: var(--ds-danger-soft); border-color: var(--ds-danger-line); color: var(--ds-danger-on-soft); }
+.hl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.hl-c { display: grid; gap: 3px; text-align: center; padding: 10px 6px; border: 1px solid var(--ds-border-control); border-radius: var(--ds-r-lg, 14px); background: var(--ds-surface); min-width: 0; }
+.hl-c span, .hl-c small { font-size: var(--ds-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hl-c b { font-size: var(--ds-fs-md, 1rem); white-space: nowrap; } .hl-c i { font-style: normal; font-weight: 800; font-size: var(--ds-fs-xs); }
+.hl-d { display: grid; gap: 3px; padding: 10px 12px; margin-bottom: 6px; border: 1px solid var(--ds-warning-line); border-radius: var(--ds-r-md); background: var(--ds-warning-soft); color: var(--ds-warning-on-soft); }
+.hl-d.hl-ok { border-color: var(--ds-success-line); background: var(--ds-success-soft); color: var(--ds-success-on-soft); }
+.hl-d span { font-size: var(--ds-fs-sm); line-height: 1.6; }

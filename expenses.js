@@ -4,7 +4,9 @@
 // المصروفات في Firestore: pharmacy_expenses (للمدير فقط)، مع نسخة محلية.
 // ============================================================================
 const EX_LS = 'diwanExpenses', EX_CATS_LS = 'diwanExpCats';
-const EX_DEF_CATS = ['إيجار', 'رواتب', 'كهرباء وماء', 'نقل وتوصيل', 'صيانة', 'مستلزمات', 'أخرى'];
+const EX_OWN = 'سحوبات المالك', EX_FIXED = ['إيجار', 'رواتب', 'كهرباء وماء'];   // السحوبات ليست مصروف تشغيل، والثابت مقابل المتغير يُحدَّد افتراضياً من التصنيف
+const EX_DEF_CATS = ['إيجار', 'رواتب', 'كهرباء وماء', 'نقل وتوصيل', 'صيانة', 'مستلزمات', 'أخرى', EX_OWN];
+const exTypeOf = e => e.cat === EX_OWN ? 'own' : (e.type === 'fixed' || e.type === 'var' ? e.type : (EX_FIXED.includes(e.cat) ? 'fixed' : 'var'));
 let exAll = [], exTab = 'rep', exMode = 'month', exVal = '', exOpenFlag = false, exBusy = false;
 
 const exNum = v => parseFloat(String(v || '').replace(/[,،\s]/g, '')) || 0;
@@ -73,19 +75,21 @@ async function invEnsureSince(fromISO) {   // تحميل الفواتير من �
     salesCacheWrite(billAll, fromISO);
 }
 function exCalc(r) {
-    let sales = 0, cost = 0, costRev = 0, noCost = 0, n = 0; const days = new Map();
+    let sales = 0, cost = 0, costRev = 0, allRev = 0, noCost = 0, n = 0; const days = new Map();
     (billAll || []).filter(b => b && b.issued && !b.cancelled && exInRange(b.date, r)).forEach(b => {
         n++; const sub = (b.items || []).reduce((s, it) => s + (parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0), 0), t = invTotalOf(b);
         sales += t; const d = days.get(b.date) || { sales: 0, profit: 0, exp: 0 }; d.sales += t;
         (b.items || []).forEach(it => {
+            allRev += (parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0) * (sub > 0 ? t / sub : 1);
             if (it.cost > 0) { const q = parseFloat(it.qty) || 0, rev = q * (parseFloat(it.price) || 0) * (sub > 0 ? t / sub : 1); cost += it.cost * q; costRev += rev; d.profit += rev - it.cost * q; } else noCost++;
         });
         days.set(b.date, d);
     });
     const exps = exAll.filter(e => !e.del && exInRange(e.date, r)); let expTot = 0; const cats = new Map();
-    exps.forEach(e => { const a = Number(e.amount) || 0; expTot += a; cats.set(e.cat || 'أخرى', (cats.get(e.cat || 'أخرى') || 0) + a); const d = days.get(e.date) || { sales: 0, profit: 0, exp: 0 }; d.exp += a; days.set(e.date, d); });
+    let own = 0, fixed = 0, variable = 0;
+    exps.forEach(e => { const a = Number(e.amount) || 0, ty = exTypeOf(e); if (ty === 'own') { own += a; return; } if (ty === 'fixed') fixed += a; else variable += a; expTot += a; cats.set(e.cat || 'أخرى', (cats.get(e.cat || 'أخرى') || 0) + a); const d = days.get(e.date) || { sales: 0, profit: 0, exp: 0 }; d.exp += a; days.set(e.date, d); });
     const gross = costRev - cost;
-    return { n, sales, cost, gross, noCost, expTot, net: gross - expTot, cats: [...cats.entries()].sort((a, b) => b[1] - a[1]), days: [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])), exps };
+    return { n, sales, cost, costRev, allRev, cover: allRev > 0 ? costRev / allRev : 1, own, fixed, variable, gross, noCost, expTot, net: gross - expTot, cats: [...cats.entries()].sort((a, b) => b[1] - a[1]), days: [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])), exps };
 }
 
 // ---------- الواجهة ----------
@@ -131,7 +135,7 @@ function exPeriodHtml() {
 }
 function exRender() {
     const r = exRange(), c = exCalc(r);
-    const tabs = `<div class="cu-seg"><button type="button" class="${exTab === 'dash' ? 'on' : ''}" onclick="exTab='dash';exRefresh()">المبيعات</button><button type="button" class="${exTab === 'rep' ? 'on' : ''}" onclick="exTab='rep';exRefresh()">صافي الربح</button><button type="button" class="${exTab === 'list' ? 'on' : ''}" onclick="exTab='list';exRender()">المصروفات</button></div>`;
+    const tabs = `<div class="cu-seg"><button type="button" class="${exTab === 'dash' ? 'on' : ''}" onclick="exTab='dash';exRefresh()">المبيعات</button><button type="button" class="${exTab === 'rep' ? 'on' : ''}" onclick="exTab='rep';exRefresh()">صافي الربح</button><button type="button" class="${exTab === 'health' ? 'on' : ''}" onclick="exTab='health';exRefresh()">الصحة المالية</button><button type="button" class="${exTab === 'list' ? 'on' : ''}" onclick="exTab='list';exRender()">المصروفات</button></div>`;
     let body;
     if (exTab === 'need' || exTab === 'need2' || exTab === 'xf') {
         const sub = `<div class="ndw-tabs"><button type="button" class="${exTab === 'need' ? 'on' : ''}" onclick="exTab='need';exRefresh()">من المبيعات</button><button type="button" class="${exTab === 'need2' ? 'on' : ''}" onclick="exTab='need2';exRefresh()">من الوارد</button><button type="button" class="${exTab === 'xf' ? 'on' : ''}" onclick="exTab='xf';exRefresh()">مناقلة مقترحة</button></div>`;
@@ -140,14 +144,16 @@ function exRender() {
     if (exTab === 'dash') {
         document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>📊 لوحة المبيعات</b></div><div class="cn-body">${tabs}${sdHtml()}</div>`; return;
     }
-    if (exTab === 'rep') {
+    if (exTab === 'health') body = exHealthHtml(c, r);
+    else if (exTab === 'rep') {
         const mx = Math.max(1, ...c.cats.map(x => x[1]));
         body = `<div class="ex-cards">
             <div><span>المبيعات (${c.n} فاتورة)</span><b>${fmtNum(c.sales)}</b></div>
             <div><span>كلفة البضاعة</span><b>${fmtNum(c.cost)}</b></div>
             <div><span>الربح الإجمالي</span><b>${fmtNum(c.gross)}</b></div>
             <div><span>المصروفات</span><b>${fmtNum(c.expTot)}</b></div>
-            <div class="ex-net ${c.net >= 0 ? 'pos' : 'neg'}"><span>صافي الربح</span><b>${fmtNum(c.net)}</b></div></div>
+            <div class="ex-net ${c.net >= 0 ? 'pos' : 'neg'}"><span>صافي الربح</span><b>${fmtNum(c.net)}</b></div>${c.own ? `<div><span>سحوبات المالك (خارج الربح)</span><b>${fmtNum(c.own)}</b></div>` : ''}</div>
+            ${c.cover < 0.95 ? `<div class="bill-set-hint">كلفة ${fmtNum(Math.round(c.cover * 100))}% فقط من المبيعات معروفة، فالربح الظاهر أقل من الفعلي على الأرجح.</div>` : ''}
             ${c.noCost ? `<div class="bill-set-hint">الربح الإجمالي محسوب من المواد التي لها سعر شراء فقط (${c.noCost} سطر بلا سعر شراء).</div>` : ''}
             ${c.cats.length ? `<div class="cu-h">المصروفات حسب التصنيف</div>` + c.cats.map(([k, v]) => `<div class="rep-bar"><span>${escapeHtml(k)}</span><i style="width:${Math.max(4, Math.round(v / mx * 100))}%"></i><b>${fmtNum(v)}</b></div>`).join('') : ''}
             ${exMode !== 'day' && c.days.length ? `<div class="cu-h">تفصيل الأيام</div><div class="ex-days"><div class="ex-dh"><span>اليوم</span><span>المبيعات</span><span>الربح</span><span>المصروف</span></div>${c.days.map(([d, v]) => `<div><span>${escapeHtml(fmtDateDMY(d))}</span><span>${fmtNum(v.sales)}</span><span>${fmtNum(v.profit)}</span><span>${v.exp ? fmtNum(v.exp) : ''}</span></div>`).join('')}</div>` : ''}
@@ -162,6 +168,59 @@ function exRender() {
         <div class="cn-body">${tabs}${exPeriodHtml()}${body}</div>`;
 }
 
+// ---------- الصحة المالية: مؤشرات مرورية وتشخيص تلقائي ----------
+function exDaysIn(r) {
+    const t = todayLocalISO(), f = new Date(r.from + 'T00:00:00'), e = new Date((r.to > t ? t : r.to) + 'T00:00:00');
+    return Math.max(1, Math.round((e - f) / 864e5) + 1);
+}
+function exExpiredStock() {   // كلفة المواد المنتهية الصلاحية الموجودة بالمخزن الآن (تقدير من الدفعات)
+    let v = 0; try { products.forEach(p => { if (p.arch) return; getBatches(p).forEach(b => { if (b.e && expiryDaysOf(b.e) <= 0) v += (parseInt(b.q) || 0) * (parseFloat(p.costPrice) || 0); }); }); } catch (e) { /* تجاهل */ }
+    return v;
+}
+function exReceivables() {   // الآجل على الزبائن وما تجاوز 60 يوماً
+    let tot = 0, old = 0; const t = todayLocalISO();
+    try { (billAll || []).filter(b => b && b.issued && !b.cancelled).forEach(b => { const rm = invRemaining(b); if (rm > 0) { tot += rm; if (ndAgoD(b.date, t) > 60) old += rm; } }); } catch (e) { /* تجاهل */ }
+    return { tot, old };
+}
+const ndAgoD = (d, t) => Math.round((new Date(t + 'T00:00:00') - new Date(String(d) + 'T00:00:00')) / 864e5);
+const exLight = (v, g, y, hi) => hi ? (v <= g ? 'g' : v <= y ? 'y' : 'r') : (v >= g ? 'g' : v >= y ? 'y' : 'r');   // hi: القيمة الأقل أفضل
+function exHealth(c, r) {
+    const days = exDaysIn(r), sales = c.sales, stock = typeof lgStockCostValue === 'function' ? lgStockCostValue() : 0, rc = exReceivables(), exp = exExpiredStock();
+    const gm = c.costRev > 0 ? c.gross / c.costRev : null, nm = sales > 0 ? c.net / sales : null, fx = sales > 0 ? c.fixed / sales : null;
+    const daily = c.cost > 0 ? c.cost / days : 0, doi = daily > 0 ? stock / daily : null, dso = sales > 0 ? rc.tot / (sales / days) : null;
+    const varR = sales > 0 ? c.variable / sales : 0, contrib = gm === null ? null : gm - varR;
+    const be = contrib !== null && contrib > 0 ? c.fixed / contrib : null;
+    const m = [];
+    m.push({ k: 'صافي الربح', v: fmtNum(Math.round(c.net)), s: nm === null ? '' : (Math.round(nm * 1000) / 10) + '% من المبيعات', l: nm === null ? 'n' : (nm >= 0.08 ? 'g' : nm >= 0 ? 'y' : 'r') });
+    m.push({ k: 'هامش الربح الإجمالي', v: gm === null ? '—' : (Math.round(gm * 1000) / 10) + '%', s: 'المعتاد للصيدليات 15–25%', l: gm === null ? 'n' : exLight(gm, 0.2, 0.12) });
+    m.push({ k: 'المصروفات الثابتة', v: fx === null ? '—' : (Math.round(fx * 1000) / 10) + '%', s: 'من المبيعات', l: fx === null ? 'n' : exLight(fx, 0.12, 0.18, true) });
+    m.push({ k: 'دوران المخزون', v: doi === null ? '—' : fmtNum(Math.round(doi)) + ' يوماً', s: 'قيمة المخزون ÷ كلفة البيع اليومية', l: doi === null ? 'n' : exLight(doi, 90, 150, true) });
+    m.push({ k: 'الآجل على الزبائن', v: dso === null ? fmtNum(rc.tot) : fmtNum(Math.round(dso)) + ' يوماً', s: fmtNum(Math.round(rc.tot)) + ' د.ع' + (rc.old ? ' • أقدم من 60 يوماً: ' + fmtNum(Math.round(rc.old)) : ''), l: dso === null ? 'n' : exLight(dso, 15, 30, true) });
+    m.push({ k: 'موثوقية الأرقام', v: Math.round(c.cover * 100) + '%', s: 'نسبة المبيعات المعروفة الكلفة', l: exLight(c.cover, 0.95, 0.8) });
+    const dx = [];   // التشخيص: الأسباب مرتبة بالأهمية
+    if (c.cover < 0.8) dx.push(['الأرقام غير مكتملة', 'كلفة أكثر من ' + Math.round((1 - c.cover) * 100) + '% من المبيعات غير معروفة، فقد يكون الربح الحقيقي أعلى. أكمل أسعار الشراء قبل الحكم.']);
+    if (c.net < 0 || (nm !== null && nm < 0.03)) {
+        if (gm !== null && gm < 0.12) dx.push(['هامش الربح منخفض', 'راجع أسعار البيع مقابل آخر كلفة، والخصومات، والمواد المباعة بهامش ضعيف.']);
+        if (fx !== null && fx > 0.18) dx.push(['المصروفات الثابتة مرتفعة', 'تبلغ ' + Math.round(fx * 100) + '% من المبيعات؛ راجع الإيجار والرواتب أو ارفع حجم المبيعات.']);
+        if (be !== null && sales < be) dx.push(['المبيعات دون نقطة التعادل', 'تحتاج مبيعات بنحو ' + fmtNum(Math.round(be)) + ' د.ع في هذه الفترة، والمحقق ' + fmtNum(Math.round(sales)) + '.']);
+        else if (be === null && c.fixed > 0) dx.push(['لا يمكن بلوغ التعادل', 'الهامش بعد المصروفات المتغيرة لا يغطي شيئاً من الثابتة؛ المشكلة في التسعير أو المصروفات المتغيرة.']);
+    }
+    if (doi !== null && doi > 150) dx.push(['مخزون راكد يحجز رأس المال', 'يغطي المخزون ' + fmtNum(Math.round(doi)) + ' يوماً من البيع؛ قلّل الشراء للمواد البطيئة وصرّف الراكد بعروض.']);
+    if (dso !== null && dso > 30) dx.push(['الآجل يحجز السيولة', 'يعادل الآجل ' + fmtNum(Math.round(dso)) + ' يوماً من المبيعات؛ تابع التحصيل وحدّد سقفاً للدين.']);
+    if (stock > 0 && exp / stock > 0.01) dx.push(['بضاعة منتهية في المخزن', 'كلفتها ' + fmtNum(Math.round(exp)) + ' د.ع ولم تُسجَّل كخسارة بعد؛ ستنقص الربح الفعلي عند إتلافها.']);
+    if (c.own > 0 && c.own > Math.max(0, c.net)) dx.push(['السحوبات تتجاوز الربح', 'سُحب ' + fmtNum(Math.round(c.own)) + ' د.ع بينما صافي الربح ' + fmtNum(Math.round(c.net)) + '، فيتآكل رأس المال.']);
+    return { m, dx, be, sales, days };
+}
+function exHealthHtml(c, r) {
+    const h = exHealth(c, r), tl = { g: 'جيد', y: 'انتبه', r: 'خطر', n: '—' };
+    const verdict = c.net > 0 ? (c.cover < 0.8 ? ['y', 'رابحة، لكن الأرقام غير مكتملة'] : ['g', 'الصيدلية رابحة في هذه الفترة']) : (c.sales > 0 ? ['r', 'الصيدلية خاسرة في هذه الفترة'] : ['n', 'لا مبيعات في هذه الفترة']);
+    return `<div class="hl-v hl-${verdict[0]}"><b>${verdict[1]}</b><span>صافي الربح ${fmtNum(Math.round(c.net))} د.ع</span></div>
+        <div class="hl-grid">${h.m.map(x => `<div class="hl-c hl-${x.l}"><span>${escapeHtml(x.k)}</span><b>${escapeHtml(x.v)}</b><small>${escapeHtml(x.s)}</small><i>${tl[x.l]}</i></div>`).join('')}</div>
+        ${h.be ? `<div class="bill-set-hint">نقطة التعادل لهذه الفترة: ${fmtNum(Math.round(h.be))} د.ع (المحقق ${fmtNum(Math.round(h.sales))}).</div>` : ''}
+        <div class="cu-h">التشخيص</div>${h.dx.length ? h.dx.map(([t, d]) => `<div class="hl-d"><b>${escapeHtml(t)}</b><span>${escapeHtml(d)}</span></div>`).join('') : '<div class="hl-d hl-ok"><b>لا مشاكل ظاهرة</b><span>المؤشرات ضمن الحدود المعتادة.</span></div>'}
+        <div class="bill-set-hint">الحدود المستخدمة إرشادية للصيدليات، وتُحسب كلها من بيانات الفترة المختارة. سحوبات المالك لا تُحسب مصروفاً.</div>`;
+}
+
 // ---------- إضافة وتعديل وحذف ----------
 async function exEdit(id) {
     const cur = id ? exAll.find(e => e.id === id && !e.del) : null, cats = exCats();
@@ -169,13 +228,14 @@ async function exEdit(id) {
         title: cur ? 'تعديل مصروف' : 'مصروف جديد', showCancelButton: true, showDenyButton: !!cur, confirmButtonText: 'حفظ', denyButtonText: 'حذف', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f766e', denyButtonColor: '#b91c1c',
         html: `<div class="sw-form"><label>التاريخ<input id="exD" type="date" class="swal2-input" value="${escapeHtml(cur ? cur.date : (exMode === 'day' ? exVal : todayLocalISO()))}"></label>
             <label>التصنيف<select id="exC" class="swal2-input">${cats.map(c => `<option ${cur && cur.cat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}<option value="__new">+ تصنيف جديد…</option></select></label>
+            <label>النوع<select id="exT" class="swal2-input"><option value="">حسب التصنيف</option><option value="fixed" ${cur && cur.type === 'fixed' ? 'selected' : ''}>ثابت</option><option value="var" ${cur && cur.type === 'var' ? 'selected' : ''}>متغير</option></select></label>
             <label>المبلغ (د.ع)<input id="exA" type="number" inputmode="decimal" class="swal2-input" value="${cur ? cur.amount : ''}"></label>
             <label>ملاحظة (اختياري)<input id="exN" class="swal2-input" value="${escapeHtml(cur ? cur.note || '' : '')}"></label></div>`,
         preConfirm: () => {
             const a = exNum(document.getElementById('exA').value), d = document.getElementById('exD').value; let c = document.getElementById('exC').value;
             if (!(a > 0)) { Swal.showValidationMessage('أدخل مبلغاً صحيحاً'); return false; }
             if (!d) { Swal.showValidationMessage('اختر التاريخ'); return false; }
-            return { a, d, c, n: document.getElementById('exN').value.trim() };
+            return { a, d, c, n: document.getElementById('exN').value.trim(), t: document.getElementById('exT').value };
         }
     });
     if (r.isDenied) return exDel(id);
@@ -185,7 +245,7 @@ async function exEdit(id) {
         const v = n.isConfirmed ? String(n.value || '').trim() : ''; if (!v) return; r.value.c = v;
     }
     const rec = cur ? { ...cur } : { id: 'ex' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: new Date().toISOString(), by: (typeof userName !== 'undefined' && userName) || 'المدير' };
-    rec.date = r.value.d; rec.cat = r.value.c; rec.amount = r.value.a; rec.note = r.value.n; rec.upd = new Date().toISOString();
+    rec.date = r.value.d; rec.cat = r.value.c; rec.amount = r.value.a; rec.note = r.value.n; rec.type = r.value.t || ''; rec.upd = new Date().toISOString();
     const h = Prog.start('حفظ المصروف', { text: 'جارٍ الحفظ...' });
     try {
         exAll = exAll.filter(e => e.id !== rec.id); exAll.unshift(rec); exStore();
