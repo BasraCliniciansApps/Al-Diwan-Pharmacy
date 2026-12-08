@@ -5910,3 +5910,5 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .al-selbar[hidden] { display: none; } .al-selbar span { flex: 1; font-weight: 800; font-size: var(--ds-fs-sm); white-space: nowrap; }
 .al-selbar button { min-height: var(--ds-tap); padding: 0 12px; border: 1.5px solid var(--ds-navy); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font: inherit; font-size: var(--ds-fs-sm); font-weight: 800; white-space: nowrap; cursor: pointer; }
 .al-selbar .al-del { background: var(--ds-danger-solid); border-color: var(--ds-danger-solid); color: var(--ds-surface); }
+.ex-tabs, .nd-tabs:has(button:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+.ex-tabs button, .nd-tabs button { overflow: hidden; text-overflow: ellipsis; }
