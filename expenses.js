@@ -244,10 +244,11 @@ function exYrMonths(year) {   // الأشهر المنقضية من السنة (
 function exYrCalc(year) {
     const D = lgSumData(year), C = lgSumCalc(year, D), cfg = exYrCfg(), m = C.m, months = exYrMonths(year);
     const closeBy = { entered: C.closeCost, sale: lgStockSaleValue() / (1 + m), cost: lgStockCostValue() };
-    const gross = k => C.profit + (closeBy[k] - C.closeCost), exp = cfg.monthly * months;
+    const discAdd = C.y && C.y.incDisc ? 0 : (C.disc || 0), gross = k => C.profit + discAdd + (closeBy[k] - C.closeCost),   // خصم المذاخر عند الدفع يُحتسب دائماً هنا (ملخص السنة يحتسبه فقط إذا فُعّل خياره)
+ exp = cfg.monthly * months;
     const live = products.filter(p => !p.arch && (parseInt(p.qty) || 0) > 0), counted = live.length ? live.filter(p => p.counted === true).length / live.length : 1;
     const g = gross(cfg.close), net = g - exp;
-    return { C, D, cfg, months, exp, closeBy, gross, g, net, counted, closeX: closeBy[cfg.close], grow: closeBy[cfg.close] - C.openCost, recorded: lgExps().filter(e => String(e.date || '').slice(0, 4) === String(year)).reduce((s, e) => s + puNum(e.amount), 0) };
+    return { C, D, cfg, months, exp, closeBy, gross, disc: C.disc || 0, g, net, counted, closeX: closeBy[cfg.close], grow: closeBy[cfg.close] - C.openCost, recorded: lgExps().filter(e => String(e.date || '').slice(0, 4) === String(year)).reduce((s, e) => s + puNum(e.amount), 0) };
 }
 function exYrHtml() {
     if (typeof lgSumData !== 'function') return '<div class="cu-none">الدفتر غير جاهز.</div>';
@@ -268,14 +269,14 @@ function exYrHtml() {
         <div class="pu-tw"><table class="bill-table pu-mtable"><tbody>
             ${row('المقبوض من الحسابات (الإيراد)', f(R))}
             ${row('الرصيد السابق بالكلفة', f(C.openCost))}${row('+ الطلبيات الصافية (المشتريات)', f(C.P))}${row('− المخزون الختامي بالكلفة', f(Y.closeX))}
-            ${row('كلفة البضاعة المباعة', f(C.cogs + (C.closeCost - Y.closeX)), 'ex-b')}${row('الربح الإجمالي', sg(Y.g) + (R > 0 ? ' • ' + pc(Y.g / R) : ''), 'ex-b')}
+            ${row('كلفة البضاعة المباعة', f(C.cogs + (C.closeCost - Y.closeX)), 'ex-b')}${row('+ خصم المذاخر عند الدفع', f(Y.disc))}${row('الربح الإجمالي', sg(Y.g) + (R > 0 ? ' • ' + pc(Y.g / R) : ''), 'ex-b')}
             ${row('− المصروفات (' + (Math.round(Y.months * 10) / 10) + ' شهراً × ' + f(cfg.monthly) + ')', f(Y.exp))}${row('صافي الربح', sg(Y.net), 'ex-b')}
             ${row('تغير المخزون بالكلفة', sg(Y.grow) + (C.openCost > 0 ? ' • ' + pc(Y.grow / C.openCost) : ''))}${row('المواد المجرودة', pc(Y.counted))}
         </tbody></table></div>
         <div class="cu-h">النتيجة حسب كل خيار لتقدير المخزون</div>
         <div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الخيار</th><th>الإجمالي</th><th>الصافي</th></tr></thead><tbody>${opts.map(([k, t]) => `<tr${k === cfg.close ? ' class="ex-b"' : ''}><td>${t}</td><td>${sg(Y.gross(k))}</td><td>${sg(Y.gross(k) - Y.exp)}</td></tr>`).join('')}</tbody></table></div>
         ${dx.map(([t, d]) => `<div class="hl-d"><b>${escapeHtml(t)}</b><span>${escapeHtml(d)}</span></div>`).join('')}
-        <div class="bill-set-hint">الرصيد السابق والهامش والاحتسابات الأخرى تؤخذ من إعدادات «الملخص المالي السنوي» كما هي، ولا يعدّل هذا التبويب عليها شيئاً.<br>الإيراد هو المقبوض، ويطابق المبيعات لأنه لا ديون.</div>`;
+        <div class="bill-set-hint">الرصيد السابق والهامش والاحتسابات الأخرى تؤخذ من إعدادات «الملخص المالي السنوي» كما هي، ولا يعدّل هذا التبويب عليها شيئاً.<br>الإيراد هو المقبوض. خصم المذاخر عند الدفع يُضاف دائماً إلى الربح.</div>`;
 }
 
 // ---------- إضافة وتعديل وحذف ----------
