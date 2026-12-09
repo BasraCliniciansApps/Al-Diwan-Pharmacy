@@ -102,8 +102,8 @@ function posAdd(pid, unit, n) {
         const price = l.pr > 0 ? (unit === 'part' ? (subPriceCalc(l.pr, btSc(p)) || 0) : l.pr) : defPrice;
         if (l.over) over += l.n;
         const ex = bill.items.find(it => it.pid === pid && posUnitOf(it) === unit && (it.exp || '') === (l.e || '') && (it.bpr || 0) === (l.pr || 0));
-        if (ex) { ex.qty = (parseFloat(ex.qty) || 0) + l.n; ex.price = price; if (lkTagFor) ex.lkFor = lkTagFor; }
-        else bill.items.push({ pid, name: dispName(p, unit === 'part'), qty: l.n, price, unit, partType: unit === 'part' ? subTypeOf(p) : '', ...(l.e ? { exp: l.e } : {}), ...(l.pr ? { bpr: l.pr } : {}), ...(lkTagFor ? { lkFor: lkTagFor } : {}) });
+        if (ex) { ex.qty = (parseFloat(ex.qty) || 0) + l.n; ex.price = price; if (lkTagFor) { ex.lk = ex.lk || {}; ex.lk[lkTagFor] = (ex.lk[lkTagFor] || 0) + l.n; } }
+        else bill.items.push({ pid, name: dispName(p, unit === 'part'), qty: l.n, price, unit, partType: unit === 'part' ? subTypeOf(p) : '', ...(l.e ? { exp: l.e } : {}), ...(l.pr ? { bpr: l.pr } : {}), ...(lkTagFor ? { lk: { [lkTagFor]: l.n } } : {}) });
     });
     if (blocked) sgClampNote(p, blocked);
     else if (over) { try { posBeep('ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
@@ -423,9 +423,11 @@ function posFoot() {
 function posSwap(key, id) {
     const g = posGroup(key); if (!g) return;
     const qty = posTotalQty(g), unit = g.unit, lines = new Set(g.lines), before = bill.items.slice(), idx = Math.max(0, bill.items.indexOf(g.lines[0]));
-    bill.items = bill.items.filter(it => !lines.has(it) && !(g.pid && it.lkFor === g.pid));   // مرافقات المادة المستبدلة تُزال معها، ثم تُضاف مرافقات البديل
+    const lksnap = bill.items.filter(it => it.lk).map(it => ({ it, qty: it.qty, lk: { ...it.lk } }));
+    bill.items = bill.items.filter(it => !lines.has(it));
+    if (g.pid && typeof lkRemoveFor === 'function') lkRemoveFor(g.pid);   // مرافقات المادة المستبدلة فقط تُزال (مساهمتها بالسطر)، ثم تُضاف مرافقات البديل
     const n0 = bill.items.length;
-    if (posAdd(id, unit, qty) === false || !bill.items.some(it => it.pid === id)) { bill.items = before; posRender(); return; }
+    if (posAdd(id, unit, qty) === false || !bill.items.some(it => it.pid === id)) { bill.items = before; lksnap.forEach(s => { s.it.qty = s.qty; s.it.lk = s.lk; }); posRender(); return; }
     const fresh = bill.items.splice(n0); bill.items.splice(Math.min(idx, bill.items.length), 0, ...fresh);   // البديل يظهر بمكان المادة القديمة
     posDone_();
 }

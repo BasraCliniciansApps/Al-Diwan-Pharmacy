@@ -103,15 +103,30 @@ function lkAddLinked(l, n, parentPid) {
         else { try { renderInvoiceRows(); billChanged(); } catch (e) { /* تجاهل */ } }
     } finally { lkBusy = false; lkTagFor = 0; }
 }
+// كل سطر مرافق يحفظ مساهمة كل مادة أم فيه: it.lk = { معرّف المادة الأم: العدد }، فيندمج السطر بين مادتين دون أن يضيع حساب أيٍّ منهما
+function lkRemoveFor(parent) {   // يزيل مساهمة مادة أم من أسطر المرافقات، ويحذف السطر إن لم يبق فيه شيء
+    bill.items.slice().forEach(it => {
+        if (!it.lk || !(parent in it.lk)) return;
+        it.qty = Math.max(0, (parseFloat(it.qty) || 0) - (it.lk[parent] || 0)); delete it.lk[parent];
+        if (!Object.keys(it.lk).length) delete it.lk;
+        if (it.qty <= 0) bill.items.splice(bill.items.indexOf(it), 1);
+    });
+}
 // تبديل علبة/جزء أو تعديل الكمية: يُضبط عدد كل مرافق على القيمة الجديدة بدل أن يُضاف فوق القديم
 function lkResync(pid, qty, unit) {
     const p = products.find(x => x.id === pid); if (!p) return;
     const pieces = (unit === 'part' || !hasRetail(p) ? 1 : btSc(p)) * Math.max(1, parseFloat(qty) || 1);
     lkListOf(p).forEach(l => {
-        const lines = bill.items.filter(it => it.lkFor === pid && it.pid === l.p.id); if (!lines.length) return;
-        const want = l.qty * pieces, cur = lines.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
-        if (want < cur) { let ex = cur - want; for (let i = lines.length - 1; i >= 0 && ex > 0; i--) { const t = Math.min(ex, parseFloat(lines[i].qty) || 0); lines[i].qty = (parseFloat(lines[i].qty) || 0) - t; ex -= t; if (lines[i].qty <= 0) bill.items.splice(bill.items.indexOf(lines[i]), 1); } }
-        else if (want > cur) lkAddLinked(l, want - cur, pid);
+        const lines = bill.items.filter(it => it.pid === l.p.id && it.lk && it.lk[pid]); if (!lines.length) return;
+        const want = l.qty * pieces, cur = lines.reduce((s, it) => s + it.lk[pid], 0);
+        if (want < cur) {
+            let ex = cur - want;
+            for (let i = lines.length - 1; i >= 0 && ex > 0; i--) {
+                const it = lines[i], t = Math.min(ex, it.lk[pid]); it.lk[pid] -= t; it.qty = Math.max(0, (parseFloat(it.qty) || 0) - t); ex -= t;
+                if (it.lk[pid] <= 0) delete it.lk[pid]; if (!Object.keys(it.lk).length) delete it.lk;
+                if (it.qty <= 0) bill.items.splice(bill.items.indexOf(it), 1);
+            }
+        } else if (want > cur) lkAddLinked(l, want - cur, pid);
     });
 }
 // units = العدد المباع، unit = pack|part. المرافق يُحسب لكل قطعة (أمبولة)، فبيع عبوة كاملة من 5 يقترح 5 مرافق

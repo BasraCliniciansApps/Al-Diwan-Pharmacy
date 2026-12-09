@@ -26,6 +26,12 @@ const { chromium } = require('playwright');
     // استبدال مادة لها مرافق بمادة أخرى لها نفس المرافق: لا يتضاعف
     products.push(Object.assign({}, products[0], { id: 990010, name: 'Box10b' })); bill.items = []; posAdd(990001, 'pack', 1); await new Promise(r => setTimeout(r, 50)); o.beforeSwap = bill.items.filter(i => i.pid === 990002).reduce((s, i) => s + (+i.qty || 0), 0);
     posSwap(posGroups().find(g => g.pid === 990001).key, 990010); await new Promise(r => setTimeout(r, 80)); o.afterSwap = { syr: bill.items.filter(i => i.pid === 990002).reduce((s, i) => s + (+i.qty || 0), 0), parents: bill.items.filter(i => i.pid === 990001).length, newParent: bill.items.filter(i => i.pid === 990010).length };
+    // السيناريو: أ (6 قطع + 6 سرنجات) ثم ب (5 + 5 سرنجات) فاستبدال ب بـ ج: تبقى مرافقات أ
+    products.push(mk(990020, 'A6', { subCount: 6, links: [{ pid: 990002, qty: 1 }], link: { pid: 990002, qty: 1 } }), mk(990021, 'B5', { subCount: 5, links: [{ pid: 990002, qty: 1 }], link: { pid: 990002, qty: 1 } }), mk(990022, 'C5', { subCount: 5, links: [{ pid: 990002, qty: 1 }], link: { pid: 990002, qty: 1 } }));
+    bill.items = []; posAdd(990020, 'pack', 1); await new Promise(r => setTimeout(r, 50)); posAdd(990021, 'pack', 1); await new Promise(r => setTimeout(r, 50));
+    const sy = () => bill.items.filter(i => i.pid === 990002).reduce((s, i) => s + (+i.qty || 0), 0); o.sc0 = sy();
+    posSwap(posGroups().find(g => g.pid === 990021).key, 990022); await new Promise(r => setTimeout(r, 80));
+    o.sc1 = { syr: sy(), a: bill.items.filter(i => i.pid === 990020).length, b: bill.items.filter(i => i.pid === 990021).length, c: bill.items.filter(i => i.pid === 990022).length };
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('full box adds 10 linked', r.start.syr === 10);
@@ -37,4 +43,5 @@ const { chromium } = require('playwright');
   ok('linked-items toast does not close an open question dialog', r.modalKept);
   ok('replacement appears in the place of the old item', r.swapOrder.split(',')[0] === '9');
   ok('swap: old item and its linked removed, new linked not doubled', r.beforeSwap === 10 && r.afterSwap.syr === 10 && r.afterSwap.parents === 0 && r.afterSwap.newParent === 1);
+  ok('swap with shared linked item keeps the first item linked (6) and adds the new one (5)', r.sc0 === 11 && r.sc1.syr === 11 && r.sc1.a === 1 && r.sc1.b === 0 && r.sc1.c === 1);
   ok('no page errors', !errs.length); await b.close(); })();
