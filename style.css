@@ -5920,3 +5920,5 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .alt-form { grid-template-columns: minmax(0, 1fr); } .alt-chip { min-width: 0; box-sizing: border-box; } .alt-add { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .alt-chip > span > b, .alt-chip > span > .pk-arch { vertical-align: middle; }
 .alt-chip .lk-x, .lk-mrow .lk-x { flex: none; width: var(--ds-tap); height: var(--ds-field-h); border: 0; border-radius: var(--ds-r-md); background: var(--ds-danger-soft); color: var(--ds-danger); font: inherit; font-weight: 800; cursor: pointer; }
+.ex-tabs button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.pu-mtable tr.ex-b td { font-weight: 800; }

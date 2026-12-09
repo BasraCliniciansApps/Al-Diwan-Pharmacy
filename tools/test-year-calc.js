@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(() => { const o = {}; userRole = 'owner';
+    // أرقام من شاشة الملخص السنوي الحقيقية
+    const C = { m: 0.3, openCost: 33269038, P: 137523130, closeCost: 19623269, cogs: 151168899, R: 178635000, profit: 27466101, growth: -13645769, growthPct: -0.41 };
+    window.lgSumData = () => ({ T: () => 0 }); window.lgSumCalc = () => C; window.lgStockSaleValue = () => 33269038 * 1.3; window.lgStockCostValue = () => 33269038; window.lgExps = () => [];
+    const yr = new Date().getFullYear() - 1; exYr = yr; lsSet('diwanYrCalc', JSON.stringify({ monthly: 3000000, close: 'entered' }));
+    products.length = 0; products.push({ id: 1, name: 'A', qty: 5, counted: true, price: 1, costPrice: 1 }, { id: 2, name: 'B', qty: 5, counted: false, price: 1, costPrice: 1 });
+    let Y = exYrCalc(yr); o.entered = { g: Math.round(Y.g), net: Math.round(Y.net), exp: Y.exp, counted: Y.counted };
+    lsSet('diwanYrCalc', JSON.stringify({ monthly: 3000000, close: 'cost' })); Y = exYrCalc(yr); o.cost = { g: Math.round(Y.g), net: Math.round(Y.net) };
+    lsSet('diwanYrCalc', JSON.stringify({ monthly: 1000000, close: 'entered' })); o.edit = Math.round(exYrCalc(yr).net);
+    const html = exYrHtml(); o.html = html.includes('خاسرة بعد المصروفات') === false && html.length > 500; o.hasUnchangedNote = html.includes('لا يعدّل هذا التبويب');
+    lsSet('diwanYrCalc', JSON.stringify({ monthly: 3000000, close: 'entered' })); o.verdict = exYrHtml().includes('خاسرة بعد المصروفات') && exYrHtml().includes('الجرد غير مكتمل');
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('entered closing: gross 27,466,101 and net = gross - 36M', r.entered.g === 27466101 && r.entered.net === 27466101 - 36000000 && r.entered.exp === 36000000);
+  ok('cost option (stock = opening): gross 41.1M, net +5.1M', r.cost.g === 41111870 && r.cost.net === 41111870 - 36000000);
+  ok('monthly expenses editable and recalculated', r.edit === 27466101 - 12000000);
+  ok('verdict by net + incomplete-count warning', r.verdict);
+  ok('counted share 50%', r.entered.counted === 0.5);
+  ok('no page errors', !errs.length); await b.close(); })();
