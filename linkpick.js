@@ -122,7 +122,7 @@ function lkOffer(pid, units, unit) {
     const pieces = Math.max(1, Math.round(units || 1)) * (unit === 'part' || !hasRetail(p) ? 1 : btSc(p));   // علبة كاملة من 10 أجزاء ⇒ 10 لكل مرافق
     const items = ls.map(l => ({ l, n: l.qty * pieces }));
     items.forEach(x => lkAddLinked(x.l, x.n, pid));
-    setTimeout(() => Swal.fire({ icon: 'success', title: 'أُضيف المرافق: ' + items.map(x => x.l.p.name + ' ×' + x.n).join(' + '), toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 }), 450);
+    setTimeout(() => { if (Swal.isVisible()) return; Swal.fire({ icon: 'success', title: 'أُضيف المرافق: ' + items.map(x => x.l.p.name + ' ×' + x.n).join(' + '), toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 }); }, 450);   // لا تُغلق نافذة سؤال مفتوحة (مثل البديل الأبكر)
 }
 
 // ---- البدائل داخل نموذج المادة (سجل البدائل) ----

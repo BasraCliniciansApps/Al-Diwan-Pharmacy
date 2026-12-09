@@ -18,6 +18,8 @@ const { chromium } = require('playwright');
     // لا سؤال عن البديل عند تبديل الوحدة
     let asked = 0; window.spAltAsk = () => { asked++; return Promise.resolve(null); };
     bill.items = []; posAdd(990001, 'pack', 1); await new Promise(r => setTimeout(r, 50)); const a0 = asked; posSetUnit(posGroups().find(g => g.pid === 990001).key, 'part'); await new Promise(r => setTimeout(r, 50)); o.alt = { first: a0, afterSwitch: asked };
+    // رسالة المرافق لا تغلق نافذة سؤال مفتوحة
+    bill.items = []; delete window.spAltAsk; Swal.fire({ title: 'سؤال البديل', showCancelButton: true }); lkOffer(990001, 1, 'pack'); await new Promise(r => setTimeout(r, 700)); o.modalKept = Swal.isVisible() && /سؤال البديل/.test(Swal.getTitle().textContent); Swal.close();
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('full box adds 10 linked', r.start.syr === 10);
@@ -26,4 +28,5 @@ const { chromium } = require('playwright');
   ok('item keeps its position when switching unit', r.start.order === r.toPart.order.replace('1p', '1k') && r.start.order === r.back.order);
   ok('invoice screen: qty 2 boxes = 20 linked; 2 parts = 2; back = 20', r.inv0 === 20 && r.inv1 === 2 && r.inv2 === 20);
   ok('alternative-expiry question asked on first add only, not on unit switch', r.alt.first >= 1 && r.alt.afterSwitch === r.alt.first);
+  ok('linked-items toast does not close an open question dialog', r.modalKept);
   ok('no page errors', !errs.length); await b.close(); })();
