@@ -5912,3 +5912,8 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .al-selbar .al-del { background: var(--ds-danger-solid); border-color: var(--ds-danger-solid); color: var(--ds-surface); }
 .ex-tabs, .nd-tabs:has(button:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
 .ex-tabs button, .nd-tabs button { overflow: hidden; text-overflow: ellipsis; }
+.pk-arch { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: var(--ds-r-pill); background: var(--ds-warning-soft); color: var(--ds-warning-on-soft); font-style: normal; font-size: var(--ds-fs-xs); font-weight: 800; white-space: nowrap; }
+.alt-chip .lk-q { flex: none; width: 56px; min-height: var(--ds-field-h); text-align: center; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-md); font: inherit; font-weight: 800; background: var(--ds-surface); box-sizing: border-box; padding: 0; }
+.lk-mlist { display: grid; gap: 6px; text-align: right; }
+.lk-mrow { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-md); }
+.lk-mrow > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lk-mrow > b { flex: none; }

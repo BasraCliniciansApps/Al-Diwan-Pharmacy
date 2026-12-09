@@ -251,7 +251,7 @@ function billAddProduct(id) {
 function productPickHtml(p, fn, extra) {   // سطر نتيجة بحث: صورة + اسم + شركة + عبوة
     const img = p.img ? `<img class="pk-img" src="${escapeHtml(p.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="pk-img pk-noimg">💊</span>';
     const meta = fixMetaOrder(p.meta || '');
-    return `<button type="button" class="pk-row" onclick="${fn}(${p.id})">${img}<span class="pk-info"><b dir="ltr">${dispNameHtml(p)}</b>${extra ? `<em>${extra}</em>` : ''}</span></button>`;
+    return `<button type="button" class="pk-row" onclick="${fn}(${p.id})">${img}<span class="pk-info"><b dir="ltr">${dispNameHtml(p)}</b>${p.arch ? '<i class="pk-arch">مؤرشفة</i>' : ''}${extra ? `<em>${extra}</em>` : ''}</span></button>`;
 }
 let billFound = [];
 function billSearchInput() {

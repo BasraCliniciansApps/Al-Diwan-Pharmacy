@@ -1,15 +1,24 @@
 // =====================================================================
 // المادة المرافقة: ربط الأمبول/الفيال بمادة تلزمه (سرنجة مثلاً). عند إضافة المادة للفاتورة يُقترح إضافة المرافقة.
-// p.link = { pid, qty }  — qty = عدد المرافق لكل قطعة مباعة (أمبولة / فيال). المرافق مادة مستقلة بمخزنها وجردها.
+// p.links = [{ pid, qty }, …] (عدة مرافقات: سرنجة وماء مقطر…)، و p.link = أول عنصر للتوافق مع النسخ والبيانات القديمة. qty = عدد المرافق لكل قطعة مباعة (أمبولة / فيال). المرافق مادة مستقلة بمخزنها وجردها.
 // =====================================================================
 const LK_AUTO_KEY = 'diwanLinkAuto';
 let lkBusy = false;   // يمنع سلسلة اقتراحات (إضافة المرافق لا تقترح مرافقاً له)
 function lkAutoOn() { try { return localStorage.getItem(LK_AUTO_KEY) === '1'; } catch (e) { return false; } }
 function lkAutoSet(on) { try { localStorage.setItem(LK_AUTO_KEY, on ? '1' : '0'); } catch (e) { /* تجاهل */ } document.querySelectorAll('.im-lk').forEach(c => { c.checked = !!on; }); }
-function lkOf(p) {
-    if (!p || !p.link || !p.link.pid) return null;
-    const lp = products.find(x => x.id === p.link.pid); if (!lp || lp.arch || lp.id === p.id) return null;
-    return { p: lp, qty: Math.max(1, parseInt(p.link.qty) || 1) };
+function lkRaw(p) { return !p ? [] : (Array.isArray(p.links) ? p.links : (p.link && p.link.pid ? [p.link] : [])).filter(x => x && x.pid); }
+function lkListOf(p) {   // المرافقات الصالحة للاقتراح عند البيع (بلا مؤرشفة ولا المادة نفسها ولا مكرر)
+    const seen = new Set(), out = [];
+    lkRaw(p).forEach(x => { if (seen.has(x.pid)) return; const lp = products.find(y => y.id === x.pid); if (!lp || lp.arch || lp.id === p.id) return; seen.add(x.pid); out.push({ p: lp, qty: Math.max(1, parseInt(x.qty) || 1) }); });
+    return out;
+}
+function lkOf(p) { return lkListOf(p)[0] || null; }
+async function lkSaveLinks(p, arr) {   // يحفظ القائمة ويُبقي p.link = الأول للتوافق؛ تراجع إن فشل الحفظ
+    const old = { link: p.link, links: p.links };
+    p.links = arr.map(x => ({ pid: x.pid, qty: Math.max(1, parseInt(x.qty) || 1) })); p.link = p.links[0] || null;
+    const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]);
+    if (!ok) { p.link = old.link; if (old.links === undefined) delete p.links; else p.links = old.links; }
+    return ok;
 }
 // ---- نافذة اختيار مادة (بحث) ----
 function lkPick(title) {
@@ -36,44 +45,53 @@ function lkPick(title) {
     });
 }
 // ---- حقل نموذج المادة ----
-let lkForm = null;   // { pid, qty } الحالي في النموذج
-function lkFormLoad(p) { lkForm = p && p.link && p.link.pid ? { pid: p.link.pid, qty: Math.max(1, parseInt(p.link.qty) || 1) } : null; lkFormRender(); }
-function lkFormRead() { return lkForm && lkForm.pid ? { link: { pid: lkForm.pid, qty: Math.max(1, parseInt((document.getElementById('fLinkQty') || {}).value) || lkForm.qty || 1) } } : { link: null }; }
+let lkForm = [];   // [{ pid, qty }] الحالي في النموذج
+function lkFormLoad(p) { lkForm = lkRaw(p).map(x => ({ pid: x.pid, qty: Math.max(1, parseInt(x.qty) || 1) })); lkFormRender(); }
+function lkFormRead() { const l = lkForm.map(x => ({ pid: x.pid, qty: Math.max(1, parseInt(x.qty) || 1) })); return { links: l, link: l[0] || null }; }
 function lkFormRender() {
-    const nm = document.getElementById('fLinkName'), q = document.getElementById('fLinkQty'), clr = document.getElementById('fLinkClr'); if (!nm) return;
-    const lp = lkForm && products.find(x => x.id === lkForm.pid);
-    nm.textContent = lp ? dispName(lp) : 'بلا مادة مرافقة'; nm.classList.toggle('lk-empty', !lp);
-    if (q) { q.value = lp ? lkForm.qty : 1; q.disabled = !lp; }
-    if (clr) clr.style.display = lp ? '' : 'none';
+    const box = document.getElementById('fLinkBox'); if (!box) return;
+    box.innerHTML = lkForm.map((x, i) => { const lp = products.find(y => y.id === x.pid); return `<div class="alt-chip"><span dir="auto">${lp ? dispNameHtml(lp) : 'مادة محذوفة'}${lp && lp.arch ? '<i class="pk-arch">مؤرشفة</i>' : ''}</span><input type="number" class="lk-q" min="1" value="${x.qty}" inputmode="numeric" title="العدد لكل قطعة مباعة (أمبولة / فيال)" onchange="lkFormQty(${i},this.value)"><button type="button" class="lk-x" onclick="lkFormDel(${i})" aria-label="إزالة المرافق">✕</button></div>`; }).join('')
+        + '<button type="button" class="alt-add" onclick="lkFormPick()">＋ إضافة مادة مرافقة</button>';
 }
+function lkFormQty(i, v) { if (lkForm[i]) lkForm[i].qty = Math.max(1, parseInt(v) || 1); }
 async function lkFormPick() {
     const id = await lkPick(); if (!id) return;
-    const cur = parseInt((document.getElementById('fLinkQty') || {}).value) || 1;
-    lkForm = { pid: id, qty: lkForm ? cur : 1 }; lkFormRender();
+    if (lkForm.some(x => x.pid === id)) { Swal.fire({ icon: 'info', title: 'هذه المادة مضافة مسبقاً', toast: true, position: 'top', showConfirmButton: false, timer: 1800 }); return; }
+    lkForm.push({ pid: id, qty: 1 }); lkFormRender();
 }
-function lkFormClear() { lkForm = null; lkFormRender(); }
+async function lkFormDel(i) {
+    const x = lkForm[i]; if (!x) return; const lp = products.find(y => y.id === x.pid);
+    if (!(await askSure('إزالة المادة المرافقة؟', lp ? lp.name : '', 'إزالة'))) return;
+    lkForm.splice(i, 1); lkFormRender();
+}
 // ---- ربط من الجرد ----
 async function lkCountLink(pid) {
     const p = products.find(x => x.id === pid); if (!p) return;
     if (typeof cnCanEdit === 'function' && !cnCanEdit()) { Swal.fire({ icon: 'info', title: 'غير مصرّح', text: 'ربط المادة المرافقة يحتاج صلاحية تعديل المواد.', confirmButtonColor: '#0f1c38' }); return; }
-    const cur = lkOf(p);
-    if (cur) {
-        const r = await Swal.fire({ title: 'المادة المرافقة', html: `<div dir="auto" style="line-height:1.9"><b dir="ltr">${escapeHtml(dispName(cur.p))}</b><br>العدد لكل قطعة مباعة: ${cur.qty}</div>`, showCancelButton: true, showDenyButton: true, confirmButtonText: 'تغيير', denyButtonText: 'إزالة الربط', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38' });
-        if (r.isDenied) { if (!(await askSure('إزالة ربط المادة المرافقة؟', cur.p.name, 'إزالة'))) return; const old = p.link; p.link = null; if (typeof cnRedraw === 'function') cnRedraw(); const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]); if (!ok) { p.link = old; if (typeof cnRedraw === 'function') cnRedraw(); } return; }
+    const redraw = () => { if (typeof cnRedraw === 'function') cnRedraw(); };
+    for (;;) {
+        const cur = lkListOf(p);
+        const rows = cur.map((l, i) => `<div class="lk-mrow"><span dir="ltr">${escapeHtml(dispName(l.p))}</span><b>×${l.qty}</b><button type="button" class="lk-x" data-i="${i}" aria-label="إزالة">✕</button></div>`).join('');
+        let delI = -1;
+        const r = await Swal.fire({ title: 'المواد المرافقة', showCancelButton: true, confirmButtonText: '＋ إضافة مادة', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38',
+            html: `<div dir="auto" class="lk-mlist">${rows || '<div class="lk-none">لا توجد مواد مرافقة.</div>'}</div>`,
+            didOpen: () => { document.querySelectorAll('.lk-mlist .lk-x').forEach(b => b.addEventListener('click', () => { delI = +b.dataset.i; Swal.close(); })); } });
+        if (delI >= 0) {
+            const l = cur[delI]; if (!l || !(await askSure('إزالة المادة المرافقة؟', l.p.name, 'إزالة'))) continue;
+            const arr = lkRaw(p).filter(x => x.pid !== l.p.id); redraw(); await lkSaveLinks(p, arr); redraw(); continue;
+        }
         if (!r.isConfirmed) return;
+        const id = await lkPick(); if (!id) continue;
+        if (id === p.id) { Swal.fire({ icon: 'warning', title: 'لا يمكن ربط المادة بنفسها', toast: true, position: 'top', showConfirmButton: false, timer: 2000 }); continue; }
+        if (lkRaw(p).some(x => x.pid === id)) { Swal.fire({ icon: 'info', title: 'هذه المادة مضافة مسبقاً', toast: true, position: 'top', showConfirmButton: false, timer: 1800 }); continue; }
+        const r2 = await Swal.fire({ title: 'عدد المرافق لكل قطعة مباعة (أمبولة / فيال)', input: 'number', inputValue: 1, inputAttributes: { min: 1, step: 1 }, showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38' });
+        if (!r2.isConfirmed) continue;
+        const arr = lkRaw(p).concat([{ pid: id, qty: Math.max(1, parseInt(r2.value) || 1) }]); await lkSaveLinks(p, arr); redraw();
     }
-    const id = await lkPick(); if (!id) return;
-    if (id === p.id) { Swal.fire({ icon: 'warning', title: 'لا يمكن ربط المادة بنفسها', toast: true, position: 'top', showConfirmButton: false, timer: 2000 }); return; }
-    const r2 = await Swal.fire({ title: 'عدد المرافق لكل قطعة مباعة (أمبولة / فيال)', input: 'number', inputValue: cur ? cur.qty : 1, inputAttributes: { min: 1, step: 1 }, showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38' });
-    if (!r2.isConfirmed) return;
-    const old = p.link; p.link = { pid: id, qty: Math.max(1, parseInt(r2.value) || 1) };
-    if (typeof cnRedraw === 'function') cnRedraw();
-    const ok = await saveProductsDelta([{ p, dq: 0, dl: 0 }]); if (!ok) p.link = old;
-    if (typeof cnRedraw === 'function') cnRedraw();
 }
 function lkCountChip(p) {
-    const l = lkOf(p);
-    return `<button type="button" class="cn-lk ${l ? 'has' : ''}" onclick="lkCountLink(${p.id})">🔗 <span dir="auto">${l ? escapeHtml(l.p.name) + (l.qty > 1 ? ' ×' + l.qty : '') : 'ربط مادة مرافقة'}</span></button>`;
+    const l = lkListOf(p), n = l.length;
+    return `<button type="button" class="cn-lk ${n ? 'has' : ''}" onclick="lkCountLink(${p.id})">🔗 <span dir="auto">${n ? escapeHtml(l[0].p.name) + (l[0].qty > 1 ? ' ×' + l[0].qty : '') + (n > 1 ? ' +' + (n - 1) : '') : 'ربط مادة مرافقة'}</span></button>`;
 }
 // ---- الاقتراح عند البيع ----
 function lkAddLinked(l, n) {
@@ -90,18 +108,17 @@ function lkAddLinked(l, n) {
 // units = العدد المباع، unit = pack|part. المرافق يُحسب لكل قطعة (أمبولة)، فبيع عبوة كاملة من 5 يقترح 5 مرافق
 function lkOffer(pid, units, unit) {
     if (lkBusy) return;
-    const p = products.find(x => x.id === pid), l = lkOf(p); if (!l) return;
+    const p = products.find(x => x.id === pid), ls = lkListOf(p); if (!ls.length) return;
     const pieces = Math.max(1, Math.round(units || 1)) * (unit === 'part' || !hasRetail(p) ? 1 : btSc(p));
-    const n = l.qty * pieces;
-    const nm = l.p.name + ' ×' + n;
+    const items = ls.map(l => ({ l, n: l.qty * pieces })), nm = items.map(x => x.l.p.name + ' ×' + x.n).join(' + ');
     setTimeout(async () => {
         if (lkAutoOn()) {
-            lkAddLinked(l, n);
+            items.forEach(x => lkAddLinked(x.l, x.n));
             Swal.fire({ icon: 'success', title: 'أُضيف المرافق: ' + nm, toast: true, position: 'bottom', showConfirmButton: false, timer: 1400 });
             return;
         }
         const r = await Swal.fire({ toast: true, position: 'bottom', icon: 'question', title: 'إضافة ' + nm + '؟', showConfirmButton: true, confirmButtonText: 'إضافة', showCancelButton: true, cancelButtonText: 'تخطي', confirmButtonColor: '#0f1c38', timer: 9000, timerProgressBar: true });
-        if (r.isConfirmed) lkAddLinked(l, n);
+        if (r.isConfirmed) items.forEach(x => lkAddLinked(x.l, x.n));
     }, 450);
 }
 
