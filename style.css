@@ -5917,3 +5917,6 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .lk-mlist { display: grid; gap: 6px; text-align: right; }
 .lk-mrow { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1.5px solid var(--ds-border-control); border-radius: var(--ds-r-md); }
 .lk-mrow > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lk-mrow > b { flex: none; }
+.alt-form { grid-template-columns: minmax(0, 1fr); } .alt-chip { min-width: 0; box-sizing: border-box; } .alt-add { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alt-chip > span > b, .alt-chip > span > .pk-arch { vertical-align: middle; }
+.alt-chip .lk-x, .lk-mrow .lk-x { flex: none; width: var(--ds-tap); height: var(--ds-field-h); border: 0; border-radius: var(--ds-r-md); background: var(--ds-danger-soft); color: var(--ds-danger); font: inherit; font-weight: 800; cursor: pointer; }
