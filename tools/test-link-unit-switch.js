@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(async () => { const o = {}; userRole = 'owner';
+    const mk = (id, name, extra) => Object.assign({ id, name, price: 1000, costPrice: 500, qty: 50, loose: 0, subCount: 0, subPrice: 100, counted: false, barcodes: [] }, extra || {});
+    products.length = 0; products.push(mk(990001, 'Box10', { subCount: 10, links: [{ pid: 990002, qty: 1 }], link: { pid: 990002, qty: 1 } }), mk(990002, 'Syr', { subCount: 100 }), mk(990003, 'Other'));
+    bill = Object.assign(bill || {}, { items: [] });
+    posAdd(990003, 'pack', 1); posAdd(990001, 'pack', 1); posAdd(990003, 'part', 1); await new Promise(r => setTimeout(r, 100));
+    const q = pid => bill.items.filter(i => i.pid === pid).reduce((s, i) => s + (+i.qty || 0), 0), order = () => bill.items.filter(i => i.pid === 990001 || i.pid === 990003).map(i => i.pid % 10 + (i.unit === 'part' ? 'p' : 'k')).join(',');
+    o.start = { syr: q(990002), order: order() };
+    const key = () => posGroups().find(g => g.pid === 990001).key;
+    posSetUnit(key(), 'part'); await new Promise(r => setTimeout(r, 100)); o.toPart = { syr: q(990002), order: order() };
+    posSetUnit(key(), 'pack'); await new Promise(r => setTimeout(r, 100)); o.back = { syr: q(990002), order: order() };
+    // شاشة الفاتورة العادية: تبديل الوحدة بنفس الكمية
+    bill.items = []; posAdd(990001, 'pack', 2); await new Promise(r => setTimeout(r, 100)); o.inv0 = q(990002);
+    const idx = bill.items.findIndex(i => i.pid === 990001); billSetUnit(idx, 'part'); o.inv1 = q(990002); billSetUnit(idx, 'pack'); o.inv2 = q(990002);
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('full box adds 10 linked', r.start.syr === 10);
+  ok('box -> part: linked becomes 1 (not 11)', r.toPart.syr === 1);
+  ok('part -> box: linked back to 10', r.back.syr === 10);
+  ok('item keeps its position when switching unit', r.start.order === r.toPart.order.replace('1p', '1k') && r.start.order === r.back.order);
+  ok('invoice screen: qty 2 boxes = 20 linked; 2 parts = 2; back = 20', r.inv0 === 20 && r.inv1 === 2 && r.inv2 === 20);
+  ok('no page errors', !errs.length); await b.close(); })();

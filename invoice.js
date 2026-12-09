@@ -234,6 +234,7 @@ function billSetUnit(i, unit) {
     it.unit = unit; it.partType = unit === 'part' ? subTypeOf(p) : '';
     if (oldAuto) it.name = dispName(p, unit === 'part');
     it.price = unit === 'part' ? subPriceOf(p) : (p.price || '');
+    if (typeof lkResync === 'function') lkResync(it.pid, parseFloat(it.qty) || 1, unit);
     renderInvoiceRows(); billChanged();
 }
 async function billRemoveRow(i) { const it = bill.items[i]; if (!it) return; if (!(await askSure('حذف هذا السطر من الفاتورة؟', it.name || '', 'حذف'))) return; bill.items.splice(i, 1); renderInvoiceRows(); billChanged(); }

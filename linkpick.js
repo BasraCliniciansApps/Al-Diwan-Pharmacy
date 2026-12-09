@@ -2,6 +2,7 @@
 // المادة المرافقة: ربط الأمبول/الفيال بمادة تلزمه (سرنجة مثلاً). عند إضافة المادة للفاتورة يُقترح إضافة المرافقة.
 // p.links = [{ pid, qty }, …] (عدة مرافقات: سرنجة وماء مقطر…)، و p.link = أول عنصر للتوافق مع النسخ والبيانات القديمة. qty = عدد المرافق لكل قطعة مباعة (أمبولة / فيال). المرافق مادة مستقلة بمخزنها وجردها.
 // =====================================================================
+let lkTagFor = 0;   // أثناء إضافة مرافق: معرّف المادة الأم، يُوسَم به سطر الفاتورة ليتبع كميتها
 let lkBusy = false;   // يمنع سلسلة اقتراحات (إضافة المرافق لا تقترح مرافقاً له)
 function lkRaw(p) { return !p ? [] : (Array.isArray(p.links) ? p.links : (p.link && p.link.pid ? [p.link] : [])).filter(x => x && x.pid); }
 function lkListOf(p) {   // المرافقات الصالحة للاقتراح عند البيع (بلا مؤرشفة ولا المادة نفسها ولا مكرر)
@@ -91,8 +92,8 @@ function lkCountChip(p) {
     return `<button type="button" class="cn-lk ${n ? 'has' : ''}" onclick="lkCountLink(${p.id})">🔗 <span dir="auto">${n ? escapeHtml(l[0].p.name) + (l[0].qty > 1 ? ' ×' + l[0].qty : '') + (n > 1 ? ' +' + (n - 1) : '') : 'ربط مادة مرافقة'}</span></button>`;
 }
 // ---- الاقتراح عند البيع ----
-function lkAddLinked(l, n) {
-    lkBusy = true;
+function lkAddLinked(l, n, parentPid) {
+    lkBusy = true; lkTagFor = parentPid || 0;
     try {
         // المرافق يُباع بالقطعة (سرنجة من علبة 100) ما لم تكن العلبة فقط
         const unit = hasRetail(l.p) && sellMode(l.p) !== 'packOnly' ? 'part' : (typeof sellDefUnit === 'function' ? sellDefUnit(l.p) : 'pack');
@@ -100,7 +101,18 @@ function lkAddLinked(l, n) {
         else if (typeof billAddProduct === 'function') { for (let i = 0; i < n; i++) billAddProduct(l.p.id); }
         if (typeof posDone_ === 'function' && typeof posOpenFlag !== 'undefined' && posOpenFlag) posDone_();
         else { try { renderInvoiceRows(); billChanged(); } catch (e) { /* تجاهل */ } }
-    } finally { lkBusy = false; }
+    } finally { lkBusy = false; lkTagFor = 0; }
+}
+// تبديل علبة/جزء أو تعديل الكمية: يُضبط عدد كل مرافق على القيمة الجديدة بدل أن يُضاف فوق القديم
+function lkResync(pid, qty, unit) {
+    const p = products.find(x => x.id === pid); if (!p) return;
+    const pieces = (unit === 'part' || !hasRetail(p) ? 1 : btSc(p)) * Math.max(1, parseFloat(qty) || 1);
+    lkListOf(p).forEach(l => {
+        const lines = bill.items.filter(it => it.lkFor === pid && it.pid === l.p.id); if (!lines.length) return;
+        const want = l.qty * pieces, cur = lines.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
+        if (want < cur) { let ex = cur - want; for (let i = lines.length - 1; i >= 0 && ex > 0; i--) { const t = Math.min(ex, parseFloat(lines[i].qty) || 0); lines[i].qty = (parseFloat(lines[i].qty) || 0) - t; ex -= t; if (lines[i].qty <= 0) bill.items.splice(bill.items.indexOf(lines[i]), 1); } }
+        else if (want > cur) lkAddLinked(l, want - cur, pid);
+    });
 }
 // units = العدد المباع، unit = pack|part. المرافق يُحسب لكل قطعة (أمبولة)، فبيع عبوة كاملة من 5 يقترح 5 مرافق
 // المرافقات تُضاف مباشرة بلا سؤال، والمستخدم يحذف ما لا يريده من الفاتورة
@@ -109,7 +121,7 @@ function lkOffer(pid, units, unit) {
     const p = products.find(x => x.id === pid), ls = lkListOf(p); if (!ls.length) return;
     const pieces = Math.max(1, Math.round(units || 1)) * (unit === 'part' || !hasRetail(p) ? 1 : btSc(p));   // علبة كاملة من 10 أجزاء ⇒ 10 لكل مرافق
     const items = ls.map(l => ({ l, n: l.qty * pieces }));
-    items.forEach(x => lkAddLinked(x.l, x.n));
+    items.forEach(x => lkAddLinked(x.l, x.n, pid));
     setTimeout(() => Swal.fire({ icon: 'success', title: 'أُضيف المرافق: ' + items.map(x => x.l.p.name + ' ×' + x.n).join(' + '), toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 }), 450);
 }
 

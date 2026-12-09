@@ -102,8 +102,8 @@ function posAdd(pid, unit, n) {
         const price = l.pr > 0 ? (unit === 'part' ? (subPriceCalc(l.pr, btSc(p)) || 0) : l.pr) : defPrice;
         if (l.over) over += l.n;
         const ex = bill.items.find(it => it.pid === pid && posUnitOf(it) === unit && (it.exp || '') === (l.e || '') && (it.bpr || 0) === (l.pr || 0));
-        if (ex) { ex.qty = (parseFloat(ex.qty) || 0) + l.n; ex.price = price; }
-        else bill.items.push({ pid, name: dispName(p, unit === 'part'), qty: l.n, price, unit, partType: unit === 'part' ? subTypeOf(p) : '', ...(l.e ? { exp: l.e } : {}), ...(l.pr ? { bpr: l.pr } : {}) });
+        if (ex) { ex.qty = (parseFloat(ex.qty) || 0) + l.n; ex.price = price; if (lkTagFor) ex.lkFor = lkTagFor; }
+        else bill.items.push({ pid, name: dispName(p, unit === 'part'), qty: l.n, price, unit, partType: unit === 'part' ? subTypeOf(p) : '', ...(l.e ? { exp: l.e } : {}), ...(l.pr ? { bpr: l.pr } : {}), ...(lkTagFor ? { lkFor: lkTagFor } : {}) });
     });
     if (blocked) sgClampNote(p, blocked);
     else if (over) { try { posBeep('ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
@@ -145,8 +145,12 @@ async function posDel(key) {
 function posSetUnit(key, to) {
     const g = posGroup(key); if (!g || !g.pid || g.unit === to) return;
     { const pp = products.find(x => x.id === g.pid); if (pp && sellLocked(pp)) return; }
+    const idx = Math.max(0, bill.items.indexOf(g.lines[0]));   // المادة تبقى بمكانها في الفاتورة عند تبديل علبة/جزء
     bill.items = bill.items.filter(it => !g.lines.includes(it));
-    if (!posAdd(g.pid, to, 1)) { bill.items.push(...g.lines); }   // فشلت الإضافة (بلا سعر): نُبقي كما كانت
+    const n0 = bill.items.length, was = lkBusy; lkBusy = true;   // بلا اقتراح مرافقات جديدة: تُعدَّل الموجودة فقط
+    let ok; try { ok = posAdd(g.pid, to, 1); } finally { lkBusy = was; }
+    if (!ok) { bill.items.splice(idx, 0, ...g.lines); }   // فشلت الإضافة (بلا سعر): نُبقي كما كانت
+    else { const fresh = bill.items.splice(n0); bill.items.splice(Math.min(idx, bill.items.length), 0, ...fresh); if (typeof lkResync === 'function') lkResync(g.pid, 1, to); }
     posDone_();
 }
 function posBatch(key) { const g = posGroup(key); if (g && g.pid) spOpen(g.pid, { edit: true }); }   // تغيير الدفعة/السعر يدوياً
