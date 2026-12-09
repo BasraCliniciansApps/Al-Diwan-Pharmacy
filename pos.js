@@ -422,9 +422,11 @@ function posFoot() {
 // استبدال المنتج بالبديل المطابق الأقرب انتهاءً بنفس الكمية والوحدة؛ إن تعذّرت الإضافة يبقى المنتج الأصلي
 function posSwap(key, id) {
     const g = posGroup(key); if (!g) return;
-    const qty = posTotalQty(g), unit = g.unit, lines = new Set(g.lines), before = bill.items.slice();
+    const qty = posTotalQty(g), unit = g.unit, lines = new Set(g.lines), before = bill.items.slice(), idx = Math.max(0, bill.items.indexOf(g.lines[0]));
     bill.items = bill.items.filter(it => !lines.has(it));
+    const n0 = bill.items.length;
     if (posAdd(id, unit, qty) === false || !bill.items.some(it => it.pid === id)) { bill.items = before; posRender(); return; }
+    const fresh = bill.items.splice(n0); bill.items.splice(Math.min(idx, bill.items.length), 0, ...fresh);   // البديل يظهر بمكان المادة القديمة
     posDone_();
 }
 function posCardHtml(g) {
