@@ -235,20 +235,24 @@ function exHealthHtml(c, r) {
 // يعيد استخدام حسابات lgSumData/lgSumCalc كما هي، ويضيف: مصروفات قابلة للتعديل وصافي الربح وخيارات تقدير المخزون الختامي ونسبة الجرد
 let exYr = new Date().getFullYear();
 const EX_YR_KEY = 'diwanYrCalc';
-function exYrCfg() { let o = {}; try { o = JSON.parse(lsGet(EX_YR_KEY) || '{}') || {}; } catch (e) { /* تجاهل */ } return { monthly: o.monthly >= 0 && o.monthly !== '' && o.monthly !== undefined ? Number(o.monthly) : 3000000, close: ['entered', 'sale', 'cost'].includes(o.close) ? o.close : 'entered' }; }
+function exYrCfg() { let o = {}; try { o = JSON.parse(lsGet(EX_YR_KEY) || '{}') || {}; } catch (e) { /* تجاهل */ } return { margin: o.margin > 0 ? Number(o.margin) : 0, monthly: o.monthly >= 0 && o.monthly !== '' && o.monthly !== undefined ? Number(o.monthly) : 3000000, close: ['entered', 'sale', 'cost'].includes(o.close) ? o.close : 'entered' }; }
 function exYrSet(k, v) { const c = exYrCfg(); c[k] = v; lsSet(EX_YR_KEY, JSON.stringify(c)); exRender(); }
 function exYrMonths(year) {   // الأشهر المنقضية من السنة (كسرية للسنة الحالية)
     const t = new Date(); if (year < t.getFullYear()) return 12; if (year > t.getFullYear()) return 0;
     return Math.min(12, t.getMonth() + t.getDate() / new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate());
 }
+function exYrMargin(year, C) {   // هامش الربح على الكلفة محسوباً تلقائياً من فواتير السنة (سعر البيع − كلفة الشراء المحفوظة)، وإلا فهامش إعدادات الملخص
+    let cost = 0, rev = 0, cnt = 0; try { const s = lgSalesByMonth(year); cnt = s.cnt; s.by.forEach(e => { cost += e.cost; rev += e.costRev; }); } catch (e) { /* تجاهل */ }
+    return cost > 0 && rev > cost ? { m: (rev - cost) / cost, auto: true, cnt } : { m: C.m, auto: false, cnt };
+}
 function exYrCalc(year) {
-    const D = lgSumData(year), C = lgSumCalc(year, D), cfg = exYrCfg(), m = C.m, months = exYrMonths(year);
-    const closeBy = { entered: C.closeCost, sale: lgStockSaleValue() / (1 + m), cost: lgStockCostValue() };
-    const discAdd = C.y && C.y.incDisc ? 0 : (C.disc || 0), gross = k => C.profit + discAdd + (closeBy[k] - C.closeCost),   // خصم المذاخر عند الدفع يُحتسب دائماً هنا (ملخص السنة يحتسبه فقط إذا فُعّل خياره)
- exp = cfg.monthly * months;
+    const D = lgSumData(year), C = lgSumCalc(year, D), cfg = exYrCfg(), am = exYrMargin(year, C), m = cfg.margin > 0 ? cfg.margin / 100 : am.m, months = exYrMonths(year);
+    const openCost = C.opening / (1 + m), adj = C.cogs - (C.openCost + C.P - C.closeCost);   // adj: غير مقطوع/مرسل إن فُعّلا بالملخص
+    const closeBy = { entered: C.closing / (1 + m), sale: lgStockSaleValue() / (1 + m), cost: lgStockCostValue() }, disc = C.disc || 0;
+    const gross = k => C.R - (openCost + C.P - closeBy[k] + adj) + disc, exp = cfg.monthly * months;   // خصم المذاخر عند الدفع يُحتسب دائماً هنا
     const live = products.filter(p => !p.arch && (parseInt(p.qty) || 0) > 0), counted = live.length ? live.filter(p => p.counted === true).length / live.length : 1;
     const g = gross(cfg.close), net = g - exp;
-    return { C, D, cfg, months, exp, closeBy, gross, disc: C.disc || 0, g, net, counted, closeX: closeBy[cfg.close], grow: closeBy[cfg.close] - C.openCost, recorded: lgExps().filter(e => String(e.date || '').slice(0, 4) === String(year)).reduce((s, e) => s + puNum(e.amount), 0) };
+    return { C, D, cfg, am, m, months, exp, openCost, closeBy, gross, disc, g, net, counted, closeX: closeBy[cfg.close], grow: closeBy[cfg.close] - openCost, recorded: lgExps().filter(e => String(e.date || '').slice(0, 4) === String(year)).reduce((s, e) => s + puNum(e.amount), 0) };
 }
 function exYrHtml() {
     if (typeof lgSumData !== 'function') return '<div class="cu-none">الدفتر غير جاهز.</div>';
@@ -256,27 +260,28 @@ function exYrHtml() {
     const yrs = []; for (let y = new Date().getFullYear(); y >= new Date().getFullYear() - 3; y--) yrs.push(y);
     const opts = [['entered', 'المدخل في ملخص السنة'], ['sale', 'كميات النظام بسعر البيع ÷ (1 + الهامش)'], ['cost', 'كميات النظام بسعر الشراء الفعلي']];
     const row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`;
-    const R = C.R, verdict = R <= 0 && !C.P ? ['n', 'لا بيانات لهذه السنة'] : (Y.net > 0 ? ['g', 'رابحة بعد المصروفات'] : (Y.net < 0 ? ['r', 'خاسرة بعد المصروفات'] : ['y', 'متعادلة']));
+    const R = C.R, openCost = Y.openCost, cogsX = R - Y.g + Y.disc, verdict = R <= 0 && !C.P ? ['n', 'لا بيانات لهذه السنة'] : (Y.net > 0 ? ['g', 'رابحة بعد المصروفات'] : (Y.net < 0 ? ['r', 'خاسرة بعد المصروفات'] : ['y', 'متعادلة']));
     const dx = [];
     if (Y.counted < 0.9) dx.push(['الجرد غير مكتمل', 'المجرود ' + pc(Y.counted) + ' من المواد الموجودة، فقيمة المخزون الختامي أقل من الحقيقية والربح الظاهر أقل من الفعلي. انظر الخيارات أدناه.']);
-    if (C.growth < 0 && C.openCost > 0 && -C.growth / C.openCost > 0.2) dx.push(['المخزون انخفض ' + pc(-C.growthPct), 'إما أن الجرد ناقص، أو أن الشراء أقل من المبيع فيحدث نقص بالمواد وتضيع مبيعات.']);
+    if (Y.grow < 0 && openCost > 0 && -Y.grow / openCost > 0.2) dx.push(['المخزون انخفض ' + pc(-Y.grow / openCost), 'إما أن الجرد ناقص، أو أن الشراء أقل من المبيع فيحدث نقص بالمواد وتضيع مبيعات.']);
     if (Y.net < 0 && R > 0) dx.push(['الربح الإجمالي لا يغطي المصروفات', 'تحتاج ربحاً إجمالياً ' + f(cfg.monthly) + ' د.ع شهرياً، والمتحقق ' + f(Y.months > 0 ? Y.g / Y.months : 0) + '.']);
     if (Y.recorded > 0 && Math.abs(Y.recorded - Y.exp) > Y.exp * 0.25) dx.push(['المصروفات المسجلة تختلف عن المدخلة', 'المسجل بتبويب المصروفات لهذه السنة ' + f(Y.recorded) + ' د.ع مقابل ' + f(Y.exp) + ' محسوبة هنا.']);
     return `<div class="fu-two"><label class="fu-l">السنة<select class="fu-in" onchange="exYr=+this.value;exRefresh()">${yrs.map(y => `<option value="${y}" ${y === exYr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
         <label class="fu-l">مصروفات شهرية (د.ع)<input class="fu-in" type="number" inputmode="numeric" min="0" value="${cfg.monthly}" onchange="exYrSet('monthly',Math.max(0,+this.value||0))"></label></div>
+        <label class="fu-l">هامش الربح % (اتركه فارغاً ليُحسب تلقائياً من مبيعاتنا)<input class="fu-in" type="number" inputmode="decimal" min="0" step="0.1" value="${cfg.margin > 0 ? cfg.margin : ''}" placeholder="${Math.round(Y.am.m * 1000) / 10}" onchange="exYrSet('margin',+this.value||0)"></label>
         <label class="fu-l">المخزون الختامي حسب<select class="fu-in" onchange="exYrSet('close',this.value)">${opts.map(([k, t]) => `<option value="${k}" ${cfg.close === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <div class="hl-v hl-${verdict[0]}"><b>${verdict[1]}</b><span>صافي الربح ${sg(Y.net)} د.ع${R > 0 ? ' (' + pc(Y.net / R) + ' من المقبوض)' : ''}</span></div>
         <div class="pu-tw"><table class="bill-table pu-mtable"><tbody>
             ${row('المقبوض من الحسابات (الإيراد)', f(R))}
-            ${row('الرصيد السابق بالكلفة', f(C.openCost))}${row('+ الطلبيات الصافية (المشتريات)', f(C.P))}${row('− المخزون الختامي بالكلفة', f(Y.closeX))}
-            ${row('كلفة البضاعة المباعة', f(C.cogs + (C.closeCost - Y.closeX)), 'ex-b')}${row('+ خصم المذاخر عند الدفع', f(Y.disc))}${row('الربح الإجمالي', sg(Y.g) + (R > 0 ? ' • ' + pc(Y.g / R) : ''), 'ex-b')}
+            ${row('هامش الربح المعتمد (على الكلفة)', pc(Y.m) + (cfg.margin > 0 ? ' • يدوي' : (Y.am.auto ? ' • تلقائي من ' + fmtNum(Y.am.cnt) + ' فاتورة' : ' • من ملخص السنة')))}${row('الرصيد السابق بالكلفة', f(openCost))}${row('+ الطلبيات الصافية (المشتريات)', f(C.P))}${row('− المخزون الختامي بالكلفة', f(Y.closeX))}
+            ${row('كلفة البضاعة المباعة', f(cogsX), 'ex-b')}${row('+ خصم المذاخر عند الدفع', f(Y.disc))}${row('الربح الإجمالي', sg(Y.g) + (R > 0 ? ' • ' + pc(Y.g / R) : ''), 'ex-b')}
             ${row('− المصروفات (' + (Math.round(Y.months * 10) / 10) + ' شهراً × ' + f(cfg.monthly) + ')', f(Y.exp))}${row('صافي الربح', sg(Y.net), 'ex-b')}
-            ${row('تغير المخزون بالكلفة', sg(Y.grow) + (C.openCost > 0 ? ' • ' + pc(Y.grow / C.openCost) : ''))}${row('المواد المجرودة', pc(Y.counted))}
+            ${row('تغير المخزون بالكلفة', sg(Y.grow) + (openCost > 0 ? ' • ' + pc(Y.grow / openCost) : ''))}${row('المواد المجرودة', pc(Y.counted))}
         </tbody></table></div>
         <div class="cu-h">النتيجة حسب كل خيار لتقدير المخزون</div>
         <div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الخيار</th><th>الإجمالي</th><th>الصافي</th></tr></thead><tbody>${opts.map(([k, t]) => `<tr${k === cfg.close ? ' class="ex-b"' : ''}><td>${t}</td><td>${sg(Y.gross(k))}</td><td>${sg(Y.gross(k) - Y.exp)}</td></tr>`).join('')}</tbody></table></div>
         ${dx.map(([t, d]) => `<div class="hl-d"><b>${escapeHtml(t)}</b><span>${escapeHtml(d)}</span></div>`).join('')}
-        <div class="bill-set-hint">الرصيد السابق والهامش والاحتسابات الأخرى تؤخذ من إعدادات «الملخص المالي السنوي» كما هي، ولا يعدّل هذا التبويب عليها شيئاً.<br>الإيراد هو المقبوض. خصم المذاخر عند الدفع يُضاف دائماً إلى الربح.</div>`;
+        <div class="bill-set-hint">الرصيد السابق والمخزون المدخل واحتسابات غير المقطوع والمرسل تؤخذ من «الملخص المالي السنوي» كما هي، وهذا التبويب لا يعدّل عليه شيئاً. أما الهامش فيُحسب هنا تلقائياً من فواتير السنة.<br>الإيراد هو المقبوض. خصم المذاخر عند الدفع يُضاف دائماً إلى الربح.</div>`;
 }
 
 // ---------- إضافة وتعديل وحذف ----------
