@@ -109,7 +109,7 @@ function posAdd(pid, unit, n) {
     else if (over) { try { posBeep('ok'); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'المطلوب أكبر من المتوفر بـ ' + over, toast: true, position: 'top', showConfirmButton: false, timer: 2200 }); }
     else if (added > 0) { if (!sgExpNote(pid)) sgLowNote(pid); }
     if (added > 0 && typeof lkOffer === 'function') lkOffer(pid, added, unit);   // اقتراح المادة المرافقة (سرنجة...)
-    if (added > 0 && typeof spAltAsk === 'function') spAltAsk(pid, had).then(a => { if (a) { const g = posGroups().find(x => x.pid === pid); if (g) posSwap(g.key, a.id); } });   // بديل أبكر انتهاءً: سؤال ثم استبدال
+    if (added > 0 && !posNoAlt && typeof spAltAsk === 'function') spAltAsk(pid, had).then(a => { if (a) { const g = posGroups().find(x => x.pid === pid); if (g) posSwap(g.key, a.id); } });   // بديل أبكر انتهاءً: سؤال ثم استبدال
     return added > 0 || !blocked;
 }
 function posGroup(key) { return posGroups().find(g => g.key === key); }
@@ -142,13 +142,14 @@ async function posDel(key) {
     if (!(await askSure('حذف هذه المادة من الفاتورة؟', g.lines[0].name || '', 'حذف'))) return;
     bill.items = bill.items.filter(it => !g.lines.includes(it)); posDone_();
 }
+let posNoAlt = false;   // تبديل علبة/جزء لمادة موجودة أصلاً: لا يُسأل عن البديل الأبكر ثانية
 function posSetUnit(key, to) {
     const g = posGroup(key); if (!g || !g.pid || g.unit === to) return;
     { const pp = products.find(x => x.id === g.pid); if (pp && sellLocked(pp)) return; }
     const idx = Math.max(0, bill.items.indexOf(g.lines[0]));   // المادة تبقى بمكانها في الفاتورة عند تبديل علبة/جزء
     bill.items = bill.items.filter(it => !g.lines.includes(it));
-    const n0 = bill.items.length, was = lkBusy; lkBusy = true;   // بلا اقتراح مرافقات جديدة: تُعدَّل الموجودة فقط
-    let ok; try { ok = posAdd(g.pid, to, 1); } finally { lkBusy = was; }
+    const n0 = bill.items.length, was = lkBusy; lkBusy = true; posNoAlt = true;   // بلا اقتراح مرافقات ولا بدائل جديدة: تُعدَّل الموجودة فقط
+    let ok; try { ok = posAdd(g.pid, to, 1); } finally { lkBusy = was; posNoAlt = false; }
     if (!ok) { bill.items.splice(idx, 0, ...g.lines); }   // فشلت الإضافة (بلا سعر): نُبقي كما كانت
     else { const fresh = bill.items.splice(n0); bill.items.splice(Math.min(idx, bill.items.length), 0, ...fresh); if (typeof lkResync === 'function') lkResync(g.pid, 1, to); }
     posDone_();

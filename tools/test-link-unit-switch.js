@@ -15,6 +15,9 @@ const { chromium } = require('playwright');
     // شاشة الفاتورة العادية: تبديل الوحدة بنفس الكمية
     bill.items = []; posAdd(990001, 'pack', 2); await new Promise(r => setTimeout(r, 100)); o.inv0 = q(990002);
     const idx = bill.items.findIndex(i => i.pid === 990001); billSetUnit(idx, 'part'); o.inv1 = q(990002); billSetUnit(idx, 'pack'); o.inv2 = q(990002);
+    // لا سؤال عن البديل عند تبديل الوحدة
+    let asked = 0; window.spAltAsk = () => { asked++; return Promise.resolve(null); };
+    bill.items = []; posAdd(990001, 'pack', 1); await new Promise(r => setTimeout(r, 50)); const a0 = asked; posSetUnit(posGroups().find(g => g.pid === 990001).key, 'part'); await new Promise(r => setTimeout(r, 50)); o.alt = { first: a0, afterSwitch: asked };
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('full box adds 10 linked', r.start.syr === 10);
@@ -22,4 +25,5 @@ const { chromium } = require('playwright');
   ok('part -> box: linked back to 10', r.back.syr === 10);
   ok('item keeps its position when switching unit', r.start.order === r.toPart.order.replace('1p', '1k') && r.start.order === r.back.order);
   ok('invoice screen: qty 2 boxes = 20 linked; 2 parts = 2; back = 20', r.inv0 === 20 && r.inv1 === 2 && r.inv2 === 20);
+  ok('alternative-expiry question asked on first add only, not on unit switch', r.alt.first >= 1 && r.alt.afterSwitch === r.alt.first);
   ok('no page errors', !errs.length); await b.close(); })();
