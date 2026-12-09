@@ -23,6 +23,9 @@ const { chromium } = require('playwright');
     // الاستبدال: البديل بمكان القديمة
     products.push(Object.assign({}, products[2], { id: 990009, name: 'Alt9' })); bill.items = []; posAdd(990003, 'pack', 1); posAdd(990001, 'pack', 1); posAdd(990002, 'pack', 1);
     const kk = posGroups().find(g => g.pid === 990003).key; posSwap(kk, 990009); await new Promise(r => setTimeout(r, 50)); o.swapOrder = bill.items.map(i => i.pid % 10).join(',');
+    // استبدال مادة لها مرافق بمادة أخرى لها نفس المرافق: لا يتضاعف
+    products.push(Object.assign({}, products[0], { id: 990010, name: 'Box10b' })); bill.items = []; posAdd(990001, 'pack', 1); await new Promise(r => setTimeout(r, 50)); o.beforeSwap = bill.items.filter(i => i.pid === 990002).reduce((s, i) => s + (+i.qty || 0), 0);
+    posSwap(posGroups().find(g => g.pid === 990001).key, 990010); await new Promise(r => setTimeout(r, 80)); o.afterSwap = { syr: bill.items.filter(i => i.pid === 990002).reduce((s, i) => s + (+i.qty || 0), 0), parents: bill.items.filter(i => i.pid === 990001).length, newParent: bill.items.filter(i => i.pid === 990010).length };
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('full box adds 10 linked', r.start.syr === 10);
@@ -33,4 +36,5 @@ const { chromium } = require('playwright');
   ok('alternative-expiry question asked on first add only, not on unit switch', r.alt.first >= 1 && r.alt.afterSwitch === r.alt.first);
   ok('linked-items toast does not close an open question dialog', r.modalKept);
   ok('replacement appears in the place of the old item', r.swapOrder.split(',')[0] === '9');
+  ok('swap: old item and its linked removed, new linked not doubled', r.beforeSwap === 10 && r.afterSwap.syr === 10 && r.afterSwap.parents === 0 && r.afterSwap.newParent === 1);
   ok('no page errors', !errs.length); await b.close(); })();
