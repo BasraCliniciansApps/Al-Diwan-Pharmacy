@@ -1,0 +1,15 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(async () => { const o = {}; userRole = 'owner';
+    const mk = (id, name, extra) => Object.assign({ id, name, price: 1000, costPrice: 500, qty: 50, loose: 0, subCount: 0, subPrice: 100, counted: false, barcodes: [] }, extra || {});
+    products.length = 0; products.push(mk(980001, 'Box10', { subCount: 10, links: [{ pid: 980002, qty: 1 }, { pid: 980003, qty: 1 }], link: { pid: 980002, qty: 1 } }), mk(980002, 'Syr', { subCount: 100 }), mk(980003, 'Wat', { price: 500 }));
+    bill = Object.assign(bill || {}, { items: [] });
+    lkOffer(980001, 1, 'pack'); await new Promise(r => setTimeout(r, 300));
+    o.items = bill.items.map(i => i.name.split(' ')[0] + ':' + i.qty + ':' + (i.unit || 'pack')).join(',');
+    bill.items = []; lkOffer(980001, 3, 'part'); await new Promise(r => setTimeout(r, 300)); o.parts = bill.items.map(i => i.name.split(' ')[0] + ':' + i.qty).join(','); return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('full box of 10 parts adds 10 of each linked item, no question', /Syr:10/.test(r.items) && /Wat:10/.test(r.items));
+  ok('3 parts adds 3 of each', /Syr:3/.test(r.parts) && /Wat:3/.test(r.parts));
+  ok('no page errors', !errs.length); await b.close(); })();

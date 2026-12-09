@@ -2,10 +2,7 @@
 // المادة المرافقة: ربط الأمبول/الفيال بمادة تلزمه (سرنجة مثلاً). عند إضافة المادة للفاتورة يُقترح إضافة المرافقة.
 // p.links = [{ pid, qty }, …] (عدة مرافقات: سرنجة وماء مقطر…)، و p.link = أول عنصر للتوافق مع النسخ والبيانات القديمة. qty = عدد المرافق لكل قطعة مباعة (أمبولة / فيال). المرافق مادة مستقلة بمخزنها وجردها.
 // =====================================================================
-const LK_AUTO_KEY = 'diwanLinkAuto';
 let lkBusy = false;   // يمنع سلسلة اقتراحات (إضافة المرافق لا تقترح مرافقاً له)
-function lkAutoOn() { try { return localStorage.getItem(LK_AUTO_KEY) === '1'; } catch (e) { return false; } }
-function lkAutoSet(on) { try { localStorage.setItem(LK_AUTO_KEY, on ? '1' : '0'); } catch (e) { /* تجاهل */ } document.querySelectorAll('.im-lk').forEach(c => { c.checked = !!on; }); }
 function lkRaw(p) { return !p ? [] : (Array.isArray(p.links) ? p.links : (p.link && p.link.pid ? [p.link] : [])).filter(x => x && x.pid); }
 function lkListOf(p) {   // المرافقات الصالحة للاقتراح عند البيع (بلا مؤرشفة ولا المادة نفسها ولا مكرر)
     const seen = new Set(), out = [];
@@ -106,20 +103,14 @@ function lkAddLinked(l, n) {
     } finally { lkBusy = false; }
 }
 // units = العدد المباع، unit = pack|part. المرافق يُحسب لكل قطعة (أمبولة)، فبيع عبوة كاملة من 5 يقترح 5 مرافق
+// المرافقات تُضاف مباشرة بلا سؤال، والمستخدم يحذف ما لا يريده من الفاتورة
 function lkOffer(pid, units, unit) {
     if (lkBusy) return;
     const p = products.find(x => x.id === pid), ls = lkListOf(p); if (!ls.length) return;
-    const pieces = Math.max(1, Math.round(units || 1)) * (unit === 'part' || !hasRetail(p) ? 1 : btSc(p));
-    const items = ls.map(l => ({ l, n: l.qty * pieces })), nm = items.map(x => x.l.p.name + ' ×' + x.n).join(' + ');
-    setTimeout(async () => {
-        if (lkAutoOn()) {
-            items.forEach(x => lkAddLinked(x.l, x.n));
-            Swal.fire({ icon: 'success', title: 'أُضيف المرافق: ' + nm, toast: true, position: 'bottom', showConfirmButton: false, timer: 1400 });
-            return;
-        }
-        const r = await Swal.fire({ toast: true, position: 'bottom', icon: 'question', title: 'إضافة ' + nm + '؟', showConfirmButton: true, confirmButtonText: 'إضافة', showCancelButton: true, cancelButtonText: 'تخطي', confirmButtonColor: '#0f1c38', timer: 9000, timerProgressBar: true });
-        if (r.isConfirmed) items.forEach(x => lkAddLinked(x.l, x.n));
-    }, 450);
+    const pieces = Math.max(1, Math.round(units || 1)) * (unit === 'part' || !hasRetail(p) ? 1 : btSc(p));   // علبة كاملة من 10 أجزاء ⇒ 10 لكل مرافق
+    const items = ls.map(l => ({ l, n: l.qty * pieces }));
+    items.forEach(x => lkAddLinked(x.l, x.n));
+    setTimeout(() => Swal.fire({ icon: 'success', title: 'أُضيف المرافق: ' + items.map(x => x.l.p.name + ' ×' + x.n).join(' + '), toast: true, position: 'bottom', showConfirmButton: false, timer: 1800 }), 450);
 }
 
 // ---- البدائل داخل نموذج المادة (سجل البدائل) ----

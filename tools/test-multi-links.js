@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
     products.length = 0; products.push(mk(970001, 'Amp', { links: [{ pid: 970002, qty: 1 }, { pid: 970003, qty: 2 }], link: { pid: 970002, qty: 1 } }), mk(970002, 'Syringe'), mk(970003, 'Water'), mk(970004, 'Old', { link: { pid: 970002, qty: 3 } }), mk(970005, 'Arch', { arch: true }));
     o.n = lkListOf(products[0]).map(x => x.p.name + x.qty).join(','); o.legacy = lkListOf(products[3]).map(x => x.p.name + x.qty).join(',');
     // اقتراح بيع بالتلقائي: يضيف الاثنين
-    const added = []; window.lkAutoOn = () => true; const ol = window.lkAddLinked; window.lkAddLinked = (l, n) => added.push(l.p.name + n); lkOffer(970001, 2, 'part'); await new Promise(r => setTimeout(r, 700)); o.added = added.join(','); window.lkAddLinked = ol;
+    const added = []; const ol = window.lkAddLinked; window.lkAddLinked = (l, n) => added.push(l.p.name + n); lkOffer(970001, 2, 'part'); await new Promise(r => setTimeout(r, 700)); o.added = added.join(','); window.lkAddLinked = ol;
     // النموذج
     document.body.insertAdjacentHTML('beforeend', '<div id="fLinkBox"></div>'); lkFormLoad(products[0]); o.rows = document.querySelectorAll('#fLinkBox .alt-chip').length; lkFormQty(1, '4'); const rd = lkFormRead(); o.read = rd.links.map(x => x.pid + ':' + x.qty).join(',') + '|' + rd.link.pid;
     // حفظ
