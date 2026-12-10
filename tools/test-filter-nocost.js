@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(() => { const o = {}; userRole = 'owner';
+    const mk = (id, name, c) => ({ id, name, price: 5000, costPrice: c, qty: 3, loose: 0, subCount: 0 });
+    products.length = 0; products.push(mk(980001, 'NcA', 0), mk(980002, 'NcB', 3000), mk(980003, 'NcC', undefined));
+    document.getElementById('searchInput').value = '';
+    filNoCost = true; o.owner = getFiltered().map(p => p.id).filter(i => i > 980000).sort();
+    o.cnt = activeFilterCount(); toggleNoCostFilter(); o.off = getFiltered().filter(p => p.id > 980000).length;
+    filNoCost = true; userRole = 'staff'; o.staff = getFiltered().filter(p => p.id > 980000).length;
+    userRole = 'owner'; resetFilters(); o.reset = filNoCost; return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('owner: only items without cost', r.owner.join() === '980001,980003' && r.cnt === 1);
+  ok('toggle off shows all', r.off === 3); ok('non-owner never filters on hidden cost', r.staff === 3);
+  ok('reset clears', r.reset === false); ok('no page errors', !errs.length); await b.close(); })();

@@ -142,8 +142,8 @@ const filCats = new Set();
 const filDepts = new Set();
 const filBrands = new Set();
 const filForms = new Set();
-let filInStock = false;
-function clearFilterState() { filCats.clear(); filDepts.clear(); filBrands.clear(); filForms.clear(); filInStock = false; }
+let filInStock = false, filNoCost = false;
+function clearFilterState() { filCats.clear(); filDepts.clear(); filBrands.clear(); filForms.clear(); filInStock = false; filNoCost = false; }
 
 // رقم واتساب الصيدلية (مع مفتاح العراق 964 بدون الصفر الأول) ويوزر صفحة الانستغرام:
 const PHARMACY_WHATSAPP = "9647805261843"; 
@@ -1588,7 +1588,7 @@ function dispNameHtml(p, part) {
     const d = dispParts(p, part), sep = ' <span class="dn-sep">|</span> ';
     return [d.name ? '<bdi>' + escapeHtml(d.name) + '</bdi>' : '', d.mid.length ? d.mid.map(x => '<bdi>' + escapeHtml(x) + '</bdi>').join(' ') : '', d.brand ? '<bdi>' + escapeHtml(d.brand) + '</bdi>' : ''].filter(Boolean).join(sep);
 }
-function activeFilterCount() { return filCats.size + filDepts.size + filBrands.size + filForms.size + (filInStock ? 1 : 0); }
+function activeFilterCount() { return filCats.size + filDepts.size + filBrands.size + filForms.size + (filInStock ? 1 : 0) + (filNoCost ? 1 : 0); }
 
 // الأصناف بعد تطبيق القسم/التبويب والفلاتر والبحث (مرتبة بالأقرب أولاً عند البحث)
 function getFiltered(skipFilters) {
@@ -1601,6 +1601,7 @@ function getFiltered(skipFilters) {
             if (filBrands.size && !filBrands.has(brandOf(p))) return;
             if (filForms.size && !filForms.has(formOf(p))) return;
             if (filInStock && !isInStock(p)) return;
+            if (filNoCost && userRole === 'owner' && Number(p.costPrice) > 0) return;
         }
         const s = searchScore(p, qNorm, qTokens);
         if (s > 0) scored.push([p, s]);
@@ -1650,15 +1651,16 @@ function renderFilterChips() {
     const n = activeFilterCount();
     if (btn) { btn.innerText = n; btn.style.display = n ? 'flex' : 'none'; if (btn.parentNode) btn.parentNode.classList.toggle('on', n > 0); }
     if (!wrap) return;
-    if (!(filBrands.size + filForms.size + (filInStock ? 1 : 0))) { wrap.innerHTML = ''; wrap.style.display = 'none'; return; }
+    if (!(filBrands.size + filForms.size + (filInStock ? 1 : 0) + (filNoCost ? 1 : 0))) { wrap.innerHTML = ''; wrap.style.display = 'none'; return; }
     const chip = (kind, v) => `<button type="button" class="af-chip" onclick="removeFilter('${kind}', this.dataset.v)" data-v="${escapeHtml(v)}"><span>${escapeHtml(v)}</span><b>✕</b></button>`;
     wrap.innerHTML = [...filBrands].map(v => chip('brand', v)).join('') + [...filForms].map(v => chip('form', v)).join('') +
         (filInStock ? `<button type="button" class="af-chip" onclick="removeFilter('stock')"><span>متوفر فقط</span><b>✕</b></button>` : '') +
+        (filNoCost ? `<button type="button" class="af-chip" onclick="removeFilter('nocost')"><span>بلا سعر شراء</span><b>✕</b></button>` : '') +
         `<button type="button" class="af-clear" onclick="resetFilters()">مسح الكل</button>`;
     wrap.style.display = 'flex';
 }
 function removeFilter(kind, v) {
-    if (kind === 'cat') filCats.delete(v); else if (kind === 'brand') filBrands.delete(v); else if (kind === 'form') filForms.delete(v); else filInStock = false;
+    if (kind === 'cat') filCats.delete(v); else if (kind === 'brand') filBrands.delete(v); else if (kind === 'form') filForms.delete(v); else if (kind === 'nocost') filNoCost = false; else filInStock = false;
     renderAll(); if (isFilterSheetOpen()) renderFilterSheet();
 }
 function resetFilters() { clearFilterState(); renderAll(); if (isFilterSheetOpen()) renderFilterSheet(); }
@@ -1668,6 +1670,7 @@ function toggleFilter(kind, v) {
     if (set.has(v)) set.delete(v); else set.add(v);
     renderAll(); renderFilterSheet();
 }
+function toggleNoCostFilter() { filNoCost = !filNoCost; renderAll(); renderFilterSheet(); }
 function toggleInStockFilter() { filInStock = !filInStock; renderAll(); renderFilterSheet(); }
 // شجرة الأقسام والتصنيفات لفلتر taxfilter.js (المخزن وإعدادات الطبيب)
 function tfAdminTree() {
@@ -1742,6 +1745,7 @@ function renderFilterSheet(focusKind) {
         <div class="fs-head"><h3>تصفية الأصناف</h3><button type="button" class="fs-x" onclick="closeFilterSheet()" aria-label="إغلاق">✕</button></div>
         <div class="fs-body">
             <button type="button" class="fs-switch ${filInStock ? 'on' : ''}" onclick="toggleInStockFilter()"><span>المتوفر فقط</span><i></i></button>
+            ${userRole === 'owner' ? `<button type="button" class="fs-switch ${filNoCost ? 'on' : ''}" onclick="toggleNoCostFilter()"><span>بلا سعر شراء</span><i></i></button>` : ''}
             ${lists.form.length ? `<div class="fs-sec">${dd('form')}</div>` : ''}
             <div class="fs-sec"><div class="fs-dd ${ddOpen === 'tree' ? 'open' : ''}">
                 <button type="button" class="fs-dd-trigger ${filDepts.size + filCats.size ? 'has' : ''}" onclick="toggleDD('tree')" aria-expanded="${ddOpen === 'tree'}">
@@ -1810,7 +1814,7 @@ function renderAll() {
 
     const filtered = getFiltered();
     // نفس البحث والتصفية والترتيب = تحديث للبيانات فقط (حفظ تعديل، كمية...): نبقى على نفس الموضع ولا نعود لأول القائمة
-    const _sig = JSON.stringify([document.getElementById('searchInput').value, [...filCats], [...filDepts], [...filBrands], [...filForms], filInStock, mainTab, activeDept, stockSort]);
+    const _sig = JSON.stringify([document.getElementById('searchInput').value, [...filCats], [...filDepts], [...filBrands], [...filForms], filInStock, filNoCost, mainTab, activeDept, stockSort]);
     const _box = document.getElementById('itemsContainer');
     const _same = window.__rsig === _sig && _box && _box.children.length > 1;
     const keepY = _same ? window.scrollY : 0, keepN = _same ? _box.querySelectorAll(':scope > :not(.lz-sentinel)').length : 0;
