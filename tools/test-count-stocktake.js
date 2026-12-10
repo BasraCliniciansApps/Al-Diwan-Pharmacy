@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
     cnHubRender(); o.hub = !!document.querySelector('.cn-stat') && document.querySelector('.cn-stat').textContent.includes('حالة الجرد');
     // نموذج المادة
     cnFormLoad(products[0]); document.getElementById('fCnBox') ; o.formBox = !!document.getElementById('fCnBox');
-    products.push(mk(970005, 'StE', 1, 0)); cnFormLoad(products[0]); o.drawn = document.getElementById('fCnBox').querySelectorAll('.cn-fi').length;
+    products.push(mk(970005, 'StE', 1, 0)); cnFormLoad(products[0]); cnFormPickList('tcn1'); cnFormPickGroup('g1'); o.closed = document.querySelectorAll('#fCnBox .cn-fi').length === 0 && !!document.querySelector('#fCnBox .cn-fcur i'); cnFormOpen(); o.drawn = document.getElementById('fCnBox').querySelectorAll('.cn-fi').length;
     cnFm = { pid: 970003, list: 'tcn1', group: 'g1', ref: 970001, below: false, dirty: true, had: true }; cnCur = null; cnFormApply(); o.moved = l.rows.filter(r => r.pid === 970003).map(r => r.gid); o.order = cnProdOrder(l, 'g1');
     cnFormLoad(products.find(x => x.id === 970005)); cnFormPickList('tcn1'); cnFormPickGroup('g1'); cnFormRef(970002); cnFormBelow(false); o.pos = cnFormPos(); cnFormApply(); o.order2 = cnProdOrder(l, 'g1'); o.addedRows = l.rows.filter(r => r.pid === 970005).length;
     { const rr = l.rows.find(x => x.pid === 970002 && x.unit === 'pack'); const v = cnValRow(rr, 'prio', true), u = cnValRow({ ...rr, cnt: '' }, 'parts', true); o.blankV = [v.unit, v.price, u.unit, u.price]; o.blankNone = cnValRow({ ...rr, cnt: '' }, 'parts', false); }
@@ -33,7 +33,7 @@ const { chromium } = require('playwright');
   ok('numbering restarts per group', JSON.stringify(r.nums) === JSON.stringify(['1', '2', '2', '1', '2', '3']));
   ok('hide zero removes zero-count rows', r.secs.join() === '3,2');
   ok('excel builds with options', r.xl); ok('hub shows status box', r.hub); ok('form box exists', r.formBox);
-  ok('form lists group items', r.drawn >= 1);
+  ok('form lists group items only after tapping the number', r.closed && r.drawn >= 1);
   ok('form moves product above chosen item', r.moved.every(g => g === 'g1') && r.order.join() === '970003,970001,970002');
   ok('form adds product to list at chosen spot', r.addedRows >= 1 && r.pos === 2 && r.order2.join() === '970003,970001,970005,970002');
   ok('blank mode keeps unit/price by mode', r.blankV.join() === 'part,1200,part,1200' && r.blankNone === null);

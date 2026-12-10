@@ -506,9 +506,11 @@ function cnFormDraw() {
         h += `<label>مجموعة الجرد<select id="fCnG" onchange="cnFormPickGroup(this.value)">${gs.map(g => `<option value="${g.id}" ${g.id === f.group ? 'selected' : ''}>${cnEsc(g.name)}</option>`).join('')}</select></label>
             <label>العدد المجرود (علب)<input type="number" inputmode="numeric" min="0" id="fCnP" value="${cnEsc(f.cp)}" placeholder="اتركه فارغاً إن لم تجرده" oninput="cnFormCnt()"></label>
             ${(() => { const pr = products.find(x => x.id === f.pid); return pr && hasRetail(pr) ? `<label>العدد المجرود (${cnEsc(subTypeOf(pr))})<input type="number" inputmode="numeric" min="0" id="fCnU" value="${cnEsc(f.cu)}" placeholder="اتركه فارغاً إن لم تجرده" oninput="cnFormCnt()"></label>` : ''; })()}
-            <div class="cn-fl"><b>الموضع داخل المجموعة</b><small class="cn-fh">اضغط مادة لتختارها، ثم حدّد هل تُوضع فوقها أو تحتها. بدون اختيار تُوضع في آخر المجموعة.</small>
-            ${f.ref ? `<div class="cn-fpos"><button type="button" class="cn-chip ${f.below ? '' : 'on'}" onclick="cnFormBelow(false)">⬆️ فوق المختارة</button><button type="button" class="cn-chip ${f.below ? 'on' : ''}" onclick="cnFormBelow(true)">⬇️ تحت المختارة</button></div>` : ''}
-            <div class="cn-flist">${order.length ? order.map((id, i) => `<button type="button" class="cn-fi ${f.ref === id ? 'on' : ''}" onclick="cnFormRef(${id})"><i>${i + 1}</i><span dir="ltr">${cnEsc(nm(id))}</span></button>`).join('') : '<small class="cn-fh">المجموعة فارغة.</small>'}</div></div>`;
+            <div class="cn-fl"><b>الموضع داخل المجموعة</b>
+            <button type="button" class="cn-fcur ${f.open ? 'on' : ''}" onclick="cnFormOpen()" aria-expanded="${!!f.open}"><i>${cnFormPos() + 1}</i><span dir="ltr">${cnEsc(nm(f.pid))}</span><em>${f.open ? '▴' : '▾'}</em></button>
+            ${f.ref ? `<small class="cn-fh">${f.below ? 'تحت' : 'فوق'} المادة رقم ${order.indexOf(f.ref) + 1}: <span dir="ltr">${cnEsc(nm(f.ref))}</span></small>` : '<small class="cn-fh">اضغط الرقم لفتح قائمة المجموعة واختيار مادة، ثم حدّد هل تُوضع فوقها أو تحتها. بدون اختيار تُوضع في آخر المجموعة.</small>'}
+            ${f.open ? `${f.ref ? `<div class="cn-fpos"><button type="button" class="cn-chip ${f.below ? '' : 'on'}" onclick="cnFormBelow(false)">⬆️ فوق المختارة</button><button type="button" class="cn-chip ${f.below ? 'on' : ''}" onclick="cnFormBelow(true)">⬇️ تحت المختارة</button></div>` : ''}
+            <div class="cn-flist">${order.length ? order.map((id, i) => `<button type="button" class="cn-fi ${f.ref === id ? 'on' : ''}" onclick="cnFormRef(${id})"><i>${i + 1}</i><span dir="ltr">${cnEsc(nm(id))}</span></button>`).join('') : '<small class="cn-fh">المجموعة فارغة.</small>'}</div>` : ''}</div>`;
     }
     box.innerHTML = h; cnFormSumNow();
 }
@@ -516,6 +518,7 @@ function cnFormPos() { const f = cnFm, l = f && cnLists.find(x => x.id === f.lis
 function cnFormSumNow() { const f = cnFm, l = f && cnLists.find(x => x.id === f.list); cnFormSum((f.counted ? 'مجرودة' : 'غير مجرودة') + (l ? ' · ' + cnGroupName(l, f.group) + ' · رقم ' + (cnFormPos() + 1) : '')); }
 function cnFormSum(t) { const e = document.getElementById('fsSum-cnt'); if (e) e.textContent = t || 'غير محدد'; }
 function cnFormCnt() { const f = cnFm, a = document.getElementById('fCnP'), b = document.getElementById('fCnU'); f.cp = a ? a.value : f.cp; f.cu = b ? b.value : f.cu; f.dirty = true; if (f.cp !== '' || f.cu !== '') f.counted = true; }
+function cnFormOpen() { cnFm.open = !cnFm.open; cnFormDraw(); }
 function cnFormPickList(id) { cnFm.list = id; cnFm.group = ''; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
 function cnFormPickGroup(g) { cnFm.group = g; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
 function cnFormRef(id) { cnFm.ref = cnFm.ref === id ? null : id; cnFm.dirty = true; cnFormDraw(); }

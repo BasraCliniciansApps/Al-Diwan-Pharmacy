@@ -5945,3 +5945,8 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-fi i { flex: none; min-width: 26px; color: var(--text-sub); font-style: normal; }
 .cn-fi span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cn-fi.on { border-color: var(--gold-dark); background: var(--gold-soft); }
+.cn-fcur { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); text-align: right; font-size: .84rem; width: 100%; }
+.cn-fcur i { flex: none; min-width: 34px; text-align: center; font-style: normal; font-weight: 700; background: var(--gold-soft); border-radius: var(--radius-md); padding: 4px 8px; }
+.cn-fcur span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cn-fcur em { flex: none; font-style: normal; color: var(--text-sub); }
+.cn-fcur.on { border-color: var(--gold-dark); }
