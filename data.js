@@ -2239,6 +2239,7 @@ function openFormModal(id = null) {
         document.getElementById('fImg').value = p.img || '';
         if (typeof lkFormLoad === 'function') lkFormLoad(p);
         if (typeof altFormLoad === 'function') altFormLoad(p);
+        if (typeof cnFormLoad === 'function') cnFormLoad(p);
         if (document.getElementById('fPrice')) document.getElementById('fPrice').value = p.price || 0;
         if (document.getElementById('fCost')) document.getElementById('fCost').value = p.costPrice || '';
         fillRetailForm(p);
@@ -2264,6 +2265,7 @@ function openFormModal(id = null) {
         document.getElementById('fImg').value = '';
         if (typeof lkFormLoad === 'function') lkFormLoad(null);
         if (typeof altFormLoad === 'function') altFormLoad(null);
+        if (typeof cnFormLoad === 'function') cnFormLoad(null);
         if (document.getElementById('fPrice')) document.getElementById('fPrice').value = 0;
         if (document.getElementById('fCost')) document.getElementById('fCost').value = '';   // لا يبقى سعر شراء المادة السابقة
         fillRetailForm(null);
@@ -2488,6 +2490,7 @@ async function saveFormProduct() {
       
     };
 
+    { const cs = typeof cnFormStatus === 'function' ? cnFormStatus() : null; if (cs === true) obj.counted = true; else if (cs === false) delete obj.counted; }
     let oldProduct = null;
     if (editId) {
         const idx = products.findIndex(x => x.id === parseInt(editId));
@@ -2507,6 +2510,7 @@ async function saveFormProduct() {
     const success = oldProduct ? await saveFormEdit(obj, oldProduct) : await saveSingleProductToCloud(obj);
     if (typeof onProductSaved === 'function') onProductSaved(obj);
     if (success && typeof altFormApply === 'function') await altFormApply(obj);   // البدائل المحددة بالنموذج
+    if (typeof cnFormApply === 'function') { try { cnFormApply(); } catch (e) { /* تجاهل */ } }   // مجموعة المادة وتسلسلها في قائمة الجرد
     if (success) {
         logAction(oldProduct ? 'edit' : 'add', obj, oldProduct ? diffProduct(oldProduct, obj) : []);
         Swal.fire({

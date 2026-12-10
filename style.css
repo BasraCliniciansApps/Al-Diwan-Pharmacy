@@ -5922,3 +5922,19 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .alt-chip .lk-x, .lk-mrow .lk-x { flex: none; width: var(--ds-tap); height: var(--ds-field-h); border: 0; border-radius: var(--ds-r-md); background: var(--ds-danger-soft); color: var(--ds-danger); font: inherit; font-weight: 800; cursor: pointer; }
 .ex-tabs button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .pu-mtable tr.ex-b td { font-weight: 800; }
+
+/* حالة الجرد (شاشة الجرد الرئيسية) */
+.cn-sthead { grid-column: 1 / -1; }
+.cn-sthead > small { display: block; color: var(--text-sub); margin: 0 4px 4px; }
+.cn-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; display: grid; gap: 8px; }
+.cn-stat > b { font-size: .95rem; }
+.cn-stg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cn-stg span { display: flex; justify-content: space-between; align-items: center; background: var(--bg); border-radius: var(--radius-md); padding: 8px 10px; font-size: .84rem; }
+.cn-stl { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .84rem; border-top: 1px dashed var(--border); padding-top: 8px; }
+.cn-stl b, .cn-stg b { white-space: nowrap; }
+/* قسم الجرد في بطاقة تعديل المادة */
+.cn-fsec { display: grid; gap: 8px; }
+.cn-fsec label { display: grid; gap: 4px; font-size: .84rem; }
+.cn-fsec select, .cn-fsec input[type=number] { width: 100%; min-height: 44px; }
+.cn-fsec .cn-fl { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px; display: grid; gap: 8px; }
+.cn-fsec .cn-fl > b { font-size: .86rem; }

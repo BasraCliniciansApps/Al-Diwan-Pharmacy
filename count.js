@@ -50,6 +50,32 @@ async function cnPush(list) {
 }
 const cnGroupName = (l, gid) => { const g = (l.groups || []).find(x => x.id === gid); return g ? g.name : 'بدون مجموعة'; };
 const cnRowTotal = r => (r.cnt === '' || r.cnt == null) ? null : cnNum(r.cnt) * cnNum(r.price);
+
+// ---------- طرق احتساب قيمة الجرد ----------
+// cur: كما هو (العلبة بسعر العلبة والجزء بسعر الجزء) • parts: تحويل العلب إلى أجزاء للمواد ذات الأجزاء • prio: التحويل لمن أولويته جزء فقط
+function cnPartPrio(p) { const m = sellMode(p); return m === 'part' || m === 'partOnly'; }
+function cnValRow(r, mode) {   // يعيد {unit,cnt,price,total} أو null إن لم يُعدّ السطر
+    if (r.cnt === '' || r.cnt == null) return null;
+    const p = products.find(x => x.id === r.pid), n = cnNum(r.cnt);
+    if (p && r.unit === 'pack' && hasRetail(p) && (mode === 'parts' || (mode === 'prio' && cnPartPrio(p)))) {
+        const q = n * subCountOf(p), pr = subPriceOf(p);
+        return { unit: 'part', cnt: q, price: pr, total: q * pr };
+    }
+    const pr = cnNum(r.price); return { unit: r.unit, cnt: n, price: pr, total: n * pr };
+}
+const cnValSum = (rows, mode) => rows.reduce((a, r) => { const v = cnValRow(r, mode); return a + (v ? v.total : 0); }, 0);
+function cnStatus(l) {
+    const pids = [...new Set(l.rows.map(r => r.pid))].filter(id => products.some(p => p.id === id));
+    const cnted = pids.filter(id => l.rows.some(r => r.pid === id && r.cnt !== '' && r.cnt != null)).length;
+    return { total: pids.length, counted: cnted, left: pids.length - cnted, cur: cnValSum(l.rows, 'cur'), parts: cnValSum(l.rows, 'parts'), prio: cnValSum(l.rows, 'prio') };
+}
+function cnStatusHtml(l) {
+    const s = cnStatus(l);
+    return `<div class="cn-stat"><b>📊 حالة الجرد</b><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span>لم يُجرد<b>${s.left}</b></span></div>
+        <div class="cn-stl"><span>مبلغ الجرد الحالي</span><b>${fmtNum(s.cur)}</b></div>
+        <div class="cn-stl"><span>بعد التحويل إلى أجزاء</span><b>${fmtNum(s.parts)}</b></div>
+        <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div></div>`;
+}
 function cnSum(rows) { return rows.reduce((s, r) => s + (cnRowTotal(r) || 0), 0); }
 
 // ---------- القائمة الرئيسية للجرد ----------
@@ -64,6 +90,7 @@ function cnHubRender() {
     const own = userRole === 'owner', c = typeof scCfg === 'function' ? scCfg() : {};
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><b>📋 الجرد</b></div>
         <div class="cn-body"><div class="cn-hub">
+        ${cnAllowed() && cnLocal().length ? (() => { const ls = cnLocal().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdTs || '').localeCompare(String(a.createdTs || ''))); return `<div class="cn-sthead"><small>${cnEsc(ls[0].name)}</small>${cnStatusHtml(ls[0])}</div>`; })() : ''}
         ${cnAllowed() ? `<button type="button" class="cn-card" onclick="cnIndex()"><i>📋</i><span><b>قوائم الجرد</b><small>قوائم بمجموعات (رفوف)، إدخال سريع، طباعة وExcel. الأعداد تحدّث المخزن.</small></span></button>` : ''}
         ${cnAllowed() ? `<button type="button" class="cn-card" onclick="cnPending()"><i>🗃️</i><span><b>مواد لم تدخل قوائم الجرد</b><small>مواد المخزن غير الموجودة في أي قائمة: حذف، ضم، أو إضافة إلى قائمة جرد.</small></span></button>` : ''}
         ${can('stockEdit') ? `<button type="button" class="cn-card" onclick="cnLegacy()"><i>🧮</i><span><b>الجرد الشامل</b><small>جرد كل المواد دفعة واحدة (الطريقة السابقة).</small></span></button>` : ''}
@@ -272,14 +299,14 @@ function cnMvBtns(r, n) {
     return `<button type="button" class="cn-up" onclick="cnMoveProd(${r.pid},-1)" aria-label="نقل للأعلى">▲</button><span onclick="cnMoveTo(${r.pid})" role="button" title="نقل إلى رقم">${n || ''}</span><button type="button" class="cn-up" onclick="cnMoveProd(${r.pid},1)" aria-label="نقل للأسفل">▼</button>`;
 }
 function cnProdOrder(l, gid) { const o = []; l.rows.forEach(r => { if (r.gid === gid && !o.includes(r.pid)) o.push(r.pid); }); return o; }
-function cnMoveApply(pid, to) {   // to: الموضع الجديد (يبدأ من 0) داخل مجموعة المادة
+function cnMoveApply(pid, to, quiet) {   // to: الموضع الجديد (يبدأ من 0) داخل مجموعة المادة
     const l = cnCur, r0 = l && l.rows.find(x => x.pid === pid); if (!r0) return false;
     const order = cnProdOrder(l, r0.gid), i = order.indexOf(pid); to = Math.max(0, Math.min(order.length - 1, to)); if (i < 0 || i === to) return false;
     const pk = id => Math.min(...l.rows.filter(x => x.pid === id).map(x => x.ts || 0));
     const tsList = order.map(pk).sort((a, b) => a - b); for (let k = 1; k < tsList.length; k++) if (tsList[k] <= tsList[k - 1]) tsList[k] = tsList[k - 1] + 0.001;
     order.splice(i, 1); order.splice(to, 0, pid);
     order.forEach((id, k) => l.rows.forEach(x => { if (x.pid === id) x.ts = tsList[k]; }));
-    cnTouch(); cnListRender();
+    cnTouch(); if (quiet) { cnNormalize(l); return true; } cnListRender();
     setTimeout(() => { const f = l.rows.find(x => x.pid === pid), el = f && document.getElementById('cnr-' + f.id); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); } }, 60);
     return true;
 }
@@ -352,7 +379,7 @@ function cnListRender(focusId) {
     cnScr = 'list'; cnSyncParts(l); cnNormalize(l); cnFollow(l);
     const rows = l.rows.filter(r => cnInView(r.gid));
     const gids = [...l.groups.map(g => g.id), ''];
-    const sections = gids.map(gid => { const rr = rows.filter(r => r.gid === gid); if (!rr.length) return ''; return `<div class="cn-gh"><b>${cnEsc(cnGroupName(l, gid))}</b><small>${rr.length} سطر • ${fmtNum(cnSum(rr))} د.ع</small><button type="button" class="cn-gm" onclick="cnMovePick('g:${gid}')">نقل الكل ▾</button></div>${rr.map(r => cnRowHtml(r, l.rows.indexOf(r) + 1)).join('')}`; }).join('');
+    const sections = gids.map(gid => { const rr = rows.filter(r => r.gid === gid); if (!rr.length) return ''; return `<div class="cn-gh"><b>${cnEsc(cnGroupName(l, gid))}</b><small>${rr.length} سطر • ${fmtNum(cnSum(rr))} د.ع</small><button type="button" class="cn-gm" onclick="cnMovePick('g:${gid}')">نقل الكل ▾</button></div>${(ord => rr.map(r => cnRowHtml(r, ord.indexOf(r.pid) + 1)).join(''))(cnProdOrder(l, gid))}`; }).join('');
     const chip = (v, label, on) => `<button type="button" class="cn-chip ${on ? 'on' : ''}" onclick="cnPickGroup('${v}')">${cnEsc(label)}</button>`;
     const has0 = l.rows.some(r => r.gid === '');
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnIndex()" aria-label="رجوع">→</button><b>${cnEsc(l.name)}</b><span>${cnEsc(fmtDateDMY(l.date))}</span></div>
@@ -435,6 +462,49 @@ async function cnApplyRow(r, what) {
     const row = document.getElementById('cnr-' + r.id); if (row) { const s = row.querySelector('.cn-nm small'); if (s) s.textContent = (part ? subTypeOf(p) : 'قطعة كاملة') + ' • بالنظام: ' + (part ? to.loose : to.qty) + ' ✓'; }
 }
 
+
+// ---------- قسم «الجرد» في بطاقة تعديل المادة ----------
+let cnFm = null;   // { pid, list, dirty }
+function cnFormList(pid) {
+    if (!cnLists.length) cnLists = cnLocal();
+    if (cnCur && cnCur.rows.some(r => r.pid === pid)) return cnCur;
+    return cnLists.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdTs || '').localeCompare(String(a.createdTs || ''))).find(l => (l.rows || []).some(r => r.pid === pid)) || null;
+}
+function cnFormLoad(p) {
+    const box = document.getElementById('fCnBox'); if (!box) return;
+    cnFm = null;
+    if (!p || !cnAllowed()) { box.innerHTML = '<small style="color:var(--text-sub)">يظهر هذا القسم عند تعديل مادة موجودة.</small>'; cnFormSum(''); return; }
+    const l = cnFormList(p.id), counted = p.counted === true;
+    cnFm = { pid: p.id, list: l ? l.id : '', dirty: false };
+    const stSel = `<label>حالة الجرد<select id="fCnSt" onchange="cnFm.dirty=true"><option value="1" ${counted ? 'selected' : ''}>مجرودة</option><option value="0" ${counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
+    if (!l) { box.innerHTML = stSel + '<small style="color:var(--text-sub)">المادة ليست في أي قائمة جرد. تُضاف إلى قائمة من شاشة الجرد.</small>'; cnFormSum(counted ? 'مجرودة' : 'غير مجرودة'); return; }
+    const r0 = l.rows.find(r => r.pid === p.id), order = cnProdOrder(l, r0.gid), gs = [{ id: '', name: 'بدون مجموعة' }, ...l.groups];
+    box.innerHTML = `${stSel}<div class="cn-fl"><b>📋 ${cnEsc(l.name)}</b>
+        <label>المجموعة<select id="fCnG" onchange="cnFm.dirty=true;cnFormGrp()">${gs.map(g => `<option value="${g.id}" ${g.id === r0.gid ? 'selected' : ''}>${cnEsc(g.name)}</option>`).join('')}</select></label>
+        <label>التسلسل داخل المجموعة <small id="fCnMax" style="color:var(--text-sub)">(1 إلى ${order.length})</small><input type="number" id="fCnN" min="1" max="${order.length}" value="${order.indexOf(p.id) + 1}" oninput="cnFm.dirty=true"></label></div>`;
+    cnFormSum((counted ? 'مجرودة' : 'غير مجرودة') + ' · ' + cnGroupName(l, r0.gid) + ' · رقم ' + (order.indexOf(p.id) + 1));
+}
+function cnFormSum(t) { const e = document.getElementById('fsSum-cnt'); if (e) e.textContent = t || 'غير محدد'; }
+function cnFormGrp() {   // عند تغيير المجموعة يُقترح آخر موضع فيها
+    const l = cnLists.find(x => x.id === (cnFm || {}).list), g = document.getElementById('fCnG'), n = document.getElementById('fCnN'); if (!l || !g || !n) return;
+    const order = cnProdOrder(l, g.value), here = order.includes(cnFm.pid), max = here ? order.length : order.length + 1;
+    n.max = max; n.value = here ? order.indexOf(cnFm.pid) + 1 : max; const m = document.getElementById('fCnMax'); if (m) m.textContent = '(1 إلى ' + max + ')';
+}
+// يعيد true/false لحالة الجرد إن غيّرها المستخدم، وإلا null
+function cnFormStatus() { if (!cnFm || !cnFm.dirty) return null; const s = document.getElementById('fCnSt'); return s ? s.value === '1' : null; }
+// بعد حفظ المادة: نقل المجموعة والتسلسل داخل قائمة الجرد
+function cnFormApply() {
+    const f = cnFm; cnFm = null; if (!f || !f.dirty || !f.list) return;
+    const l = cnLists.find(x => x.id === f.list), g = document.getElementById('fCnG'), n = document.getElementById('fCnN'); if (!l || !g || !n) return;
+    const to = g.value, seq = Math.max(1, parseInt(n.value) || 1), prev = cnCur;
+    try {
+        cnCur = l;
+        const rows = l.rows.filter(r => r.pid === f.pid); if (!rows.length) return;
+        if (rows[0].gid !== to) { const mx = Math.max(0, ...l.rows.filter(r => r.gid === to).map(r => r.ts || 0)); rows.forEach((r, i) => { r.gid = to; r.ts = mx + 1 + i * 0.001; }); cnNormalize(l); cnTouch(); }
+        cnMoveApply(f.pid, seq - 1, true);
+    } finally { cnCur = prev; }
+    if (cnCur === prev && prev && cnScr === 'list') cnListRender();
+}
 
 // ---------- ضم مادتين أو أكثر تحت اسم واحد ----------
 let cnMg = null;
@@ -612,49 +682,63 @@ async function cnSettings() {
 
 // ---------- الطباعة وExcel ----------
 function cnUnitLabel(p, r) { return r.unit === 'part' ? subTypeOf(p) : 'قطعة'; }
+const cnOptHtml = () => `<label>طريقة احتساب الجرد<select id="cnPm" class="swal2-input"><option value="cur">كما هو (علبة بسعر العلبة وجزء بسعر الجزء)</option><option value="parts">كل شيء بالأجزاء (تحويل العلب إلى أجزاء)</option><option value="prio">حسب أولوية العلبة أو الجزء لكل مادة</option></select></label>
+    <label class="cn-sw"><input type="checkbox" id="cnPz"><span>إخفاء المواد ذات العدد صفر</span></label>`;
+const cnOptRead = () => ({ mode: document.getElementById('cnPm').value, hz: document.getElementById('cnPz').checked });
 async function cnPrintDialog() {
     const l = cnCur; if (!l) return;
     const r = await Swal.fire({ title: 'طباعة قائمة الجرد', showCancelButton: true, confirmButtonText: 'معاينة وطباعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
         html: `<div class="sw-form"><label>المجموعة<select id="cnPg" class="swal2-input"><option value="all">كل المجموعات</option>${l.groups.map(g => `<option value="${g.id}">${cnEsc(g.name)}</option>`).join('')}${l.rows.some(x => x.gid === '') ? '<option value="_">بدون مجموعة</option>' : ''}</select></label>
+            ${cnOptHtml()}
             <label class="cn-sw"><input type="checkbox" id="cnPb"><span>بدون أعداد (لأملأها بخط اليد)</span></label>
             <label class="cn-sw"><input type="checkbox" id="cnPp"><span>كل مجموعة في صفحة جديدة</span></label></div>`,
-        preConfirm: () => ({ g: document.getElementById('cnPg').value, blank: document.getElementById('cnPb').checked, pg: document.getElementById('cnPp').checked }) });
+        preConfirm: () => ({ g: document.getElementById('cnPg').value, blank: document.getElementById('cnPb').checked, pg: document.getElementById('cnPp').checked, ...cnOptRead() }) });
     if (!r.isConfirmed || !r.value) return;
     cnPrint(r.value);
 }
-function cnSections(l, gsel) {
-    cnNormalize(l);
+function cnSections(l, gsel, o) {
+    cnNormalize(l); o = o || {};
     const gids = [...l.groups.map(g => g.id), ''];
-    return gids.filter(g => gsel === 'all' || (gsel === '_' ? g === '' : g === gsel)).map(g => ({ gid: g, name: cnGroupName(l, g), rows: l.rows.filter(r => r.gid === g && products.some(p => p.id === r.pid)) })).filter(s => s.rows.length);
+    const keep = r => products.some(p => p.id === r.pid) && !(o.hz && r.cnt !== '' && r.cnt != null && cnNum(r.cnt) === 0);
+    return gids.filter(g => gsel === 'all' || (gsel === '_' ? g === '' : g === gsel)).map(g => ({ gid: g, name: cnGroupName(l, g), rows: l.rows.filter(r => r.gid === g && keep(r)) })).filter(s => s.rows.length);
 }
 function cnPrint(o) {
-    const l = cnCur, secs = cnSections(l, o.g);
+    const l = cnCur, secs = cnSections(l, o.g, o), mode = o.mode || 'cur';
     if (!secs.length) { Swal.fire({ icon: 'info', title: 'لا توجد مواد للطباعة', toast: true, position: 'bottom', showConfirmButton: false, timer: 1600 }); return; }
-    let html = '', grand = 0, k = 0;
+    let html = '', grand = 0;
     secs.forEach((s, si) => {
-        const rowsHtml = s.rows.map(r => { const p = products.find(x => x.id === r.pid), t = o.blank ? null : cnRowTotal(r); if (t) grand += t; k++;
-            return `<tr><td class="num">${k}</td><td dir="ltr" style="text-align:left">${cnEsc(dispName(p, r.unit === 'part'))}</td><td>${cnEsc(cnUnitLabel(p, r))}</td><td class="num">${o.blank || r.cnt === '' ? '' : cnEsc(r.cnt)}</td><td class="num">${cnNum(r.price) ? fmtNum(r.price) : ''}</td><td class="num">${t === null || t === 0 && r.cnt === '' ? '' : fmtNum(t)}</td></tr>`; }).join('');
-        const gsum = o.blank ? '' : `<tr class="tot"><td colspan="5">مجموع ${cnEsc(s.name)}</td><td class="num">${fmtNum(cnSum(s.rows))}</td></tr>`;
+        const ord = []; s.rows.forEach(r => { if (!ord.includes(r.pid)) ord.push(r.pid); });
+        const rowsHtml = s.rows.map(r => { const p = products.find(x => x.id === r.pid), v = o.blank ? null : cnValRow(r, mode), u = v ? v.unit : r.unit, pr = v ? v.price : cnNum(r.price); if (v) grand += v.total;
+            return `<tr><td class="num">${ord.indexOf(r.pid) + 1}</td><td dir="ltr" style="text-align:left">${cnEsc(dispName(p, u === 'part'))}</td><td>${cnEsc(u === 'part' ? subTypeOf(p) : 'قطعة')}</td><td class="num">${v ? fmtNum(v.cnt) : ''}</td><td class="num">${pr ? fmtNum(pr) : ''}</td><td class="num">${v ? fmtNum(v.total) : ''}</td></tr>`; }).join('');
+        const gsum = o.blank ? '' : `<tr class="tot"><td colspan="5">مجموع ${cnEsc(s.name)}</td><td class="num">${fmtNum(cnValSum(s.rows, mode))}</td></tr>`;
         html += `<h3 class="cn-ph ${o.pg && si > 0 ? 'cn-pg' : ''}">${cnEsc(s.name)}</h3><table class="rv-tb"><thead><tr><th>ت</th><th>اسم المادة</th><th>الوحدة</th><th>العدد</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>${rowsHtml}${gsum}</tbody></table>`;
     });
     if (!o.blank && secs.length > 1) html += `<table class="rv-tb"><tbody><tr class="tot"><td>المجموع الكلي للقائمة</td><td class="num">${fmtNum(grand)}</td></tr></tbody></table>`;
-    openReport({ title: l.name, html, lines: [], csvName: 'x', fileName: 'Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()), xlsx: () => cnExcel() });
+    openReport({ title: l.name, html, lines: [], csvName: 'x', fileName: 'Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()), xlsx: () => cnExcel({ ...o, g: 'all', blank: false }) });
 }
-function cnExcelBuild(l) {
+function cnExcelBuild(l, o) {
+    o = o || {}; const mode = o.mode || 'cur';
     const C = { al: 'center', fill: true }, rows = []; let k = 0;
-    const secs = cnSections(l, 'all');
-    secs.forEach(s => s.rows.forEach(r => {
-        const p = products.find(x => x.id === r.pid); k++; const n = k + 1;
-        rows.push([{ v: k, s: C }, { v: dispName(p, r.unit === 'part'), s: { al: 'left', fill: true } }, { v: cnUnitLabel(p, r), s: C }, r.cnt === '' ? { v: '', s: { ...C, fmt: '0' } } : { v: cnInt(r.cnt), s: { ...C, fmt: '0' } },
-            { v: cnNum(r.price), s: { ...C, fmt: '#,##0' } }, { v: cnRowTotal(r) === null ? '' : cnRowTotal(r), f: 'IF(D' + n + '="","",D' + n + '*E' + n + ')', s: { ...C, fmt: '#,##0' } }, { v: s.name, s: C }]);
-    }));
+    const secs = cnSections(l, o.g || 'all', o);
+    secs.forEach(s => {
+        const ord = []; s.rows.forEach(r => { if (!ord.includes(r.pid)) ord.push(r.pid); });
+        s.rows.forEach(r => {
+            const p = products.find(x => x.id === r.pid), v = cnValRow(r, mode), u = v ? v.unit : r.unit; k++; const n = k + 1;
+            rows.push([{ v: ord.indexOf(r.pid) + 1, s: C }, { v: dispName(p, u === 'part'), s: { al: 'left', fill: true } }, { v: u === 'part' ? subTypeOf(p) : 'قطعة', s: C }, v ? { v: v.cnt, s: { ...C, fmt: '0' } } : { v: '', s: { ...C, fmt: '0' } },
+                { v: v ? v.price : cnNum(r.price), s: { ...C, fmt: '#,##0' } }, { v: v ? v.total : '', f: 'IF(D' + n + '="","",D' + n + '*E' + n + ')', s: { ...C, fmt: '#,##0' } }, { v: s.name, s: C }]);
+        });
+    });
     const w = [5, 64, 14, 12, 16, 18, 22];
     return xlBuild({ name: 'قائمة الجرد', tab: 'FF00B0F0', zoom: 85, freeze: true, defH: 16, cols: w.map(x => ({ w: x })), head: ['ت', 'اسم المادة', 'الوحدة', 'العدد', 'السعر', 'المجموع', 'المجموعة'], hdr: {}, rows, table: 'Table_Inventory' });
 }
-async function cnExcel() {
+async function cnExcel(o) {
     const l = cnCur; if (!l) return;
     if (!l.rows.length) { Swal.fire({ icon: 'info', title: 'القائمة فارغة', toast: true, position: 'bottom', showConfirmButton: false, timer: 1600 }); return; }
-    const b = cnExcelBuild(l); return downloadFile('Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()) + '.xlsx', b, b.type);
+    if (!o) {
+        const r = await Swal.fire({ title: 'تصدير Excel', showCancelButton: true, confirmButtonText: 'تصدير', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', html: `<div class="sw-form">${cnOptHtml()}</div>`, preConfirm: cnOptRead });
+        if (!r.isConfirmed || !r.value) return; o = r.value;
+    }
+    const b = cnExcelBuild(l, o); return downloadFile('Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()) + '.xlsx', b, b.type);
 }
 
 // ---------- ربط الزر الحالي (الجرد) بالقائمة الجديدة ----------

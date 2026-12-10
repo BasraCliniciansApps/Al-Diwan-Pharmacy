@@ -13,6 +13,7 @@ const FS_DEF = [
             { id: 'stock', ico: '📦', t: 'المخزون', open: false, rows: [['fQty', 'fMinQty']] }
         ]
     },
+    { id: 'cnt', ico: '📋', t: 'الجرد', open: false, rows: [['fCnGroup']] },
     { id: 'cls', ico: '🗂️', t: 'التصنيف', open: true, f: ['fDepartment', 'fCategory'] },
     { id: 'more', ico: '🔬', t: 'الاسم العلمي والكلمات المفتاحية والاستخدام', open: false, f: ['fActive', 'fKeywords', 'fDetails'] }
 ];
