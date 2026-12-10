@@ -14,3 +14,15 @@ const { chromium } = require('playwright');
   ok('owner: only items without cost', r.owner.join() === '980001,980003' && r.cnt === 1);
   ok('toggle off shows all', r.off === 3); ok('non-owner never filters on hidden cost', r.staff === 3);
   ok('reset clears', r.reset === false); ok('no page errors', !errs.length); await b.close(); })();
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(() => { const o = {}; userRole = 'owner';
+    products.length = 0; [[981001, 0], [981002, 3000], [981003, undefined]].forEach(([id, c]) => products.push({ id, name: 'CatNc' + id, price: 5000, costPrice: c, qty: 1, loose: 0 }));
+    try { renderCatalog(); } catch (e) { o.err = String(e); }
+    catFToggle('nocost'); o.on = catNoCost; o.shown = (document.querySelector('.cat-shown') || {}).textContent || '';
+    o.row = [...document.querySelectorAll('.cat-frow b')].some(x => x.textContent === 'بلا سعر شراء'); catFClear(); o.cleared = !catNoCost;
+    userRole = 'staff'; catFOpen = true; renderCatalog(); o.staffRow = [...document.querySelectorAll('.cat-frow b')].some(x => x.textContent === 'بلا سعر شراء'); return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('catalog filter: owner sees 2 of items without cost', r.on && /2/.test(r.shown.replace(/[^\d]/g, '').slice(0, 1)) && r.cleared);
+  ok('catalog filter hidden from non-owner', r.staffRow === false); ok('no errors', !r.err && !errs.length); await b.close(); })();

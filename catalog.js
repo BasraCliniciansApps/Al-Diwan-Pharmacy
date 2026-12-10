@@ -1,5 +1,5 @@
 // سجل الأدوية: كل الأصناف بتسلسل الإدخال، مع زر ضم لمادة أخرى وزر قراءة/ربط الباركود
-let catSim = false, catPriced = false, catUnpriced = false, catSetupInfo = false, catQ = '', catNoBc = false, catHasBc = false, catFOpen = false, catUncounted = false, catCounted = false, catIncomplete = false, catTodo = false, catArch = false, catSelMode = false;
+let catNoCost = false, catSim = false, catPriced = false, catUnpriced = false, catSetupInfo = false, catQ = '', catNoBc = false, catHasBc = false, catFOpen = false, catUncounted = false, catCounted = false, catIncomplete = false, catTodo = false, catArch = false, catSelMode = false;
 const catSel = new Set();
 function catRankMap() { const m = new Map(); products.slice().sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)).forEach((p, i) => m.set(p.id, i + 1)); return m; }
 async function toggleSetupMode(on) {
@@ -18,6 +18,7 @@ function catFToggle(k) {
     else if (k === 'bc') { catHasBc = !catHasBc; if (catHasBc) catNoBc = false; }
     else if (k === 'pr') { catPriced = !catPriced; if (catPriced) catUnpriced = false; }
     else if (k === 'npr') { catUnpriced = !catUnpriced; if (catUnpriced) catPriced = false; }
+    else if (k === 'nocost') catNoCost = !catNoCost;
     else if (k === 'sim') catSim = !catSim;
     else if (k === 'todo') catTodo = !catTodo;
     else if (k === 'inc') catIncomplete = !catIncomplete;
@@ -26,7 +27,7 @@ function catFToggle(k) {
     else if (k === 'arch') { catArch = !catArch; catSel.clear(); }
     renderCatalog();
 }
-function catFClear() { catSim = catPriced = catUnpriced = catNoBc = catHasBc = catTodo = catIncomplete = catUncounted = catCounted = catArch = false; catSel.clear(); renderCatalog(); }
+function catFClear() { catNoCost = catSim = catPriced = catUnpriced = catNoBc = catHasBc = catTodo = catIncomplete = catUncounted = catCounted = catArch = false; catSel.clear(); renderCatalog(); }
 function catFOpenToggle(v) { catFOpen = v === undefined ? !catFOpen : v; renderCatalog(); }
 function catToggleUnc() { catUncounted = !catUncounted; renderCatalog(); }
 async function catConfirm(id) {   // اعتماد الرصيد الحالي للمادة كمجرود بدون تغيير العدد
@@ -124,6 +125,9 @@ function renderCatalog() {
     if (prN === act.length) catUnpriced = false;
     if (catPriced) arr = arr.filter(p => parseFloat(p.price) > 0);
     if (catUnpriced) arr = arr.filter(p => !(parseFloat(p.price) > 0));
+    const ownerC = userRole === 'owner', ncN = ownerC ? act.filter(p => !(parseFloat(p.costPrice) > 0)).length : 0;
+    if (!ncN) catNoCost = false;
+    if (catNoCost) arr = arr.filter(p => !(parseFloat(p.costPrice) > 0));
     const simKey = new Map(), simCnt = new Map(), simPool = new Map();
     (catArch ? products.filter(p => p.arch) : act).forEach(p => { const k = typeof dhNormKey === 'function' ? dhNormKey(p.name) : ''; if (k.length >= 4) (simPool.get(k) || simPool.set(k, []).get(k)).push(p.id); });
     simPool.forEach((ids, k) => { if (ids.length > 1) ids.forEach(id => { simKey.set(id, k); simCnt.set(id, ids.length); }); });
@@ -136,7 +140,7 @@ function renderCatalog() {
     const withBc = act.filter(p => barcodesOf(p).length).length;
     const sum = document.getElementById('catSum');
     if (sum) {
-        const opts = [['nobc', 'بلا باركود', act.length - withBc, catNoBc], ['bc', 'بباركود', withBc, catHasBc], ['npr', 'غير مسعّرة', act.length - prN, catUnpriced], ['pr', 'مسعّرة', prN, catPriced], ['sim', 'أسماء متشابهة', simN, catSim], ['todo', 'غير المكتملة', todoN, catTodo]];
+        const opts = [['nobc', 'بلا باركود', act.length - withBc, catNoBc], ['bc', 'بباركود', withBc, catHasBc], ['npr', 'غير مسعّرة', act.length - prN, catUnpriced], ['pr', 'مسعّرة', prN, catPriced], ...(ownerC ? [['nocost', 'بلا سعر شراء', ncN, catNoCost]] : []), ['sim', 'أسماء متشابهة', simN, catSim], ['todo', 'غير المكتملة', todoN, catTodo]];
         if (inc) opts.push(['inc', 'ناقصة التفاصيل', inc, catIncomplete]);
         if (setupMode) { opts.push(['cnt', 'مجرودة', act.length - unc, catCounted]); opts.push(['unc', 'لم تُجرد', unc, catUncounted]); }
         if (archN) opts.push(['arch', 'الأرشيف', archN, catArch]);
