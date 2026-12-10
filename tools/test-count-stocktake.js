@@ -22,6 +22,8 @@ const { chromium } = require('playwright');
     cnFormLoad(products.find(x => x.id === 970005)); cnFormPickList('tcn1'); cnFormPickGroup('g1'); cnFormRef(970002); cnFormBelow(false); o.pos = cnFormPos(); cnFormApply(); o.order2 = cnProdOrder(l, 'g1'); o.addedRows = l.rows.filter(r => r.pid === 970005).length;
     { const rr = l.rows.find(x => x.pid === 970002 && x.unit === 'pack'); const v = cnValRow(rr, 'prio', true), u = cnValRow({ ...rr, cnt: '' }, 'parts', true); o.blankV = [v.unit, v.price, u.unit, u.price]; o.blankNone = cnValRow({ ...rr, cnt: '' }, 'parts', false); }
     { const l2 = { rows: [{ id: 'a', pid: 970002, unit: 'pack', cnt: '3', price: '10000' }, { id: 'b', pid: 970002, unit: 'part', cnt: '4', price: '1200' }, { id: 'c', pid: 970001, unit: 'pack', cnt: '1', price: '10000' }] }; const v = cnView(l2.rows, 'prio', false); o.merged = v.map(e => [e.r.pid, e.v.unit, e.v.cnt, e.v.total]); }
+    { cnFormLoad(products.find(x => x.id === 970001)); o.hasP = !!document.getElementById('fCnP') && !!document.getElementById('fCnU'); document.getElementById('fCnP').value = '7'; cnFormCnt(); o.cnted = cnFm.counted;
+      l.apply = false; cnFormApply(); await new Promise(r => setTimeout(r, 50)); o.rowCnt = l.rows.find(x => x.pid === 970001 && x.unit === 'pack').cnt; }
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('cur total', r.valCur === 2 * 10000 + 3 * 10000 + 0 + 4 * 1200);
@@ -36,4 +38,5 @@ const { chromium } = require('playwright');
   ok('form adds product to list at chosen spot', r.addedRows >= 1 && r.pos === 2 && r.order2.join() === '970003,970001,970005,970002');
   ok('blank mode keeps unit/price by mode', r.blankV.join() === 'part,1200,part,1200' && r.blankNone === null);
   ok('converted boxes merge into the part row', JSON.stringify(r.merged) === JSON.stringify([[970002, 'part', 34, 40800], [970001, 'pack', 1, 10000]]));
+  ok('count field fixes count in list and marks counted', r.hasP && r.cnted && r.rowCnt === '7');
   ok('no page errors', !errs.length); await b.close(); })();

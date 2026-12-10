@@ -479,7 +479,7 @@ async function cnApplyRow(r, what) {
 
 
 // ---------- قسم «الجرد» في بطاقة تعديل المادة ----------
-let cnFm = null;   // { pid, list, group, ref, below, dirty, had }
+let cnFm = null;   // { pid, list, group, ref, below, dirty, had, cp, cu }
 function cnFormList(pid) {
     if (!cnLists.length) cnLists = cnLocal();
     if (cnCur && cnCur.rows.some(r => r.pid === pid)) return cnCur;
@@ -491,7 +491,8 @@ function cnFormLoad(p) {
     if (!p || !cnAllowed()) { box.innerHTML = '<small class="cn-fh">يظهر هذا القسم عند تعديل مادة موجودة.</small>'; cnFormSum(''); return; }
     if (!cnLists.length) cnLists = cnLocal();
     const l = cnFormList(p.id), r0 = l && l.rows.find(r => r.pid === p.id);
-    cnFm = { pid: p.id, list: l ? l.id : '', group: r0 ? r0.gid : '', ref: null, below: true, dirty: false, had: !!l, counted: p.counted === true };
+    cnFm = { pid: p.id, list: l ? l.id : '', group: r0 ? r0.gid : '', ref: null, below: true, dirty: false, had: !!l, counted: p.counted === true, cp: '', cu: '' };
+    if (l) { const g = u => { const r = l.rows.find(x => x.pid === p.id && x.unit === u); return r && r.cnt !== '' && r.cnt != null ? String(r.cnt) : ''; }; cnFm.cp = g('pack'); cnFm.cu = g('part'); cnFm.cp0 = cnFm.cp; cnFm.cu0 = cnFm.cu; }
     cnFormDraw();
 }
 function cnFormDraw() {
@@ -503,6 +504,8 @@ function cnFormDraw() {
     if (l) {
         const gs = [{ id: '', name: 'بدون مجموعة' }, ...(l.groups || [])], order = cnProdOrder(l, f.group).filter(id => id !== f.pid);
         h += `<label>مجموعة الجرد<select id="fCnG" onchange="cnFormPickGroup(this.value)">${gs.map(g => `<option value="${g.id}" ${g.id === f.group ? 'selected' : ''}>${cnEsc(g.name)}</option>`).join('')}</select></label>
+            <label>العدد المجرود (علب)<input type="number" inputmode="numeric" min="0" id="fCnP" value="${cnEsc(f.cp)}" placeholder="اتركه فارغاً إن لم تجرده" oninput="cnFormCnt()"></label>
+            ${(() => { const pr = products.find(x => x.id === f.pid); return pr && hasRetail(pr) ? `<label>العدد المجرود (${cnEsc(subTypeOf(pr))})<input type="number" inputmode="numeric" min="0" id="fCnU" value="${cnEsc(f.cu)}" placeholder="اتركه فارغاً إن لم تجرده" oninput="cnFormCnt()"></label>` : ''; })()}
             <div class="cn-fl"><b>الموضع داخل المجموعة</b><small class="cn-fh">اضغط مادة لتختارها، ثم حدّد هل تُوضع فوقها أو تحتها. بدون اختيار تُوضع في آخر المجموعة.</small>
             ${f.ref ? `<div class="cn-fpos"><button type="button" class="cn-chip ${f.below ? '' : 'on'}" onclick="cnFormBelow(false)">⬆️ فوق المختارة</button><button type="button" class="cn-chip ${f.below ? 'on' : ''}" onclick="cnFormBelow(true)">⬇️ تحت المختارة</button></div>` : ''}
             <div class="cn-flist">${order.length ? order.map((id, i) => `<button type="button" class="cn-fi ${f.ref === id ? 'on' : ''}" onclick="cnFormRef(${id})"><i>${i + 1}</i><span dir="ltr">${cnEsc(nm(id))}</span></button>`).join('') : '<small class="cn-fh">المجموعة فارغة.</small>'}</div></div>`;
@@ -512,6 +515,7 @@ function cnFormDraw() {
 function cnFormPos() { const f = cnFm, l = f && cnLists.find(x => x.id === f.list); if (!l) return 0; const o = cnProdOrder(l, f.group).filter(id => id !== f.pid); const i = f.ref ? o.indexOf(f.ref) : -1; return i < 0 ? o.length : i + (f.below ? 1 : 0); }
 function cnFormSumNow() { const f = cnFm, l = f && cnLists.find(x => x.id === f.list); cnFormSum((f.counted ? 'مجرودة' : 'غير مجرودة') + (l ? ' · ' + cnGroupName(l, f.group) + ' · رقم ' + (cnFormPos() + 1) : '')); }
 function cnFormSum(t) { const e = document.getElementById('fsSum-cnt'); if (e) e.textContent = t || 'غير محدد'; }
+function cnFormCnt() { const f = cnFm, a = document.getElementById('fCnP'), b = document.getElementById('fCnU'); f.cp = a ? a.value : f.cp; f.cu = b ? b.value : f.cu; f.dirty = true; if (f.cp !== '' || f.cu !== '') f.counted = true; }
 function cnFormPickList(id) { cnFm.list = id; cnFm.group = ''; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
 function cnFormPickGroup(g) { cnFm.group = g; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
 function cnFormRef(id) { cnFm.ref = cnFm.ref === id ? null : id; cnFm.dirty = true; cnFormDraw(); }
@@ -519,10 +523,10 @@ function cnFormBelow(b) { cnFm.below = b; cnFm.dirty = true; cnFormDraw(); }
 // يعيد true/false لحالة الجرد إن غيّرها المستخدم، وإلا null
 function cnFormStatus() { return cnFm && cnFm.dirty ? cnFm.counted : null; }
 // بعد حفظ المادة: إضافتها لقائمة الجرد (إن اختيرت قائمة) ونقلها للمجموعة والموضع المطلوبين
-function cnFormApply() {
+async function cnFormApply() {
     const f = cnFm; cnFm = null; if (!f || !f.dirty || !f.list) return;
     const l = cnLists.find(x => x.id === f.list), p = products.find(x => x.id === f.pid); if (!l || !p) return;
-    const prev = cnCur;
+    const prev = cnCur, toApply = [];
     try {
         cnCur = l; const to = f.group;
         let rows = l.rows.filter(r => r.pid === f.pid);
@@ -530,9 +534,12 @@ function cnFormApply() {
             if (l.rows.length >= 5000) return;
             rows = cnUnits(p).map(u => ({ id: cnId(), gid: to, pid: f.pid, unit: u, cnt: '', price: cnDefPrice(p, u) || '', ts: Date.now() })); l.rows.push(...rows);
         } else if (rows[0].gid !== to) { const mx = Math.max(0, ...l.rows.filter(r => r.gid === to).map(r => r.ts || 0)); rows.forEach((r, i) => { r.gid = to; r.ts = mx + 1 + i * 0.001; }); }
+        // العدد المجرود: يُثبَّت في سطر القائمة (وإن كانت القائمة تعتمد على المخزن يُطبَّق كما لو كُتب فيها)
+        [['pack', f.cp, f.cp0], ['part', f.cu, f.cu0]].forEach(([u, v, v0]) => { if (v === '' || v === v0) return; const r = l.rows.find(x => x.pid === f.pid && x.unit === u); if (r) { r.cnt = String(v); toApply.push(r); } });
         cnNormalize(l);
         const o = cnProdOrder(l, to).filter(id => id !== f.pid), i = f.ref ? o.indexOf(f.ref) : -1, at = i < 0 ? o.length : i + (f.below ? 1 : 0);
         cnTouch(); cnMoveApply(f.pid, at, true);
+        if (l.apply !== false) for (const r of toApply) { cnCur = l; await cnApplyRow(r, 'cnt'); }
     } finally { cnCur = prev; }
     if (prev && cnScr === 'list') cnListRender();
 }
