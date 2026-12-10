@@ -5938,3 +5938,10 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-fsec select, .cn-fsec input[type=number] { width: 100%; min-height: 44px; }
 .cn-fsec .cn-fl { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px; display: grid; gap: 8px; }
 .cn-fsec .cn-fl > b { font-size: .86rem; }
+.cn-fh { color: var(--text-sub); font-size: .78rem; line-height: 1.6; }
+.cn-fpos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cn-flist { max-height: 220px; overflow-y: auto; display: grid; gap: 4px; }
+.cn-fi { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); text-align: right; font-size: .8rem; }
+.cn-fi i { flex: none; min-width: 26px; color: var(--text-sub); font-style: normal; }
+.cn-fi span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cn-fi.on { border-color: var(--gold-dark); background: var(--gold-soft); }

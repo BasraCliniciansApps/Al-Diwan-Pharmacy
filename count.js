@@ -479,7 +479,7 @@ async function cnApplyRow(r, what) {
 
 
 // ---------- قسم «الجرد» في بطاقة تعديل المادة ----------
-let cnFm = null;   // { pid, list, dirty }
+let cnFm = null;   // { pid, list, group, ref, below, dirty, had }
 function cnFormList(pid) {
     if (!cnLists.length) cnLists = cnLocal();
     if (cnCur && cnCur.rows.some(r => r.pid === pid)) return cnCur;
@@ -488,37 +488,53 @@ function cnFormList(pid) {
 function cnFormLoad(p) {
     const box = document.getElementById('fCnBox'); if (!box) return;
     cnFm = null;
-    if (!p || !cnAllowed()) { box.innerHTML = '<small style="color:var(--text-sub)">يظهر هذا القسم عند تعديل مادة موجودة.</small>'; cnFormSum(''); return; }
-    const l = cnFormList(p.id), counted = p.counted === true;
-    cnFm = { pid: p.id, list: l ? l.id : '', dirty: false };
-    const stSel = `<label>حالة الجرد<select id="fCnSt" onchange="cnFm.dirty=true"><option value="1" ${counted ? 'selected' : ''}>مجرودة</option><option value="0" ${counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
-    if (!l) { box.innerHTML = stSel + '<small style="color:var(--text-sub)">المادة ليست في أي قائمة جرد. تُضاف إلى قائمة من شاشة الجرد.</small>'; cnFormSum(counted ? 'مجرودة' : 'غير مجرودة'); return; }
-    const r0 = l.rows.find(r => r.pid === p.id), order = cnProdOrder(l, r0.gid), gs = [{ id: '', name: 'بدون مجموعة' }, ...l.groups];
-    box.innerHTML = `${stSel}<div class="cn-fl"><b>📋 ${cnEsc(l.name)}</b>
-        <label>المجموعة<select id="fCnG" onchange="cnFm.dirty=true;cnFormGrp()">${gs.map(g => `<option value="${g.id}" ${g.id === r0.gid ? 'selected' : ''}>${cnEsc(g.name)}</option>`).join('')}</select></label>
-        <label>التسلسل داخل المجموعة <small id="fCnMax" style="color:var(--text-sub)">(1 إلى ${order.length})</small><input type="number" id="fCnN" min="1" max="${order.length}" value="${order.indexOf(p.id) + 1}" oninput="cnFm.dirty=true"></label></div>`;
-    cnFormSum((counted ? 'مجرودة' : 'غير مجرودة') + ' · ' + cnGroupName(l, r0.gid) + ' · رقم ' + (order.indexOf(p.id) + 1));
+    if (!p || !cnAllowed()) { box.innerHTML = '<small class="cn-fh">يظهر هذا القسم عند تعديل مادة موجودة.</small>'; cnFormSum(''); return; }
+    if (!cnLists.length) cnLists = cnLocal();
+    const l = cnFormList(p.id), r0 = l && l.rows.find(r => r.pid === p.id);
+    cnFm = { pid: p.id, list: l ? l.id : '', group: r0 ? r0.gid : '', ref: null, below: true, dirty: false, had: !!l, counted: p.counted === true };
+    cnFormDraw();
 }
+function cnFormDraw() {
+    const box = document.getElementById('fCnBox'), f = cnFm; if (!box || !f) return;
+    const l = cnLists.find(x => x.id === f.list), nm = id => { const p = products.find(x => x.id === id); return p ? dispName(p, false) : '#' + id; };
+    let h = `<label>حالة الجرد<select id="fCnSt" onchange="cnFm.dirty=true;cnFm.counted=this.value==='1'"><option value="1" ${f.counted ? 'selected' : ''}>مجرودة</option><option value="0" ${f.counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
+    if (f.had) h += `<div class="cn-fl"><b>📋 ${cnEsc(l ? l.name : '')}</b></div>`;
+    else h += `<label>قائمة الجرد<select id="fCnL" onchange="cnFormPickList(this.value)"><option value="">— غير مضافة لأي قائمة —</option>${cnLists.map(x => `<option value="${x.id}" ${x.id === f.list ? 'selected' : ''}>${cnEsc(x.name)}</option>`).join('')}</select></label>`;
+    if (l) {
+        const gs = [{ id: '', name: 'بدون مجموعة' }, ...(l.groups || [])], order = cnProdOrder(l, f.group).filter(id => id !== f.pid);
+        h += `<label>مجموعة الجرد<select id="fCnG" onchange="cnFormPickGroup(this.value)">${gs.map(g => `<option value="${g.id}" ${g.id === f.group ? 'selected' : ''}>${cnEsc(g.name)}</option>`).join('')}</select></label>
+            <div class="cn-fl"><b>الموضع داخل المجموعة</b><small class="cn-fh">اضغط مادة لتختارها، ثم حدّد هل تُوضع فوقها أو تحتها. بدون اختيار تُوضع في آخر المجموعة.</small>
+            ${f.ref ? `<div class="cn-fpos"><button type="button" class="cn-chip ${f.below ? '' : 'on'}" onclick="cnFormBelow(false)">⬆️ فوق المختارة</button><button type="button" class="cn-chip ${f.below ? 'on' : ''}" onclick="cnFormBelow(true)">⬇️ تحت المختارة</button></div>` : ''}
+            <div class="cn-flist">${order.length ? order.map((id, i) => `<button type="button" class="cn-fi ${f.ref === id ? 'on' : ''}" onclick="cnFormRef(${id})"><i>${i + 1}</i><span dir="ltr">${cnEsc(nm(id))}</span></button>`).join('') : '<small class="cn-fh">المجموعة فارغة.</small>'}</div></div>`;
+    }
+    box.innerHTML = h; cnFormSumNow();
+}
+function cnFormPos() { const f = cnFm, l = f && cnLists.find(x => x.id === f.list); if (!l) return 0; const o = cnProdOrder(l, f.group).filter(id => id !== f.pid); const i = f.ref ? o.indexOf(f.ref) : -1; return i < 0 ? o.length : i + (f.below ? 1 : 0); }
+function cnFormSumNow() { const f = cnFm, l = f && cnLists.find(x => x.id === f.list); cnFormSum((f.counted ? 'مجرودة' : 'غير مجرودة') + (l ? ' · ' + cnGroupName(l, f.group) + ' · رقم ' + (cnFormPos() + 1) : '')); }
 function cnFormSum(t) { const e = document.getElementById('fsSum-cnt'); if (e) e.textContent = t || 'غير محدد'; }
-function cnFormGrp() {   // عند تغيير المجموعة يُقترح آخر موضع فيها
-    const l = cnLists.find(x => x.id === (cnFm || {}).list), g = document.getElementById('fCnG'), n = document.getElementById('fCnN'); if (!l || !g || !n) return;
-    const order = cnProdOrder(l, g.value), here = order.includes(cnFm.pid), max = here ? order.length : order.length + 1;
-    n.max = max; n.value = here ? order.indexOf(cnFm.pid) + 1 : max; const m = document.getElementById('fCnMax'); if (m) m.textContent = '(1 إلى ' + max + ')';
-}
+function cnFormPickList(id) { cnFm.list = id; cnFm.group = ''; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
+function cnFormPickGroup(g) { cnFm.group = g; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
+function cnFormRef(id) { cnFm.ref = cnFm.ref === id ? null : id; cnFm.dirty = true; cnFormDraw(); }
+function cnFormBelow(b) { cnFm.below = b; cnFm.dirty = true; cnFormDraw(); }
 // يعيد true/false لحالة الجرد إن غيّرها المستخدم، وإلا null
-function cnFormStatus() { if (!cnFm || !cnFm.dirty) return null; const s = document.getElementById('fCnSt'); return s ? s.value === '1' : null; }
-// بعد حفظ المادة: نقل المجموعة والتسلسل داخل قائمة الجرد
+function cnFormStatus() { return cnFm && cnFm.dirty ? cnFm.counted : null; }
+// بعد حفظ المادة: إضافتها لقائمة الجرد (إن اختيرت قائمة) ونقلها للمجموعة والموضع المطلوبين
 function cnFormApply() {
     const f = cnFm; cnFm = null; if (!f || !f.dirty || !f.list) return;
-    const l = cnLists.find(x => x.id === f.list), g = document.getElementById('fCnG'), n = document.getElementById('fCnN'); if (!l || !g || !n) return;
-    const to = g.value, seq = Math.max(1, parseInt(n.value) || 1), prev = cnCur;
+    const l = cnLists.find(x => x.id === f.list), p = products.find(x => x.id === f.pid); if (!l || !p) return;
+    const prev = cnCur;
     try {
-        cnCur = l;
-        const rows = l.rows.filter(r => r.pid === f.pid); if (!rows.length) return;
-        if (rows[0].gid !== to) { const mx = Math.max(0, ...l.rows.filter(r => r.gid === to).map(r => r.ts || 0)); rows.forEach((r, i) => { r.gid = to; r.ts = mx + 1 + i * 0.001; }); cnNormalize(l); cnTouch(); }
-        cnMoveApply(f.pid, seq - 1, true);
+        cnCur = l; const to = f.group;
+        let rows = l.rows.filter(r => r.pid === f.pid);
+        if (!rows.length) {
+            if (l.rows.length >= 5000) return;
+            rows = cnUnits(p).map(u => ({ id: cnId(), gid: to, pid: f.pid, unit: u, cnt: '', price: cnDefPrice(p, u) || '', ts: Date.now() })); l.rows.push(...rows);
+        } else if (rows[0].gid !== to) { const mx = Math.max(0, ...l.rows.filter(r => r.gid === to).map(r => r.ts || 0)); rows.forEach((r, i) => { r.gid = to; r.ts = mx + 1 + i * 0.001; }); }
+        cnNormalize(l);
+        const o = cnProdOrder(l, to).filter(id => id !== f.pid), i = f.ref ? o.indexOf(f.ref) : -1, at = i < 0 ? o.length : i + (f.below ? 1 : 0);
+        cnTouch(); cnMoveApply(f.pid, at, true);
     } finally { cnCur = prev; }
-    if (cnCur === prev && prev && cnScr === 'list') cnListRender();
+    if (prev && cnScr === 'list') cnListRender();
 }
 
 // ---------- ضم مادتين أو أكثر تحت اسم واحد ----------
