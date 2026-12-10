@@ -54,8 +54,8 @@ const cnRowTotal = r => (r.cnt === '' || r.cnt == null) ? null : cnNum(r.cnt) * 
 // ---------- طرق احتساب قيمة الجرد ----------
 // cur: كما هو (العلبة بسعر العلبة والجزء بسعر الجزء) • parts: تحويل العلب إلى أجزاء للمواد ذات الأجزاء • prio: التحويل لمن أولويته جزء فقط
 function cnPartPrio(p) { const m = sellMode(p); return m === 'part' || m === 'partOnly'; }
-function cnValRow(r, mode) {   // يعيد {unit,cnt,price,total} أو null إن لم يُعدّ السطر
-    if (r.cnt === '' || r.cnt == null) return null;
+function cnValRow(r, mode, blank) {   // يعيد {unit,cnt,price,total} أو null إن لم يُعدّ السطر؛ blank: الوحدة والسعر بحسب الطريقة دون عدد
+    if (!blank && (r.cnt === '' || r.cnt == null)) return null;
     const p = products.find(x => x.id === r.pid), n = cnNum(r.cnt);
     if (p && r.unit === 'pack' && hasRetail(p) && (mode === 'parts' || (mode === 'prio' && cnPartPrio(p)))) {
         const q = n * subCountOf(p), pr = subPriceOf(p);
@@ -683,16 +683,16 @@ async function cnSettings() {
 // ---------- الطباعة وExcel ----------
 function cnUnitLabel(p, r) { return r.unit === 'part' ? subTypeOf(p) : 'قطعة'; }
 const cnOptHtml = () => `<label>طريقة احتساب الجرد<select id="cnPm" class="swal2-input"><option value="cur">كما هو (علبة بسعر العلبة وجزء بسعر الجزء)</option><option value="parts">كل شيء بالأجزاء (تحويل العلب إلى أجزاء)</option><option value="prio">حسب أولوية العلبة أو الجزء لكل مادة</option></select></label>
-    <label class="cn-sw"><input type="checkbox" id="cnPz"><span>إخفاء المواد ذات العدد صفر</span></label>`;
-const cnOptRead = () => ({ mode: document.getElementById('cnPm').value, hz: document.getElementById('cnPz').checked });
+    <label class="cn-sw"><input type="checkbox" id="cnPz"><span>إخفاء المواد ذات العدد صفر</span></label>
+    <label class="cn-sw"><input type="checkbox" id="cnPb"><span>بدون أعداد (لأملأها بخط اليد)</span></label>`;
+const cnOptRead = () => ({ mode: document.getElementById('cnPm').value, hz: document.getElementById('cnPz').checked, blank: document.getElementById('cnPb').checked });
 async function cnPrintDialog() {
     const l = cnCur; if (!l) return;
     const r = await Swal.fire({ title: 'طباعة قائمة الجرد', showCancelButton: true, confirmButtonText: 'معاينة وطباعة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
         html: `<div class="sw-form"><label>المجموعة<select id="cnPg" class="swal2-input"><option value="all">كل المجموعات</option>${l.groups.map(g => `<option value="${g.id}">${cnEsc(g.name)}</option>`).join('')}${l.rows.some(x => x.gid === '') ? '<option value="_">بدون مجموعة</option>' : ''}</select></label>
             ${cnOptHtml()}
-            <label class="cn-sw"><input type="checkbox" id="cnPb"><span>بدون أعداد (لأملأها بخط اليد)</span></label>
             <label class="cn-sw"><input type="checkbox" id="cnPp"><span>كل مجموعة في صفحة جديدة</span></label></div>`,
-        preConfirm: () => ({ g: document.getElementById('cnPg').value, blank: document.getElementById('cnPb').checked, pg: document.getElementById('cnPp').checked, ...cnOptRead() }) });
+        preConfirm: () => ({ g: document.getElementById('cnPg').value, pg: document.getElementById('cnPp').checked, ...cnOptRead() }) });
     if (!r.isConfirmed || !r.value) return;
     cnPrint(r.value);
 }
@@ -708,13 +708,13 @@ function cnPrint(o) {
     let html = '', grand = 0;
     secs.forEach((s, si) => {
         const ord = []; s.rows.forEach(r => { if (!ord.includes(r.pid)) ord.push(r.pid); });
-        const rowsHtml = s.rows.map(r => { const p = products.find(x => x.id === r.pid), v = o.blank ? null : cnValRow(r, mode), u = v ? v.unit : r.unit, pr = v ? v.price : cnNum(r.price); if (v) grand += v.total;
-            return `<tr><td class="num">${ord.indexOf(r.pid) + 1}</td><td dir="ltr" style="text-align:left">${cnEsc(dispName(p, u === 'part'))}</td><td>${cnEsc(u === 'part' ? subTypeOf(p) : 'قطعة')}</td><td class="num">${v ? fmtNum(v.cnt) : ''}</td><td class="num">${pr ? fmtNum(pr) : ''}</td><td class="num">${v ? fmtNum(v.total) : ''}</td></tr>`; }).join('');
+        const rowsHtml = s.rows.map(r => { const p = products.find(x => x.id === r.pid), v = cnValRow(r, mode, o.blank), u = v ? v.unit : r.unit, pr = v ? v.price : cnNum(r.price); if (v && !o.blank) grand += v.total;
+            return `<tr><td class="num">${ord.indexOf(r.pid) + 1}</td><td dir="ltr" style="text-align:left">${cnEsc(dispName(p, u === 'part'))}</td><td>${cnEsc(u === 'part' ? subTypeOf(p) : 'قطعة')}</td><td class="num">${v && !o.blank ? fmtNum(v.cnt) : ''}</td><td class="num">${pr ? fmtNum(pr) : ''}</td><td class="num">${v && !o.blank ? fmtNum(v.total) : ''}</td></tr>`; }).join('');
         const gsum = o.blank ? '' : `<tr class="tot"><td colspan="5">مجموع ${cnEsc(s.name)}</td><td class="num">${fmtNum(cnValSum(s.rows, mode))}</td></tr>`;
         html += `<h3 class="cn-ph ${o.pg && si > 0 ? 'cn-pg' : ''}">${cnEsc(s.name)}</h3><table class="rv-tb"><thead><tr><th>ت</th><th>اسم المادة</th><th>الوحدة</th><th>العدد</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>${rowsHtml}${gsum}</tbody></table>`;
     });
     if (!o.blank && secs.length > 1) html += `<table class="rv-tb"><tbody><tr class="tot"><td>المجموع الكلي للقائمة</td><td class="num">${fmtNum(grand)}</td></tr></tbody></table>`;
-    openReport({ title: l.name, html, lines: [], csvName: 'x', fileName: 'Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()), xlsx: () => cnExcel({ ...o, g: 'all', blank: false }) });
+    openReport({ title: l.name, html, lines: [], csvName: 'x', fileName: 'Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()), xlsx: () => cnExcel({ ...o, g: 'all' }) });
 }
 function cnExcelBuild(l, o) {
     o = o || {}; const mode = o.mode || 'cur';
@@ -723,9 +723,9 @@ function cnExcelBuild(l, o) {
     secs.forEach(s => {
         const ord = []; s.rows.forEach(r => { if (!ord.includes(r.pid)) ord.push(r.pid); });
         s.rows.forEach(r => {
-            const p = products.find(x => x.id === r.pid), v = cnValRow(r, mode), u = v ? v.unit : r.unit; k++; const n = k + 1;
-            rows.push([{ v: ord.indexOf(r.pid) + 1, s: C }, { v: dispName(p, u === 'part'), s: { al: 'left', fill: true } }, { v: u === 'part' ? subTypeOf(p) : 'قطعة', s: C }, v ? { v: v.cnt, s: { ...C, fmt: '0' } } : { v: '', s: { ...C, fmt: '0' } },
-                { v: v ? v.price : cnNum(r.price), s: { ...C, fmt: '#,##0' } }, { v: v ? v.total : '', f: 'IF(D' + n + '="","",D' + n + '*E' + n + ')', s: { ...C, fmt: '#,##0' } }, { v: s.name, s: C }]);
+            const p = products.find(x => x.id === r.pid), v = cnValRow(r, mode, o.blank), u = v ? v.unit : r.unit; k++; const n = k + 1;
+            rows.push([{ v: ord.indexOf(r.pid) + 1, s: C }, { v: dispName(p, u === 'part'), s: { al: 'left', fill: true } }, { v: u === 'part' ? subTypeOf(p) : 'قطعة', s: C }, v && !o.blank ? { v: v.cnt, s: { ...C, fmt: '0' } } : { v: '', s: { ...C, fmt: '0' } },
+                { v: v ? v.price : cnNum(r.price), s: { ...C, fmt: '#,##0' } }, { v: v && !o.blank ? v.total : '', f: 'IF(D' + n + '="","",D' + n + '*E' + n + ')', s: { ...C, fmt: '#,##0' } }, { v: s.name, s: C }]);
         });
     });
     const w = [5, 64, 14, 12, 16, 18, 22];
