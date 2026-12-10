@@ -59,9 +59,24 @@ function cnValRow(r, mode, blank) {   // يعيد {unit,cnt,price,total} أو nu
     const p = products.find(x => x.id === r.pid), n = cnNum(r.cnt);
     if (p && r.unit === 'pack' && hasRetail(p) && (mode === 'parts' || (mode === 'prio' && cnPartPrio(p)))) {
         const q = n * subCountOf(p), pr = subPriceOf(p);
-        return { unit: 'part', cnt: q, price: pr, total: q * pr };
+        return { unit: 'part', cnt: q, price: pr, total: q * pr, conv: true };
     }
     const pr = cnNum(r.price); return { unit: r.unit, cnt: n, price: pr, total: n * pr };
+}
+// عرض الأسطر للطباعة/Excel: العلب المحوَّلة إلى أجزاء تُدمج مع سطر أجزاء المادة نفسها فيصير للمادة سطر واحد
+function cnView(rows, mode, blank) {
+    const out = [], by = new Map(), conv = new Set();
+    rows.forEach(r => { const v = cnValRow(r, mode, blank); if (v && v.conv) conv.add(r.pid); });
+    rows.forEach(r => {
+        const v = cnValRow(r, mode, blank);
+        if (v && v.unit === 'part' && conv.has(r.pid)) {
+            const e = by.get(r.pid);
+            if (e) { e.v = { ...e.v, cnt: e.v.cnt + v.cnt, total: e.v.total + v.total }; e.v.price = e.v.cnt ? Math.round(e.v.total / e.v.cnt) : e.v.price; return; }
+            const ne = { r, v: { ...v } }; by.set(r.pid, ne); out.push(ne); return;
+        }
+        out.push({ r, v });
+    });
+    return out;
 }
 const cnValSum = (rows, mode) => rows.reduce((a, r) => { const v = cnValRow(r, mode); return a + (v ? v.total : 0); }, 0);
 function cnStatus(l) {
@@ -708,7 +723,7 @@ function cnPrint(o) {
     let html = '', grand = 0;
     secs.forEach((s, si) => {
         const ord = []; s.rows.forEach(r => { if (!ord.includes(r.pid)) ord.push(r.pid); });
-        const rowsHtml = s.rows.map(r => { const p = products.find(x => x.id === r.pid), v = cnValRow(r, mode, o.blank), u = v ? v.unit : r.unit, pr = v ? v.price : cnNum(r.price); if (v && !o.blank) grand += v.total;
+        const rowsHtml = cnView(s.rows, mode, o.blank).map(({ r, v }) => { const p = products.find(x => x.id === r.pid), u = v ? v.unit : r.unit, pr = v ? v.price : cnNum(r.price); if (v && !o.blank) grand += v.total;
             return `<tr><td class="num">${ord.indexOf(r.pid) + 1}</td><td dir="ltr" style="text-align:left">${cnEsc(dispName(p, u === 'part'))}</td><td>${cnEsc(u === 'part' ? subTypeOf(p) : 'قطعة')}</td><td class="num">${v && !o.blank ? fmtNum(v.cnt) : ''}</td><td class="num">${pr ? fmtNum(pr) : ''}</td><td class="num">${v && !o.blank ? fmtNum(v.total) : ''}</td></tr>`; }).join('');
         const gsum = o.blank ? '' : `<tr class="tot"><td colspan="5">مجموع ${cnEsc(s.name)}</td><td class="num">${fmtNum(cnValSum(s.rows, mode))}</td></tr>`;
         html += `<h3 class="cn-ph ${o.pg && si > 0 ? 'cn-pg' : ''}">${cnEsc(s.name)}</h3><table class="rv-tb"><thead><tr><th>ت</th><th>اسم المادة</th><th>الوحدة</th><th>العدد</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>${rowsHtml}${gsum}</tbody></table>`;
@@ -722,8 +737,8 @@ function cnExcelBuild(l, o) {
     const secs = cnSections(l, o.g || 'all', o);
     secs.forEach(s => {
         const ord = []; s.rows.forEach(r => { if (!ord.includes(r.pid)) ord.push(r.pid); });
-        s.rows.forEach(r => {
-            const p = products.find(x => x.id === r.pid), v = cnValRow(r, mode, o.blank), u = v ? v.unit : r.unit; k++; const n = k + 1;
+        cnView(s.rows, mode, o.blank).forEach(({ r, v }) => {
+            const p = products.find(x => x.id === r.pid), u = v ? v.unit : r.unit; k++; const n = k + 1;
             rows.push([{ v: ord.indexOf(r.pid) + 1, s: C }, { v: dispName(p, u === 'part'), s: { al: 'left', fill: true } }, { v: u === 'part' ? subTypeOf(p) : 'قطعة', s: C }, v && !o.blank ? { v: v.cnt, s: { ...C, fmt: '0' } } : { v: '', s: { ...C, fmt: '0' } },
                 { v: v ? v.price : cnNum(r.price), s: { ...C, fmt: '#,##0' } }, { v: v && !o.blank ? v.total : '', f: 'IF(D' + n + '="","",D' + n + '*E' + n + ')', s: { ...C, fmt: '#,##0' } }, { v: s.name, s: C }]);
         });

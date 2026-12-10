@@ -20,6 +20,7 @@ const { chromium } = require('playwright');
     cnFm = { pid: 970003, list: 'tcn1', dirty: true }; const sel = document.createElement('div'); sel.innerHTML = '<select id="fCnG"><option value="g1" selected>A</option></select><input id="fCnN" value="1">'; document.body.appendChild(sel);
     cnCur = null; cnFormApply(); o.moved = l.rows.filter(r => r.pid === 970003).map(r => r.gid); o.order = cnProdOrder(l, 'g1');
     { const rr = l.rows.find(x => x.pid === 970002 && x.unit === 'pack'); const v = cnValRow(rr, 'prio', true), u = cnValRow({ ...rr, cnt: '' }, 'parts', true); o.blankV = [v.unit, v.price, u.unit, u.price]; o.blankNone = cnValRow({ ...rr, cnt: '' }, 'parts', false); }
+    { const l2 = { rows: [{ id: 'a', pid: 970002, unit: 'pack', cnt: '3', price: '10000' }, { id: 'b', pid: 970002, unit: 'part', cnt: '4', price: '1200' }, { id: 'c', pid: 970001, unit: 'pack', cnt: '1', price: '10000' }] }; const v = cnView(l2.rows, 'prio', false); o.merged = v.map(e => [e.r.pid, e.v.unit, e.v.cnt, e.v.total]); }
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('cur total', r.valCur === 2 * 10000 + 3 * 10000 + 0 + 4 * 1200);
@@ -31,4 +32,5 @@ const { chromium } = require('playwright');
   ok('excel builds with options', r.xl); ok('hub shows status box', r.hub); ok('form box exists', r.formBox);
   ok('form moves product to group and sequence', r.moved.every(g => g === 'g1') && r.order[0] === 970003);
   ok('blank mode keeps unit/price by mode', r.blankV.join() === 'part,1200,part,1200' && r.blankNone === null);
+  ok('converted boxes merge into the part row', JSON.stringify(r.merged) === JSON.stringify([[970002, 'part', 34, 40800], [970001, 'pack', 1, 10000]]));
   ok('no page errors', !errs.length); await b.close(); })();
