@@ -117,7 +117,7 @@ async function exOpen(tab) {
 }
 function exClose() { const ov = document.getElementById('exOv'); if (ov) ov.style.display = 'none'; document.documentElement.classList.remove('lk'); document.body.classList.remove('ov-open'); exOpenFlag = false; }
 async function exRefresh() {
-    const localOnly = exTab === 'need' || exTab === 'need2' || exTab === 'xf';   // تقدير الاحتياج والمناقلة: من بيانات الجهاز فقط، بلا شبكة
+    const localOnly = exTab === 'need' || exTab === 'need2' || exTab === 'xf' || exTab === 'mk';   // تقدير الاحتياج والمناقلة: من بيانات الجهاز فقط، بلا شبكة
     if (localOnly) {
         try { if (typeof invDbLoad === 'function') await invDbLoad(); if (typeof puAll !== 'undefined' && !puAll.length && typeof puLoad === 'function') await puLoad(); if (exTab !== 'need' && typeof lgAll !== 'undefined' && !lgAll.length && typeof lgLoad === 'function') await lgLoad(); } catch (e) { /* تجاهل */ }
         if (exOpenFlag) exRender(); return;
@@ -142,7 +142,7 @@ function exPeriodHtml() {
 }
 function exRender() {
     const r = exRange(), c = exCalc(r);
-    const tabs = `<div class="cu-seg ex-tabs"><button type="button" class="${exTab === 'dash' ? 'on' : ''}" onclick="exTab='dash';exRefresh()">المبيعات</button><button type="button" class="${exTab === 'rep' ? 'on' : ''}" onclick="exTab='rep';exRefresh()">صافي الربح</button><button type="button" class="${exTab === 'health' ? 'on' : ''}" onclick="exTab='health';exRefresh()">الصحة المالية</button><button type="button" class="${exTab === 'yr' ? 'on' : ''}" onclick="exTab='yr';exRefresh()">الحساب السنوي</button><button type="button" class="ex-wide ${exTab === 'adj' ? 'on' : ''}" onclick="exTab='adj';exRefresh()">الحسابات الختامية المعدلة</button><button type="button" class="ex-wide ${exTab === 'list' ? 'on' : ''}" onclick="exTab='list';exRender()">المصروفات</button></div>`;
+    const tabs = `<div class="cu-seg ex-tabs"><button type="button" class="${exTab === 'dash' ? 'on' : ''}" onclick="exTab='dash';exRefresh()">المبيعات</button><button type="button" class="${exTab === 'rep' ? 'on' : ''}" onclick="exTab='rep';exRefresh()">صافي الربح</button><button type="button" class="${exTab === 'health' ? 'on' : ''}" onclick="exTab='health';exRefresh()">الصحة المالية</button><button type="button" class="${exTab === 'yr' ? 'on' : ''}" onclick="exTab='yr';exRefresh()">الحساب السنوي</button><button type="button" class="ex-wide ${exTab === 'adj' ? 'on' : ''}" onclick="exTab='adj';exRefresh()">الحسابات الختامية المعدلة</button><button type="button" class="ex-wide ${exTab === 'mk' ? 'on' : ''}" onclick="exTab='mk';exRefresh()">هامش الربح</button><button type="button" class="ex-wide ${exTab === 'list' ? 'on' : ''}" onclick="exTab='list';exRender()">المصروفات</button></div>`;
     let body;
     if (exTab === 'need' || exTab === 'need2' || exTab === 'xf') {
         const sub = `<div class="ndw-tabs"><button type="button" class="${exTab === 'need' ? 'on' : ''}" onclick="exTab='need';exRefresh()">من المبيعات</button><button type="button" class="${exTab === 'need2' ? 'on' : ''}" onclick="exTab='need2';exRefresh()">من الوارد</button><button type="button" class="${exTab === 'xf' ? 'on' : ''}" onclick="exTab='xf';exRefresh()">مناقلة مقترحة</button></div>`;
@@ -151,6 +151,7 @@ function exRender() {
     if (exTab === 'dash') {
         document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>📊 لوحة المبيعات</b></div><div class="cn-body">${tabs}${sdHtml()}</div>`; return;
     }
+    if (exTab === 'mk') { document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>💰 المصروفات وصافي الربح</b></div><div class="cn-body">${tabs}${exMkHtml()}</div>`; return; }
     if (exTab === 'adj') { document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>💰 المصروفات وصافي الربح</b></div><div class="cn-body">${tabs}${exAdjHtml()}</div>`; return; }
     if (exTab === 'yr') { document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>💰 المصروفات وصافي الربح</b></div><div class="cn-body">${tabs}${exYrHtml()}</div>`; return; }
     if (exTab === 'health') body = exHealthHtml(c, r);
@@ -353,6 +354,40 @@ function exAdjHtml() {
         <div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الخيار</th><th>الإجمالي</th><th>الصافي</th></tr></thead><tbody>${opts.map(([k, t]) => `<tr${k === cfg.close ? ' class="ex-b"' : ''}><td>${t}</td><td>${sg(Y.gross(k))}</td><td>${sg(Y.gross(k) - Y.exp)}</td></tr>`).join('')}</tbody></table></div>
         ${dx.map(([t, d]) => `<div class="hl-d"><b>${escapeHtml(t)}</b><span>${escapeHtml(d)}</span></div>`).join('')}
         <div class="bill-set-hint">المسعّرة من الوزارة هي المواد التي طريقة تسعيرها «تسعيرة وزارة الصحة (الملصق)»، وغيرها مواد حرة.<br>الرصيد السابق والمخزون المدخل يؤخذان من «الملخص المالي السنوي» دون تعديل عليه، ويُحوَّلان إلى الكلفة بالهامش المرجّح.<br>«تلقائي»: من فواتير السنة (${fmtNum(Y.mg.min.n)} سطراً للمسعّرة و${fmtNum(Y.mg.free.n)} للحرة)، و«افتراضي»: من هامش الملخص عند قلة البيانات.<br>التقدير بعد إكمال الجرد = قيمة المواد المجرودة ÷ نسبة مبيعات السنة منها، على افتراض أن المخزون يتناسب مع المبيعات. هو تقدير تقريبي ويقرب من الواقع كلما زاد المجرود.<br>«الحساب السنوي» وسجلات الدفتر تبقى كما هي.</div>`;
+}
+
+// ---------- هامش الربح: نسبة البيع المضافة على الكلفة، مستخرجة من المواد المجرودة الموجودة بالمخزن (عرض فقط) ----------
+function exMkVal(p) {   // قيمة مخزون المادة (علب + أجزاء سائبة) بسعر البيع وبالكلفة، أو null إن لم يكن لها سعران
+    const price = parseFloat(p.price) || 0, cost = parseFloat(p.costPrice) || 0, q = parseInt(p.qty) || 0, lo = parseInt(p.loose) || 0, sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0;
+    if (!(price > 0) || !(cost > 0)) return null;
+    const lp = sc > 1 ? (parseFloat(p.subPrice) || price / sc) : 0;
+    const sale = q * price + (sc > 1 ? lo * lp : 0), cs = q * cost + (sc > 1 ? lo * cost / sc : 0);
+    return sale > 0 && cs > 0 ? { sale, cost: cs, mk: price / cost - 1 } : null;
+}
+function exMkStats(list) {
+    let sale = 0, cs = 0, n = 0, sum = 0; const mks = [];
+    list.forEach(p => { const v = exMkVal(p); if (!v) return; sale += v.sale; cs += v.cost; n++; sum += v.mk; mks.push(v.mk); });
+    mks.sort((a, b) => a - b); const med = mks.length ? (mks.length % 2 ? mks[(mks.length - 1) / 2] : (mks[mks.length / 2 - 1] + mks[mks.length / 2]) / 2) : 0;
+    return { n, sale, cost: cs, w: cs > 0 ? sale / cs - 1 : 0, avg: n ? sum / n : 0, med };
+}
+function exMkCalc() {
+    const live = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0)), cnt = live.filter(p => p.counted === true);
+    return { live: live.length, counted: cnt.length, noCost: cnt.filter(p => !exMkVal(p)).length, c: exMkStats(cnt), cMin: exMkStats(cnt.filter(exIsMin)), cFree: exMkStats(cnt.filter(p => !exIsMin(p))), all: exMkStats(live) };
+}
+function exMkHtml() {
+    const K = exMkCalc(), f = v => fmtNum(Math.round(v)), pc = v => (Math.round(v * 1000) / 10) + '%', row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`;
+    if (!K.c.n) return '<div class="cu-none">لا توجد مواد مجرودة لها سعر شراء وسعر بيع لحساب الهامش.</div>';
+    const grp = (t, S) => S.n ? row(t, pc(S.w) + ' • ' + fmtNum(S.n) + ' مادة') : '';
+    return `<div class="hl-v hl-g"><b>هامش الربح: ${pc(K.c.w)}</b><span>من ${fmtNum(K.c.n)} مادة مجرودة • ${f(K.c.sale)} د.ع</span></div>
+        <div class="pu-tw"><table class="bill-table pu-mtable"><tbody>
+            ${row('المواد المجرودة الموجودة بالمخزن', fmtNum(K.counted) + ' من ' + fmtNum(K.live))}
+            ${row('قيمتها بسعر البيع', f(K.c.sale))}${row('قيمتها بسعر الشراء', f(K.c.cost))}
+            ${row('هامش الربح المرجّح بالقيمة', pc(K.c.w), 'ex-b')}${row('متوسط هامش ربح المواد', pc(K.c.avg))}${row('وسيط هامش ربح المواد', pc(K.c.med))}
+            ${grp('المسعّرة من الوزارة', K.cMin)}${grp('المواد الحرة', K.cFree)}
+            ${row('كل المخزون (للمقارنة)', pc(K.all.w) + ' • ' + fmtNum(K.all.n) + ' مادة')}
+            ${K.noCost ? row('مجرودة بلا سعر شراء (مستثناة)', fmtNum(K.noCost)) : ''}
+        </tbody></table></div>
+        <div class="bill-set-hint">هامش الربح = سعر البيع ÷ سعر الشراء − 1، محسوباً على الكميات الموجودة بالمخزن (العلب والأجزاء السائبة).<br>«المرجّح بالقيمة» يعطي وزناً أكبر للمواد ذات المخزون الأكبر، وهو الأصلح لتحويل قيمة المخزون من سعر البيع إلى الكلفة.<br>هذه الشاشة للعرض فقط ولا تعدّل أي حساب.</div>`;
 }
 
 // ---------- إضافة وتعديل وحذف ----------
