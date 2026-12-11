@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
     lsSet('diwanYrAdj', JSON.stringify({ monthly: 0, close: 'sale', mMin: 10, mFree: 40 })); const Z = exAdjCalc(yr); o.man = [Math.round(Z.mMin * 100) / 100, Math.round(Z.mFree * 100) / 100];
     o.yrSame = Math.round(exYrCalc(yr).net) === before; exTab = 'adj'; exOpenFlag = true; try { exEnsureDom(); exRender(); } catch (e) { o.err = String(e); }
     const t = document.getElementById('exBox').innerHTML; o.tab = t.includes('الحسابات الختامية المعدلة') && t.includes('هامش المسعّرة من الوزارة') && t.includes('الفرق بسبب فصل الهوامش');
-    products[0].counted = true; billAll[0].items[1].price = 1250; const E = exAdjCalc(yr); o.share = Math.round(E.share * 100) / 100; o.cnt = E.cntSale; o.est = Math.round(E.estSale); lsSet('diwanYrAdj', JSON.stringify({ monthly: 0, close: 'est' })); o.estClose = Math.round(exAdjCalc(yr).closeX) === Math.round(E.estSale / (1 + E.mb));
+    products[0].counted = true; products[1].counted = false; billAll[0].items[1].price = 1250; lsSet('diwanYrAdj', JSON.stringify({ monthly: 0, close: 'est' })); const E = exAdjCalc(yr); o.share = Math.round(E.share * 100) / 100; o.cnt = E.cntSale; o.est = Math.round(E.estSale); o.estClose = Math.round(exAdjCalc(yr).closeX) === Math.round(E.estSale / (1 + E.mb));
     lsSet('diwanYrAdj', JSON.stringify({ monthly: 0, close: 'sale' })); return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('auto margins per category from invoices (25% / 50%)', r.m[0] === 0.25 && r.m[1] === 0.5);
