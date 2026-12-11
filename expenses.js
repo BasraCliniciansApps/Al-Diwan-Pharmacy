@@ -140,9 +140,18 @@ function exPeriodHtml() {
     const inp = exMode === 'day' ? `<input type="date" value="${exVal}" onchange="exSetVal(this.value)">` : exMode === 'month' ? `<input type="month" value="${exVal}" onchange="exSetVal(this.value)">` : `<select onchange="exSetVal(this.value)">${yrs.map(y => `<option ${String(y) === exVal ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
     return `<div class="cu-seg">${[['day', 'يومي'], ['month', 'شهري'], ['year', 'سنوي']].map(([k, l]) => `<button type="button" class="${exMode === k ? 'on' : ''}" onclick="exSetMode('${k}')">${l}</button>`).join('')}</div><div class="ex-per">${inp}</div>`;
 }
+// تبويبات المصروفات والأرباح على مستويين: أربع مجموعات رئيسية، وتحتها تبويبات فرعية للمجموعة الحالية
+const EX_GROUPS = [['sales', 'المبيعات', ['dash']], ['profit', 'الأرباح', ['rep', 'health', 'mk']], ['close', 'الحسابات', ['yr', 'adj']], ['exp', 'المصروفات', ['list']]];
+const EX_SUBLBL = { rep: 'صافي الربح', health: 'الصحة المالية', mk: 'هامش الربح', yr: 'الحساب السنوي', adj: 'الختامية المعدلة' };
+function exTabsHtml() {
+    const g = EX_GROUPS.find(x => x[2].includes(exTab)) || EX_GROUPS[0], go = t => `exTab='${t}';${t === 'list' ? 'exRender()' : 'exRefresh()'}`;
+    const l1 = `<div class="cu-seg ex-t1">${EX_GROUPS.map(x => `<button type="button" class="${x === g ? 'on' : ''}" onclick="${go(x === g ? exTab : x[2][0])}">${x[1]}</button>`).join('')}</div>`;
+    const l2 = g[2].length > 1 ? `<div class="cu-seg ex-t2">${g[2].map(t => `<button type="button" class="${exTab === t ? 'on' : ''}" onclick="${go(t)}">${EX_SUBLBL[t]}</button>`).join('')}</div>` : '';
+    return l1 + l2;
+}
 function exRender() {
     const r = exRange(), c = exCalc(r);
-    const tabs = `<div class="cu-seg ex-tabs"><button type="button" class="${exTab === 'dash' ? 'on' : ''}" onclick="exTab='dash';exRefresh()">المبيعات</button><button type="button" class="${exTab === 'rep' ? 'on' : ''}" onclick="exTab='rep';exRefresh()">صافي الربح</button><button type="button" class="${exTab === 'health' ? 'on' : ''}" onclick="exTab='health';exRefresh()">الصحة المالية</button><button type="button" class="${exTab === 'yr' ? 'on' : ''}" onclick="exTab='yr';exRefresh()">الحساب السنوي</button><button type="button" class="ex-wide ${exTab === 'adj' ? 'on' : ''}" onclick="exTab='adj';exRefresh()">الحسابات الختامية المعدلة</button><button type="button" class="ex-wide ${exTab === 'mk' ? 'on' : ''}" onclick="exTab='mk';exRefresh()">هامش الربح</button><button type="button" class="ex-wide ${exTab === 'list' ? 'on' : ''}" onclick="exTab='list';exRender()">المصروفات</button></div>`;
+    const tabs = exTabsHtml();
     let body;
     if (exTab === 'need' || exTab === 'need2' || exTab === 'xf') {
         const sub = `<div class="ndw-tabs"><button type="button" class="${exTab === 'need' ? 'on' : ''}" onclick="exTab='need';exRefresh()">من المبيعات</button><button type="button" class="${exTab === 'need2' ? 'on' : ''}" onclick="exTab='need2';exRefresh()">من الوارد</button><button type="button" class="${exTab === 'xf' ? 'on' : ''}" onclick="exTab='xf';exRefresh()">مناقلة مقترحة</button></div>`;
@@ -331,7 +340,7 @@ function exAdjHtml() {
     const row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`, R = C.R, cogsX = R - Y.g + Y.disc;
     const verdict = R <= 0 && !C.P ? ['n', 'لا بيانات لهذه السنة'] : (Y.net > 0 ? ['g', 'رابحة بعد المصروفات'] : (Y.net < 0 ? ['r', 'خاسرة بعد المصروفات'] : ['y', 'متعادلة']));
     const dx = []; if (Y.counted < 0.9) dx.push(['الجرد غير مكتمل', 'المجرود ' + pc(Y.counted) + ' من المواد الموجودة، فقيمة المخزون الختامي أقل من الحقيقية.']);
-    return `<div class="fu-two"><label class="fu-l">السنة<select class="fu-in" onchange="exYr=+this.value;exRefresh()">${yrs.map(y => `<option value="${y}" ${y === exYr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+    return `<div class="cu-h">الحسابات الختامية المعدلة</div><div class="fu-two"><label class="fu-l">السنة<select class="fu-in" onchange="exYr=+this.value;exRefresh()">${yrs.map(y => `<option value="${y}" ${y === exYr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
         <label class="fu-l">مصروفات شهرية (د.ع)<input class="fu-in" type="number" inputmode="numeric" min="0" value="${cfg.monthly}" onchange="exAdjSet('monthly',Math.max(0,+this.value||0))"></label></div>
         <div class="fu-two"><label class="fu-l">هامش الوزارة %<input class="fu-in" type="number" inputmode="decimal" min="0" step="0.1" value="${cfg.mMin > 0 ? cfg.mMin : ''}" placeholder="${Math.round(Y.mg.min.m * 1000) / 10}" onchange="exAdjSet('mMin',+this.value||0)"></label>
         <label class="fu-l">هامش الحرة %<input class="fu-in" type="number" inputmode="decimal" min="0" step="0.1" value="${cfg.mFree > 0 ? cfg.mFree : ''}" placeholder="${Math.round(Y.mg.free.m * 1000) / 10}" onchange="exAdjSet('mFree',+this.value||0)"></label></div>

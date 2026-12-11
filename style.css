@@ -5953,3 +5953,6 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .ex-tabs button.ex-wide { grid-column: 1 / -1; }
 .ex-mk td { white-space: nowrap; }
 .ex-mk .ex-mkn { max-width: 0; width: 62%; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.ex-t1 button { padding: 0 4px; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex-t2 { margin-top: -2px; } .ex-t2 button { min-height: 36px; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--ds-surface-2, #f1f5f9); }
+.ex-t2 button.on { background: var(--ds-navy); }
