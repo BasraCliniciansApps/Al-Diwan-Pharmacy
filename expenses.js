@@ -122,11 +122,11 @@ async function exRefresh() {
         try { if (typeof invDbLoad === 'function') await invDbLoad(); if (typeof puAll !== 'undefined' && !puAll.length && typeof puLoad === 'function') await puLoad(); if (exTab !== 'need' && typeof lgAll !== 'undefined' && !lgAll.length && typeof lgLoad === 'function') await lgLoad(); } catch (e) { /* تجاهل */ }
         if (exOpenFlag) exRender(); return;
     }
-    if (exTab === 'yr') {   // الحساب السنوي: واردات ودفتر الحسابات وفواتير السنة
+    if (exTab === 'yr' || exTab === 'adj') {   // الحساب السنوي والحسابات الختامية المعدلة: واردات ودفتر الحسابات وفواتير السنة
         try { if (!puAll.length && typeof puLoad === 'function') await puLoad(); if (!lgAll.length && typeof lgLoad === 'function') await lgLoad(); } catch (e) { /* تجاهل */ }
         if (exOpenFlag) exRender();
         try { await lgSumLoad(exYr); } catch (e) { /* تجاهل */ }
-        if (exOpenFlag && exTab === 'yr') exRender(); return;
+        if (exOpenFlag && (exTab === 'yr' || exTab === 'adj')) exRender(); return;
     }
     const r = exRange(), h = Prog.start('تحميل البيانات', { text: 'المصروفات والفواتير...', indeterminate: false });
     try { await exLoad(); if ((exTab === 'rep' || exTab === 'health') && typeof lgAll !== 'undefined' && !lgAll.length && typeof lgLoad === 'function') { try { await lgLoad(); } catch (e) { /* تجاهل */ } } h.set(40);
@@ -142,7 +142,7 @@ function exPeriodHtml() {
 }
 function exRender() {
     const r = exRange(), c = exCalc(r);
-    const tabs = `<div class="cu-seg ex-tabs"><button type="button" class="${exTab === 'dash' ? 'on' : ''}" onclick="exTab='dash';exRefresh()">المبيعات</button><button type="button" class="${exTab === 'rep' ? 'on' : ''}" onclick="exTab='rep';exRefresh()">صافي الربح</button><button type="button" class="${exTab === 'health' ? 'on' : ''}" onclick="exTab='health';exRefresh()">الصحة المالية</button><button type="button" class="${exTab === 'yr' ? 'on' : ''}" onclick="exTab='yr';exRefresh()">الحساب السنوي</button><button type="button" class="${exTab === 'list' ? 'on' : ''}" onclick="exTab='list';exRender()">المصروفات</button></div>`;
+    const tabs = `<div class="cu-seg ex-tabs"><button type="button" class="${exTab === 'dash' ? 'on' : ''}" onclick="exTab='dash';exRefresh()">المبيعات</button><button type="button" class="${exTab === 'rep' ? 'on' : ''}" onclick="exTab='rep';exRefresh()">صافي الربح</button><button type="button" class="${exTab === 'health' ? 'on' : ''}" onclick="exTab='health';exRefresh()">الصحة المالية</button><button type="button" class="${exTab === 'yr' ? 'on' : ''}" onclick="exTab='yr';exRefresh()">الحساب السنوي</button><button type="button" class="ex-wide ${exTab === 'adj' ? 'on' : ''}" onclick="exTab='adj';exRefresh()">الحسابات الختامية المعدلة</button><button type="button" class="ex-wide ${exTab === 'list' ? 'on' : ''}" onclick="exTab='list';exRender()">المصروفات</button></div>`;
     let body;
     if (exTab === 'need' || exTab === 'need2' || exTab === 'xf') {
         const sub = `<div class="ndw-tabs"><button type="button" class="${exTab === 'need' ? 'on' : ''}" onclick="exTab='need';exRefresh()">من المبيعات</button><button type="button" class="${exTab === 'need2' ? 'on' : ''}" onclick="exTab='need2';exRefresh()">من الوارد</button><button type="button" class="${exTab === 'xf' ? 'on' : ''}" onclick="exTab='xf';exRefresh()">مناقلة مقترحة</button></div>`;
@@ -151,6 +151,7 @@ function exRender() {
     if (exTab === 'dash') {
         document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>📊 لوحة المبيعات</b></div><div class="cn-body">${tabs}${sdHtml()}</div>`; return;
     }
+    if (exTab === 'adj') { document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>💰 المصروفات وصافي الربح</b></div><div class="cn-body">${tabs}${exAdjHtml()}</div>`; return; }
     if (exTab === 'yr') { document.getElementById('exBox').innerHTML = `<div class="cn-head"><b>💰 المصروفات وصافي الربح</b></div><div class="cn-body">${tabs}${exYrHtml()}</div>`; return; }
     if (exTab === 'health') body = exHealthHtml(c, r);
     else if (exTab === 'rep') {
@@ -282,6 +283,65 @@ function exYrHtml() {
         <div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الخيار</th><th>الإجمالي</th><th>الصافي</th></tr></thead><tbody>${opts.map(([k, t]) => `<tr${k === cfg.close ? ' class="ex-b"' : ''}><td>${t}</td><td>${sg(Y.gross(k))}</td><td>${sg(Y.gross(k) - Y.exp)}</td></tr>`).join('')}</tbody></table></div>
         ${dx.map(([t, d]) => `<div class="hl-d"><b>${escapeHtml(t)}</b><span>${escapeHtml(d)}</span></div>`).join('')}
         <div class="bill-set-hint">الرصيد السابق والمخزون المدخل واحتسابات غير المقطوع والمرسل تؤخذ من «الملخص المالي السنوي» كما هي، وهذا التبويب لا يعدّل عليه شيئاً. أما الهامش فيُحسب هنا تلقائياً من فواتير السنة.<br>الإيراد هو المقبوض. خصم المذاخر عند الدفع يُضاف دائماً إلى الربح.</div>`;
+}
+
+// ---------- الحسابات الختامية المعدلة: هامش مستقل للمواد المسعّرة من الوزارة وللمواد الحرة ----------
+// نفس الحساب السنوي، لكن تحويل قيمة المخزون من سعر البيع إلى كلفة يتم بهامش كل فئة، لأن تسعيرة الوزارة تُقلّل الهامش.
+const EX_ADJ_KEY = 'diwanYrAdj';
+function exAdjCfg() { let o = {}; try { o = JSON.parse(lsGet(EX_ADJ_KEY) || '{}') || {}; } catch (e) { /* تجاهل */ } return { mMin: o.mMin > 0 ? Number(o.mMin) : 0, mFree: o.mFree > 0 ? Number(o.mFree) : 0, monthly: o.monthly >= 0 && o.monthly !== '' && o.monthly !== undefined ? Number(o.monthly) : 3000000, close: ['entered', 'sale', 'cost'].includes(o.close) ? o.close : 'entered' }; }
+function exAdjSet(k, v) { const c = exAdjCfg(); c[k] = v; lsSet(EX_ADJ_KEY, JSON.stringify(c)); exRender(); }
+const exIsMin = p => ((p && p.pricing) || 'manual') === 'manual';   // مسعّرة من الوزارة (الملصق)
+function exAdjMargins(year, fallback) {   // هامش كل فئة على الكلفة من فواتير السنة (سعر البيع − كلفة الشراء المحفوظة)
+    const acc = { min: { c: 0, r: 0, n: 0 }, free: { c: 0, r: 0, n: 0 } };
+    (typeof billAll !== 'undefined' ? billAll : []).filter(b => b.issued && !b.cancelled && String(b.date).slice(0, 4) === String(year)).forEach(b => {
+        const sub = (b.items || []).reduce((s, it) => s + (parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0), 0), t = invTotalOf(b);
+        (b.items || []).forEach(it => { if (!(it.cost > 0)) return; const q = parseFloat(it.qty) || 0, a = acc[exIsMin(products.find(x => x.id === it.pid)) ? 'min' : 'free']; a.c += it.cost * q; a.r += q * (parseFloat(it.price) || 0) * (sub > 0 ? t / sub : 1); a.n++; });
+    });
+    const f = a => a.c > 0 && a.r > a.c ? { m: (a.r - a.c) / a.c, auto: true, n: a.n } : { m: fallback, auto: false, n: a.n };
+    return { min: f(acc.min), free: f(acc.free) };
+}
+function exAdjCalc(year) {
+    const D = lgSumData(year), C = lgSumCalc(year, D), cfg = exAdjCfg(), base = exYrMargin(year, C), mg = exAdjMargins(year, base.m), months = exYrMonths(year);
+    const mMin = cfg.mMin > 0 ? cfg.mMin / 100 : mg.min.m, mFree = cfg.mFree > 0 ? cfg.mFree / 100 : mg.free.m;
+    const live = products.filter(p => !p.arch && (parseInt(p.qty) || 0) > 0);
+    let sMin = 0, sFree = 0; live.forEach(p => { const v = (parseInt(p.qty) || 0) * (parseFloat(p.price) || 0); if (exIsMin(p)) sMin += v; else sFree += v; });
+    const costOfStock = sMin / (1 + mMin) + sFree / (1 + mFree), mb = costOfStock > 0 ? (sMin + sFree) / costOfStock - 1 : base.m;   // هامش مرجّح بتركيبة المخزون الحالي
+    const openCost = C.opening / (1 + mb), adj = C.cogs - (C.openCost + C.P - C.closeCost);
+    const closeBy = { entered: C.closing / (1 + mb), sale: costOfStock, cost: lgStockCostValue() }, disc = C.disc || 0;
+    const gross = k => C.R - (openCost + C.P - closeBy[k] + adj) + disc, exp = cfg.monthly * months;
+    const counted = live.length ? live.filter(p => p.counted === true).length / live.length : 1, g = gross(cfg.close), net = g - exp;
+    return { C, cfg, mg, mMin, mFree, mb, sMin, sFree, base, months, exp, openCost, closeBy, gross, disc, g, net, counted, closeX: closeBy[cfg.close], grow: closeBy[cfg.close] - openCost };
+}
+function exAdjHtml() {
+    if (typeof lgSumData !== 'function') return '<div class="cu-none">الدفتر غير جاهز.</div>';
+    const Y = exAdjCalc(exYr), O = exYrCalc(exYr), C = Y.C, cfg = Y.cfg, f = v => fmtNum(Math.round(v)), sg = v => (v < 0 ? '−' : '') + f(Math.abs(v)), pc = v => (Math.round(v * 1000) / 10) + '%';
+    const yrs = []; for (let y = new Date().getFullYear(); y >= new Date().getFullYear() - 3; y--) yrs.push(y);
+    const opts = [['entered', 'المدخل في ملخص السنة'], ['sale', 'كميات النظام بسعر البيع ÷ (1 + هامش الفئة)'], ['cost', 'كميات النظام بسعر الشراء الفعلي']];
+    const row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`, R = C.R, cogsX = R - Y.g + Y.disc;
+    const verdict = R <= 0 && !C.P ? ['n', 'لا بيانات لهذه السنة'] : (Y.net > 0 ? ['g', 'رابحة بعد المصروفات'] : (Y.net < 0 ? ['r', 'خاسرة بعد المصروفات'] : ['y', 'متعادلة']));
+    const dx = []; if (Y.counted < 0.9) dx.push(['الجرد غير مكتمل', 'المجرود ' + pc(Y.counted) + ' من المواد الموجودة، فقيمة المخزون الختامي أقل من الحقيقية.']);
+    return `<div class="fu-two"><label class="fu-l">السنة<select class="fu-in" onchange="exYr=+this.value;exRefresh()">${yrs.map(y => `<option value="${y}" ${y === exYr ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+        <label class="fu-l">مصروفات شهرية (د.ع)<input class="fu-in" type="number" inputmode="numeric" min="0" value="${cfg.monthly}" onchange="exAdjSet('monthly',Math.max(0,+this.value||0))"></label></div>
+        <div class="fu-two"><label class="fu-l">هامش الوزارة %<input class="fu-in" type="number" inputmode="decimal" min="0" step="0.1" value="${cfg.mMin > 0 ? cfg.mMin : ''}" placeholder="${Math.round(Y.mg.min.m * 1000) / 10}" onchange="exAdjSet('mMin',+this.value||0)"></label>
+        <label class="fu-l">هامش الحرة %<input class="fu-in" type="number" inputmode="decimal" min="0" step="0.1" value="${cfg.mFree > 0 ? cfg.mFree : ''}" placeholder="${Math.round(Y.mg.free.m * 1000) / 10}" onchange="exAdjSet('mFree',+this.value||0)"></label></div>
+        <label class="fu-l">المخزون الختامي حسب<select class="fu-in" onchange="exAdjSet('close',this.value)">${opts.map(([k, t]) => `<option value="${k}" ${cfg.close === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <div class="hl-v hl-${verdict[0]}"><b>${verdict[1]}</b><span>صافي الربح ${sg(Y.net)} د.ع${R > 0 ? ' (' + pc(Y.net / R) + ' من المقبوض)' : ''}</span></div>
+        <div class="pu-tw"><table class="bill-table pu-mtable"><tbody>
+            ${row('المقبوض من الحسابات (الإيراد)', f(R))}
+            ${row('هامش المسعّرة من الوزارة', pc(Y.mMin) + (cfg.mMin > 0 ? ' • يدوي' : (Y.mg.min.auto ? ' • تلقائي' : ' • افتراضي')))}
+            ${row('هامش المواد الحرة', pc(Y.mFree) + (cfg.mFree > 0 ? ' • يدوي' : (Y.mg.free.auto ? ' • تلقائي' : ' • افتراضي')))}
+            ${row('الهامش المرجّح بتركيبة المخزون', pc(Y.mb))}
+            ${row('الرصيد السابق بالكلفة', f(Y.openCost))}${row('+ الطلبيات الصافية (المشتريات)', f(C.P))}${row('− المخزون الختامي بالكلفة', f(Y.closeX))}
+            ${row('كلفة البضاعة المباعة', f(cogsX), 'ex-b')}${row('+ خصم المذاخر عند الدفع', f(Y.disc))}${row('الربح الإجمالي', sg(Y.g) + (R > 0 ? ' • ' + pc(Y.g / R) : ''), 'ex-b')}
+            ${row('− المصروفات (' + (Math.round(Y.months * 10) / 10) + ' شهراً × ' + f(cfg.monthly) + ')', f(Y.exp))}${row('صافي الربح', sg(Y.net), 'ex-b')}
+            ${row('تغير المخزون بالكلفة', sg(Y.grow) + (Y.openCost > 0 ? ' • ' + pc(Y.grow / Y.openCost) : ''))}${row('المواد المجرودة', pc(Y.counted))}
+            ${row('مخزون المسعّرة / الحرة (بسعر البيع)', f(Y.sMin) + ' / ' + f(Y.sFree))}
+            ${row('صافي الربح في «الحساب السنوي» (هامش واحد)', sg(O.net))}${row('الفرق بسبب فصل الهوامش', sg(Y.net - O.net), 'ex-b')}
+        </tbody></table></div>
+        <div class="cu-h">النتيجة حسب كل خيار لتقدير المخزون</div>
+        <div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الخيار</th><th>الإجمالي</th><th>الصافي</th></tr></thead><tbody>${opts.map(([k, t]) => `<tr${k === cfg.close ? ' class="ex-b"' : ''}><td>${t}</td><td>${sg(Y.gross(k))}</td><td>${sg(Y.gross(k) - Y.exp)}</td></tr>`).join('')}</tbody></table></div>
+        ${dx.map(([t, d]) => `<div class="hl-d"><b>${escapeHtml(t)}</b><span>${escapeHtml(d)}</span></div>`).join('')}
+        <div class="bill-set-hint">المسعّرة من الوزارة هي المواد التي طريقة تسعيرها «تسعيرة وزارة الصحة (الملصق)»، وغيرها مواد حرة.<br>الرصيد السابق والمخزون المدخل يؤخذان من «الملخص المالي السنوي» دون تعديل عليه، ويُحوَّلان إلى الكلفة بالهامش المرجّح.<br>«تلقائي»: من فواتير السنة (${fmtNum(Y.mg.min.n)} سطراً للمسعّرة و${fmtNum(Y.mg.free.n)} للحرة)، و«افتراضي»: من هامش الملخص عند قلة البيانات.<br>«الحساب السنوي» وسجلات الدفتر تبقى كما هي.</div>`;
 }
 
 // ---------- إضافة وتعديل وحذف ----------

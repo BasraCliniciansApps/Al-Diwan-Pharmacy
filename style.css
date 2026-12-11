@@ -5950,3 +5950,4 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-fcur span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cn-fcur em { flex: none; font-style: normal; color: var(--text-sub); }
 .cn-fcur.on { border-color: var(--gold-dark); }
+.ex-tabs button.ex-wide { grid-column: 1 / -1; }
