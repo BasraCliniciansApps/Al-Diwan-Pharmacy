@@ -2494,7 +2494,7 @@ async function saveFormProduct() {
       
     };
 
-    { const cs = typeof cnFormStatus === 'function' ? cnFormStatus() : null; if (cs === true) obj.counted = true; else if (cs === false) delete obj.counted; }
+    { const cs = typeof cnFormStatus === 'function' ? cnFormStatus() : null; if (cs === true) obj.counted = true; else if (cs === false) obj.counted = false; }
     let oldProduct = null;
     if (editId) {
         const idx = products.findIndex(x => x.id === parseInt(editId));
@@ -2514,7 +2514,7 @@ async function saveFormProduct() {
     const success = oldProduct ? await saveFormEdit(obj, oldProduct) : await saveSingleProductToCloud(obj);
     if (typeof onProductSaved === 'function') onProductSaved(obj);
     if (success && typeof altFormApply === 'function') await altFormApply(obj);   // البدائل المحددة بالنموذج
-    if (success && typeof cnFormApply === 'function') { try { await cnFormApply(); } catch (e) { /* تجاهل */ } }   // مجموعة المادة وتسلسلها في قائمة الجرد
+    if (typeof cnFormApply === 'function') { try { await cnFormApply(); } catch (e) { /* تجاهل */ } }   // مجموعة المادة وتسلسلها في قائمة الجرد
     if (success) {
         logAction(oldProduct ? 'edit' : 'add', obj, oldProduct ? diffProduct(oldProduct, obj) : []);
         Swal.fire({
@@ -2540,6 +2540,7 @@ async function saveFormEdit(obj, old) {
         if (chg.includes('markupPct') && !costSplitOn) set.markupPct = obj.markupPct;
         d.set = set;
         if (obj.counted === true && old.counted !== true) d.mark = true;
+        if (obj.counted !== true && old.counted === true) d.unmark = true;   // «غير مجرودة» من بطاقة التعديل
         if (chg.includes('bt')) d.btSet = true;
         return saveProductsDelta([d]);
     } catch (err) { console.warn('saveFormEdit:', err && err.message); return saveSingleProductToCloud(obj); }
