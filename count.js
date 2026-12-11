@@ -86,7 +86,7 @@ function cnStatus(l) {
 }
 function cnStatusHtml(l) {
     const s = cnStatus(l);
-    return `<div class="cn-stat"><b>📊 حالة الجرد</b><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span>لم يُجرد<b>${s.left}</b></span></div>
+    return `<div class="cn-stat"><b>📊 حالة الجرد</b><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span ${s.left ? `class="cn-stgb" onclick="cnLeft('${l.id}')" role="button"` : ''}>لم يُجرد<b>${s.left}${s.left ? ' ‹' : ''}</b></span></div>
         <div class="cn-stl"><span>مبلغ الجرد الحالي</span><b>${fmtNum(s.cur)}</b></div>
         <div class="cn-stl"><span>بعد التحويل إلى أجزاء</span><b>${fmtNum(s.parts)}</b></div>
         <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div></div>`;
@@ -115,6 +115,17 @@ function cnHubRender() {
             <small>يُحدَّد من صفحة المستخدمين من يحق له الدخول إلى قوائم الجرد وتعديلها (الافتراضي: ممنوع).</small></span></div>` : ''}
         </div></div>`;
 }
+// المواد التي لم يُكتب لها عدد في القائمة (من صندوق «لم يُجرد»)
+function cnLeft(id) {
+    const l = cnLocal().find(x => x.id === id); if (!l) return;
+    cnScr = 'left'; cnCur = null;
+    const done = new Set(l.rows.filter(r => r.cnt !== '' && r.cnt != null).map(r => r.pid));
+    const seen = new Set(), arr = [];
+    l.rows.forEach(r => { if (done.has(r.pid) || seen.has(r.pid)) return; const p = products.find(x => x.id === r.pid); if (!p) return; seen.add(r.pid); arr.push({ r, p }); });
+    document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>مواد لم يُجرد لها عدد</b><span>${fmtNum(arr.length)}</span></div>
+        <div class="cn-body">${arr.map(({ r, p }) => `<div class="cn-prow"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>${cnEsc(cnGroupName(l, r.gid))} • بالمخزن: ${cnEsc(stockLabel(p))}</small></div><div class="cn-pb"><button type="button" class="cn-pa" onclick="cnLeftGo('${l.id}','${r.id}')">فتح السطر</button></div></div>`).join('') || '<div class="cn-empty">كل مواد القائمة مجرودة.</div>'}</div>`;
+}
+function cnLeftGo(lid, rid) { cnLists = cnLocal(); cnOpenList(lid); cnListRender(rid); }
 function cnLegacy() { cnClose(); if (typeof cnOrigInventory === 'function') cnOrigInventory(); }
 async function cnToggleSetup(el) { const on = el.checked; el.checked = !on; await toggleSetupMode(on); if (cnOpenFlag && !cnCur) cnHubRender(); }
 // زر الرجوع (النظام): خطوة واحدة للخلف داخل شاشات الجرد
@@ -123,6 +134,7 @@ function cnBack() {
     if (cnScr === 'list') { cnIndex(); return; }
     if (cnScr === 'index') { cnHubRender(); return; }
     if (cnScr === 'pend') { cnPendClose(); return; }
+    if (cnScr === 'left') { cnHubRender(); return; }
     cnClose();
 }
 function cnClose() {
