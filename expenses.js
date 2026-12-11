@@ -370,9 +370,15 @@ function exMkStats(list) {
     mks.sort((a, b) => a - b); const med = mks.length ? (mks.length % 2 ? mks[(mks.length - 1) / 2] : (mks[mks.length / 2 - 1] + mks[mks.length / 2]) / 2) : 0;
     return { n, sale, cost: cs, w: cs > 0 ? sale / cs - 1 : 0, avg: n ? sum / n : 0, med };
 }
+const EX_MK_KEY = 'diwanMkCfg';
+function exMkCfg() { let o = {}; try { o = JSON.parse(lsGet(EX_MK_KEY) || '{}') || {}; } catch (e) { /* تجاهل */ } return { ex: o.ex === true, th: o.th > 0 ? Number(o.th) : 30 }; }
+function exMkSet(k, v) { const c = exMkCfg(); c[k] = v; lsSet(EX_MK_KEY, JSON.stringify(c)); exRender(); }
 function exMkCalc() {
-    const live = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0)), cnt = live.filter(p => p.counted === true);
-    return { live: live.length, counted: cnt.length, noCost: cnt.filter(p => !exMkVal(p)).length, c: exMkStats(cnt), cMin: exMkStats(cnt.filter(exIsMin)), cFree: exMkStats(cnt.filter(p => !exIsMin(p))), all: exMkStats(live) };
+    const cfg = exMkCfg(), th = cfg.th / 100, live0 = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0));
+    const isHigh = p => { const v = exMkVal(p); return !!v && Math.round(v.mk * 10000) / 10000 > th; }, hi = live0.filter(p => p.counted === true && isHigh(p));
+    const live = cfg.ex ? live0.filter(p => !isHigh(p)) : live0, cnt = live.filter(p => p.counted === true);
+    return { cfg, live: live.length, counted: cnt.length, noCost: cnt.filter(p => !exMkVal(p)).length, c: exMkStats(cnt), cMin: exMkStats(cnt.filter(exIsMin)), cFree: exMkStats(cnt.filter(p => !exIsMin(p))), all: exMkStats(live),
+        high: { n: hi.length, nMin: hi.filter(exIsMin).length, sale: exMkStats(hi).sale, all: live0.filter(isHigh).length } };
 }
 function exMkListHtml(K) {   // كشف المواد الشاذة: أعلى وأدنى هامش للمسعّرة، وأكبر المجرودات بلا سعر شراء
     const f = v => fmtNum(Math.round(v)), pc = v => (Math.round(v * 1000) / 10) + '%';
@@ -389,8 +395,12 @@ function exMkHtml() {
     const K = exMkCalc(), f = v => fmtNum(Math.round(v)), pc = v => (Math.round(v * 1000) / 10) + '%', row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`;
     if (!K.c.n) return '<div class="cu-none">لا توجد مواد مجرودة لها سعر شراء وسعر بيع لحساب الهامش.</div>';
     const grp = (t, S) => S.n ? row(t, pc(S.w) + ' • ' + fmtNum(S.n) + ' مادة') : '';
-    return `<div class="hl-v hl-g"><b>هامش الربح: ${pc(K.c.w)}</b><span>من ${fmtNum(K.c.n)} مادة مجرودة • ${f(K.c.sale)} د.ع</span></div>
+    const H = K.high, cf = K.cfg;
+    return `<label class="fu-l">حدّ الهامش المرتفع %<input class="fu-in" type="number" inputmode="decimal" min="0" step="1" value="${cf.th}" onchange="exMkSet('th',+this.value||30)"></label>
+        <label class="cn-sw"><input type="checkbox" ${cf.ex ? 'checked' : ''} onchange="exMkSet('ex',this.checked)"><span>استبعاد المواد التي هامشها أكثر من ${cf.th}% من الحساب</span></label>
+        <div class="hl-v hl-g"><b>هامش الربح: ${pc(K.c.w)}</b><span>من ${fmtNum(K.c.n)} مادة مجرودة • ${f(K.c.sale)} د.ع${cf.ex ? ' • بعد الاستبعاد' : ''}</span></div>
         <div class="pu-tw"><table class="bill-table pu-mtable"><tbody>
+            ${row('مجرودة هامشها أكثر من ' + cf.th + '%', fmtNum(H.n) + ' مادة • منها ' + fmtNum(H.nMin) + ' مسعّرة')}${row('قيمة هذه المواد بسعر البيع', f(H.sale))}${row('كل المخزون هامشه أكثر من ' + cf.th + '%', fmtNum(H.all) + ' مادة')}
             ${row('المواد المجرودة الموجودة بالمخزن', fmtNum(K.counted) + ' من ' + fmtNum(K.live))}
             ${row('قيمتها بسعر البيع', f(K.c.sale))}${row('قيمتها بسعر الشراء', f(K.c.cost))}
             ${row('هامش الربح المرجّح بالقيمة', pc(K.c.w), 'ex-b')}${row('متوسط هامش ربح المواد', pc(K.c.avg))}${row('وسيط هامش ربح المواد', pc(K.c.med))}
