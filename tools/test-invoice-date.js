@@ -1,0 +1,13 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(() => { const o = {}; const t = todayLocalISO();
+    bill = emptyInvoice(); bill.date = '2020-01-01'; billFreshDate(); o.stale = bill.date === t;
+    bill = emptyInvoice(); bill.date = '2020-01-01'; bill.dateAuto = false; billFreshDate(); o.manual = bill.date === '2020-01-01';
+    bill = emptyInvoice(); bill.date = '2020-01-01'; delete bill.dateAuto; billFreshDate(); o.legacy = bill.date === t;
+    bill = emptyInvoice(); bill.issued = true; bill.id = 'x'; bill.date = '2020-01-01'; billFreshDate(); o.issuedKept = bill.date === '2020-01-01';
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('stale draft date refreshed to today', r.stale); ok('manual date kept', r.manual); ok('old drafts (no flag) refreshed', r.legacy); ok('issued invoice date never auto-changed', r.issuedKept);
+  ok('no errors', !errs.length); await b.close(); })();

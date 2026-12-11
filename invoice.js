@@ -48,7 +48,7 @@ function billSplitNo(no) { const m = /^(.*?)(\d+)$/.exec(String(no || '')); retu
 function billSeqKey(pre) { return pre === 'INV-' ? BILL_LS.seq : BILL_LS.seq + ':' + pre; }
 function nextInvoiceNumber() { const pre = billPrefix(); return pre + String((parseInt(lsGet(billSeqKey(pre))) || 0) + 1).padStart(4, '0'); }
 function emptyInvoice() {
-    return { id: '', no: nextInvoiceNumber(), to: '', date: todayLocalISO(), items: [], discount: '', paid: '', customer: '', doctor: '', notes: '', issued: false, cancelled: false, deduct: true };
+    return { id: '', no: nextInvoiceNumber(), to: '', date: todayLocalISO(), items: [], discount: '', paid: '', customer: '', doctor: '', notes: '', issued: false, cancelled: false, deduct: true, dateAuto: true };
 }
 
 // ---------- تفقيط المبلغ بالعربية ----------
@@ -101,9 +101,15 @@ function fmtDoctor(v) {
     const rest = v.replace(/^(?:د\.\s*|د\s+|(?:ال)?دكتور\s+|dr\.?\s+)/i, '');
     return rest ? 'د. ' + rest : '';
 }
+// مسودة جديدة لم يغيّر المستخدم تاريخها يدوياً: تأخذ تاريخ اليوم (المسودة المحفوظة من أمس كانت تحمل تاريخ أمس)
+function billFreshDate() {
+    if (!bill || bill.id || bill.issued || bill.editing || bill.dateAuto === false) return;
+    const t = todayLocalISO(); if (bill.date !== t) { bill.date = t; try { lsSet(BILL_LS.draft, JSON.stringify(bill)); } catch (e) { /* تجاهل */ } }
+}
 function readInvoiceFields() {
     const v = id => $b(id).value;
-    bill.no = v('billNo'); bill.to = v('billTo'); bill.date = v('billDate');
+    { const nd = v('billDate'); if (nd && nd !== bill.date && !bill.issued) bill.dateAuto = false; bill.date = nd; }
+    bill.no = v('billNo'); bill.to = v('billTo');
     bill.discount = v('billDiscount'); bill.paid = v('billPaid');
     bill.customer = v('billCustomer'); bill.doctor = fmtDoctor(v('billDoctor')); bill.notes = v('billNotes');
     bill.deduct = $b('billDeduct').checked;
@@ -369,6 +375,7 @@ function billTab(name) {
 function initBillEditor() {
     if (!bill) { try { bill = JSON.parse(lsGet(BILL_LS.draft)); } catch (e) { bill = null; } if (!bill || !Array.isArray(bill.items)) bill = emptyInvoice(); }
     if (bill && !bill.issued && !bill.id && !String(bill.no || '').startsWith(billPrefix())) bill.no = nextInvoiceNumber();   // مسودة قديمة: رقم جديد بالبادئة الحالية
+    billFreshDate();
     if (bill.editing && !billEditBase) bill.editing = false;
     writeInvoiceFields(); renderInvoiceRows(); renderInvMeta(); renderInvImages();
 }
@@ -474,7 +481,7 @@ function stockTxt(p, s) { return hasRetail(p) && s.loose ? `${s.qty}+${s.loose}`
 
 // ---------- إصدار الفاتورة ----------
 async function issueInvoice(doPrintAfter, skipConfirm) {   // true/undefined: إصدار وطباعة، false: إصدار فقط
-    readInvoiceFields();
+    readInvoiceFields(); if (!bill.issued) { billFreshDate(); try { writeInvoiceFields(); } catch (e) { /* تجاهل */ } }
     if (bill.issued) { printInvoice(); return; }
     if (!bill.items.length) { printInvoice(); return; }
     if (billHasExpired()) return;
@@ -587,6 +594,7 @@ async function quickEditInvoice_() {
             <label>إلى السيد / الشركة<input id="qeTo" list="qiDl_to" autocomplete="off" value="${v('to')}"></label>
             <label>اسم الزبون<input id="qeCu" list="qiDl_customer" autocomplete="off" value="${v('customer')}"></label>
             <label>اسم الطبيب المعالج<input id="qeDo" list="qiDl_doctor" autocomplete="off" value="${v('doctor')}"></label>
+            <label>تاريخ الفاتورة<input id="qeDt" type="date" max="${todayLocalISO()}" value="${v('date')}"></label>
             <label>ملاحظات<textarea id="qeNo" rows="2">${v('notes')}</textarea></label>
             <label>الخصم (د.ع)<input id="qeDi" type="number" inputmode="numeric" min="0" value="${v('discount')}"></label>
             <label>المبلغ المدفوع (د.ع)<input id="qePa" type="number" inputmode="numeric" min="0" value="${credit ? v('paid') : ''}" placeholder="اتركه فارغاً إن كانت الفاتورة مدفوعة كاملة"></label>
@@ -595,18 +603,20 @@ async function quickEditInvoice_() {
         preConfirm: () => {
             const g = id => document.getElementById(id), d = g('qeDi').value.trim(), pa = g('qePa').value.trim();
             const disc = d === '' ? 0 : parseFloat(d), paid = pa === '' ? null : parseFloat(pa);
+            const dt = g('qeDt').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(dt) || dt > todayLocalISO()) { Swal.showValidationMessage('تاريخ الفاتورة غير صالح (لا يجوز تاريخ مستقبلي)'); return false; }
             if (!(disc >= 0) || disc > sub) { Swal.showValidationMessage('الخصم يجب أن يكون بين صفر ومجموع الفاتورة'); return false; }
             if (paid !== null && !(paid >= 0)) { Swal.showValidationMessage('المبلغ المدفوع غير صالح'); return false; }
             const total = sub - disc, isCr = paid !== null && paid < total, cu = g('qeCu').value.trim();
             if (isCr && !cu) { Swal.showValidationMessage('اسم الزبون مطلوب للبيع الآجل'); return false; }
             if (userRole !== 'owner' && disc > (parseFloat(bill.discount) || 0) && typeof posLimits === 'function') { const L = posLimits(); if (disc > L.allow) { Swal.showValidationMessage(L.allow > 0 ? 'الخصم يتجاوز الحد المسموح' : 'لا يُسمح بخصم على هذه المواد'); return false; } }
-            return { to: g('qeTo').value.trim(), customer: cu, doctor: g('qeDo').value.trim(), notes: g('qeNo').value.trim(), disc, paid: isCr ? paid : null, total };
+            return { date: dt, to: g('qeTo').value.trim(), customer: cu, doctor: g('qeDo').value.trim(), notes: g('qeNo').value.trim(), disc, paid: isCr ? paid : null, total };
         }
     });
     if (!r.isConfirmed || !r.value) return;
     const o = r.value, fr = await invFresh(bill);
     if (fr && fr.cancelled) { await invAdoptFresh(bill, fr); lsSet(BILL_LS.draft, JSON.stringify(bill)); try { writeInvoiceFields(); updateIssuedUI(); } catch (e) { /* تجاهل */ } Swal.fire({ icon: 'warning', title: 'الفاتورة ملغاة', text: 'أُلغيت هذه الفاتورة من جهاز آخر، فلم يُحفظ التعديل.', confirmButtonColor: '#0f1c38' }); return; }
     const oldPaid = (bill.paid === '' || bill.paid == null) ? null : (parseFloat(bill.paid) || 0);
+    if (o.date && o.date !== bill.date) { (bill.dateLog = bill.dateLog || []).push({ from: bill.date, to: o.date, at: new Date().toISOString() }); bill.date = o.date; }
     bill.to = o.to; bill.customer = o.customer; bill.doctor = fmtDoctor(o.doctor); bill.notes = o.notes; bill.discount = o.disc ? String(o.disc) : '';
     bill.paid = o.paid === null ? '' : String(o.paid);
     if (oldPaid !== null && o.paid !== null && Math.abs(o.paid - oldPaid) > 0.001) (bill.payments = bill.payments || []).push({ at: todayLocalISO(), amount: o.paid - oldPaid, adj: true });
