@@ -288,7 +288,7 @@ function exYrHtml() {
 // ---------- الحسابات الختامية المعدلة: هامش مستقل للمواد المسعّرة من الوزارة وللمواد الحرة ----------
 // نفس الحساب السنوي، لكن تحويل قيمة المخزون من سعر البيع إلى كلفة يتم بهامش كل فئة، لأن تسعيرة الوزارة تُقلّل الهامش.
 const EX_ADJ_KEY = 'diwanYrAdj';
-function exAdjCfg() { let o = {}; try { o = JSON.parse(lsGet(EX_ADJ_KEY) || '{}') || {}; } catch (e) { /* تجاهل */ } return { mMin: o.mMin > 0 ? Number(o.mMin) : 0, mFree: o.mFree > 0 ? Number(o.mFree) : 0, monthly: o.monthly >= 0 && o.monthly !== '' && o.monthly !== undefined ? Number(o.monthly) : 3000000, close: ['entered', 'sale', 'cost'].includes(o.close) ? o.close : 'entered' }; }
+function exAdjCfg() { let o = {}; try { o = JSON.parse(lsGet(EX_ADJ_KEY) || '{}') || {}; } catch (e) { /* تجاهل */ } return { mMin: o.mMin > 0 ? Number(o.mMin) : 0, mFree: o.mFree > 0 ? Number(o.mFree) : 0, monthly: o.monthly >= 0 && o.monthly !== '' && o.monthly !== undefined ? Number(o.monthly) : 3000000, close: ['entered', 'sale', 'cost', 'est'].includes(o.close) ? o.close : 'entered' }; }
 function exAdjSet(k, v) { const c = exAdjCfg(); c[k] = v; lsSet(EX_ADJ_KEY, JSON.stringify(c)); exRender(); }
 const exIsMin = p => ((p && p.pricing) || 'manual') === 'manual';   // مسعّرة من الوزارة (الملصق)
 function exAdjMargins(year, fallback) {   // هامش كل فئة على الكلفة من فواتير السنة (سعر البيع − كلفة الشراء المحفوظة)
@@ -300,23 +300,33 @@ function exAdjMargins(year, fallback) {   // هامش كل فئة على الك�
     const f = a => a.c > 0 && a.r > a.c ? { m: (a.r - a.c) / a.c, auto: true, n: a.n } : { m: fallback, auto: false, n: a.n };
     return { min: f(acc.min), free: f(acc.free) };
 }
+function exAdjShare(year) {   // نسبة مبيعات السنة (بسعر البيع) التي جاءت من مواد «مجرودة»
+    let all = 0, cnt = 0;
+    (typeof billAll !== 'undefined' ? billAll : []).filter(b => b.issued && !b.cancelled && String(b.date).slice(0, 4) === String(year)).forEach(b => {
+        const sub = (b.items || []).reduce((s, it) => s + (parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0), 0), t = invTotalOf(b);
+        (b.items || []).forEach(it => { const v = (parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0) * (sub > 0 ? t / sub : 1), p = products.find(x => x.id === it.pid); if (!p) return; all += v; if (p.counted === true) cnt += v; });
+    });
+    return all > 0 ? cnt / all : 0;
+}
 function exAdjCalc(year) {
     const D = lgSumData(year), C = lgSumCalc(year, D), cfg = exAdjCfg(), base = exYrMargin(year, C), mg = exAdjMargins(year, base.m), months = exYrMonths(year);
     const mMin = cfg.mMin > 0 ? cfg.mMin / 100 : mg.min.m, mFree = cfg.mFree > 0 ? cfg.mFree / 100 : mg.free.m;
     const live = products.filter(p => !p.arch && (parseInt(p.qty) || 0) > 0);
     let sMin = 0, sFree = 0; live.forEach(p => { const v = (parseInt(p.qty) || 0) * (parseFloat(p.price) || 0); if (exIsMin(p)) sMin += v; else sFree += v; });
+    let cntSale = 0; live.forEach(p => { if (p.counted === true) cntSale += (parseInt(p.qty) || 0) * (parseFloat(p.price) || 0); });
+    const share = exAdjShare(year), estSale = share > 0 ? cntSale / share : 0;   // تقدير: قيمة المجرود ÷ نسبة مبيعاته من مبيعات السنة
     const costOfStock = sMin / (1 + mMin) + sFree / (1 + mFree), mb = costOfStock > 0 ? (sMin + sFree) / costOfStock - 1 : base.m;   // هامش مرجّح بتركيبة المخزون الحالي
     const openCost = C.opening / (1 + mb), adj = C.cogs - (C.openCost + C.P - C.closeCost);
-    const closeBy = { entered: C.closing / (1 + mb), sale: costOfStock, cost: lgStockCostValue() }, disc = C.disc || 0;
+    const closeBy = { entered: C.closing / (1 + mb), sale: costOfStock, cost: lgStockCostValue(), est: estSale > 0 ? estSale / (1 + mb) : costOfStock }, disc = C.disc || 0;
     const gross = k => C.R - (openCost + C.P - closeBy[k] + adj) + disc, exp = cfg.monthly * months;
     const counted = live.length ? live.filter(p => p.counted === true).length / live.length : 1, g = gross(cfg.close), net = g - exp;
-    return { C, cfg, mg, mMin, mFree, mb, sMin, sFree, base, months, exp, openCost, closeBy, gross, disc, g, net, counted, closeX: closeBy[cfg.close], grow: closeBy[cfg.close] - openCost };
+    return { share, cntSale, estSale, C, cfg, mg, mMin, mFree, mb, sMin, sFree, base, months, exp, openCost, closeBy, gross, disc, g, net, counted, closeX: closeBy[cfg.close], grow: closeBy[cfg.close] - openCost };
 }
 function exAdjHtml() {
     if (typeof lgSumData !== 'function') return '<div class="cu-none">الدفتر غير جاهز.</div>';
     const Y = exAdjCalc(exYr), O = exYrCalc(exYr), C = Y.C, cfg = Y.cfg, f = v => fmtNum(Math.round(v)), sg = v => (v < 0 ? '−' : '') + f(Math.abs(v)), pc = v => (Math.round(v * 1000) / 10) + '%';
     const yrs = []; for (let y = new Date().getFullYear(); y >= new Date().getFullYear() - 3; y--) yrs.push(y);
-    const opts = [['entered', 'المدخل في ملخص السنة'], ['sale', 'كميات النظام بسعر البيع ÷ (1 + هامش الفئة)'], ['cost', 'كميات النظام بسعر الشراء الفعلي']];
+    const opts = [['entered', 'المدخل في ملخص السنة'], ['sale', 'كميات النظام بسعر البيع ÷ (1 + هامش الفئة)'], ['cost', 'كميات النظام بسعر الشراء الفعلي'], ['est', 'تقدير: المجرود ÷ نسبة مبيعاته']];
     const row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`, R = C.R, cogsX = R - Y.g + Y.disc;
     const verdict = R <= 0 && !C.P ? ['n', 'لا بيانات لهذه السنة'] : (Y.net > 0 ? ['g', 'رابحة بعد المصروفات'] : (Y.net < 0 ? ['r', 'خاسرة بعد المصروفات'] : ['y', 'متعادلة']));
     const dx = []; if (Y.counted < 0.9) dx.push(['الجرد غير مكتمل', 'المجرود ' + pc(Y.counted) + ' من المواد الموجودة، فقيمة المخزون الختامي أقل من الحقيقية.']);
@@ -335,13 +345,14 @@ function exAdjHtml() {
             ${row('كلفة البضاعة المباعة', f(cogsX), 'ex-b')}${row('+ خصم المذاخر عند الدفع', f(Y.disc))}${row('الربح الإجمالي', sg(Y.g) + (R > 0 ? ' • ' + pc(Y.g / R) : ''), 'ex-b')}
             ${row('− المصروفات (' + (Math.round(Y.months * 10) / 10) + ' شهراً × ' + f(cfg.monthly) + ')', f(Y.exp))}${row('صافي الربح', sg(Y.net), 'ex-b')}
             ${row('تغير المخزون بالكلفة', sg(Y.grow) + (Y.openCost > 0 ? ' • ' + pc(Y.grow / Y.openCost) : ''))}${row('المواد المجرودة', pc(Y.counted))}
+            ${row('نسبة المبيعات من المواد المجرودة', pc(Y.share))}${row('قيمة المواد المجرودة (بسعر البيع)', f(Y.cntSale))}${row('التقدير بعد إكمال الجرد (بسعر البيع)', Y.estSale > 0 ? f(Y.estSale) : 'لا بيانات')}
             ${row('مخزون المسعّرة / الحرة (بسعر البيع)', f(Y.sMin) + ' / ' + f(Y.sFree))}
             ${row('صافي الربح في «الحساب السنوي» (هامش واحد)', sg(O.net))}${row('الفرق بسبب فصل الهوامش', sg(Y.net - O.net), 'ex-b')}
         </tbody></table></div>
         <div class="cu-h">النتيجة حسب كل خيار لتقدير المخزون</div>
         <div class="pu-tw"><table class="bill-table pu-mtable"><thead><tr><th>الخيار</th><th>الإجمالي</th><th>الصافي</th></tr></thead><tbody>${opts.map(([k, t]) => `<tr${k === cfg.close ? ' class="ex-b"' : ''}><td>${t}</td><td>${sg(Y.gross(k))}</td><td>${sg(Y.gross(k) - Y.exp)}</td></tr>`).join('')}</tbody></table></div>
         ${dx.map(([t, d]) => `<div class="hl-d"><b>${escapeHtml(t)}</b><span>${escapeHtml(d)}</span></div>`).join('')}
-        <div class="bill-set-hint">المسعّرة من الوزارة هي المواد التي طريقة تسعيرها «تسعيرة وزارة الصحة (الملصق)»، وغيرها مواد حرة.<br>الرصيد السابق والمخزون المدخل يؤخذان من «الملخص المالي السنوي» دون تعديل عليه، ويُحوَّلان إلى الكلفة بالهامش المرجّح.<br>«تلقائي»: من فواتير السنة (${fmtNum(Y.mg.min.n)} سطراً للمسعّرة و${fmtNum(Y.mg.free.n)} للحرة)، و«افتراضي»: من هامش الملخص عند قلة البيانات.<br>«الحساب السنوي» وسجلات الدفتر تبقى كما هي.</div>`;
+        <div class="bill-set-hint">المسعّرة من الوزارة هي المواد التي طريقة تسعيرها «تسعيرة وزارة الصحة (الملصق)»، وغيرها مواد حرة.<br>الرصيد السابق والمخزون المدخل يؤخذان من «الملخص المالي السنوي» دون تعديل عليه، ويُحوَّلان إلى الكلفة بالهامش المرجّح.<br>«تلقائي»: من فواتير السنة (${fmtNum(Y.mg.min.n)} سطراً للمسعّرة و${fmtNum(Y.mg.free.n)} للحرة)، و«افتراضي»: من هامش الملخص عند قلة البيانات.<br>التقدير بعد إكمال الجرد = قيمة المواد المجرودة ÷ نسبة مبيعات السنة منها، على افتراض أن المخزون يتناسب مع المبيعات. هو تقدير تقريبي ويقرب من الواقع كلما زاد المجرود.<br>«الحساب السنوي» وسجلات الدفتر تبقى كما هي.</div>`;
 }
 
 // ---------- إضافة وتعديل وحذف ----------
