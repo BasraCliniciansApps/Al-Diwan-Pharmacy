@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 360, height: 760 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(() => { const o = {}; userRole = 'owner'; products.length = 0; products.push({ id: 995001, name: 'PendEdit One', qty: 3, loose: 0, price: 1000, counted: true });
+    cnEnsureDom(); cnLists = []; cnStoreLocal(); cnPendOpen = true; cnPendF = 'cnt'; cnPendRender();
+    const row = document.querySelector('.cn-prow'); o.btns = [...row.querySelectorAll('.cn-pb button')].map(x => x.className);
+    const e = row.querySelector('.cn-pe'), d = row.querySelector('.cn-pd'); o.edit = !!e && e.getAttribute('onclick') === 'cnEditProduct(995001)'; o.before = !!e && !!d && e.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING ? true : false;
+    const rb = e.getBoundingClientRect(), rd = d.getBoundingClientRect(); o.sameRow = Math.abs(rb.top - rd.top) < 2; o.fits = rd.right <= 360 && rb.left >= 0; return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('edit icon button beside delete, calls product editor', r.edit && r.before); ok('same row and inside screen', r.sameRow && r.fits); ok('no errors', !errs.length); await b.close(); })();

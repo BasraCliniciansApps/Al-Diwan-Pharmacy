@@ -671,7 +671,7 @@ function cnPendRender() {
         <div class="cn-ptabs">${ftab('all', 'الكل', base.length)}${ftab('cnt', 'مجرودة', nCnt)}${ftab('unc', 'غير مجرودة', base.length - nCnt)}</div>
         <div class="cn-body">${arr.slice(0, SHOW).map(p => `<div class="cn-prow">
             <div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>بالمخزن: ${cnEsc(stockLabel(p))}${p.counted === true ? ' • <em class="cn-ok">مجرودة</em>' : ' • غير مجرودة'}</small></div>
-            <div class="cn-pb"><button type="button" class="cn-pa" onclick="cnPendAdd(${p.id})">➕ للجرد</button><button type="button" class="cn-pm" ${canE ? '' : 'disabled'} onclick="cnMergeOpen(${p.id})">⇄ ضم</button><button type="button" class="cn-pd" ${canE ? '' : 'disabled'} onclick="cnDelProduct(${p.id})">🗑 حذف</button></div></div>`).join('') || '<div class="cn-empty">كل المواد دخلت قوائم الجرد.</div>'}
+            <div class="cn-pb"><button type="button" class="cn-pa" onclick="cnPendAdd(${p.id})">➕ للجرد</button><button type="button" class="cn-pm" ${canE ? '' : 'disabled'} onclick="cnMergeOpen(${p.id})">⇄ ضم</button><button type="button" class="cn-pe" aria-label="تعديل المادة" ${canE ? '' : 'disabled'} onclick="cnEditProduct(${p.id})">✏️</button><button type="button" class="cn-pd" ${canE ? '' : 'disabled'} onclick="cnDelProduct(${p.id})">🗑 حذف</button></div></div>`).join('') || '<div class="cn-empty">كل المواد دخلت قوائم الجرد.</div>'}
             ${arr.length > SHOW ? `<div class="cn-empty">يظهر أول ${SHOW} من ${fmtNum(arr.length)} — استعمل البحث.</div>` : ''}</div>`;
     if (keep) { const q = document.getElementById('cnPQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
