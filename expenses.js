@@ -374,6 +374,17 @@ function exMkCalc() {
     const live = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0)), cnt = live.filter(p => p.counted === true);
     return { live: live.length, counted: cnt.length, noCost: cnt.filter(p => !exMkVal(p)).length, c: exMkStats(cnt), cMin: exMkStats(cnt.filter(exIsMin)), cFree: exMkStats(cnt.filter(p => !exIsMin(p))), all: exMkStats(live) };
 }
+function exMkListHtml(K) {   // كشف المواد الشاذة: أعلى وأدنى هامش للمسعّرة، وأكبر المجرودات بلا سعر شراء
+    const f = v => fmtNum(Math.round(v)), pc = v => (Math.round(v * 1000) / 10) + '%';
+    const live = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0) && p.counted === true);
+    const mn = live.filter(exIsMin).map(p => ({ p, v: exMkVal(p) })).filter(x => x.v).sort((a, b) => b.v.mk - a.v.mk);
+    const nc = live.filter(p => !exMkVal(p)).map(p => ({ p, s: (parseInt(p.qty) || 0) * (parseFloat(p.price) || 0) })).sort((a, b) => b.s - a.s);
+    const tb = (t, rows) => rows.length ? `<div class="cu-h">${t}</div><div class="pu-tw"><table class="bill-table pu-mtable ex-mk"><tbody>${rows.join('')}</tbody></table></div>` : '';
+    const r = (x, a, b) => `<tr><td class="ex-mkn" dir="ltr">${escapeHtml(dispName(x.p, false))}</td><td>${a}</td><td>${b}</td></tr>`;
+    return tb('المسعّرة من الوزارة: أعلى 10 هامشاً (راجع سعر شرائها)', mn.slice(0, 10).map(x => r(x, pc(x.v.mk), f(x.v.sale))))
+        + tb('المسعّرة من الوزارة: أدنى 10 هامشاً', mn.slice(-10).reverse().map(x => r(x, pc(x.v.mk), f(x.v.sale))))
+        + tb('مجرودة بلا سعر شراء: أكبر 10 قيمة (بسعر البيع)', nc.slice(0, 10).map(x => r(x, '—', f(x.s))));
+}
 function exMkHtml() {
     const K = exMkCalc(), f = v => fmtNum(Math.round(v)), pc = v => (Math.round(v * 1000) / 10) + '%', row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`;
     if (!K.c.n) return '<div class="cu-none">لا توجد مواد مجرودة لها سعر شراء وسعر بيع لحساب الهامش.</div>';
@@ -387,6 +398,7 @@ function exMkHtml() {
             ${row('كل المخزون (للمقارنة)', pc(K.all.w) + ' • ' + fmtNum(K.all.n) + ' مادة')}
             ${K.noCost ? row('مجرودة بلا سعر شراء (مستثناة)', fmtNum(K.noCost)) : ''}
         </tbody></table></div>
+        ${exMkListHtml(K)}
         <div class="bill-set-hint">هامش الربح = سعر البيع ÷ سعر الشراء − 1، محسوباً على الكميات الموجودة بالمخزن (العلب والأجزاء السائبة).<br>«المرجّح بالقيمة» يعطي وزناً أكبر للمواد ذات المخزون الأكبر، وهو الأصلح لتحويل قيمة المخزون من سعر البيع إلى الكلفة.<br>هذه الشاشة للعرض فقط ولا تعدّل أي حساب.</div>`;
 }
 

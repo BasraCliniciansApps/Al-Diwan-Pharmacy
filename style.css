@@ -5951,3 +5951,5 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-fcur em { flex: none; font-style: normal; color: var(--text-sub); }
 .cn-fcur.on { border-color: var(--gold-dark); }
 .ex-tabs button.ex-wide { grid-column: 1 / -1; }
+.ex-mk td { white-space: nowrap; }
+.ex-mk .ex-mkn { max-width: 0; width: 62%; overflow: hidden; text-overflow: ellipsis; text-align: left; }
