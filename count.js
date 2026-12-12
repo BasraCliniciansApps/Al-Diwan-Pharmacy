@@ -91,6 +91,18 @@ function cnStatusHtml(l) {
         <div class="cn-stl"><span>بعد التحويل إلى أجزاء</span><b>${fmtNum(s.parts)}</b></div>
         <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div></div>`;
 }
+// لوحة هوامش الربح للمواد المجرودة (للمالك فقط لأنها تعتمد على سعر الشراء)
+function cnMkPanelHtml() {
+    if (userRole !== 'owner' || typeof exMkStats !== 'function' || typeof exIsMin !== 'function') return '';
+    const live = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0)), cnt = live.filter(p => p.counted === true);
+    const S = exMkStats(cnt), M = exMkStats(cnt.filter(exIsMin)), F = exMkStats(cnt.filter(p => !exIsMin(p)));
+    const pc = v => (Math.round(v * 1000) / 10) + '%', row = (a, b) => `<div class="cn-stl"><span>${a}</span><b>${b}</b></div>`, nMin = cnt.filter(exIsMin).length;
+    return `<div class="cn-stat"><b>📈 هامش الربح للمواد المجرودة</b>
+        <div class="cn-stg"><span>مجرودة<b>${fmtNum(cnt.length)}</b></span><span>غير مجرودة<b>${fmtNum(live.length - cnt.length)}</b></span></div>
+        ${row('معدل الهامش العام', S.n ? pc(S.w) : '—')}${row('معدل هامش التسعيرة الوزارية', M.n ? pc(M.w) : '—')}${row('معدل هامش بقية الطرق', F.n ? pc(F.w) : '—')}
+        ${row('نسبة المواد المسعّرة وزارياً (بالعدد)', cnt.length ? pc(nMin / cnt.length) : '—')}${row('نسبتها بقيمة المخزون', S.n && S.sale ? pc(M.sale / S.sale) : '—')}
+        <small class="cn-stn">المواد الموجودة بالمخزن فقط. الهامش = سعر البيع ÷ سعر الشراء − 1، مرجّح بالقيمة. تُستثنى المجرودة بلا سعر شراء (${fmtNum(cnt.length - S.n)}).</small></div>`;
+}
 function cnSum(rows) { return rows.reduce((s, r) => s + (cnRowTotal(r) || 0), 0); }
 
 // ---------- القائمة الرئيسية للجرد ----------
@@ -106,6 +118,7 @@ function cnHubRender() {
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><b>📋 الجرد</b></div>
         <div class="cn-body"><div class="cn-hub">
         ${cnAllowed() && cnLocal().length ? (() => { const ls = cnLocal().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdTs || '').localeCompare(String(a.createdTs || ''))); return `<div class="cn-sthead"><small>${cnEsc(ls[0].name)}</small>${cnStatusHtml(ls[0])}</div>`; })() : ''}
+        ${(() => { const m = cnMkPanelHtml(); return m ? `<div class="cn-sthead">${m}</div>` : ''; })()}
         ${cnAllowed() ? `<button type="button" class="cn-card" onclick="cnIndex()"><i>📋</i><span><b>قوائم الجرد</b><small>قوائم بمجموعات (رفوف)، إدخال سريع، طباعة وExcel. الأعداد تحدّث المخزن.</small></span></button>` : ''}
         ${cnAllowed() ? `<button type="button" class="cn-card" onclick="cnPending()"><i>🗃️</i><span><b>مواد لم تدخل قوائم الجرد</b><small>مواد المخزن غير الموجودة في أي قائمة: حذف، ضم، أو إضافة إلى قائمة جرد.</small></span></button>` : ''}
         ${can('stockEdit') ? `<button type="button" class="cn-card" onclick="cnLegacy()"><i>🧮</i><span><b>الجرد الشامل</b><small>جرد كل المواد دفعة واحدة (الطريقة السابقة).</small></span></button>` : ''}

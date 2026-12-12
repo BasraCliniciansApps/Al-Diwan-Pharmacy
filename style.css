@@ -5932,6 +5932,7 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-stg span { display: flex; justify-content: space-between; align-items: center; background: var(--bg); border-radius: var(--radius-md); padding: 8px 10px; font-size: .84rem; }
 .cn-stl { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .84rem; border-top: 1px dashed var(--border); padding-top: 8px; }
 .cn-stl b, .cn-stg b { white-space: nowrap; }
+.cn-stn { color: var(--text-sub); font-size: .76rem; line-height: 1.6; }
 .cn-stgb { cursor: pointer; border: 1px solid var(--border); }
 /* قسم الجرد في بطاقة تعديل المادة */
 .cn-fsec { display: grid; gap: 8px; }
