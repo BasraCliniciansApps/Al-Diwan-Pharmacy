@@ -403,16 +403,16 @@ function exMkListHtml(K) {   // كشف المواد الشاذة: أعلى وأ�
 function exMkHtml() {
     const K = exMkCalc(), f = v => fmtNum(Math.round(v)), pc = v => (Math.round(v * 1000) / 10) + '%', row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${a}</td><td>${b}</td></tr>`;
     if (!K.c.n) return '<div class="cu-none">لا توجد مواد مجرودة لها سعر شراء وسعر بيع لحساب الهامش.</div>';
-    const grp = (t, S) => S.n ? row(t, pc(S.w) + ' • ' + fmtNum(S.n) + ' مادة') : '';
+    const mg = w => w / (1 + w), grp = (t, S) => S.n ? row(t, pc(S.w) + ' (على البيع ' + pc(mg(S.w)) + ') • ' + fmtNum(S.n) + ' مادة') : '';
     const H = K.high, cf = K.cfg;
     return `<label class="fu-l">حدّ الهامش المرتفع %<input class="fu-in" type="number" inputmode="decimal" min="0" step="1" value="${cf.th}" onchange="exMkSet('th',+this.value||30)"></label>
         <label class="cn-sw"><input type="checkbox" ${cf.ex ? 'checked' : ''} onchange="exMkSet('ex',this.checked)"><span>استبعاد المواد التي هامشها أكثر من ${cf.th}% من الحساب</span></label>
-        <div class="hl-v hl-g"><b>هامش الربح: ${pc(K.c.w)}</b><span>من ${fmtNum(K.c.n)} مادة مجرودة • ${f(K.c.sale)} د.ع${cf.ex ? ' • بعد الاستبعاد' : ''}</span></div>
+        <div class="hl-v hl-g"><b>نسبة الإضافة على الكلفة: ${pc(K.c.w)}</b><span>هامش الربح على سعر البيع: ${pc(K.c.w / (1 + K.c.w))} • من ${fmtNum(K.c.n)} مادة مجرودة • ${f(K.c.sale)} د.ع${cf.ex ? ' • بعد الاستبعاد' : ''}</span></div>
         <div class="pu-tw"><table class="bill-table pu-mtable"><tbody>
             ${row('مجرودة هامشها أكثر من ' + cf.th + '%', fmtNum(H.n) + ' مادة • منها ' + fmtNum(H.nMin) + ' مسعّرة')}${row('قيمة هذه المواد بسعر البيع', f(H.sale))}${row('كل المخزون هامشه أكثر من ' + cf.th + '%', fmtNum(H.all) + ' مادة')}
             ${row('المواد المجرودة الموجودة بالمخزن', fmtNum(K.counted) + ' من ' + fmtNum(K.live))}
             ${row('قيمتها بسعر البيع', f(K.c.sale))}${row('قيمتها بسعر الشراء', f(K.c.cost))}
-            ${row('هامش الربح المرجّح بالقيمة', pc(K.c.w), 'ex-b')}${row('متوسط هامش ربح المواد', pc(K.c.avg))}${row('وسيط هامش ربح المواد', pc(K.c.med))}
+            ${row('نسبة الإضافة المرجّحة بالقيمة', pc(K.c.w), 'ex-b')}${row('الهامش على سعر البيع (مرجّح)', pc(K.c.w / (1 + K.c.w)))}${row('متوسط هامش ربح المواد', pc(K.c.avg))}${row('وسيط هامش ربح المواد', pc(K.c.med))}
             ${grp('المسعّرة من الوزارة', K.cMin)}${grp('المواد الحرة', K.cFree)}
             ${row('كل المخزون (للمقارنة)', pc(K.all.w) + ' • ' + fmtNum(K.all.n) + ' مادة')}
             ${K.noCost ? row('مجرودة بلا سعر شراء (مستثناة)', fmtNum(K.noCost)) : ''}

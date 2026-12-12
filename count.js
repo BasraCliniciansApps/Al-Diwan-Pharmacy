@@ -91,17 +91,20 @@ function cnStatusHtml(l) {
         <div class="cn-stl"><span>بعد التحويل إلى أجزاء</span><b>${fmtNum(s.parts)}</b></div>
         <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div></div>`;
 }
-// لوحة هوامش الربح للمواد المجرودة (للمالك فقط لأنها تعتمد على سعر الشراء)
+// لوحة نسبة الإضافة على الكلفة وهامش الربح (على سعر البيع) للمواد المجرودة (للمالك فقط لأنها تعتمد على سعر الشراء)
 function cnMkPanelHtml() {
     if (userRole !== 'owner' || typeof exMkStats !== 'function' || typeof exIsMin !== 'function') return '';
     const live = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0)), cnt = live.filter(p => p.counted === true);
-    const S = exMkStats(cnt), M = exMkStats(cnt.filter(exIsMin)), F = exMkStats(cnt.filter(p => !exIsMin(p)));
-    const pc = v => (Math.round(v * 1000) / 10) + '%', row = (a, b) => `<div class="cn-stl"><span>${a}</span><b>${b}</b></div>`, nMin = cnt.filter(exIsMin).length;
-    return `<div class="cn-stat"><b>📈 هامش الربح للمواد المجرودة</b>
+    const S = exMkStats(cnt), M = exMkStats(cnt.filter(exIsMin)), F = exMkStats(cnt.filter(p => !exIsMin(p))), nMin = cnt.filter(exIsMin).length;
+    const pc = v => (Math.round(v * 1000) / 10) + '%', mg = w => w / (1 + w);
+    const row = (a, X) => `<div class="cn-stl cn-st3"><span>${a}</span><b>${X.n ? pc(X.w) : '—'}</b><b>${X.n ? pc(mg(X.w)) : '—'}</b></div>`;
+    return `<div class="cn-stat"><b>📈 الربح للمواد المجرودة</b>
         <div class="cn-stg"><span>مجرودة<b>${fmtNum(cnt.length)}</b></span><span>غير مجرودة<b>${fmtNum(live.length - cnt.length)}</b></span></div>
-        ${row('معدل الهامش العام', S.n ? pc(S.w) : '—')}${row('معدل هامش التسعيرة الوزارية', M.n ? pc(M.w) : '—')}${row('معدل هامش بقية الطرق', F.n ? pc(F.w) : '—')}
-        ${row('نسبة المواد المسعّرة وزارياً (بالعدد)', cnt.length ? pc(nMin / cnt.length) : '—')}${row('نسبتها بقيمة المخزون', S.n && S.sale ? pc(M.sale / S.sale) : '—')}
-        <small class="cn-stn">المواد الموجودة بالمخزن فقط. الهامش = سعر البيع ÷ سعر الشراء − 1، مرجّح بالقيمة. تُستثنى المجرودة بلا سعر شراء (${fmtNum(cnt.length - S.n)}).</small></div>`;
+        <div class="cn-stl cn-st3 cn-sth"><span></span><b>إضافة على الكلفة</b><b>هامش على البيع</b></div>
+        ${row('العام', S)}${row('التسعيرة الوزارية', M)}${row('بقية الطرق', F)}
+        <div class="cn-stl"><span>نسبة المسعّرة وزارياً (بالعدد)</span><b>${cnt.length ? pc(nMin / cnt.length) : '—'}</b></div>
+        <div class="cn-stl"><span>نسبتها بقيمة المخزون</span><b>${S.n && S.sale ? pc(M.sale / S.sale) : '—'}</b></div>
+        <small class="cn-stn">المواد الموجودة بالمخزن فقط، والقيم مرجّحة بالقيمة.<br>الإضافة على الكلفة = (البيع − الشراء) ÷ الشراء.<br>الهامش على البيع = (البيع − الشراء) ÷ البيع.<br>تُستثنى المجرودة بلا سعر شراء (${fmtNum(cnt.length - S.n)}).</small></div>`;
 }
 function cnSum(rows) { return rows.reduce((s, r) => s + (cnRowTotal(r) || 0), 0); }
 
