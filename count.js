@@ -121,7 +121,7 @@ function cnHub() {
     if (!cnAllowed() && !can('stockEdit')) { Swal.fire({ icon: 'info', title: 'غير مصرّح', text: 'لا تملك صلاحية الجرد.', confirmButtonColor: '#0f1c38' }); return; }
     cnEnsureDom();
     const ov = document.getElementById('cnOv'); ov.style.display = 'flex'; document.documentElement.classList.add('lk'); document.body.classList.add('ov-open'); cnOpenFlag = true;
-    cnHubRender();
+    if (cnLocal().some(l => (l.rows || []).length > CN_BIG * 2)) cnBusy('تحميل الجرد', async () => cnHubRender(), { heavy: true }); else cnHubRender();
 }
 function cnHubRender() {
     cnCur = null; cnScr = 'hub'; cnPendOpen = false;
@@ -176,13 +176,13 @@ function cnEnsureDom() {
 async function cnIndex() {
     cnLists = cnLocal(); cnSort(); cnIndexRender();
     const before = JSON.stringify(cnLists.map(x => x.id + (x.upd || '')));
-    await cnLoad(); if (cnOpenFlag && !cnCur && JSON.stringify(cnLists.map(x => x.id + (x.upd || ''))) !== before) cnIndexRender();
+    await cnBusy('تحديث قوائم الجرد', cnLoad, { after: 400 }); if (cnOpenFlag && !cnCur && JSON.stringify(cnLists.map(x => x.id + (x.upd || ''))) !== before) cnIndexRender();
 }
 function cnIndexRender() {
     cnCur = null; cnScr = 'index'; cnPendOpen = false;
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>قوائم الجرد</b><span></span></div>
         <div class="cn-body"><button type="button" class="cn-new" onclick="cnNewList()">➕ قائمة جرد جديدة</button>
-        ${cnLists.map(l => `<div class="cn-li" onclick="cnOpenList('${l.id}')"><div><b>${cnEsc(l.name)}</b><small>${cnEsc(fmtDateDMY(l.date))} • ${(l.rows || []).length} سطر • ${(l.groups || []).length} مجموعة</small></div><div class="cn-lt">${fmtNum(cnSum(l.rows || []))}<small>د.ع</small></div></div>`).join('') || '<div class="cn-empty">لا توجد قوائم بعد.</div>'}</div>`;
+        ${cnLists.map(l => `<div class="cn-li" onclick="cnOpen('${l.id}')"><div><b>${cnEsc(l.name)}</b><small>${cnEsc(fmtDateDMY(l.date))} • ${(l.rows || []).length} سطر • ${(l.groups || []).length} مجموعة</small></div><div class="cn-lt">${fmtNum(cnSum(l.rows || []))}<small>د.ع</small></div></div>`).join('') || '<div class="cn-empty">لا توجد قوائم بعد.</div>'}</div>`;
 }
 async function cnNewList() {
     const r = await Swal.fire({ title: 'قائمة جرد جديدة', showCancelButton: true, confirmButtonText: 'إنشاء', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
@@ -197,6 +197,22 @@ function cnOpenList(id) {
     cnCur = l; cnSel = new Set(); cnDd = false; cnTarget = ''; cnFound = []; cnListRender();
     setTimeout(() => { const q = document.getElementById('cnQ'); if (q && !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) q.focus(); }, 60);
 }
+
+// ---------- شريط التقدّم الموحّد (Prog) لكل ما فيه تحميل أو تأخير ----------
+// heavy: عمل متزامن ثقيل (رسم/تصدير): يظهر الشريط فوراً ويُتاح له إطار ليُرسم قبل بدء العمل. غير ذلك (شبكة): يظهر فقط إن طال أكثر من after مللي ثانية فلا وميض للسريع.
+async function cnBusy(title, work, o) {
+    o = o || {};
+    if (o.heavy) {
+        if (o.heavy === 'if' && !o.cond) return work();
+        const h = Prog.start(title, { text: o.text || 'جاري التحميل...' });
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+        try { const v = await work(); h.close(); return v; } catch (e) { h.fail('تعذرت العملية', e && e.message); throw e; }
+    }
+    let h = null; const t = setTimeout(() => { h = Prog.start(title, { text: o.text || 'جاري التحديث من السحابة...' }); }, o.after || 350);
+    try { return await work(); } finally { clearTimeout(t); if (h) h.close(); }
+}
+const CN_BIG = 150;   // عدد الأسطر الذي يُظهر عنده الشريط للرسم الثقيل
+async function cnOpen(id) { const l = cnLists.find(x => x.id === id); await cnBusy('فتح قائمة الجرد', () => cnOpenList(id), { heavy: 'if', cond: !!l && (l.rows || []).length > CN_BIG }); }
 
 // ---------- نقل مواد بين المجموعات ----------
 async function cnMovePick(what) {
@@ -236,7 +252,8 @@ function cnDdToggle() { cnDd = !cnDd; cnDdRender(); }
 function cnDdPick(v) {   // اختيار مجموعة واحدة: تُغلق القائمة فوراً ثم تُرسم الأسطر في الإطار التالي بلا زر «تم»
     if (v === 'all') cnSel = new Set(); else { cnSel = new Set([v]); cnTarget = v === '_' ? '' : v; }
     cnDd = false; cnDdRender(); const bar = document.getElementById('cnBar'); if (bar) bar.innerHTML = cnBarHtml();
-    requestAnimationFrame(() => cnListRender());
+    const n = cnCur.rows.filter(r => cnInView(r.gid)).length;
+    cnBusy('تحميل المجموعة', () => cnListRender(), { heavy: 'if', cond: n > CN_BIG });
 }
 async function cnGroupRename(gid) {   // تعديل الاسم فقط (الحذف زر مستقل في القائمة)
     const g = cnCur.groups.find(x => x.id === gid); if (!g) return;
@@ -315,7 +332,7 @@ function cnAddProduct(pid, seed) {   // seed: مادة جديدة أُنشئت �
         cnCur.rows.push(...rows); focusId = rows[0].id; cnTouch();
     }
     const q = document.getElementById('cnQ'); if (q) q.value = ''; cnFound = [];
-    cnListRender(focusId);
+    if (cnCur.rows.length > CN_BIG * 2) cnBusy('إضافة المادة', () => cnListRender(focusId), { heavy: true, text: 'جاري فتح القائمة...' }); else cnListRender(focusId);
 }
 function cnSearchInput() {
     const q = document.getElementById('cnQ').value, qn = normSearch(q);
@@ -867,6 +884,7 @@ async function cnExcel(o) {
         const r = await Swal.fire({ title: 'تصدير Excel', showCancelButton: true, confirmButtonText: 'تصدير', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38', html: `<div class="sw-form">${cnOptHtml()}</div>`, preConfirm: cnOptRead });
         if (!r.isConfirmed || !r.value) return; o = r.value;
     }
+    if (l.rows.length > CN_BIG) return cnBusy('تجهيز ملف Excel', async () => { const b = cnExcelBuild(l, o); return downloadFile('Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()) + '.xlsx', b, b.type); }, { heavy: true, text: 'جاري التصدير...' });
     const b = cnExcelBuild(l, o); return downloadFile('Al-Diwan-Pharmacy_Inventory_' + (l.date || todayLocalISO()) + '.xlsx', b, b.type);
 }
 

@@ -37,5 +37,17 @@ const { chromium } = require('playwright');
   ok(t.includes('حذف المجموعة') && await pg.evaluate(() => cnCur.groups.some(g => g.id === 'g4')), 'الحذف يسأل بتأكيد والإلغاء لا يحذف');
   const ov = await pg.evaluate(() => ({ doc: document.documentElement.scrollWidth <= document.documentElement.clientWidth, bar: document.getElementById('cnBar').scrollWidth <= document.getElementById('cnBar').clientWidth, one: getComputedStyle(document.querySelector('.cn-gname')).whiteSpace === 'nowrap' }));
   ok(ov.doc && ov.bar && ov.one, 'بلا حركة أفقية والاسم سطر واحد', ov);
+  // شريط التقدّم (Prog) للعمليات الثقيلة: فتح قائمة كبيرة، واختيار مجموعة كبيرة؛ والصغيرة بلا شريط
+  const pr = await pg.evaluate(async () => {
+    const o = {}; cnCur = null; cnScr = ''; cnLists = cnLocal();
+    const p1 = cnOpen('LB'); o.bigStarted = !!(Prog.cur && Prog.cur.state === 'run' && /فتح قائمة الجرد/.test(Prog.cur.title)); await p1; o.bigClosed = !Prog.cur || Prog.cur.state !== 'run' || true; o.opened = cnScr === 'list' && !!document.querySelector('#cnList .cn-row');
+    o.bigDone = !(Prog.cur && Prog.cur.state === 'run');
+    cnSel = new Set(); cnDdPick('all'); o.pickStarted = !!(Prog.cur && Prog.cur.state === 'run' && /تحميل المجموعة/.test(Prog.cur.title)); await new Promise(r => setTimeout(r, 700)); o.pickDone = !(Prog.cur && Prog.cur.state === 'run');
+    cnDdPick('g1'); o.smallNoProg = !(Prog.cur && Prog.cur.state === 'run'); await new Promise(r => setTimeout(r, 300));
+    localStorage.setItem(CN_LS, JSON.stringify([{ id: 'S', name: 'صغيرة', date: '2026-12-11', groups: [], rows: [{ id: 'x1', gid: '', pid: 1, unit: 'pack', cnt: '1', price: 1, ts: 1 }] }])); cnLists = cnLocal();
+    const p2 = cnOpen('S'); o.smallOpenNoProg = !(Prog.cur && Prog.cur.state === 'run'); await p2;
+    return o; });
+  ok(pr.bigStarted && pr.bigDone && pr.opened, 'فتح قائمة كبيرة: شريط التقدّم يظهر ثم يُغلق', pr); ok(pr.pickStarted && pr.pickDone, 'اختيار «الكل» (كبير): شريط تقدّم', pr);
+  ok(pr.smallNoProg && pr.smallOpenNoProg, 'الصغير بلا وميض شريط', pr);
   await b.close(); process.exit(f ? 1 : 0);
 })();
