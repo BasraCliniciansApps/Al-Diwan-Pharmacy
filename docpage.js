@@ -64,6 +64,7 @@ async function docPublish() {
     d.tx = tx;
     d.upd = Date.now(); d.sig = docSigOf(d);
     try { localStorage.setItem(DOC_LS, JSON.stringify(d)); } catch (e) { /* تجاهل */ }
+    docPgChanged();   // pp/pt (تغيّر السعر) صارت في الذاكرة: تنشرها صفحات الأطباء بلا انتظار نشرة أخرى (بصمات فقط، بلا كتابة إضافية إن لم يتغيّر شيء)
     try { if (typeof cloudReady === 'function' && cloudReady() && userRole === 'owner') { const body = JSON.parse(JSON.stringify(d)); window.__docKB = Math.round(JSON.stringify(body).length / 1024); if (window.__docKB > 900) { console.warn('docPublish: الوثيقة كبيرة', window.__docKB); return false; } const wr = fsSet(db.collection('pharmacy').doc('doctor'), body), tm = new Promise(r => setTimeout(() => r('t'), 30000));
             if (await Promise.race([wr.then(() => 'ok'), tm]) === 't') {   // تشخيص: هل القناة نفسها تعمل؟ كتابة صغيرة للمقارنة
                 const t0 = Date.now();
@@ -74,11 +75,15 @@ async function docPublish() {
             await wr; return true; } } catch (e) { console.warn('docPublish', e); }
     return false;
 }
+// يُبلَّغ بتغيّر الحالة أو الملاحظة (مصدرهما إعدادات المالك العامة) فتنشرهما صفحات الأطباء المتعددة (docpages.js)
+function docPgChanged() { try { if (window.docPg && typeof docPg.onStatusChange === 'function') docPg.onStatusChange(); } catch (e) { /* تجاهل */ } }
 function docSaveSoon() { clearTimeout(docPubT); docPubT = setTimeout(docPublish, 700); }
 // مراقبة تغيّر الأسعار والتوفر وتحديث صفحة الطبيب تلقائياً
 function docOnProducts() {
     try { const h = document.getElementById('docHub'); if (h && h.style.display === 'flex' && typeof docRenderList === 'function' && docData) docRenderList(); } catch (e) { /* تجاهل */ }
+    try { if (typeof dpOnProducts === 'function') dpOnProducts(); } catch (e) { /* تجاهل */ }
     if (typeof IS_ADMIN_PAGE === 'undefined' || !IS_ADMIN_PAGE || userRole !== 'owner') return;
+    try { if (window.docPg && typeof docPg.onProducts === 'function') docPg.onProducts(); } catch (e) { /* تجاهل */ }
     docStartWatch();
     clearTimeout(docWatchT);
     docWatchT = setTimeout(async () => {
@@ -92,17 +97,17 @@ async function docOnArrive(pids, src) {
         let ch = false;
         (pids || []).forEach(pid => {
             const it = d.items[String(pid)]; if (!it) return;
-            const was = it.s === 'noph' || it.s === 'nosup' || (d.cfg.auto && it.k === 0 && it.s !== 'back');
+            const was = it.s === 'noph' || it.s === 'nosup' || (it.k === 0 && it.s !== 'back');   // k=0 (نفد عند آخر نشر) يُكتشف بالمقارنة حتى لو cfg.auto مطفأ، فتعمل شارة «عاد بعد انقطاع» عند cfg.detect دائماً
             if (was) { it.pv = it.s === 'back' ? 'ok' : it.s; it.s = 'back'; it.t = Date.now(); it.src = src || ''; ch = true; }
         });
-        if (ch) { await docPublish(); if (document.getElementById('docHub') && document.getElementById('docHub').style.display === 'flex') docRenderList(); }
+        if (ch) { await docPublish(); docPgChanged(); if (document.getElementById('docHub') && document.getElementById('docHub').style.display === 'flex') docRenderList(); }
     } catch (e) { /* تجاهل */ }
 }
 async function docOnRevert(src) {
     try {
         const d = await docLoad(); let ch = false;
         Object.values(d.items).forEach(it => { if (it.src && it.src === src && it.s === 'back') { it.s = it.pv || 'ok'; delete it.pv; delete it.src; delete it.t; ch = true; } });
-        if (ch) await docPublish();
+        if (ch) { await docPublish(); docPgChanged(); }
     } catch (e) { /* تجاهل */ }
 }
 
@@ -110,6 +115,7 @@ async function docOnRevert(src) {
 function docEl() { return document.getElementById('docHub'); }
 let docMode = 'list';
 async function docOpen(mode) {
+    try { if (typeof dpReset === 'function') dpReset(); } catch (e) { /* تجاهل */ }
     docMode = mode === 'set' ? 'set' : 'list';
     let el = docEl();
     if (!el) { el = document.createElement('div'); el.id = 'docHub'; el.className = 'tax-rv'; document.body.appendChild(el); }
@@ -117,7 +123,8 @@ async function docOpen(mode) {
     await docLoad(); docQ = ''; docFil = 'all'; docShown = 60; docMenu = false; docKeep.clear(); docSel.d.clear(); docSel.c.clear(); docRender();
 }
 function docSyncOpen() { const on = ['docHub', 'rxHub', 'drHub'].some(i => { const e = document.getElementById(i); return e && e.style.display === 'flex'; }); document.body.classList.toggle('doc-open', on); }
-function docClose() { const el = docEl(); if (el) el.style.display = 'none'; docSyncOpen(); }
+function docClose() { try { if (typeof dpActive === 'function' && dpActive()) { dpBack(); return; } } catch (e) { /* تجاهل */ }
+    const el = docEl(); if (el) el.style.display = 'none'; docSyncOpen(); }
 function docLink() { try { return new URL('doctor.html', location.href).href; } catch (e) { return 'doctor.html'; } }
 function docSw(label, sub, key) {
     return `<div class="qk-row"><div><b>${label}</b><small>${sub}</small></div><label class="setup-sw"><input type="checkbox" ${docData.cfg[key] ? 'checked' : ''} onchange="docCfg('${key}',this.checked)"><i></i></label></div>`;
@@ -234,7 +241,7 @@ function docToggle(id) {
 function docSetSt(id, v) {
     const it = docData.items[id]; if (!it) return;
     it.s = v; if (v === 'back') { it.t = Date.now(); delete it.src; delete it.pv; } else { delete it.t; delete it.src; delete it.pv; }
-    docSaveSoon(); docRenderList();
+    docSaveSoon(); docPgChanged(); docRenderList();
 }
 // تنبيه الأطباء بحالة المادة الآن: يُحفظ مع المادة في وثيقة الطبيب، وتلتقطه صفحة كل طبيب مرة واحدة على جهازه
 async function docAlert(id) {
@@ -244,11 +251,12 @@ async function docAlert(id) {
     const h = Prog.start('إرسال التنبيه', { text: 'نشر حالة المادة...' });
     const old = it.al; it.al = { s: st, t: Date.now() };
     const ok = await docPublish();
+    if (ok) docPgChanged();
     if (ok) { h.ok('وصل التنبيه إلى صفحة الأطباء'); logAction('edit', p, [{ f: 'تنبيه الأطباء', from: '', to: DOC_ST[st] }]); }
     else { if (old) it.al = old; else delete it.al; h.fail('تعذر الإرسال', 'تحقق من الاتصال وسجّل دخول المدير'); }
     docRenderList();
 }
-function docSetNote(id, v) { const it = docData.items[id]; if (!it) return; v = String(v || '').trim(); if (v) it.nt = v; else delete it.nt; docSaveSoon(); }
+function docSetNote(id, v) { const it = docData.items[id]; if (!it) return; v = String(v || '').trim(); if (v) it.nt = v; else delete it.nt; docSaveSoon(); docPgChanged(); }
 function docSelAll() { docFiltered().forEach(p => { const id = String(p.id); if (!docData.items[id]) docData.items[id] = { s: 'ok', ad: Date.now() }; }); docSaveSoon(); docRenderList(); }
 async function docClearAll() {
     const ids = docFiltered().filter(p => docData.items[String(p.id)]).map(p => String(p.id));
@@ -276,7 +284,7 @@ function docRenderReq() {
     const box = { set innerHTML(h) { boxes.forEach(b => { b.innerHTML = h; }); } };
     if (!docReqList.length) { box.innerHTML = '<div class="qk-row"><div><b>طلبات الأطباء</b><small>لا توجد طلبات بعد. تظهر هنا المواد التي يحتاجها الأطباء، مرتبة بالأكثر طلباً.</small></div></div>'; return; }
     box.innerHTML = `<div class="qk-row"><div><b>طلبات الأطباء (${fmtNum(docReqList.length)})</b><small>مرتبة بالأكثر طلباً؛ استفد منها في قرارات الشراء.</small></div><button type="button" class="dc-mini" onclick="docReqClear()">مسح الكل</button></div>`
-        + docReqList.slice(0, 40).map(r => `<div class="qk-row"><div><b dir="auto">${docEsc(r.name)}</b><small>${DOC_KIND[r.kind] || 'طلب'}${r.qty ? ' · الكمية: <b>' + fmtNum(r.qty) + '</b>' : ''}${r.note ? ' — ' + docEsc(r.note) : ''}${r.at ? ' · <bdi>' + docEsc(String(r.at).slice(0, 10)) + '</bdi>' : ''}</small></div><span class="dc-cnt">${fmtNum(r.count)}</span><button type="button" class="dc-mini" onclick="docReqDel('${docEsc(r.id)}')" aria-label="حذف">✕</button></div>`).join('');
+        + docReqList.slice(0, 40).map(r => `<div class="qk-row"><div><b dir="auto">${docEsc(r.name)}</b><small>${DOC_KIND[r.kind] || 'طلب'}${r.qty ? ' · الكمية: <b>' + fmtNum(r.qty) + '</b>' : ''}${r.note ? ' — ' + docEsc(r.note) : ''}${r.at ? ' · <bdi>' + docEsc(String(r.at).slice(0, 10)) + '</bdi>' : ''}</small></div><span class="dc-cnt">${fmtNum(r.count)}</span><button type="button" class="dc-mini" data-id="${docEsc(r.id)}" onclick="docReqDel(this.dataset.id)" aria-label="حذف">✕</button></div>`).join('');
 }
 async function docReqDel(id) {
     if (!(await askSure('حذف هذا الطلب؟', 'سيُحذف الطلب من القائمة.', 'حذف'))) return;
@@ -323,7 +331,7 @@ function docRenderAlertBox0(markSeen) {
     if (!docReqList.length) { box.innerHTML = typeof rxAlertRow === 'function' ? rxAlertRow() : ''; return; }
     const s = docSeen(), nNew = docReqList.filter(r => String(r.at) > s).length;
     box.innerHTML = (typeof rxAlertRow === 'function' ? rxAlertRow() : '') + `<div class="da-card"><div class="da-head">🩺 تنبيهات الأطباء${nNew ? ` <em>${fmtNum(nNew)} جديد</em>` : ''}</div>`
-        + docReqList.slice(0, 15).map(r => `<div class="da-row ${String(r.at) > s ? 'new' : ''}"><div><b dir="auto">${docEsc(r.name)}</b><small>${DOC_KIND[r.kind] || 'طلب'}${r.qty ? ' · الكمية: <b>' + fmtNum(r.qty) + '</b>' : ''}${r.note ? ' — ' + docEsc(r.note) : ''}${r.at ? ' · <bdi>' + docEsc(String(r.at).slice(0, 10)) + '</bdi>' : ''}</small></div>${r.count > 1 ? `<span class="da-cnt">${fmtNum(r.count)}×</span>` : ''}<button type="button" class="da-x" onclick="docReqDel('${docEsc(r.id)}')" aria-label="حذف">✕</button></div>`).join('')
+        + docReqList.slice(0, 15).map(r => `<div class="da-row ${String(r.at) > s ? 'new' : ''}"><div><b dir="auto">${docEsc(r.name)}</b><small>${DOC_KIND[r.kind] || 'طلب'}${r.qty ? ' · الكمية: <b>' + fmtNum(r.qty) + '</b>' : ''}${r.note ? ' — ' + docEsc(r.note) : ''}${r.at ? ' · <bdi>' + docEsc(String(r.at).slice(0, 10)) + '</bdi>' : ''}</small></div>${r.count > 1 ? `<span class="da-cnt">${fmtNum(r.count)}×</span>` : ''}<button type="button" class="da-x" data-id="${docEsc(r.id)}" onclick="docReqDel(this.dataset.id)" aria-label="حذف">✕</button></div>`).join('')
         + (docReqList.length > 15 ? `<div class="da-more">و ${fmtNum(docReqList.length - 15)} طلباً آخر في إعدادات صفحة الطبيب</div>` : '') + '</div>';
     if (markSeen) docMarkSeen();
 }
@@ -336,13 +344,13 @@ function drOpen() { if (typeof userRole !== "undefined" && userRole !== "owner")
     let el = drEl();
     if (!el) { el = document.createElement('div'); el.id = 'drHub'; el.className = 'tax-rv'; document.body.appendChild(el); }
     const ic = d => `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-    const btn = (cls, on, i, t, sm, badge) => `<button type="button" class="dr-btn ${cls}" onclick="${on}">${badge ? '<span class="tile-badge rx-badge" style="display:none;">0</span>' : ''}${ic(i)}<span><b>${t}</b><small>${sm}</small></span></button>`;
+    const btn = (cls, on, i, t, sm) => `<button type="button" class="dr-btn ${cls}" onclick="${on}">${ic(i)}<span><b>${t}</b><small>${sm}</small></span></button>`;
     el.innerHTML = `<div class="tr-head"><b>🩺 ركن الأطباء</b></div>
     <div class="dh-body dr-body">
-        ${btn('b1', 'rxOpen()', '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', 'الوصفات الإلكترونية', 'وصفات الأطباء وسجلاتهم وتجهيزها', true)}
-        ${btn('b2', 'docOpen()', '<path d="M10.5 20.5 3.5 13.5a4.9 4.9 0 0 1 7-7l7 7a4.9 4.9 0 0 1-7 7z"/><path d="m8.5 8.5 7 7"/>', 'المواد المعروضة للأطباء', 'اختر المواد وحالتها في صفحة الأطباء')}
-        ${btn('b3', "docOpen('set')", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 'إعدادات صفحة الأطباء', 'التحديث التلقائي، الأسعار، الرابط وطلبات الأطباء')}
-        ${btn('b4', "location.href='doctor.html'", '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>', 'معاينة صفحة الأطباء', 'افتح الصفحة كما يراها الطبيب')}
+        ${btn('b1', 'dpOpen()', '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17 21h4v-4"/>', 'صفحات الأطباء', 'صفحة خاصة لكل طبيب برابط ورمز QR ومواد يحددها المالك')}
+        ${btn('b2', 'docOpen()', '<path d="M10.5 20.5 3.5 13.5a4.9 4.9 0 0 1 7-7l7 7a4.9 4.9 0 0 1-7 7z"/><path d="m8.5 8.5 7 7"/>', 'المواد المعروضة للأطباء', 'الصفحة العامة (القديمة): اختر المواد وحالتها')}
+        ${btn('b3', "docOpen('set')", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 'إعدادات صفحة الأطباء', 'الصفحة العامة (القديمة): التحديث التلقائي والأسعار والرابط وطلبات الأطباء')}
+        ${btn('b4', "location.href='doctor.html'", '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>', 'معاينة صفحة الأطباء', 'الصفحة العامة (القديمة) كما يراها الطبيب')}
     </div>`;
     document.body.classList.add('doc-open'); el.style.display = 'flex';
     try { rxBadges(); } catch (e) { /* تجاهل */ }

@@ -1,0 +1,398 @@
+// =====================================================================
+// صفحات الأطباء المتعددة: شاشات المالك (القسم 4 من docs/DOCTOR-PAGES.md).
+// تعتمد على طبقة البيانات window.docPg (docpages.js) ولا تكتب في Firestore بنفسها.
+// الشاشات تُرسم داخل العنصر docHub نفسه (كما يفعل docpage.js) ليعمل زر الرجوع في الجهاز بلا تعديل data.js:
+// docClose() يستدعي dpBack() عندما تكون هذه الشاشات هي الظاهرة.
+// =====================================================================
+const DP_TPL_KEY = 'diwanDocShareTpl';
+const DP_TPL_DEFAULT = 'السلام عليكم د. {الطبيب}،\nهذه صفحتك الخاصة في صيدلية الديوان لمتابعة توفر الأدوية.\n{الرابط}';
+const DP_IC = {
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17 21h4v-4"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    next: '<path d="m15 18-6-6 6-6"/>',
+    back: '<path d="m9 18 6-6-6-6"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
+    filter: '<path d="M3 6h18M7 12h10M10 18h4"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'
+};
+const dpSvg = (k, n) => `<svg viewBox="0 0 24 24" width="${n || 20}" height="${n || 20}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DP_IC[k]}</svg>`;
+const dpE = s => escapeHtml(String(s == null ? '' : s));
+const dp = { active: false, cur: null, tab: 'items', q: '', fil: 'all', menu: false, shown: 60, sel: { d: new Set(), c: new Set() }, tree: null, set: new Set(), keep: new Set(), saveT: null, saving: null, dirty: false, misses: null, missErr: false, busy: false, cleaned: false, deferred: false, wait: new Set(), err: {} };
+const dpPg = () => window.docPg || null;
+const dpEl = () => document.getElementById('docHub');
+const dpToast = (t, icon, ms) => { try { Swal.fire({ icon: icon || 'success', title: t, toast: true, position: 'bottom', showConfirmButton: false, timer: ms || 1600 }); } catch (e) { /* تجاهل */ } };
+const dpLocal = () => { try { return (dpPg() && dpPg().local()) || []; } catch (e) { return []; } };
+const dpEntry = tok => dpLocal().find(x => x.tok === tok) || null;
+const dpLink = tok => { try { return dpPg().link(tok); } catch (e) { return ''; } };
+
+// ---------- حالة الشاشة والرجوع ----------
+function dpActive() { const el = dpEl(); return dp.active && !!el && el.style.display === 'flex'; }
+function dpReset() { if (dp.dirty) dpFlush(); dp.active = false; dp.cur = null; dp.misses = null; }
+function dpClose() { dp.active = false; dp.cur = null; const el = dpEl(); if (el) el.style.display = 'none'; if (typeof docSyncOpen === 'function') docSyncOpen(); }
+function dpBack() {
+    if (dp.cur) { const tok = dp.cur; dpFlush(); dp.cur = null; dp.misses = null; dp.menu = false; dpRender(); dpPublishNow(tok); return; }
+    dpClose();
+}
+// نشر ما بقي معلقاً (النقرات العادية تُحفظ محلياً وتُنشر بعد خمول) عند مغادرة شاشة الطبيب
+async function dpPublishNow(tok) {
+    const pg = dpPg(); if (!pg || typeof pg.flushAll !== 'function') return;
+    let need = dp.deferred; try { if (!need && typeof pg.pending === 'function') need = !!pg.pending(tok); } catch (e) { need = dp.deferred; }
+    if (!need) return;
+    if (dp.saving) { try { await dp.saving; } catch (e) { /* تجاهل */ } }
+    const h = Prog.start('نشر صفحة الطبيب', { text: 'نشر التغييرات...' });
+    try { await pg.flushAll(); dp.deferred = false; delete dp.err[tok]; h.ok('تم نشر الصفحة'); }
+    catch (e) { h.fail('تعذر نشر الصفحة', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+    if (dp.active && !dp.cur) dpRender();
+}
+function dpOpen() {
+    if (typeof userRole !== 'undefined' && userRole !== 'owner') return;
+    let el = dpEl();
+    if (!el) { el = document.createElement('div'); el.id = 'docHub'; el.className = 'tax-rv'; }
+    document.body.appendChild(el);   // آخر العناصر في الصفحة: يظهر فوق ركن الأطباء ويُغلق أولاً بزر الرجوع
+    dp.active = true; dp.cur = null; dp.misses = null;
+    document.body.classList.add('doc-open'); el.style.display = 'flex';
+    dpRender();
+    dpRefresh();
+    if (!dp.cleaned && dpPg() && typeof dpPg().cleanupMisses === 'function') { dp.cleaned = true; try { Promise.resolve(dpPg().cleanupMisses()).catch(() => {}); } catch (e) { /* تجاهل */ } }
+}
+async function dpRefresh(force) {
+    const pg = dpPg(); if (!pg || dp.busy) return;
+    dp.busy = true;
+    const h = Prog.start('تحديث صفحات الأطباء', { text: 'قراءة الصفحات من السحابة...' });
+    try { await (force === true ? pg.refresh({ force: true }) : pg.refresh()); h.ok('تم تحديث القائمة'); }
+    catch (e) { h.fail('تعذر تحديث القائمة', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+    dp.busy = false;
+    if (dp.active && !dp.cur) dpRender();
+}
+function dpOnProducts() { if (dpActive() && dp.cur && dp.tab === 'items') dpRenderList(); }
+function dpRender() {
+    const el = dpEl(); if (!el) return;
+    if (!dpPg()) { el.innerHTML = dpHead('صفحات الأطباء', false) + '<div class="dh-body dp-body"><div class="dp-empty">خدمة صفحات الأطباء غير متاحة في هذه النسخة.</div></div>'; return; }
+    if (dp.cur) dpRenderEdit(el); else dpRenderHome(el);
+}
+function dpHead(title) {
+    return `<div class="tr-head"><b class="dp-ttl">${dpE(title)}</b><button type="button" class="tr-x" onclick="dpBack()" aria-label="رجوع">${dpSvg('back')}</button></div>`;
+}
+
+// ---------- قائمة الأطباء ----------
+function dpRenderHome(el) {
+    const list = dpLocal();
+    const rows = list.map(d => {
+        const n = Number(d.count) || 0, mn = Number(d.missesNew) || 0, tk = dpE(d.tok), er = dp.err[d.tok], wt = dpWaiting(d.tok);
+        return `<div class="dp-row ${d.off ? 'off' : ''}" data-tok="${tk}">
+            <button type="button" class="dp-main" onclick="dpEdit(this.closest('[data-tok]').dataset.tok)"><b dir="auto">${dpE(d.name || 'بلا اسم')}</b><small dir="auto">${fmtNum(n)} مادة${d.off ? ' · موقوفة مؤقتاً' : ''}</small></button>
+            ${er ? `<span class="dp-bad" title="${dpE(dpErrText(er))}" aria-label="خطأ في النشر">خطأ</span>` : ''}
+            ${mn ? `<span class="dp-miss" title="بحث فاشل جديد" aria-label="بحث فاشل جديد">${fmtNum(mn)}</span>` : ''}
+            <button type="button" class="dp-ib" onclick="dpCopy(this.closest('[data-tok]').dataset.tok)" aria-label="نسخ الرابط" title="نسخ الرابط">${dpSvg('copy')}</button>
+            <button type="button" class="dp-ib" onclick="dpShare(this.closest('[data-tok]').dataset.tok)" aria-label="مشاركة الرابط" title="${wt ? 'المشاركة بعد عودة الاتصال' : 'مشاركة الرابط'}" ${wt ? 'disabled' : ''}>${dpSvg('share')}</button>
+            <button type="button" class="dp-ib dp-go" onclick="dpEdit(this.closest('[data-tok]').dataset.tok)" aria-label="تعديل" title="تعديل">${dpSvg('next')}</button>
+        </div>`;
+    }).join('');
+    el.innerHTML = dpHead('صفحات الأطباء') + `<div class="dh-body dp-body">
+        <div class="dp-bar"><button type="button" class="dp-btn main" onclick="dpAdd()">${dpSvg('plus')}<span>إضافة طبيب</span></button><button type="button" class="dp-btn dp-sq" onclick="dpRefresh(true)" aria-label="تحديث القائمة" title="تحديث القائمة">${dpSvg('refresh')}</button></div>
+        ${rows || '<div class="dp-empty">لا توجد صفحات أطباء بعد. اضغط «إضافة طبيب» لإنشاء صفحة خاصة بكل طبيب.</div>'}
+        <div class="dp-hint">الصفحة العامة القديمة تعمل برابطها السابق.</div>
+    </div>`;
+}
+async function dpAdd() {
+    const pg = dpPg(); if (!pg) return;
+    const r = await Swal.fire({ title: 'إضافة طبيب', input: 'text', inputLabel: 'اسم الطبيب', inputAttributes: { maxlength: 60, autocomplete: 'off' }, showCancelButton: true, confirmButtonText: 'إضافة', cancelButtonText: 'إلغاء', reverseButtons: true,
+        inputValidator: v => (String(v || '').trim() ? undefined : 'اكتب اسم الطبيب أولاً') });
+    if (!r.isConfirmed) return;
+    const name = String(r.value || '').trim(); if (!name) return;
+    const h = Prog.start('إنشاء صفحة الطبيب', { text: 'حفظ الصفحة...' });
+    try {
+        const tok = await pg.create(name); h.ok('تم إنشاء الصفحة');
+        if (tok && dpWaiting(tok, true)) { dp.wait.add(tok); dpToast('ستعمل الصفحة عند عودة الاتصال', 'info', 3500); }
+        if (dp.active && tok) dpEdit(tok); else if (dp.active) dpRender();
+    }
+    catch (e) { h.fail('تعذر إنشاء الصفحة', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+}
+
+// الصفحة «غير جاهزة» ما دام الجهاز بلا اتصال أو فيها نشر معلق: لا يُعرض خيار المشاركة كأنه جاهز
+function dpWaiting(tok, fresh) {
+    if (!fresh && !dp.wait.has(tok)) return false;
+    let w = typeof navigator !== 'undefined' && navigator.onLine === false;
+    try { if (!w && dpPg() && typeof dpPg().pending === 'function') w = !!dpPg().pending(tok); } catch (e) { /* تجاهل */ }
+    if (!w) dp.wait.delete(tok);
+    return w;
+}
+window.addEventListener('online', () => { if (dp.active && (dp.wait.size)) { [...dp.wait].forEach(t => dpWaiting(t)); if (dp.active) dpRender(); } });
+
+// ---------- أخطاء النشر الخلفي ----------
+function dpErrText(code) {
+    const m = { 'permission-denied': 'قواعد الأمان R4 غير منشورة في Firebase؛ انشرها ثم أعد المحاولة.', 'offline': 'لا يوجد اتصال بالإنترنت، وسيُعاد النشر عند عودته.', 'unavailable': 'لا يوجد اتصال بالإنترنت، وسيُعاد النشر عند عودته.', 'too-large': 'حجم الصفحة كبير جداً؛ قلّل عدد المواد المرفوعة.', 'resource-exhausted': 'بلغ التطبيق حد الكتابة اليومي في السحابة.' };
+    return m[code] || ('حدث خطأ غير متوقع (' + code + ').');
+}
+const dpErrSeen = {};
+window.addEventListener('docpg-error', ev => {
+    const d = (ev && ev.detail) || {}, code = String(d.code || 'error'), tok = String(d.tok || '');
+    if (tok) dp.err[tok] = code;
+    const k = tok + '|' + code, now = Date.now();
+    if (!dpErrSeen[k] || now - dpErrSeen[k] > 60000) {
+        dpErrSeen[k] = now;
+        const nm = (dpEntry(tok) || {}).name;
+        dpToast('تعذر نشر صفحة الطبيب' + (nm ? ' «' + dpE(nm) + '»' : '') + ': ' + dpErrText(code), 'error', 5000);
+    }
+    if (dpActive() && !dp.cur) dpRender();
+});
+
+// ---------- مشاركة الرابط ----------
+function dpTpl() { try { const v = localStorage.getItem(DP_TPL_KEY); if (v != null && String(v).trim()) return v; } catch (e) { /* تجاهل */ } return DP_TPL_DEFAULT; }
+function dpMsg(tok) {
+    const d = dpEntry(tok) || {}, link = dpLink(tok), name = String(d.name || '').replace(/^\s*(?:د\.\s*|(?:د|دكتور|الدكتور)\s+)/, '').trim();
+    const t = dpTpl(), body = t.split('{الطبيب}').join(name).split('{الرابط}').join(link);
+    return t.indexOf('{الرابط}') >= 0 ? body : body.replace(/\s+$/, '') + '\n' + link;   // الرابط يُضاف دائماً حتى لو حُذف من القالب
+}
+function dpShare(tok) {
+    const url = 'https://wa.me/?text=' + encodeURIComponent(dpMsg(tok));
+    let w = null; try { w = window.open(url, '_blank'); } catch (e) { /* تجاهل */ }
+    if (w) { try { w.opener = null; } catch (e) { /* تجاهل */ } } else { try { location.href = url; } catch (e) { /* تجاهل */ } }
+}
+async function dpShareSys(tok) {
+    if (!navigator.share) return;
+    try { await navigator.share({ text: dpMsg(tok) }); } catch (e) { /* أُلغيت المشاركة */ }
+}
+async function dpCopy(tok) {
+    const link = dpLink(tok); if (!link) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(link); ok = true; } catch (e) { /* نجرّب البديل */ }
+    if (!ok) { try { const t = document.createElement('textarea'); t.className = 'dp-clip'; t.value = link; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e) { ok = false; } }
+    dpToast(ok ? 'تم نسخ الرابط' : 'تعذر نسخ الرابط', ok ? 'success' : 'error');
+}
+function dpQr(tok) {
+    const link = dpLink(tok), d = dpEntry(tok) || {};
+    if (!link || typeof qrSvg !== 'function') { dpToast('تعذر إنشاء الرمز', 'error'); return; }
+    Swal.fire({ title: dpE(d.name || 'رمز QR'), html: `<div class="dp-qr">${qrSvg(link, { label: 'رمز QR لصفحة الطبيب' })}<small class="dp-tail"><bdi dir="ltr">${dpE(link)}</bdi></small></div>`, confirmButtonText: 'إغلاق' });
+}
+function dpTplInput(v) { try { localStorage.setItem(DP_TPL_KEY, v); } catch (e) { /* تجاهل */ } }
+async function dpTplReset() {
+    if (!(await askSure('استعادة النص الافتراضي؟', 'سيُستبدل نص الرسالة الحالي بالنص الافتراضي.', 'استعادة'))) return;
+    try { localStorage.removeItem(DP_TPL_KEY); } catch (e) { /* تجاهل */ }
+    const t = document.getElementById('dpTpl'); if (t) t.value = DP_TPL_DEFAULT;
+    dpToast('تمت استعادة النص الافتراضي');
+}
+
+// ---------- تعديل الطبيب ----------
+function dpEdit(tok) {
+    dp.cur = tok; dp.tab = 'items'; dp.q = ''; dp.fil = 'all'; dp.menu = false; dp.shown = 60; dp.keep.clear(); dp.sel.d.clear(); dp.sel.c.clear(); dp.misses = null; dp.missErr = false;
+    try { dp.set = new Set((dpPg().items(tok) || []).map(String)); } catch (e) { dp.set = new Set(); }
+    dpRender();
+}
+function dpTab(t) {
+    if (dp.tab === t) return;
+    dpFlush(); dp.tab = t; dp.menu = false; dpRender();
+    if (t === 'miss') dpLoadMisses(false);
+}
+function dpRenderEdit(el) {
+    const d = dpEntry(dp.cur);
+    if (!d) { dp.cur = null; dpRenderHome(el); return; }
+    const tabs = [['items', 'المواد'], ['set', 'الإعدادات'], ['miss', 'البحث الفاشل']];
+    const top = `<div class="dp-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${dp.tab === k}" class="${dp.tab === k ? 'on' : ''}" onclick="dpTab('${k}')">${t}</button>`).join('')}</div>`;
+    let fixed = top, body = '';
+    if (dp.tab === 'items') {
+        fixed += `<div class="dc-bar"><input id="dpQ" type="search" placeholder="ابحث باسم المادة أو المادة الفعالة" autocomplete="off" value="${dpE(dp.q)}" oninput="dpSearch(this.value)">
+            <button type="button" class="dc-fbtn ${tfCount(dp.sel) ? 'on' : ''}" onclick="dpToggleMenu()" aria-label="فلتر">${dpSvg('filter')}</button></div><div id="dpMenu"></div>`;
+        body = '<div id="dpList" class="dp-scroll"></div>';
+    } else if (dp.tab === 'set') body = `<div class="dp-scroll">${dpSetHtml(d)}</div>`;
+    else body = `<div id="dpMiss" class="dp-scroll">${dpMissHtml()}</div>`;
+    el.innerHTML = dpHead(d.name || 'صفحة طبيب') + `<div class="dh-body dp-body dp-fx"><div class="dp-fixed">${fixed}</div>${body}</div>`;
+    if (dp.tab === 'items') { dpRenderMenu(); dpRenderList(); }
+}
+
+// ----- تبويب المواد -----
+const dpNorm = s => String(s || '').toLowerCase();
+function dpFiltered() {
+    const q = dpNorm(dp.q.trim());
+    return products.filter(p => {
+        const id = String(p.id), on = dp.set.has(id);
+        if (q && !(dpNorm(p.name).includes(q) || dpNorm(p.activeIngredient).includes(q))) return false;
+        if ((dp.sel.d.size || dp.sel.c.size) && !tfMatch(dp.sel, deptsOf(p), catsOf(p))) return false;
+        if (dp.fil === 'sel') return on || dp.keep.has(id);
+        if (dp.fil === 'unsel') return !on || dp.keep.has(id);
+        return true;
+    });
+}
+function dpRenderList() {
+    const box = document.getElementById('dpList'); if (!box) return;
+    const all = dpFiltered(), shown = all.slice(0, dp.shown), selN = dp.set.size;
+    const rows = shown.map(p => {
+        const id = String(p.id), on = dp.set.has(id), sub = [p.brand && String(p.brand).trim().toUpperCase() !== 'GENERIC' ? String(p.brand).trim() : '', p.activeIngredient || ''].filter(Boolean).join(' · ');
+        return `<div class="dp-row ${on ? 'on' : ''}"><button type="button" class="sel-ck ${on ? 'on' : ''}" role="checkbox" aria-checked="${on}" data-id="${dpE(id)}" onclick="dpToggle(this.dataset.id)" aria-label="تحديد المادة">${on ? dpSvg('check', 18) : ''}</button>
+            <div class="dp-main dp-plain"><b dir="auto">${dpE(p.name)}</b>${sub ? `<small dir="auto">${dpE(sub)}</small>` : ''}</div></div>`;
+    }).join('');
+    const opt = (v, t) => `<option value="${v}" ${dp.fil === v ? 'selected' : ''}>${t}</option>`;
+    const sc = box.scrollTop;
+    box.innerHTML = `<div class="dp-stick"><div class="dp-count">مرفوعة لهذا الطبيب <b>${fmtNum(selN)}</b> من ${fmtNum(products.length)} مادة${all.length !== products.length ? ' · نتائج الفلتر ' + fmtNum(all.length) : ''}</div>
+        <select id="dpBulk" class="dp-field" onchange="dpBulk(this)" aria-label="عرض وإجراءات">
+            <optgroup label="العرض">${opt('all', 'كل المواد')}${opt('sel', 'المرفوعة فقط')}${opt('unsel', 'غير المرفوعة فقط')}</optgroup>
+            <optgroup label="إجراءات"><option value="!selall">رفع كل نتائج البحث والفلتر</option><option value="!clear">إلغاء كل المواد المرفوعة</option></optgroup>
+        </select></div>
+        ${rows || '<div class="dp-empty">لا توجد مواد مطابقة.</div>'}
+        ${all.length > shown.length ? `<button type="button" class="dp-btn" onclick="dpMore()">عرض المزيد (${fmtNum(all.length - shown.length)})</button>` : ''}`;
+    box.scrollTop = sc;
+}
+function dpMore() { dp.shown += 80; dpRenderList(); }
+let dpSearchT = null;
+function dpSearch(v) { dp.q = v; clearTimeout(dpSearchT); dpSearchT = setTimeout(() => { dp.shown = 60; dpRenderList(); }, 180); }
+function dpFbtn() {
+    const b = document.querySelector('#docHub .dc-fbtn'); if (!b) return; const n = tfCount(dp.sel);
+    b.classList.toggle('on', n > 0); let i = b.querySelector('.fb-n'); if (!i) { i = document.createElement('i'); i.className = 'fb-n'; b.appendChild(i); } i.textContent = n; i.style.display = n ? '' : 'none';
+}
+function dpToggleMenu() { dp.menu = !dp.menu; dpRenderMenu(); }
+function dpRenderMenu() {
+    const m = document.getElementById('dpMenu'); if (!m) return;
+    dpFbtn();
+    if (!dp.menu) { m.innerHTML = ''; return; }
+    m.innerHTML = '<div class="dc-drop"><div id="dpTree"></div></div>';
+    dp.tree = dp.tree || { open: new Set(), q: '' };
+    Object.assign(dp.tree, { tree: tfAdminTree(), sel: dp.sel, count: tfAdminCounter(products), onChange() { dp.shown = 60; dpRenderList(); dpFbtn(); }, onDone() { dp.menu = false; dpRenderMenu(); } });
+    tfMount(document.getElementById('dpTree'), dp.tree);
+}
+function dpToggle(id) {
+    id = String(id); dp.keep.add(id);
+    if (dp.set.has(id)) dp.set.delete(id); else dp.set.add(id);
+    dpSaveSoon(); dpRenderList();
+}
+function dpBulk(sel) {
+    const v = sel.value;
+    if (v === '!selall') { dpFiltered().forEach(p => dp.set.add(String(p.id))); dp.dirty = true; dpFlush(true); }
+    else if (v === '!clear') { dpClearAll(); }
+    else { dp.fil = v; dp.keep.clear(); dp.shown = 60; }
+    dpRenderList();
+}
+function dpSaveSoon() { dp.dirty = true; clearTimeout(dp.saveT); dp.saveT = setTimeout(() => dpFlush(), 700); }
+// now=true: يُنشر فوراً (إجراءات جماعية)؛ وإلا يُحفظ محلياً وينشر طبقة البيانات بعد خمول 8 ثوانٍ
+async function dpFlush(now) {
+    clearTimeout(dp.saveT);
+    if (!dp.dirty || !dp.cur || !dpPg()) return;
+    const tok = dp.cur, ids = [...dp.set]; dp.dirty = false;
+    if (dp.saving) { try { await dp.saving; } catch (e) { /* تجاهل */ } }
+    const h = Prog.start('حفظ مواد الطبيب', { text: 'حفظ الاختيار...' });
+    const run = (async () => {
+        try { await (now === true ? dpPg().setItems(tok, ids) : dpPg().setItems(tok, ids, { defer: true })); if (now !== true) dp.deferred = true; else delete dp.err[tok]; h.ok('تم حفظ المواد'); }
+        catch (e) { dp.dirty = true; h.fail('تعذر حفظ المواد', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+    })();
+    dp.saving = run; await run; if (dp.saving === run) dp.saving = null;
+    if (dp.active && dp.cur === tok && dp.tab === 'items') { const c = document.querySelector('#docHub .dp-count b'); if (c) c.textContent = fmtNum(dp.set.size); }
+}
+async function dpClearAll() {
+    const tok = dp.cur; if (!tok) return;
+    if (!dp.set.size) { dpToast('لا توجد مواد مرفوعة', 'info'); return; }
+    if (!(await askSure('إلغاء كل المواد المرفوعة؟', 'ستُزال كل المواد (' + fmtNum(dp.set.size) + ') من صفحة هذا الطبيب.', 'إلغاء المواد'))) return;
+    clearTimeout(dp.saveT); dp.dirty = false;
+    const h = Prog.start('إلغاء المواد المرفوعة', { text: 'تحديث صفحة الطبيب...' });
+    try { await dpPg().clearItems(tok); dp.set.clear(); dp.keep.clear(); h.ok('تم إلغاء كل المواد'); }
+    catch (e) { h.fail('تعذر إلغاء المواد', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+    if (dp.active && dp.cur === tok && dp.tab === 'items') dpRenderList();
+}
+
+// ----- تبويب الإعدادات -----
+function dpSw(label, sub, key, on) {
+    return `<div class="qk-row"><div><b>${label}</b><small>${sub}</small></div><label class="setup-sw"><input type="checkbox" ${on ? 'checked' : ''} aria-label="${label}" onchange="dpCfgSw('${key}',this)"><i></i></label></div>`;
+}
+function dpSetHtml(d) {
+    const c = d.cfg || {}, link = dpLink(d.tok), tk = dpE(d.tok), wt = dpWaiting(d.tok), dis = wt ? 'disabled' : '';
+    return `<div class="dp-card"><label class="dp-lbl" for="dpName">اسم الطبيب</label>
+            <input id="dpName" class="dp-field" type="text" maxlength="60" autocomplete="off" value="${dpE(d.name)}" onchange="dpSaveName(this)"></div>
+        <div class="dp-card">
+            ${dpSw('إظهار الأسعار', 'تظهر أسعار المواد في صفحة هذا الطبيب.', 'prices', !!c.prices)}
+            ${dpSw('إظهار الأعداد', 'يظهر عدد العلب المتوفرة بدل كلمة «متوفر».', 'qty', !!c.qty)}
+            ${dpSw('إيقاف الصفحة مؤقتاً', 'تظهر للطبيب عبارة «هذه الصفحة غير متاحة».', 'off', !!d.off)}
+        </div>
+        <div class="dp-card" data-tok="${tk}"><span class="dp-lbl">رابط الصفحة</span>
+            <div class="dp-link" id="dpLink" title="${dpE(link)}"><bdi dir="ltr">${dpE(link)}</bdi></div>
+            ${wt ? '<div class="dp-hint dp-wait">ستعمل الصفحة عند عودة الاتصال.</div>' : ''}
+            <div class="dp-grid3">
+                <button type="button" class="dp-btn dp-col" onclick="dpCopy(this.closest('[data-tok]').dataset.tok)">${dpSvg('copy')}<span>نسخ الرابط</span></button>
+                <button type="button" class="dp-btn dp-col" ${dis} onclick="dpShare(this.closest('[data-tok]').dataset.tok)">${dpSvg('send')}<span>مشاركة</span></button>
+                <button type="button" class="dp-btn dp-col" ${dis} onclick="dpQr(this.closest('[data-tok]').dataset.tok)">${dpSvg('qr')}<span>رمز QR</span></button>
+            </div>
+            ${navigator.share ? `<button type="button" class="dp-btn" ${dis} onclick="dpShareSys(this.closest('[data-tok]').dataset.tok)">${dpSvg('share')}<span>مشاركة عبر تطبيق آخر</span></button>` : ''}
+            <label class="dp-lbl" for="dpTpl">نص الرسالة</label>
+            <textarea id="dpTpl" class="dp-field dp-ta" rows="4" oninput="dpTplInput(this.value)" aria-describedby="dpTplHint">${dpE(dpTpl())}</textarea>
+            <div class="dp-hint" id="dpTplHint">المتغيران المتاحان في النص: {الطبيب} و{الرابط}</div>
+            <button type="button" class="dp-btn" onclick="dpTplReset()">استعادة الافتراضي</button>
+        </div>
+        <div class="dp-card"><button type="button" class="dp-btn bad" onclick="dpDelete()">${dpSvg('trash')}<span>حذف الصفحة</span></button></div>`;
+}
+async function dpSaveName(inp) {
+    const tok = dp.cur, d = dpEntry(tok); if (!d) return;
+    const v = String(inp.value || '').trim();
+    if (!v) { inp.value = d.name || ''; dpToast('اكتب اسم الطبيب أولاً', 'warning'); return; }
+    if (v === d.name) return;
+    const h = Prog.start('حفظ اسم الطبيب', { text: 'حفظ الاسم...' });
+    try { await dpPg().setCfg(tok, { name: v }); h.ok('تم حفظ الاسم'); const t = document.querySelector('#docHub .dp-ttl'); if (t) t.textContent = v; }
+    catch (e) { inp.value = d.name || ''; h.fail('تعذر حفظ الاسم', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+}
+async function dpCfgSw(key, inp) {
+    const tok = dp.cur, v = !!inp.checked; if (!tok) return;
+    if (key === 'off' && v && !(await askSure('إيقاف الصفحة مؤقتاً؟', 'ستظهر للطبيب عبارة «هذه الصفحة غير متاحة» إلى أن تعيد تشغيلها.', 'إيقاف'))) { inp.checked = false; return; }
+    const h = Prog.start('حفظ الإعدادات', { text: 'حفظ التغيير...' });
+    try { await dpPg().setCfg(tok, { [key]: v }); h.ok('تم الحفظ'); }
+    catch (e) { inp.checked = !v; h.fail('تعذر الحفظ', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+}
+async function dpDelete() {
+    const tok = dp.cur, d = dpEntry(tok); if (!d) return;
+    const r = await Swal.fire({ icon: 'warning', title: 'حذف صفحة الطبيب؟', text: 'ستُحذف صفحة «' + (d.name || '') + '» ويتوقف رابطها عن العمل نهائياً.', input: 'checkbox', inputValue: 1, inputPlaceholder: 'حذف سجلات البحث الفاشل الخاصة بها أيضاً',
+        showCancelButton: true, confirmButtonText: 'حذف', cancelButtonText: 'رجوع', reverseButtons: true });
+    if (!r.isConfirmed) return;
+    const withMisses = !!Number(r.value);
+    const h = Prog.start('حذف صفحة الطبيب', { text: 'حذف الصفحة من السحابة...' });
+    try { await dpPg().remove(tok, { withMisses }); h.ok('تم حذف الصفحة'); dp.dirty = false; clearTimeout(dp.saveT); dp.cur = null; dp.misses = null; if (dp.active) dpRender(); }
+    catch (e) { h.fail('تعذر حذف الصفحة', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+}
+
+// ----- تبويب البحث الفاشل -----
+function dpDay(m) {
+    if (m.day) return fmtDateDMY(m.day);
+    let t = m.lastAt;
+    if (t && typeof t.toMillis === 'function') t = t.toMillis();
+    const d = typeof t === 'number' ? new Date(t) : (typeof t === 'string' ? new Date(t) : null);
+    if (!d || isNaN(d)) return '';
+    return fmtDateDMY(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+}
+function dpMissHtml() {
+    const rf = `<button type="button" class="dp-btn dp-sq" onclick="dpLoadMisses(true)" aria-label="تحديث الكلمات" title="تحديث الكلمات">${dpSvg('refresh')}</button>`;
+    if (dp.misses === null) return `<div class="dp-empty">${dp.missErr ? 'تعذر تحميل البحث الفاشل.' : 'جارٍ التحميل...'}</div>` + (dp.missErr ? `<div class="dp-bar">${rf}</div>` : '');
+    if (!dp.misses.length) return `<div class="dp-empty">لا توجد عمليات بحث فاشلة لهذا الطبيب.</div><div class="dp-bar">${rf}</div>`;
+    const rows = dp.misses.map((m, i) => `<div class="dp-row"><div class="dp-main dp-plain"><b dir="auto">${dpE(m.name)}</b><small>آخر مرة: <bdi>${dpE(dpDay(m))}</bdi></small></div>
+        <span class="dp-cnt" title="عدد مرات البحث">${fmtNum(m.count)}</span>
+        <button type="button" class="dp-ib" onclick="dpDelMiss(${i})" aria-label="حذف الكلمة" title="حذف الكلمة">${dpSvg('trash')}</button></div>`).join('');
+    return `<div class="dp-bar"><div class="dp-count">كلمات بحث بلا نتيجة: <b>${fmtNum(dp.misses.length)}</b></div>${rf}<button type="button" class="dp-btn bad dp-wide" onclick="dpClearMiss()">${dpSvg('trash')}<span>مسح الكل</span></button></div>${rows}`;
+}
+function dpPaintMiss() { const b = document.getElementById('dpMiss'); if (b) b.innerHTML = dpMissHtml(); }
+async function dpLoadMisses(force) {
+    const tok = dp.cur; if (!tok) return;
+    dp.misses = null; dp.missErr = false; dpPaintMiss();
+    const h = Prog.start('تحميل البحث الفاشل', { text: 'قراءة الكلمات من السحابة...' });
+    try {
+        const l = await (force === true ? dpPg().loadMisses(tok, { force: true }) : dpPg().loadMisses(tok));
+        if (dp.cur !== tok) { h.close(); return; }
+        dp.misses = (l || []).slice().sort((a, b) => (b.count || 0) - (a.count || 0) || String(b.day || '').localeCompare(String(a.day || '')));
+        h.ok('تم التحميل');
+    } catch (e) { dp.misses = null; dp.missErr = true; h.fail('تعذر تحميل البحث الفاشل', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+    if (dp.cur === tok && dp.tab === 'miss') dpPaintMiss();
+}
+async function dpDelMiss(i) {
+    const tok = dp.cur, m = (dp.misses || [])[i]; if (!tok || !m) return; const key = m.key;
+    if (!(await askSure('حذف هذه الكلمة؟', 'ستُحذف الكلمة «' + m.name + '» من سجل البحث الفاشل.', 'حذف'))) return;
+    const h = Prog.start('حذف كلمة البحث', { text: 'حذف من السحابة...' });
+    try { await dpPg().delMiss(tok, key); dp.misses = (dp.misses || []).filter(x => x.key !== key); h.ok('تم حذف الكلمة'); }
+    catch (e) { h.fail('تعذر الحذف', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+    if (dp.cur === tok && dp.tab === 'miss') dpPaintMiss();
+}
+async function dpClearMiss() {
+    const tok = dp.cur; if (!tok || !(dp.misses || []).length) return;
+    if (!(await askSure('مسح كل كلمات البحث الفاشل؟', 'ستُحذف ' + fmtNum(dp.misses.length) + ' كلمة نهائياً.', 'مسح الكل'))) return;
+    const h = Prog.start('مسح البحث الفاشل', { text: 'حذف الكلمات من السحابة...' });
+    try { await dpPg().clearMisses(tok); dp.misses = []; h.ok('تم مسح الكلمات'); }
+    catch (e) { h.fail('تعذر المسح', 'تحقق من الاتصال وحاول مرة أخرى.'); }
+    if (dp.cur === tok && dp.tab === 'miss') dpPaintMiss();
+}
+// حفظ ما بقي معلقاً عند إخفاء الصفحة (إغلاق التطبيق أو تبديله)
+document.addEventListener('visibilitychange', () => { if (document.hidden && dp.dirty) dpFlush(); });

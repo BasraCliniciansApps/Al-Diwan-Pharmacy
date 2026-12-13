@@ -2,22 +2,28 @@
 // الوصفات الإلكترونية (جهة الصيدلية): تصل من صفحة الطبيب إلى pharmacy_search_misses (kind:'r').
 // كل إجراء هنا يُحدّث الوثيقة الخاصة ووثيقة عامة pharmacy/rx_<id> يتابعها جهاز الطبيب (بدون اسم المريض).
 // =====================================================================
+// الوصفات الإلكترونية معطّلة (قرار المالك 2026-12-13): تُخفى كل نقاط الدخول (الشارة والتنبيه والزر)، والكود باقٍ للمستقبل. للتفعيل: RX_ON = true
+const RX_ON = false;
 let rxRaw = [], rxRs = [], rxFil = 'act', rxCurId = null, rxTop = 'rx', rxDrKey = null;
 const rxCleaned = new Set();
 const RX_ST = { new: 'جديدة', prep: 'قيد التجهيز', ready: 'جاهزة', done: 'مُسلَّمة', saved: 'محفوظة' };
 const RX_FIL = [['act', 'النشطة'], ['new', 'جديدة'], ['prep', 'قيد التجهيز'], ['ready', 'جاهزة'], ['done', 'مُسلَّمة'], ['saved', 'محفوظة'], ['arch', 'المؤرشفة']];
 const rxE = s => escapeHtml(String(s == null ? '' : s));
+// معرّف الوثيقة يُقرأ من data-rid (نص خام) لا من نص JS داخل onclick: الكيان &#39; يُفكّ قبل التنفيذ فيُغلق النص.
+const rxRid = el => { const c = el && el.closest ? el.closest('[data-rid]') : null; return c ? c.dataset.rid : ''; };
 const rxEl = () => document.getElementById('rxHub');
 const rxSt = r => r.silent ? 'saved' : (r.st || 'new');   // «محفوظة»: حفظها الطبيب في سجله بدون إرسال (لا تنبيه)
 function rxPendRs() { return rxRs.filter(x => !x.issued && !x.claimed).length; }
-function rxNewN() { return rxRaw.filter(r => !r.arch && rxSt(r) === 'new').length + rxPendRs(); }
+function rxNewN() { if (!RX_ON) return 0; return rxRaw.filter(r => !r.arch && rxSt(r) === 'new').length + rxPendRs(); }
 function rxBadges() { const n = rxNewN(); document.querySelectorAll('.rx-badge').forEach(e => { e.textContent = n; e.style.display = n ? 'flex' : 'none'; }); }
 function rxChanged() { rxClean(); rxBadges(); if (rxEl() && rxEl().style.display === 'flex') rxRender(); if (typeof docRenderAlertBox === 'function') { const v = document.getElementById('alertsView'); if (v && v.classList.contains('active')) docRenderAlertBox(false); } }
 function rxAlertRow() {
+    if (!RX_ON) return '';
     const n = rxNewN(), act = rxRaw.filter(r => !r.arch && !['done', 'saved'].includes(rxSt(r))).length; if (!act && !n) return '';
     return `<button type="button" class="da-rx" onclick="rxOpen()"><span>📝 ${n ? 'لديك <b>' + fmtNum(n) + '</b> وصفة جديدة' : fmtNum(act) + ' وصفة قيد المتابعة'}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>`;
 }
 function rxOpen() {
+    if (!RX_ON) return;
     let el = rxEl(); if (!el) { el = document.createElement('div'); el.id = 'rxHub'; el.className = 'tax-rv'; document.body.appendChild(el); }
     document.body.classList.add('doc-open'); el.style.display = 'flex'; rxCurId = null; rxFil = rxNewN() ? 'new' : 'act';
     if (typeof docStartWatch === 'function') docStartWatch();
@@ -36,7 +42,7 @@ function rxRender() {
     const rows = rxRaw.filter(x => rxFil === 'arch' ? x.arch : (!x.arch && (rxFil === 'act' ? !['done', 'saved'].includes(rxSt(x)) : rxSt(x) === rxFil))).sort((a, b) => b.ts - a.ts);
     el.innerHTML = `<div class="tr-head"><b>📝 الوصفات الإلكترونية</b></div>
     <div class="dh-body">${rxTopBar()}<div class="rx-fs">${RX_FIL.map(f => `<button type="button" class="${rxFil === f[0] ? 'on' : ''}" onclick="rxSetFil('${f[0]}')">${f[1]} <em>${fmtNum(cnt(f[0]))}</em></button>`).join('')}</div>
-    ${rows.map(x => `<button type="button" class="rx-c st-${rxSt(x)}" onclick="rxShow('${rxE(x.id)}')"><div><b dir="auto">${rxE(x.doctor)}</b><small>المريض: <bdi>${rxE(x.patient)}</bdi> · ${fmtNum((x.items || []).length)} ${(x.items || []).length > 2 && (x.items || []).length < 11 ? 'أدوية' : 'دواء'} · ${rxTime(x.ts)}</small></div><span class="rx-p">${RX_ST[rxSt(x)]}</span></button>`).join('') || '<div class="dh-note">لا توجد وصفات في هذا القسم.</div>'}</div>`;
+    ${rows.map(x => `<button type="button" class="rx-c st-${rxSt(x)}" data-id="${rxE(x.id)}" onclick="rxShow(this.dataset.id)"><div><b dir="auto">${rxE(x.doctor)}</b><small>المريض: <bdi>${rxE(x.patient)}</bdi> · ${fmtNum((x.items || []).length)} ${(x.items || []).length > 2 && (x.items || []).length < 11 ? 'أدوية' : 'دواء'} · ${rxTime(x.ts)}</small></div><span class="rx-p">${RX_ST[rxSt(x)]}</span></button>`).join('') || '<div class="dh-note">لا توجد وصفات في هذا القسم.</div>'}</div>`;
 }
 function rxSetFil(k) { rxFil = k; rxRender(); }
 function rxShow(id) { rxCurId = id; rxRender(); const b = document.querySelector('#rxHub .dh-body'); if (b) b.scrollTop = 0; rxAutoPrep(id); }
@@ -70,32 +76,32 @@ function rxItemHtml(r, i, k, done) {
     const st = rxState(r, k), sk = (r.is || {})[k] || {}, rid = rxE(r.id);
     const chip = (cls, txt, act) => act && !done ? `<button type="button" class="rxi-chip ${cls}" onclick="${act}">${txt}</button>` : `<span class="rxi-chip ${cls}">${txt}</span>`;
     let c = '', acts = '';
-    if (st === 'ok' || st === 'ok-auto') c = chip('ok', 'متوفر', `rxItemTog('${rid}',${k})`);
-    else if (st === 'sub') c = chip('sub', 'بديل: ' + rxE(sk.sub), `rxSubPick('${rid}',${k})`);
-    else if (st === 'no') c = chip('no', 'غير متوفر · لا بديل', `rxItemTog('${rid}',${k})`);
-    else if (st === 'unk') { c = chip('unk', 'غير محدد'); acts = done ? '' : `<div class="rxi-ac"><button type="button" class="ok" onclick="rxItem('${rid}',${k},'ok')">متوفر</button><button type="button" class="no" onclick="rxItemNa('${rid}',${k})">غير متوفر</button></div>`; }
-    else { c = chip('no', 'غير متوفر'); acts = done ? '' : `<div class="rxi-ac"><button type="button" class="sub" onclick="rxSubPick('${rid}',${k})">اقتراح بديل</button><button type="button" class="nob" onclick="rxItem('${rid}',${k},'no')">لا يوجد بديل</button></div>`; }
-    return `<div class="dc-card rx-i2"><div class="rxi-top"><div class="rxi-nm"><b dir="auto">${rxE(i.n)}</b><small>${rxLine(i) ? rxE(rxLine(i)) : 'بلا جرعة'}${i.ext ? ' · خارج الصيدلية' : ''}</small></div>${c}</div>${acts}</div>`;
+    if (st === 'ok' || st === 'ok-auto') c = chip('ok', 'متوفر', `rxItemTog(rxRid(this),${k})`);
+    else if (st === 'sub') c = chip('sub', 'بديل: ' + rxE(sk.sub), `rxSubPick(rxRid(this),${k})`);
+    else if (st === 'no') c = chip('no', 'غير متوفر · لا بديل', `rxItemTog(rxRid(this),${k})`);
+    else if (st === 'unk') { c = chip('unk', 'غير محدد'); acts = done ? '' : `<div class="rxi-ac"><button type="button" class="ok" onclick="rxItem(rxRid(this),${k},'ok')">متوفر</button><button type="button" class="no" onclick="rxItemNa(rxRid(this),${k})">غير متوفر</button></div>`; }
+    else { c = chip('no', 'غير متوفر'); acts = done ? '' : `<div class="rxi-ac"><button type="button" class="sub" onclick="rxSubPick(rxRid(this),${k})">اقتراح بديل</button><button type="button" class="nob" onclick="rxItem(rxRid(this),${k},'no')">لا يوجد بديل</button></div>`; }
+    return `<div class="dc-card rx-i2" data-rid="${rid}"><div class="rxi-top"><div class="rxi-nm"><b dir="auto">${rxE(i.n)}</b><small>${rxLine(i) ? rxE(rxLine(i)) : 'بلا جرعة'}${i.ext ? ' · خارج الصيدلية' : ''}</small></div>${c}</div>${acts}</div>`;
 }
 const RX_QR = ['الوصفة جاهزة للاستلام', 'بعض الأدوية غير متوفرة حالياً', 'يرجى مراجعة الصيدلية'];
 function rxDetail(el, r) {
     const st = rxSt(r), done = st === 'done', rid = rxE(r.id), pend = rxPendingN(r);
-    const main = done ? `<div class="rx-main done">✓ سُلِّمت للمريض</div><button type="button" class="rx-lk" onclick="rxSetSt('${rid}','ready')">إلغاء التسليم</button>`
-        : st === 'ready' ? `<button type="button" class="rx-main" onclick="rxAdvance('${rid}')">تم التسليم</button><button type="button" class="rx-lk" onclick="rxSetSt('${rid}','prep')">إرجاع إلى قيد التجهيز</button>`
-        : st === 'saved' ? `<button type="button" class="rx-main" onclick="rxSetSt('${rid}','prep')">بدء التجهيز</button>`
-        : `<button type="button" class="rx-main ${pend ? 'wait' : ''}" onclick="rxAdvance('${rid}')">${pend ? 'حدّد حالة ' + pend + (pend === 1 ? ' دواء' : pend === 2 ? ' دواءين' : ' أدوية') : 'جاهزة للاستلام'}</button>`;
+    const main = done ? `<div class="rx-main done">✓ سُلِّمت للمريض</div><button type="button" class="rx-lk" onclick="rxSetSt(rxRid(this),'ready')">إلغاء التسليم</button>`
+        : st === 'ready' ? `<button type="button" class="rx-main" onclick="rxAdvance(rxRid(this))">تم التسليم</button><button type="button" class="rx-lk" onclick="rxSetSt(rxRid(this),'prep')">إرجاع إلى قيد التجهيز</button>`
+        : st === 'saved' ? `<button type="button" class="rx-main" onclick="rxSetSt(rxRid(this),'prep')">بدء التجهيز</button>`
+        : `<button type="button" class="rx-main ${pend ? 'wait' : ''}" onclick="rxAdvance(rxRid(this))">${pend ? 'حدّد حالة ' + pend + (pend === 1 ? ' دواء' : pend === 2 ? ' دواءين' : ' أدوية') : 'جاهزة للاستلام'}</button>`;
     const ic = (fn, ico, t, cls) => `<button type="button" class="rx-ib ${cls || ''}" onclick="${fn}" aria-label="${t}" title="${t}">${rxSvg(ico)}</button>`;
     el.innerHTML = `<div class="tr-head"><b>📝 وصفة ${rxE(r.num)}</b><button type="button" class="tr-x" onclick="rxBack()" aria-label="رجوع"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div>
-    <div class="dh-body">
+    <div class="dh-body" data-rid="${rid}">
     <div class="dc-card"><div class="qk-row"><div><b dir="auto">${rxE(r.doctor)}</b><small>المريض: <bdi>${rxE(r.patient)}</bdi>${r.phone ? ' · <bdi dir="ltr">' + rxE(r.phone) + '</bdi>' : ''} · ${rxTime(r.ts)}</small></div><span class="rx-p">${RX_ST[st]}</span></div>
         ${r.dx ? `<div class="rx-note"><b>التشخيص: </b>${rxE(r.dx)}</div>` : ''}${r.note ? `<div class="rx-note">${rxE(r.note)}</div>` : ''}</div>
     ${(r.items || []).map((i, k) => rxItemHtml(r, i, k, done)).join('')}
     <details class="dc-card rx-rpl"><summary>${rxSvg(RX_IC.chat)}<span>رد للطبيب</span></summary>
-        <div class="rx-qr">${RX_QR.map(t => `<button type="button" onclick="rxQuick('${rid}',this)" data-t="${rxE(t)}">${rxE(t)}</button>`).join('')}</div>
-        <div class="rx-rp"><input type="text" id="rxMsg" placeholder="أو اكتب رداً…" maxlength="160"><button type="button" onclick="rxReply('${rid}')">إرسال</button></div>
+        <div class="rx-qr">${RX_QR.map(t => `<button type="button" onclick="rxQuick(rxRid(this),this)" data-t="${rxE(t)}">${rxE(t)}</button>`).join('')}</div>
+        <div class="rx-rp"><input type="text" id="rxMsg" placeholder="أو اكتب رداً…" maxlength="160"><button type="button" onclick="rxReply(rxRid(this))">إرسال</button></div>
         ${(r.msgs || []).length ? `<div class="rx-ms">${(r.msgs || []).slice().reverse().slice(0, 12).map(m => `<div><span>${rxE(m.t)}</span><small>${rxTime(m.at)}</small></div>`).join('')}</div>` : ''}</details>
     <div class="rx-mainw">${main}</div>
-    <div class="rx-ibs">${ic(`rxPrint('${rid}')`, RX_IC.print, 'طباعة')}${r.phone ? `<button type="button" class="rx-ib wa" onclick="rxWa('${rid}')" aria-label="إرسال واتساب" title="إرسال PDF عبر واتساب">${RX_WA_ICON.replace('<svg ', '<svg width="20" height="20" ')}</button>` : ''}${ic(`rxMove('${rid}')`, RX_IC.move, 'نقل إلى طبيب آخر')}${r.arch ? ic(`rxArchive('${rid}',false)`, RX_IC.back, 'إرجاع من الأرشيف') + ic(`rxDel('${rid}')`, RX_IC.trash, 'حذف نهائي', 'd') : ic(`rxArchive('${rid}',true)`, RX_IC.arch, 'أرشفة الوصفة')}</div></div>`;
+    <div class="rx-ibs">${ic(`rxPrint(rxRid(this))`, RX_IC.print, 'طباعة')}${r.phone ? `<button type="button" class="rx-ib wa" onclick="rxWa(rxRid(this))" aria-label="إرسال واتساب" title="إرسال PDF عبر واتساب">${RX_WA_ICON.replace('<svg ', '<svg width="20" height="20" ')}</button>` : ''}${ic(`rxMove(rxRid(this))`, RX_IC.move, 'نقل إلى طبيب آخر')}${r.arch ? ic(`rxArchive(rxRid(this),false)`, RX_IC.back, 'إرجاع من الأرشيف') + ic(`rxDel(rxRid(this))`, RX_IC.trash, 'حذف نهائي', 'd') : ic(`rxArchive(rxRid(this),true)`, RX_IC.arch, 'أرشفة الوصفة')}</div></div>`;
 }
 async function rxApply(id, fn) {
     const r = rxRaw.find(x => x.id === id); if (!r) return false;
@@ -206,13 +212,13 @@ function rxTopBar() {
     return `<div class="rx-tr">${rxBackupBtns()}<div class="rx-top"><button type="button" class="${rxTop === 'rx' ? 'on' : ''}" onclick="rxSetTop('rx')">الوصفات</button><button type="button" class="${rxTop === 'dr' ? 'on' : ''}" onclick="rxSetTop('dr')">الأطباء${pn ? ` <i>${fmtNum(pn)}</i>` : ''}</button></div></div>`;
 }
 function rxSetTop(t) { rxTop = t; rxDrKey = null; rxCurId = null; rxRender(); }
-function rxCard(x) { return `<button type="button" class="rx-c st-${rxSt(x)}" onclick="rxShow('${rxE(x.id)}')"><div><b dir="auto">${rxE(x.patient)}</b><small>${fmtNum((x.items || []).length)} ${(x.items || []).length > 2 && (x.items || []).length < 11 ? 'أدوية' : 'دواء'} · ${rxTime(x.ts)}${x.arch ? ' · مؤرشفة' : ''}</small></div><span class="rx-p">${RX_ST[rxSt(x)]}</span></button>`; }
+function rxCard(x) { return `<button type="button" class="rx-c st-${rxSt(x)}" data-id="${rxE(x.id)}" onclick="rxShow(this.dataset.id)"><div><b dir="auto">${rxE(x.patient)}</b><small>${fmtNum((x.items || []).length)} ${(x.items || []).length > 2 && (x.items || []).length < 11 ? 'أدوية' : 'دواء'} · ${rxTime(x.ts)}${x.arch ? ' · مؤرشفة' : ''}</small></div><span class="rx-p">${RX_ST[rxSt(x)]}</span></button>`; }
 function rxDrRender(el) {
     const docs = rxDoctors(), g = rxDrKey && docs.find(d => d.key === rxDrKey);
     if (g) {
         el.innerHTML = `<div class="tr-head"><b>🩺 ${rxE(g.name)}</b><button type="button" class="tr-x" onclick="rxDrBack()" aria-label="رجوع"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button></div>
         <div class="dh-body"><div class="dc-card"><div class="qk-row"><div><b>سجل الطبيب</b><small>${fmtNum(g.list.length)} وصفة · آخر وصفة ${rxTime(g.last)}${g.did ? '' : ' · بلا رقم سجل (وصفات قديمة)'}</small></div></div>
-        <div class="dc-actions"><button type="button" onclick="rxMerge('${rxE(g.key)}')">🔗 دمج مع طبيب آخر</button></div></div>${g.list.map(rxCard).join('')}</div>`;
+        <div class="dc-actions"><button type="button" data-id="${rxE(g.key)}" onclick="rxMerge(this.dataset.id)">🔗 دمج مع طبيب آخر</button></div></div>${g.list.map(rxCard).join('')}</div>`;
         return;
     }
     const pend = rxRs.filter(x => !x.claimed).sort((a, b) => b.ts - a.ts);
@@ -222,8 +228,8 @@ function rxDrRender(el) {
         const nn = rxNormN(q.name), best = (docs.find(d => rxNormN(d.name) === nn) || docs.find(d => rxNormN(d.name).includes(nn) || nn.includes(rxNormN(d.name))) || {}).key;
         return `<div class="rx-rs"><div><b dir="auto">${rxE(q.name)}</b><small>${rxTime(q.ts)} · ${q.issued ? 'صدر الرمز، بانتظار الاستلام' : 'بانتظار الإرجاع'}</small></div>
         <select id="rsSel_${rxE(q.rid)}">${docs.map(d => `<option value="${rxE(d.key)}" ${d.key === best ? 'selected' : ''}>${rxE(d.name)} (${fmtNum(d.list.length)})</option>`).join('')}</select>
-        <div class="rx-bt s" style="grid-template-columns:2fr 1fr"><button type="button" class="on" onclick="rxIssue('${rxE(q.rid)}')">${q.issued ? 'رمز جديد' : 'إرجاع السجل'}</button><button type="button" onclick="rxRsDel('${rxE(q.rid)}')">حذف</button></div></div>`; }).join('')}</div>` : ''}
-    ${docs.map(d => `<button type="button" class="rx-c" onclick="rxDrOpen('${rxE(d.key)}')"><div><b dir="auto">${rxE(d.name)}</b><small>${fmtNum(d.list.length)} وصفة · آخر وصفة ${rxTime(d.last)}</small></div><span class="rx-p">سجل</span></button>`).join('') || '<div class="dh-note">لا توجد سجلات أطباء بعد. تظهر هنا بعد أول وصفة.</div>'}</div>`;
+        <div class="rx-bt s" style="grid-template-columns:2fr 1fr"><button type="button" class="on" data-id="${rxE(q.rid)}" onclick="rxIssue(this.dataset.id)">${q.issued ? 'رمز جديد' : 'إرجاع السجل'}</button><button type="button" data-id="${rxE(q.rid)}" onclick="rxRsDel(this.dataset.id)">حذف</button></div></div>`; }).join('')}</div>` : ''}
+    ${docs.map(d => `<button type="button" class="rx-c" data-id="${rxE(d.key)}" onclick="rxDrOpen(this.dataset.id)"><div><b dir="auto">${rxE(d.name)}</b><small>${fmtNum(d.list.length)} وصفة · آخر وصفة ${rxTime(d.last)}</small></div><span class="rx-p">سجل</span></button>`).join('') || '<div class="dh-note">لا توجد سجلات أطباء بعد. تظهر هنا بعد أول وصفة.</div>'}</div>`;
 }
 function rxDrOpen(k) { rxDrKey = k; rxRender(); const b = document.querySelector('#rxHub .dh-body'); if (b) b.scrollTop = 0; }
 function rxDrBack() { rxDrKey = null; rxRender(); }

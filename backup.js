@@ -29,9 +29,9 @@ function bkLocalExtras() {   // نصوص خام كما هي في التخزين 
     try { if (typeof scExport === 'function') o.scan = JSON.stringify(scExport()); } catch (e) { /* تجاهل */ }
     return o;
 }
-const BK_LBL = { diwanExpenses: 'المصروفات', diwanFollowups: 'المتابعات', diwanCountLists: 'قوائم الجرد', diwanMissed: 'الطلبات غير المتوفرة', diwanExpCats: 'فئات المصروفات', diwanFuDays: 'أيام المتابعة', diwanMissedAlias: 'مرادفات الطلبات غير المتوفرة', diwanNeedState: 'حالة الاحتياجات', diwanNeedOrders: 'طلبيات الاحتياجات', diwanNeedNo: 'ترقيم الاحتياجات', diwanTaxCustom: 'تصنيفات الضريبة المخصصة', diwanTaxRv: 'مراجعة الضريبة', diwanQuick: 'الأزرار السريعة', diwanPoSmart: 'إعدادات الطلبية الذكية', diwanLabelCfg: 'إعدادات الملصقات', diwanLblSeq: 'ترقيم الملصقات', diwanPuWindow: 'نافذة الوارد', diwanIssuing: 'سجل الإصدار', diwanIssuingQ: 'طابور الإصدار', scan: 'بيانات المسح', pharmacy_expenses: 'المصروفات', pharmacy_followups: 'المتابعات', pharmacy_missed: 'الطلبات غير المتوفرة', pharmacy_counts: 'قوائم الجرد', pharmacy_search_misses: 'سجل البحث الفاشل', pharmacy_moves: 'حركات المخزون', pharmacy_users: 'المستخدمون' };
+const BK_LBL = { diwanExpenses: 'المصروفات', diwanFollowups: 'المتابعات', diwanCountLists: 'قوائم الجرد', diwanMissed: 'الطلبات غير المتوفرة', diwanExpCats: 'فئات المصروفات', diwanFuDays: 'أيام المتابعة', diwanMissedAlias: 'مرادفات الطلبات غير المتوفرة', diwanNeedState: 'حالة الاحتياجات', diwanNeedOrders: 'طلبيات الاحتياجات', diwanNeedNo: 'ترقيم الاحتياجات', diwanTaxCustom: 'تصنيفات الضريبة المخصصة', diwanTaxRv: 'مراجعة الضريبة', diwanQuick: 'الأزرار السريعة', diwanPoSmart: 'إعدادات الطلبية الذكية', diwanLabelCfg: 'إعدادات الملصقات', diwanLblSeq: 'ترقيم الملصقات', diwanPuWindow: 'نافذة الوارد', diwanIssuing: 'سجل الإصدار', diwanIssuingQ: 'طابور الإصدار', scan: 'بيانات المسح', pharmacy_expenses: 'المصروفات', pharmacy_followups: 'المتابعات', pharmacy_missed: 'الطلبات غير المتوفرة', pharmacy_counts: 'قوائم الجرد', pharmacy_search_misses: 'سجل البحث الفاشل', doctor_pages: 'صفحات الأطباء', pharmacy_moves: 'حركات المخزون', pharmacy_users: 'المستخدمون' };
 const bkLbl = k => BK_LBL[k] || String(k).replace('pharmacy_', '').replace('diwan', '');
-const BK_CLOUD_COLLS = ['pharmacy_users', 'pharmacy_expenses', 'pharmacy_followups', 'pharmacy_missed', 'pharmacy_counts', 'pharmacy_search_misses'];
+const BK_CLOUD_COLLS = ['pharmacy_users', 'pharmacy_expenses', 'pharmacy_followups', 'pharmacy_missed', 'pharmacy_counts', 'pharmacy_search_misses', 'doctor_pages'];
 const BK_CLOUD_DOCS = ['pharmacy/doctor', 'pharmacy/taxreview'];
 async function bkCloudExtras() {   // قراءة من السحابة عند التصدير اليدوي (وبعد المحاولة تبقى الذاكرة لما بعدها)
     if (!cloudReady() || !navigator.onLine || !(typeof userRole !== 'undefined' && userRole === 'owner')) return;
@@ -250,7 +250,7 @@ async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً �
             return list.filter(x => x && x.id && !String(x.id).includes('/') && !have.has(String(x.id)));
         };
         const plan = {}; let total = 0;
-        for (const c of Object.keys(ce.colls || {})) { if (c === 'pharmacy_users') continue; try { const m = await missing(c, ce.colls[c]); if (m.length) { plan[c] = m; total += m.length; } } catch (e) { /* تجاهل */ } }
+        for (const c of Object.keys(ce.colls || {})) { if (c === 'pharmacy_users' || c === 'doctor_pages') continue; try { const m = await missing(c, ce.colls[c]); if (m.length) { plan[c] = m; total += m.length; } } catch (e) { /* تجاهل */ } }
         let go = false;
         if (total && consented) go = true;   // سبق للمستخدم الموافقة على إضافة المفقود في الحوار الأول
         else if (total) {
@@ -275,6 +275,7 @@ async function bkApplyV3(data, addMissing, consented) {   // يرجع نصاً �
         } catch (e) { /* تجاهل */ }
         if (window.__bkMissFail && window.__bkMissFail.length) rep.push('تعذّر فحص السحابة لـ: ' + window.__bkMissFail.join('، ') + ' فلم تُضف');
         if ((ce.colls || {}).pharmacy_users && ce.colls.pharmacy_users.length) rep.push('المستخدمون محفوظون في الملف ولا يُستعادون تلقائياً');
+        if ((ce.colls || {}).doctor_pages && ce.colls.doctor_pages.length) rep.push('صفحات الأطباء محفوظة في الملف ولا تُستعاد تلقائياً (لئلا تعود صفحة حذفتها عمداً بنفس الرابط والأسعار)');
         for (const p of Object.keys(ce.docs || {})) { try { const [c, id] = p.split('/'); const d = await db.collection(c).doc(id).get(); if (!d.exists) { await db.collection(c).doc(id).set(ce.docs[p]); rep.push(p); } } catch (e) { /* تجاهل */ } }
     }
     try { lsSet('diwanNeedsPush', '1'); } catch (e) { /* تجاهل */ }   // تُقارَن السجلات المحلية وتُرفع للسحابة تلقائياً

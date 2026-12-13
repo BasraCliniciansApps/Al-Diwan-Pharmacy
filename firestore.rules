@@ -105,10 +105,60 @@ service cloud.firestore {
     }
     match /pharmacy_backups/{id} { allow read, write: if isOwner(); }
 
-    // ---- سجل البحث الفاشل (تكتبه صفحة الزبائن) ----
+    // ---- سجل البحث الفاشل وطلبات الأطباء القديمة (R4: تشديد) ----
+    // الجمهور (صفحة الزبائن وصفحة الطبيب القديمة) يكتب بحثاً فاشلاً أو طلب توفر بحقول محدودة فقط.
+    // قائمة بيضاء للمعرّف: dn_ (طلب مادة) و dq_ (طلب خارجي) و ds_ (بحث الطبيب الفاشل القديم) و cs_ (بحث الزبائن) ثم أحرف آمنة فقط.
+    // يُمنع بذلك أي معرّف فيه علامة اقتباس أو قوس (المالك يُدرج المعرّف في onclick: ثغرة XSS مخزنة) ومعرّفات rx_ و rs_ و dx_ (الوصفات مُلغاة).
+    // القراءة والحذف للمالك فقط.
+    function pubMissOk(id) {
+      return id.matches('^(dn|dq|ds|cs)_[A-Za-z0-9%._~-]{1,200}$')
+          && request.resource.data.keys().hasOnly(['dr', 'kind', 'pid', 'name', 'note', 'qty', 'count', 'lastAt', 'query'])
+          && !(request.resource.data.get('kind', 's') in ['r', 'rs', 'x'])
+          && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 200
+          && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 200
+          && request.resource.data.get('query', '') is string && request.resource.data.get('query', '').size() <= 200
+          && request.resource.data.get('count', 1) is number
+          && request.resource.data.get('dr', 1) == 1
+          && (request.resource.data.get('pid', null) == null || request.resource.data.get('pid', null) is string || request.resource.data.get('pid', null) is number)
+          && (request.resource.data.get('qty', null) == null || request.resource.data.get('qty', null) is number)
+          && request.resource.data.get('lastAt', '') is string && request.resource.data.get('lastAt', '').size() <= 40;
+    }
     match /pharmacy_search_misses/{id} {
-      allow create, update: if true;
+      allow create, update: if isOwner() || pubMissOk(id);
       allow read, delete: if isOwner();
+    }
+
+    // ---- صفحات الأطباء المتعددة (R4) ----
+    // مجموعة مستقلة خارج pharmacy/ لأن قراءة pharmacy مفتوحة وتسمح بالسرد.
+    // الجلب المفرد get عام (الرمز العشوائي هو السر) ما لم تُوقَف الصفحة off؛ السرد والكتابة للمالك فقط.
+    function pageOn(tok) {
+      return exists(/databases/$(database)/documents/doctor_pages/$(tok))
+          && get(/databases/$(database)/documents/doctor_pages/$(tok)).data.get('off', false) != true;
+    }
+    match /doctor_pages/{tok} {
+      allow get: if resource == null || resource.data.get('off', false) != true;
+      allow list: if isOwner();
+      allow write: if isOwner();
+
+      // بحث الطبيب الفاشل: يكتبه الطبيب المجهول ويقرؤه ويحذفه المالك فقط. يتوقف عند off أو حذف الوثيقة الأم.
+      match /misses/{key} {
+        function missShape() {
+          return request.resource.data.keys().hasOnly(['kind', 'name', 'count', 'lastAt', 'day'])
+              && request.resource.data.keys().hasAll(['kind', 'name', 'count', 'lastAt', 'day'])
+              && request.resource.data.kind in ['n']
+              && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
+              && request.resource.data.lastAt == request.time
+              && request.resource.data.day is string && request.resource.data.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+              && key.matches('n_.+') && key.size() <= 70;
+        }
+        allow create: if pageOn(tok) && missShape() && request.resource.data.count == 1;
+        // التحديث: لا يتغيّر إلا count وlastAt وday. لا شرط على تطابق الاسم؛ على الكاتب ألا يرسل اسماً مختلفاً (يكتب الحقول الثلاثة فقط بـ merge).
+        allow update: if pageOn(tok) && missShape()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'lastAt', 'day'])
+                      && request.resource.data.count == resource.data.count + 1
+                      && request.time > resource.data.lastAt + duration.value(20, 's');
+        allow read, delete: if isOwner();
+      }
     }
 
     // ---- المستخدمون ----

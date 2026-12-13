@@ -6,7 +6,7 @@
    - طلبات Firebase وGitHub API لا يتدخل فيها أبداً
    لإجبار كل الأجهزة على تحديث الكاش: غيّر رقم VERSION
    ===================================================== */
-const VERSION = 'diwan-v1103';
+const VERSION = 'diwan-v1105';
 const SHELL_CACHE = VERSION + '-shell';
 const LIB_CACHE = VERSION + '-lib';
 const IMG_CACHE = 'diwan-keep-img';   // كاش الصور دائم: لا يُحذف عند تحديث الإصدار (يحمل صور المواد على الجهاز لتعمل بدون نت)
@@ -14,7 +14,7 @@ const MAX_IMAGES = 6000;
 const NETWORK_TIMEOUT_MS = 1500;      // يوجد نسخة بالكاش: لا ننتظر الشبكة أكثر من هذا
 const NETWORK_TIMEOUT_NOCACHE_MS = 12000; // لا توجد نسخة: ننتظر أطول
 
-const SHELL_FILES = ['./tokens.css', './style.css', './prog.js', './data.js', './susync.js', './icons.js', './swal-skin.js', './seed.js', './admin.html', './pos.html', './poswin.js', './invoice.js', './invdb.js', './bigstore.js', './sellpop.js', './linkpick.js', './quickinv.js', './pos.js', './pos2.js', './formsmgr.js', './pricelist.js', './purchase-xlsx.js', './desktop.js', './desktopui.js', './lansync.js', './wasync.js', './perfdiag.js', './vendor/jsQR.js', './vendor/zxing.min.js', './vendor/qrcode.js', './vendor/html-to-image.js', './vendor/pdf-lib.min.js', './purchase.js', './purchase2.js', './ledger.js', './ledger2.js', './ledger3.js', './ledger4.js', './ledger5.js', './blink.js', './unify.js', './catalog.js', './taxmap.js', './taxonomy.js', './datahub.js', './drugdb.js', './drugdb_local.js', './docpage.js', './rxprint.js', './fonts/ArefRuqaa-Bold.ttf', './fonts/aref-ruqaa-arabic-700-normal.woff2', './fonts/aref-ruqaa-latin-700-normal.woff2', './fonts/tajawal-arabic-400-normal.woff2', './fonts/tajawal-latin-400-normal.woff2', './fonts/tajawal-arabic-500-normal.woff2', './fonts/tajawal-latin-500-normal.woff2', './fonts/tajawal-arabic-700-normal.woff2', './fonts/tajawal-latin-700-normal.woff2', './fonts/tajawal-arabic-800-normal.woff2', './fonts/tajawal-latin-800-normal.woff2', './taxfilter.js', './rx.js', './doctor.html', './navtabs.js', './count.js', './customers.js', './formtabs.js', './expenses.js', './followups.js', './deadstock.js', './ingauto.js', './needs.js', './stockguard.js', './smartpo.js', './native.js', './recon.js', './taxmembers.js', './formx.js', './homeplus.js', './hdtools.js', './dose-engine.js', './dose.js', './bidi.js', './quick.js', './learn.js', './settings.js', './sselect.js', './scanner.js', './formsec.js', './security.js', './backup.js', './autobackup.js', './imgstore.js', './admin.js', './progsave.js', './pricefix.js', './labels.js', './help.js', './manifest-admin.json', './notes/n250.jpg', './notes/n500.jpg', './notes/n1000.jpg', './notes/n5000.jpg', './notes/n10000.jpg', './notes/n25000.jpg', './notes/n50000.jpg',
+const SHELL_FILES = ['./tokens.css', './style.css', './prog.js', './data.js', './susync.js', './icons.js', './swal-skin.js', './seed.js', './admin.html', './pos.html', './poswin.js', './invoice.js', './invdb.js', './bigstore.js', './sellpop.js', './linkpick.js', './quickinv.js', './pos.js', './pos2.js', './formsmgr.js', './pricelist.js', './purchase-xlsx.js', './desktop.js', './desktopui.js', './lansync.js', './wasync.js', './perfdiag.js', './vendor/jsQR.js', './vendor/zxing.min.js', './vendor/qrcode.js', './vendor/html-to-image.js', './vendor/pdf-lib.min.js', './purchase.js', './purchase2.js', './ledger.js', './ledger2.js', './ledger3.js', './ledger4.js', './ledger5.js', './blink.js', './unify.js', './catalog.js', './taxmap.js', './taxonomy.js', './datahub.js', './drugdb.js', './drugdb_local.js', './docpage.js', './docpages.js', './docpages-ui.js', './qr.js', './fuzzy.js', './rxprint.js', './fonts/ArefRuqaa-Bold.ttf', './fonts/aref-ruqaa-arabic-700-normal.woff2', './fonts/aref-ruqaa-latin-700-normal.woff2', './fonts/tajawal-arabic-400-normal.woff2', './fonts/tajawal-latin-400-normal.woff2', './fonts/tajawal-arabic-500-normal.woff2', './fonts/tajawal-latin-500-normal.woff2', './fonts/tajawal-arabic-700-normal.woff2', './fonts/tajawal-latin-700-normal.woff2', './fonts/tajawal-arabic-800-normal.woff2', './fonts/tajawal-latin-800-normal.woff2', './taxfilter.js', './rx.js', './doctor.html', './navtabs.js', './count.js', './customers.js', './formtabs.js', './expenses.js', './followups.js', './deadstock.js', './ingauto.js', './needs.js', './stockguard.js', './smartpo.js', './native.js', './recon.js', './taxmembers.js', './formx.js', './homeplus.js', './hdtools.js', './dose-engine.js', './dose.js', './bidi.js', './quick.js', './learn.js', './settings.js', './sselect.js', './scanner.js', './formsec.js', './security.js', './backup.js', './autobackup.js', './imgstore.js', './admin.js', './progsave.js', './pricefix.js', './labels.js', './help.js', './manifest-admin.json', './notes/n250.jpg', './notes/n500.jpg', './notes/n1000.jpg', './notes/n5000.jpg', './notes/n10000.jpg', './notes/n25000.jpg', './notes/n50000.jpg',
  './icon.jpg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 const CDN_FILES = [
@@ -98,6 +98,13 @@ self.addEventListener('activate', (event) => {
     })());
 });
 
+// مفتاح كاش صفحة التنقل: مسار الصفحة نفسها (كان كل تنقل يُكتب فوق admin.html فيظهر تطبيق الصيدلية عند فتح صفحة الطبيب دون إنترنت)
+const NAV_PAGES = ['admin.html', 'doctor.html', 'pos.html'];
+function navKey(url) {
+    const f = String(url.pathname || '').split('/').pop().toLowerCase();
+    return NAV_PAGES.includes(f) ? './' + f : './admin.html';
+}
+
 // الشبكة أولاً مع مهلة، ثم الكاش
 async function networkFirst(request, cacheName, cacheKey) {
     const key = cacheKey || request;
@@ -157,9 +164,9 @@ self.addEventListener('fetch', (event) => {
     if (req.mode === 'navigate' && sameOrigin) {
         event.respondWith((async () => {
             try {
-                return await networkFirst(req, SHELL_CACHE, './admin.html');
+                return await networkFirst(req, SHELL_CACHE, navKey(url));
             } catch (e) {
-                const fallback = await caches.match('./admin.html', { ignoreSearch: true });
+                const fallback = await caches.match(navKey(url), { ignoreSearch: true });
                 return fallback || Response.error();
             }
         })());

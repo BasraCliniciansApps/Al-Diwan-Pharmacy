@@ -8,6 +8,16 @@
 <style>:root{color-scheme:light}</style>
 <meta name="theme-color" content="#0f1c38">
 <meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="متابعة توفر الأدوية">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="صيدلية الديوان">
+<meta property="og:title" content="صيدلية الديوان">
+<meta property="og:description" content="متابعة توفر الأدوية">
+<meta property="og:image" content="https://basracliniciansapps.github.io/Al-Diwan-Pharmacy/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:locale" content="ar_AR">
 <script>document.documentElement.setAttribute("data-theme","light");</script>
 <link rel="icon" type="image/jpeg" href="icon.jpg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -91,6 +101,10 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2
 .search svg { font-size: 1.2rem; color: var(--sub); }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 500 1rem 'Tajawal', sans-serif; color: var(--text); height: 100%; }
 .search input::placeholder { color: var(--sub); }
+.search input { text-overflow: ellipsis; }
+.search input::-webkit-search-cancel-button, .search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+body.unav #reqBtn { display: none; }
+body.unav .srow, body.unav #favBtn, body.unav #ntBtn { opacity: .45; pointer-events: none; }
 .search button { border: 0; background: var(--surface-2); color: var(--sub); width: 28px; height: 28px; border-radius: 50%; display: none; place-items: center; cursor: pointer; }
 .search.has button { display: grid; }
 
@@ -419,15 +433,23 @@ html.lk, html.lk body { overflow: hidden; overscroll-behavior: none; }
 .bk b { display: block; font-size: .88rem; } .bk small { display: block; font-size: .7rem; color: var(--sub); font-weight: 600; margin-top: 2px; line-height: 1.5; }
 .bk:active { transform: scale(.98); }
 </style>
+<style>
+[hidden] { display: none !important; }
+.brand small span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hbtn.spin svg { animation: pgSpin .8s linear infinite; }
+.fab.sm { bottom: calc(var(--fh) + 14px); }
+.foot-r { min-width: 0; } .foot-r span { overflow: hidden; text-overflow: ellipsis; }
+.foot-r.off i { background: var(--noph); box-shadow: 0 0 0 3px color-mix(in srgb, var(--noph) 25%, transparent); }
+</style>
 </head>
 <body>
 <header class="top" id="top"><div class="top-in">
     <div class="top-row">
         <img src="icon.jpg" alt="">
-        <div class="brand"><b>صيدلية الديوان</b><small><svg viewBox="0 0 24 24"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg>دليل توفر الأدوية للأطباء</small></div>
+        <div class="brand"><b>صيدلية الديوان</b><small><svg viewBox="0 0 24 24"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg><span id="brSub" dir="auto">دليل توفر الأدوية للأطباء</span></small></div>
         <button type="button" class="hbtn" id="ntBtn" aria-label="الإشعارات" title="الإشعارات"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><i id="ntN"></i></button>
         <button type="button" class="hbtn" id="favBtn" aria-label="المفضلة" title="المفضلة"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg><i id="favN"></i></button>
-        
+        <button type="button" class="hbtn" id="rfBtn" aria-label="تحديث المواد" title="تحديث المواد" hidden><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg></button>
     </div>
     <div class="srow"><label class="search" id="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="ابحث باسم الدواء أو المادة الفعالة">
@@ -442,14 +464,15 @@ html.lk, html.lk body { overflow: hidden; overscroll-behavior: none; }
 
 <footer class="foot" id="foot"><div class="foot-in">
     <div class="foot-l"><button type="button" class="clr" id="clr" aria-label="عرض الكل">✕</button><b id="hl">كل المواد</b><em id="hc"></em></div>
-    <div class="foot-r"><i></i><span id="updT">جارٍ التحديث…</span></div>
+    <div class="foot-r" id="footR"><i></i><span id="updT">جارٍ التحديث…</span></div>
 </div></footer>
 <button type="button" class="fab sm" id="reqBtn" aria-label="طلب مادة" title="طلب مادة"><svg viewBox="0 0 24 24"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span class="pl"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button>
-<button type="button" class="fab" id="rxBtn" aria-label="وصفة إلكترونية" title="وصفة إلكترونية"><span class="rxm">R<sub>x</sub></span></button>
+<button type="button" class="fab" id="rxBtn" aria-label="وصفة إلكترونية" title="وصفة إلكترونية" hidden><span class="rxm">R<sub>x</sub></span></button>
 <div class="bg" id="bg"><div class="sheet" id="sheet"></div></div>
 
 <script>if (typeof escapeHtml === 'undefined') { var escapeHtml = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }; }</script>
 <script src="prog.js"></script>
+<script src="fuzzy.js"></script>
 <script src="rxprint.js"></script>
 <script src="taxfilter.js"></script>
 <script>
@@ -457,7 +480,31 @@ const firebaseConfig = {
   apiKey: "AIzaSyDimxdd2vaKdOFw-IDYfWaivslosGMFVh4", authDomain: "al-d1-pharmacy.firebaseapp.com", projectId: "al-d1-pharmacy",
   storageBucket: "al-d1-pharmacy.firebasestorage.app", messagingSenderId: "670194103463", appId: "1:670194103463:web:ab22898112c5a5b9a69782"
 };
-const LS = 'diwanDocPublic';
+// ---------- رمز الصفحة (صفحات الأطباء المتعددة) ----------
+// الرمز من #d=<tok> أو ?d= ويُخزَّن ويُستعاد؛ بلا رمز وبلا مخزَّن يعمل المسار القديم (pharmacy/doctor) كما كان.
+const TOKRE = /^[a-hj-km-np-z2-9]{12}$/;          // الأبجدية الفعلية 31 حرفاً بلا i وl وo و0 و1
+const TOKOLD = /^[A-Za-z0-9]{8,40}$/;               // توافق مع أي رمز مخزَّن بصيغة أقدم (يُقبل من التخزين فقط، لا من الرابط)
+let BADTOK = false;
+const TOK = (() => {
+    let t = '', fromUrl = false;
+    try {
+        const m = /(?:^|[&#?])d=([^&#]*)/.exec(location.hash.replace(/^#/, '')) || /(?:^|[?&])d=([^&#]*)/.exec(location.search);
+        if (m) { fromUrl = true; t = decodeURIComponent(m[1]).trim(); }
+    } catch (e) { t = ''; fromUrl = /[#?&]d=/.test(location.hash + location.search); }
+    // d= موجود في الرابط وفشل التحقق: «غير متاحة» ولا نزول إلى المسار القديم ولا نلمس الرمز المخزَّن
+    if (fromUrl) { if (TOKRE.test(t)) return t; BADTOK = true; return '_'; }
+    try { t = localStorage.getItem('diwanDocTok') || ''; } catch (e) { t = ''; }
+    return TOKRE.test(t) || TOKOLD.test(t) ? t : '';
+})();
+const NEWP = !!TOK;
+// الرمز لا يُخزَّن إلا بعد أن يعيد get وثيقة موجودة (انظر loadDoc)
+const tokSave = () => { if (!BADTOK) { try { localStorage.setItem('diwanDocTok', TOK); } catch (e) { /* تجاهل */ } } };
+const tokDrop = () => { try { if (localStorage.getItem('diwanDocTok') === TOK) localStorage.removeItem('diwanDocTok'); } catch (e) { /* تجاهل */ } };
+const safeId = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+// مفاتيح الصفحة تتبع الرمز؛ هوية الطبيب (الاسم، العيادة، المعرّف، الوصفات) تبقى مشتركة
+const SCOPED = new Set(['diwanDocPublic', 'diwanDocFav', 'diwanDocSent', 'diwanWatch', 'diwanAvail', 'diwanAlGot', 'diwanStat', 'diwanMissDay', 'diwanDocOff']);
+const sk = k => NEWP && SCOPED.has(k) ? k + ':' + TOK : k;
+const LS = sk('diwanDocPublic');
 const ST = {
     ok: { t: 'متوفر', lb: 'متوفر', ic: '<path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/>' },
     noph: { t: 'غير متوفر في الصيدلية', lb: 'غير متوفر في الصيدلية', ic: '<path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" x2="12" y1="22" y2="12"/><path d="m17 13 5 5m-5 0 5-5"/>' },
@@ -480,14 +527,16 @@ const IC = {
     cart: '<path d="M16 16h6"/><path d="M19 13v6"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" x2="12" y1="22" y2="12"/>',
     check: '<path d="M20 6 9 17l-5-5"/>'
 };
-const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* تجاهل */ } };
+const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(sk(k))); return v == null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(sk(k), JSON.stringify(v)); } catch (e) { /* تجاهل */ } };
+// أول فتح بالرمز: ننقل المفضلة والمراقبة من المسار القديم مرة واحدة (لا نلمس المفاتيح القديمة)
+if (NEWP && !BADTOK) { try { const mk = 'diwanDocMig:' + TOK; if (!localStorage.getItem(mk)) { localStorage.setItem(mk, '1'); ['diwanDocFav', 'diwanWatch'].forEach(k => { const old = localStorage.getItem(k); if (old && localStorage.getItem(sk(k)) == null) localStorage.setItem(sk(k), old); }); } } catch (e) { /* تجاهل */ } }
 let FAV = new Set(lsGet('diwanDocFav', [])), SENT = lsGet('diwanDocSent', {});
 
 function eff(it, cfg) {
     if (it.s === 'back' && Date.now() - (it.t || 0) <= (cfg.days || 7) * 864e5) return 'back';
     if (it.s === 'nosup') return 'nosup';
-    if (cfg.auto && it.k != null) return it.k ? 'ok' : 'noph';
+    if (cfg.auto === true && it.k != null) return it.k ? 'ok' : 'noph';   // k يحدد المتوفر فقط عند cfg.auto === true؛ غياب الحقل = false فتُعتمد الحالة اليدوية s
     return it.s === 'noph' ? 'noph' : 'ok';
 }
 const ingKey = a => norm(a).replace(/[^a-z؀-ۿ]+/g, '');
@@ -499,48 +548,34 @@ const SEL = { d: new Set(), c: new Set() }; let TFC = null;
 const PILL = '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>';
 function imgFail(e) { const p = e.parentNode; if (p.classList.contains('dimg')) p.classList.add('no'); p.innerHTML = svg(PILL); }
 const thumb = m => `<div class="th">${m.im ? `<img src="${esc(m.im)}" alt="" loading="lazy" decoding="async" onerror="imgFail(this)">` : svg(PILL)}</div>`;
+// السعر والعدد يُرسمان فقط إن وُجد الحقل في العنصر (p / q)؛ في المسار القديم يبقى احترام cfg
+const priceOn = m => !!m.p && (NEWP || ((doc && doc.cfg) || {}).prices !== false);
 function model() {
     if (!doc) return [];
     const cfg = doc.cfg || {}, out = [], now = Date.now();
     Object.keys(doc.items || {}).forEach(id => {
         const it = doc.items[id]; if (!it || !it.n) return;
-        out.push({ id, n: it.n, a: it.a || '', ik: ingKey(it.a || ''), p: it.p || 0, st: eff(it, cfg), t: it.t || 0, hay: norm(it.n + ' ' + (it.a || '')),
-            dk: (it.d || []).map(i => 'd' + i), ck: (it.c || []).map(i => 'c' + i), im: imgUrl(it.i), br: it.b || '', fm: it.f || '', nt: it.nt || '', q: (cfg.qty && it.q != null) ? it.q : null, isNew: it.ad && now - it.ad < WEEK, pc: it.pt && it.pp && now - it.pt < WEEK && it.pp !== it.p });
+        const hasP = it.p != null && Number(it.p) > 0;
+        out.push({ id, n: it.n, a: it.a || '', ik: ingKey(it.a || ''), p: hasP ? Number(it.p) : 0, st: eff(it, cfg), t: it.t || 0,
+            dk: (it.d || []).map(i => 'd' + i), ck: (it.c || []).map(i => 'c' + i), im: imgUrl(it.i), br: it.b || '', fm: it.f || '', nt: it.nt || '', q: ((NEWP || cfg.qty) && typeof it.q === 'number' && it.q > 0) ? it.q : null, isNew: it.ad && now - it.ad < WEEK, pc: hasP && it.pt && it.pp && now - it.pt < WEEK && it.pp !== it.p });
     });
     out.sort((a, b) => ORDER.indexOf(a.st) - ORDER.indexOf(b.st) || a.n.localeCompare(b.n, 'en'));
     return out;
+}
+// النموذج وفهرس البحث يُبنيان مرة لكل نسخة وثيقة (لا عند كل حرف)
+let docRev = 0, MC = { rev: -1, at: 0, all: [], map: new Map(), fz: null };
+function modelCached() {
+    if (MC.rev === docRev && Date.now() - MC.at < 300000) return MC;
+    const all = model();
+    MC = { rev: docRev, at: Date.now(), all, map: new Map(all.map(m => [m.id, m])), fz: Fuzzy.build(all, m => m.n + ' ' + m.a + ' ' + m.br) };
+    return MC;
 }
 function altsOf(m) {
     if (!m.ik) return [];
     return ALL.filter(x => x.id !== m.id && x.ik === m.ik && (x.st === 'ok' || x.st === 'back')).slice(0, 8);
 }
 
-// ---------- بحث متسامح مع الأخطاء الإملائية ----------
-const fold = s => norm(s).replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/c/g, 'k').replace(/y/g, 'i').replace(/z/g, 's').replace(/(.)\1+/g, '$1').replace(/[ءأإآؤئ]/g, 'ا');
-function osa(a, b, max) {
-    const n = a.length, m = b.length; if (Math.abs(n - m) > max) return max + 1;
-    let p2 = null, p1 = Array.from({ length: m + 1 }, (_, j) => j);
-    for (let i = 1; i <= n; i++) {
-        const c = [i];
-        for (let j = 1; j <= m; j++) { let v = Math.min(p1[j] + 1, c[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1); c[j] = v; }
-        p2 = p1; p1 = c;
-    }
-    return p1[m];
-}
-function fuzzyScore(m, tokens) {
-    if (!m.fw) m.fw = fold(m.n + ' ' + m.a).split(/[^a-z0-9؀-ۿ]+/).filter(Boolean);
-    let tot = 0;
-    for (const t of tokens) {
-        const tol = t.length <= 3 ? 0 : t.length <= 5 ? 1 : 2; let best = 9;
-        for (const w of m.fw) { if (w.includes(t)) { best = 0; break; } const d = Math.min(osa(t, w, tol), osa(t, w.slice(0, t.length + 1), tol)); if (d < best) best = d; }
-        if (best > tol) return -1; tot += best;
-    }
-    return tot;
-}
-function fuzzyRows(list, q) {
-    const tokens = fold(q).split(/[^a-z0-9؀-ۿ]+/).filter(Boolean); if (!tokens.length || fold(q).length < 3) return [];
-    return list.map(m => [m, fuzzyScore(m, tokens)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]).map(x => x[0]);
-}
+// البحث المتسامح من fuzzy.js المشترك (Fuzzy.build / Fuzzy.search)
 function ago(t) { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'عاد اليوم' : d === 1 ? 'عاد أمس' : 'عاد قبل ' + d + ' أيام'; }
 function renderRail(all) {
     const c = {}; ORDER.forEach(k => c[k] = 0); all.forEach(m => { c[m.st]++; if (m.st === 'nosup') c.noph++; });   // غير متوفر في المذخر يعني غير متوفر في الصيدلية أيضاً
@@ -549,10 +584,10 @@ function renderRail(all) {
 function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2200); }
 function reqBtn(m, big) {
     const key = 'dn_' + m.id, done = SENT[key] && Date.now() - SENT[key] < WEEK, off = m.st === 'nosup';
-    return `<button type="button" class="need ${done ? 'done' : ''}" ${off ? 'disabled' : ''} data-need="${m.id}">${svg(IC.hand)}${off ? 'غير متوفر لدى المذخر' : done ? 'سُجِّل طلبك' : 'أحتاج هذه المادة'}</button>`;
+    return `<button type="button" class="need ${done ? 'done' : ''}" ${off ? 'disabled' : ''} data-need="${esc(m.id)}">${svg(IC.hand)}${off ? 'غير متوفر لدى المذخر' : done ? 'سُجِّل طلبك' : 'أحتاج هذه المادة'}</button>`;
 }
 let WATCH = lsGet('diwanWatch', {}), AV = lsGet('diwanAvail', []);
-const watchBtn = m => { const on = !!WATCH[m.id]; return `<button type="button" class="ib wt ${on ? 'on' : ''}" data-watch="${m.id}" aria-label="${on ? 'إلغاء التنبيه عند التوفر' : 'نبّهني عند التوفر'}" title="${on ? 'سيصلك تنبيه عند توفره، اضغط للإلغاء' : 'نبّهني عند التوفر'}">${svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>')}</button>`; };
+const watchBtn = m => { const on = !!WATCH[m.id]; return `<button type="button" class="ib wt ${on ? 'on' : ''}" data-watch="${esc(m.id)}" aria-label="${on ? 'إلغاء التنبيه عند التوفر' : 'نبّهني عند التوفر'}" title="${on ? 'سيصلك تنبيه عند توفره، اضغط للإلغاء' : 'نبّهني عند التوفر'}">${svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>')}</button>`; };
 const AVT = { ok: 'متوفرة الآن', back: 'عادت بعد انقطاع', noph: 'غير متوفرة حالياً في الصيدلية', nosup: 'غير متوفرة في المذخر' };
 let GOT = lsGet('diwanAlGot', {});
 // تنبيهات الصيدلي بحالة المادة: كل جهاز يلتقط التنبيه مرة واحدة ويحفظ ذلك محلياً (لا يتأثر بقية الأطباء)
@@ -574,16 +609,16 @@ function checkWatch() {
 }
 function qtyBtn(m) {
     const key = 'dn_' + m.id, done = SENT[key] && Date.now() - SENT[key] < WEEK, off = m.st === 'nosup';
-    return `<button type="button" class="ib rq ${off ? 'off' : ''} ${done ? 'sent' : ''}" ${off ? 'disabled' : ''} data-qty="${m.id}" aria-label="${off ? 'غير متوفر لدى المذخر' : 'طلب توفير'}" title="${off ? 'غير متوفر لدى المذخر' : done ? 'سُجِّل طلبك' : 'طلب توفير'}">${svg(done ? IC.check : IC.cart)}</button>`;
+    return `<button type="button" class="ib rq ${off ? 'off' : ''} ${done ? 'sent' : ''}" ${off ? 'disabled' : ''} data-qty="${esc(m.id)}" aria-label="${off ? 'غير متوفر لدى المذخر' : 'طلب توفير'}" title="${off ? 'غير متوفر لدى المذخر' : done ? 'سُجِّل طلبك' : 'طلب توفير'}">${svg(done ? IC.check : IC.cart)}</button>`;
 }
 const chipTxt = m => m.q != null && m.st === 'ok' ? 'العدد: ' + num(m.q) : ST[m.st].t + (m.q != null && m.st === 'back' ? ' · ' + num(m.q) : '');
 const fmPill = m => m.fm ? `<span class="fmb" dir="auto">${esc(m.fm)}</span>` : '';
 function cardHtml(m, cfg) {
     const unav = m.st === 'noph' || m.st === 'nosup', na = unav ? altsOf(m).length : 0;
-    return `<article class="card s-${m.st} ${m.fm ? 'hasfm' : ''}" data-open="${m.id}" role="button" tabindex="0">
+    return `<article class="card s-${m.st} ${m.fm ? 'hasfm' : ''}" data-open="${esc(m.id)}" role="button" tabindex="0">
         ${m.fm ? `<span class="rib sm" dir="auto">${esc(m.fm)}</span>` : ''}${thumb(m)}
         <div class="cb"><b class="cn" dir="ltr"><bdi>${esc(m.n)}</bdi>${m.isNew ? '<span class="tag">جديد</span>' : ''}${m.pc ? '<span class="tag">تغيّر السعر</span>' : ''}</b>
-        <div class="cm"><span class="cbr" dir="ltr">${esc(m.br || '')}</span>${cfg.prices !== false && m.p ? `<span class="cpr">${num(m.p)} <small>د.ع</small></span>` : ''}</div>
+        <div class="cm"><span class="cbr" dir="ltr">${esc(m.br || '')}</span>${priceOn(m) ? `<span class="cpr">${num(m.p)} <small>د.ع</small></span>` : ''}</div>
         ${m.a ? `<small class="ca" dir="ltr">${esc(m.a)}</small>` : ''}
         <div class="acts"><span class="chip"><i></i>${chipTxt(m)}${m.st === 'back' && m.t ? ` <em>· ${ago(m.t)}</em>` : ''}</span>
             ${na ? `<span class="alc">${svg(IC.swap)} ${na === 1 ? 'بديل' : na === 2 ? 'بديلان' : num(na) + (na > 10 ? ' بديلاً' : ' بدائل')}</span>` : ''}${unav ? qtyBtn(m) : ''}</div></div>
@@ -595,17 +630,17 @@ const foldBox = (k, lab, n, body) => `<details class="fold" data-fold="${k}" ${F
 function detailHtml(m) {
     const cfg = (doc && doc.cfg) || {}, i = VIEW.findIndex(x => x.id === m.id), unav = m.st === 'noph' || m.st === 'nosup';
     const alts = unav ? altsOf(m) : [], same = m.br ? ALL.filter(x => x.id !== m.id && x.br === m.br && !alts.includes(x)).slice(0, 30) : [];
-    const row = (x, dot) => `<div class="alt lnk s-${x.st}" data-open="${x.id}"><span class="l">${dot ? '<i class="dt"></i>' : ''}<span dir="rtl"><bdi>${esc(x.n)}</bdi></span></span>${cfg.prices !== false && x.p ? `<b>${num(x.p)} د.ع</b>` : ''}</div>`;
+    const row = (x, dot) => `<div class="alt lnk s-${x.st}" data-open="${esc(x.id)}"><span class="l">${dot ? '<i class="dt"></i>' : ''}<span dir="rtl"><bdi>${esc(x.n)}</bdi></span></span>${priceOn(x) ? `<b>${num(x.p)} د.ع</b>` : ''}</div>`;
     return `<div class="dh"><button type="button" class="nv" data-nav="1" aria-label="التالي" ${i >= 0 && i < VIEW.length - 1 ? '' : 'disabled'}>${svg('<path d="m9 18 6-6-6-6"/>')}</button><span>${i >= 0 ? num(i + 1) + ' من ' + num(VIEW.length) : ''}</span><button type="button" class="nv" data-nav="-1" aria-label="السابق" ${i > 0 ? '' : 'disabled'}>${svg('<path d="m15 18-6-6 6-6"/>')}</button></div>
     <div class="dimg ${m.im ? '' : 'no'}" ${m.im ? `data-zoom="${esc(m.im)}"` : ''}>${m.im ? `<img src="${esc(m.im)}" alt="" onerror="imgFail(this)">` : svg(PILL)}</div>
     <div class="icard s-${m.st} ${m.fm ? 'hasfm' : ''}">${m.fm ? `<span class="rib" dir="auto">${esc(m.fm)}</span>` : ''}<h3 class="dn" dir="ltr"><bdi>${esc(m.n)}</bdi>${m.isNew ? '<span class="tag">جديد</span>' : ''}${m.pc ? '<span class="tag">تغيّر السعر</span>' : ''}</h3>
     ${m.br ? `<div class="dbr" dir="ltr">${svg('<path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/>')}<bdi>${esc(m.br)}</bdi></div>` : ''}
     ${m.a ? `<div class="dai2"><span dir="ltr">${esc(m.a)}</span></div>` : ''}
-    <div class="dpr s-${m.st}">${cfg.prices !== false && m.p ? `<span class="pv">${num(m.p)}<small>د.ع</small></span>` : '<span></span>'}<span class="chip"><i></i>${chipTxt(m)}${m.st === 'back' && m.t ? ` <em>· ${ago(m.t)}</em>` : ''}</span></div>
+    <div class="dpr s-${m.st}">${priceOn(m) ? `<span class="pv">${num(m.p)}<small>د.ع</small></span>` : '<span></span>'}<span class="chip"><i></i>${chipTxt(m)}${m.st === 'back' && m.t ? ` <em>· ${ago(m.t)}</em>` : ''}</span></div>
     ${m.nt ? `<div class="nt">${svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>')}<span>${esc(m.nt)}</span></div>` : ''}</div>
     ${unav ? (alts.length ? foldBox('alt', svg(IC.swap) + 'بدائل متوفرة بنفس المادة الفعالة', alts.length, alts.map(a => row(a, false)).join('')) : `<div class="noalt">لا توجد بدائل متوفرة بنفس المادة الفعالة حالياً.</div>`) : ''}
     ${same.length ? foldBox('br', svg(IC.plus) + '<span style="white-space:nowrap">مواد أخرى من</span><bdi dir="ltr">' + esc(m.br) + '</bdi>', same.length, same.map(a => row(a, true)).join('')) : ''}
-    <div class="dact s-${m.st}"><button type="button" class="ib ${FAV.has(m.id) ? 'on' : ''}" data-fav="${m.id}" aria-label="المفضلة">${svg(IC.star)}</button><button type="button" class="ib" data-share="${m.id}" aria-label="مشاركة">${svg(IC.share)}</button>${unav ? qtyBtn(m) + watchBtn(m) : ''}</div>`;
+    <div class="dact s-${m.st}"><button type="button" class="ib ${FAV.has(m.id) ? 'on' : ''}" data-fav="${esc(m.id)}" aria-label="المفضلة">${svg(IC.star)}</button><button type="button" class="ib" data-share="${esc(m.id)}" aria-label="مشاركة">${svg(IC.share)}</button>${unav ? qtyBtn(m) + watchBtn(m) : ''}</div>`;
 }
 $('sheet').addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.fold) { if (d.open) FOLD.add(d.dataset.fold); else FOLD.delete(d.dataset.fold); } }, true);
 function openDetail(id, keepScroll) {
@@ -616,14 +651,15 @@ function openDetail(id, keepScroll) {
     sh.scrollTop = keepScroll ? top : 0;
 }
 function render(anim) {
-    const all = model(), cfg = (doc && doc.cfg) || {};
+    const mc = modelCached(), all = mc.all, cfg = (doc && doc.cfg) || {};
     ALL = all;
     { let ch = false; all.forEach(m => { const k = 'dn_' + m.id; if ((m.st === 'ok' || m.st === 'back') && SENT[k]) { delete SENT[k]; ch = true; } }); if (ch) lsSet('diwanDocSent', SENT); }   // توفرت المادة: يُفتح الطلب من جديد إن نفدت لاحقاً
     renderRail(all);
-    const nq = norm(q.trim());
-    let rows = all.filter(m => (!tab || m.st === tab || (tab === 'noph' && m.st === 'nosup')) && (!favOnly || FAV.has(m.id)) && tfMatch(SEL, m.dk, m.ck) && (!nq || m.hay.includes(nq)));
-    let guess = false;
-    if (nq && !rows.length) { const base = all.filter(m => (!tab || m.st === tab || (tab === 'noph' && m.st === 'nosup')) && (!favOnly || FAV.has(m.id)) && tfMatch(SEL, m.dk, m.ck)); rows = fuzzyRows(base, q.trim()); guess = rows.length > 0; }
+    const nq = Fuzzy.norm(q);
+    const pass = m => (!tab || m.st === tab || (tab === 'noph' && m.st === 'nosup')) && (!favOnly || FAV.has(m.id)) && tfMatch(SEL, m.dk, m.ck);
+    let rows, guess = false;
+    if (!nq) rows = all.filter(pass);
+    else { const r = Fuzzy.search(mc.fz, q, { accept: pass, limit: 8 }); rows = r.items; guess = r.mode === 'near' && rows.length > 0; }   // البحث على كل المواد ثم التصفية؛ «هل تقصد» حين لا يوجد تطابق نصي
     lastRows = rows.length; VIEW = rows;
     $('hl').textContent = (favOnly ? 'المفضلة · ' : '') + (tab ? ST[tab].t : 'كل المواد');
     $('hc').textContent = num(rows.length);
@@ -633,6 +669,8 @@ function render(anim) {
     $('favN').textContent = FAV.size ? num(FAV.size) : '';
     const box = $('list');
     if (!doc) return;
+    if (UNAV) { box.innerHTML = `<div class="empty">${svg('<circle cx="12" cy="12" r="10"/><path d="M4.9 4.9l14.2 14.2"/>')}<b>هذه الصفحة غير متاحة.</b> يرجى التواصل مع الصيدلية.</div>`; return; }
+    if (LOADERR && !all.length) { box.innerHTML = `<div class="empty">${svg('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>')}<b>تعذر تحميل المواد.</b> تحقق من الاتصال ثم اضغط زر التحديث.</div>`; return; }
     if (!all.length) { box.innerHTML = `<div class="empty">${svg('<circle cx="12" cy="12" r="10"/><path d="M8 15h8M9 9h.01M15 9h.01"/>')}<b>لا توجد مواد معروضة حالياً</b></div>`; return; }
     if (!rows.length) {
         box.innerHTML = `<div class="empty">${svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>')}<b>${favOnly && !nq ? 'لم تضف مواد إلى المفضلة بعد' : 'لا توجد نتائج'}</b>${favOnly && !nq ? 'اضغط على النجمة في أي مادة لحفظها هنا.' : ''}${nq ? `<br><button type="button" class="need s-ok" style="margin-top:12px" id="askQ">${svg(IC.plus)}اطلب هذه المادة من الصيدلية</button>` : ''}</div>`;
@@ -648,6 +686,7 @@ function render(anim) {
 function openSheet(html) { rxMode = ''; $('sheet').classList.remove('big'); $('bg').classList.remove('mid'); $('sheet').innerHTML = '<div class="grab"></div>' + html; $('bg').classList.add('show'); document.body.style.overflow = 'hidden'; }
 function closeSheet() { curId = null; rxMode = ''; $('sheet').classList.remove('big'); $('bg').classList.remove('mid'); $('bg').classList.remove('show'); document.body.style.overflow = ''; }
 function reqOpen(pre) {
+    if (UNAV) return;
     openSheet(`<h3>طلب مادة من الصيدلية</h3><p>اكتب اسم الدواء الذي تحتاجه، وستصل رسالتك إلى الصيدلي مباشرة.</p>
     <input id="rqN" class="fld" type="text" dir="ltr" placeholder="اسم الدواء" value="${esc(pre || '')}" autocomplete="off">
     <input id="rqT" class="fld" type="text" placeholder="ملاحظة (اختياري)" autocomplete="off" style="margin-top:8px">
@@ -659,7 +698,9 @@ function reqOpen(pre) {
 }
 // ---------- طلبات الأطباء (تصل إلى الصيدلي) ----------
 async function sendReq(kind, id, name, btn, quiet, note, qty) {
-    const key = (kind === 'n' ? 'dn_' + id : (kind === 's' ? 'ds_' : 'dq_') + encodeURIComponent(norm(name)).slice(0, 150));
+    if (UNAV) return;
+    name = String(name == null ? '' : name).slice(0, 200); note = String(note || '').slice(0, 200);
+    const key = (kind === 'n' ? 'dn_' + safeId(String(id)).slice(0, 150) : (kind === 's' ? 'ds_' : 'dq_') + safeId(norm(name)).slice(0, 150).replace(/%[0-9A-F]?$/, ''));
     if (SENT[key] && Date.now() - SENT[key] < WEEK) { if (!quiet) toast('سُجِّل طلبك مسبقاً'); return; }
     const pg = quiet ? null : Prog.start('إرسال الطلب إلى الصيدلية', { text: 'الإرسال...' });
     try {
@@ -686,32 +727,149 @@ async function cardBlob(m) {
     if (m.a) { c.fillStyle = '#64748b'; c.font = '500 28px "Tajawal", sans-serif'; c.fillText(wrapTxt(c, m.a, W - 120)[0], W / 2, y + 4); y += 50; }
     const col = { ok: '#16a34a', noph: '#d97706', nosup: '#dc2626', back: '#2563eb' }[m.st], t = ST[m.st].t;
     c.font = '800 30px "Tajawal", sans-serif'; const tw = c.measureText(t).width + 56; c.fillStyle = col + '22'; c.beginPath(); c.roundRect((W - tw) / 2, y + 14, tw, 54, 27); c.fill(); c.fillStyle = col; c.fillText(t, W / 2, y + 52);
-    if (doc.cfg.prices !== false && m.p) { c.fillStyle = '#a85d08'; c.font = '800 52px "Tajawal", sans-serif'; c.fillText(num(m.p) + ' د.ع', W / 2, y + 140); }
+    if (priceOn(m)) { c.fillStyle = '#a85d08'; c.font = '800 52px "Tajawal", sans-serif'; c.fillText(num(m.p) + ' د.ع', W / 2, y + 140); }
     c.fillStyle = '#94a3b8'; c.font = '500 24px "Tajawal", sans-serif'; c.fillText(new Date().toLocaleDateString('en-GB'), W / 2, H - 36);
     return new Promise(r => cv.toBlob(r, 'image/png'));
 }
 async function shareItem(m) {
-    const t = m.n + '\nالحالة: ' + ST[m.st].t + (doc.cfg.prices !== false && m.p ? '\nالسعر: ' + num(m.p) + ' د.ع' : '') + '\nصيدلية الديوان';
+    const t = m.n + '\nالحالة: ' + ST[m.st].t + (priceOn(m) ? '\nالسعر: ' + num(m.p) + ' د.ع' : '') + '\nصيدلية الديوان';
     try {
         const b = await cardBlob(m);
         if (b) { const f = new File([b], 'diwan-' + m.id + '.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: m.n, text: t }); return; } }
     } catch (e) { if (e && e.name === 'AbortError') return; }
-    try { if (navigator.share) { await navigator.share({ title: m.n, text: t, url: location.href }); return; } } catch (e) { return; }
-    try { await navigator.clipboard.writeText(t + '\n' + location.href); toast('تم نسخ المعلومات'); } catch (e) { toast('تعذرت المشاركة'); }
+    try { if (navigator.share) { await navigator.share({ title: m.n, text: t }); return; } } catch (e) { return; }   // نص المادة وحدها: لا رابط ولا رمز الصفحة
+    try { await navigator.clipboard.writeText(t); toast('تم نسخ المعلومات'); } catch (e) { toast('تعذرت المشاركة'); }
 }
+let UNAV = false, LOADERR = false, OFFL = false, lastOk = 0, loadP = null, titleBase = document.title;
 function stamp() {
-    if (!doc || !doc.upd) { $('updT').textContent = 'حسب آخر تحديث'; return; }
+    $('footR').classList.toggle('off', OFFL || UNAV);
+    if (UNAV) { $('updT').textContent = 'الصفحة غير متاحة'; return; }
+    if (!doc || !doc.upd) { $('updT').textContent = OFFL ? 'نسخة محفوظة' : 'حسب آخر تحديث'; return; }
     const d = new Date(doc.upd), now = new Date(), same = d.toDateString() === now.toDateString();
     const h = d.getHours(), tm = ((h % 12) || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? ' ص' : ' م');
-    $('updT').textContent = 'تحديث ' + (same ? 'اليوم ' : d.getDate() + '/' + (d.getMonth() + 1) + ' ') + tm;
+    $('updT').textContent = (OFFL ? 'نسخة محفوظة ' : 'تحديث ') + (same ? 'اليوم ' : d.getDate() + '/' + (d.getMonth() + 1) + ' ') + tm;
 }
-function setDoc(d) { doc = d || { cfg: {}, items: {} }; stamp(); render(false); try { checkWatch(); } catch (e) { /* تجاهل */ } try { checkAlerts(); } catch (e) { /* تجاهل */ } try { localStorage.setItem(LS, JSON.stringify(doc)); } catch (e) { /* تجاهل */ } }
+// اسم الطبيب في الترويسة (المسار الجديد)
+function headName() {
+    const el = $('brSub'); let nm = NEWP && doc && !UNAV ? String(doc.name || '').trim() : '';
+    if (nm && !/^(د\.?|الدكتور|دكتور)(\s|$)/.test(nm)) nm = 'د. ' + nm;
+    el.textContent = nm || 'دليل توفر الأدوية للأطباء';
+    titleBase = (nm ? nm + ' | ' : '') + 'صيدلية الديوان';
+    ntBadge();
+}
+// مواد الفهرس: الأقسام والتصنيفات في وثيقة المسار الجديد تأتي أسماء (dn / cn) فنبني منها الفهارس محلياً
+function deriveTx(d) {
+    if (!d.items) return;
+    const ids = Object.keys(d.items);
+    if (d.tx && Array.isArray(d.tx.d)) {   // الفهرس المنشور من المالك (بنية المسار القديم): نستعمله، ونكمل فهارس العناصر من الأسماء إن غابت
+        const dm = new Map(d.tx.d.map((n, i) => [n, i])), cm = new Map((d.tx.c || []).map((c, i) => [c && c.n, i]));
+        ids.forEach(id => { const it = d.items[id]; if (!it) return; if (!it.d && it.dn) it.d = it.dn.map(n => dm.get(n)).filter(i => i != null); if (!it.c && it.cn) it.c = it.cn.map(n => cm.get(n)).filter(i => i != null); });
+        return;
+    }
+    if (d.tx || !ids.some(id => d.items[id] && (d.items[id].dn || d.items[id].cn))) return;   // احتياط: اشتقاق من الأسماء
+    const dIdx = new Map(), cIdx = new Map(), tx = { d: [], c: [] };
+    ids.forEach(id => {
+        const it = d.items[id]; if (!it) return;
+        it.d = (it.dn || []).map(n => { if (!dIdx.has(n)) { dIdx.set(n, tx.d.length); tx.d.push(n); } return dIdx.get(n); });
+        it.c = (it.cn || []).map(n => { if (!cIdx.has(n)) { cIdx.set(n, tx.c.length); tx.c.push({ n, d: it.d.length ? it.d[0] : -1 }); } return cIdx.get(n); });
+    });
+    d.tx = tx;
+}
+function unavUI() {
+    document.body.classList.toggle('unav', UNAV);
+    ['q', 'fbt', 'favBtn', 'ntBtn', 'reqBtn'].forEach(id => { $(id).disabled = UNAV; });
+    if (UNAV) { tfShow(false); closeSheet(); }
+}
+function setDoc(d, save) {
+    d = d && typeof d === 'object' ? d : { cfg: {}, items: {} };
+    d.cfg = d.cfg || {}; d.items = d.items || {};
+    let raw = null; if (save) { try { raw = JSON.stringify(d); } catch (e) { /* تجاهل */ } }
+    try { deriveTx(d); } catch (e) { /* تجاهل */ }
+    doc = d; docRev++; UNAV = false; LOADERR = false; unavUI(); stamp(); headName(); render(false);
+    try { checkWatch(); } catch (e) { /* تجاهل */ } try { checkAlerts(); } catch (e) { /* تجاهل */ } try { checkFavStatus(); } catch (e) { /* تجاهل */ }
+    if (raw) { try { localStorage.setItem(LS, raw); } catch (e) { /* تجاهل */ } }
+    if (NEWP && d.items) { try { localStorage.removeItem(sk('diwanDocOff')); } catch (e) { /* تجاهل */ } }
+}
+// وثيقة غير موجودة أو موقوفة: نمسح لقطة هذا الرمز ونعرض رسالة عدم التوفر
+function showUnavailable() {
+    try { localStorage.removeItem(LS); localStorage.removeItem(sk('diwanStat')); } catch (e) { /* تجاهل */ }
+    lsSet('diwanDocOff', 1);
+    doc = { cfg: {}, items: {} }; docRev++; UNAV = true; LOADERR = false; OFFL = false; FZ_RESET(); unavUI(); stamp(); headName(); render(false);
+}
+const FZ_RESET = () => { MC = { rev: -1, at: 0, all: [], map: new Map(), fz: null }; };
+// تنبيه داخل الصفحة: مادة مفضلة نفدت أو عادت بمقارنة آخر حالة معروفة محلياً لهذا الرمز
+function checkFavStatus() {
+    if (!NEWP || UNAV || !ALL.length) return;
+    const stat = lsGet('diwanStat', {}), next = {}, ids = new Set([...FAV, ...Object.keys(WATCH)]); let ch = false;
+    const up = x => x === 'ok' || x === 'back';
+    ids.forEach(id => {
+        const m = MC.map.get(id); if (!m) return; next[id] = m.st;
+        const prev = stat[id]; if (!prev || prev === m.st || up(prev) === up(m.st)) return;
+        if (up(m.st) && WATCH[id]) return;   // تنبيه المراقبة يتولاه checkWatch
+        AV.unshift({ id, n: m.n, at: Date.now(), seen: false, s: m.st }); ch = true; toast(m.n + ': ' + (AVT[m.st] || ''));
+    });
+    lsSet('diwanStat', next);
+    if (ch) { AV = AV.slice(0, 30); lsSet('diwanAvail', AV); try { ntBadge(); } catch (e) { /* تجاهل */ } }
+}
+// ---------- جلب الوثيقة (get مرة عند الفتح + تحديث يدوي + عند العودة بعد 10 دقائق) ----------
+let lastManual = 0;
+function loadDoc(manual, click) {
+    if (!NEWP || BADTOK) return Promise.resolve();
+    if (loadP) return loadP;
+    if (click) { if (Date.now() - lastManual < 20000) { toast('تم التحديث للتو'); return Promise.resolve(); } lastManual = Date.now(); }   // حد أدنى 20 ثانية بين طلبات التحديث اليدوي
+    const pg = manual ? Prog.start('تحديث المواد', { text: 'جلب آخر نسخة...' }) : null;
+    $('rfBtn').classList.add('spin');
+    loadP = (async () => {
+        try {
+            if (typeof firebase === 'undefined') throw new Error('nofb');
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            const s = await Promise.race([firebase.firestore().collection('doctor_pages').doc(TOK).get({ source: 'server' }), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 15000))]);
+            const d = s.exists ? s.data() : null;
+            lastOk = Date.now(); OFFL = false;
+            if (!d || d.off === true) { if (!d) tokDrop(); showUnavailable(); if (pg) pg.close(); }   // صفحة محذوفة: لا يبقى الرمز المخزَّن فيحجب المسار القديم
+            else {
+                tokSave();   // الرمز يُخزَّن فقط بعد أن يعيد get وثيقة موجودة
+                if (doc && !UNAV && doc.upd != null && doc.upd === d.upd && doc.qupd === d.qupd) { stamp(); }   // لا تغيير: نتجاوز إعادة بناء النموذج والفهرس والرسم
+                else setDoc(d, true);
+                if (pg) pg.ok('تم تحديث المواد');
+            }
+        } catch (e) {
+            if (e && e.code === 'permission-denied') { showUnavailable(); if (pg) pg.close(); return; }
+            OFFL = true; if (!doc || !(doc.items && Object.keys(doc.items).length)) { if (!UNAV) { LOADERR = true; doc = doc || { cfg: {}, items: {} }; } render(false); }
+            stamp(); if (pg) pg.fail('تعذر التحديث', 'يُعرض آخر نسخة محفوظة، تحقق من الاتصال وحاول لاحقاً.');
+        } finally { loadP = null; $('rfBtn').classList.remove('spin'); }
+    })();
+    return loadP;
+}
 
 $('rail').addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; const k = b.dataset.k; tab = tab === k ? '' : k; shown = 60; render(true); if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) { /* تجاهل */ } });
 $('clr').onclick = () => { tab = ''; favOnly = false; SEL.d.clear(); SEL.c.clear(); if (TFC) tfRefresh($('tfHost')); shown = 60; render(true); };
 let srT = null, lastRows = 1;
-$('q').addEventListener('input', e => { q = e.target.value; clearTimeout(srT); srT = setTimeout(() => { const t = q.trim(); if (norm(t).length >= 3 && lastRows === 0) sendReq('s', '', t, null, true); }, 1800); $('sbox').classList.toggle('has', !!q); shown = 60; render(false); });
-$('qx').onclick = () => { $('q').value = ''; q = ''; $('sbox').classList.remove('has'); render(false); $('q').focus(); };
+// البحث الفاشل: لا نتيجة (نصية أو تقريبية) على كل مواد الصفحة بغض النظر عن التبويب والفلاتر؛ يُرسل بعد 2000ms من التوقف عن الكتابة
+const MISS_INF = new Set();
+const dayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+async function recordMiss(t) {
+    const fk = Fuzzy.fold(t).slice(0, 60).trim(); if (fk.length < 3) return;
+    const day = dayStr(), g = lsGet('diwanMissDay', {});
+    if (g[fk] === day || MISS_INF.has(fk)) return;   // مرة لكل (رمز، كلمة، يوم)
+    MISS_INF.add(fk);
+    try {
+        const FV = firebase.firestore.FieldValue;
+        const ref = firebase.firestore().collection('doctor_pages').doc(TOK).collection('misses').doc('n_' + fk);
+        // القواعد R4 تسمح في update بـ count وlastAt وday فقط؛ الإنشاء الأول بـ set كامل
+        try { await ref.update({ count: FV.increment(1), lastAt: FV.serverTimestamp(), day }); }
+        catch (e) { if (e && e.code === 'not-found') await ref.set({ kind: 'n', name: t.trim().slice(0, 60), count: 1, lastAt: FV.serverTimestamp(), day }); else throw e; }
+        const g2 = {}; Object.keys(g).forEach(k => { if (g[k] === day) g2[k] = day; }); g2[fk] = day; lsSet('diwanMissDay', g2);
+    } catch (e) { /* بلا اتصال أو رفض: لا نسجّل الحارس فيُعاد لاحقاً */ } finally { MISS_INF.delete(fk); }
+}
+function missCheck(t) {
+    if (t !== q.trim() || UNAV || !doc || !MC.fz || !MC.all.length) return;
+    if (Fuzzy.search(MC.fz, t, { limit: 1 }).mode !== 'none') return;   // نتيجة نصية أو تقريبية (تصحيح إملائي) ← لا يُسجَّل
+    if (NEWP) recordMiss(t); else sendReq('s', '', t, null, true);
+}
+$('q').addEventListener('input', e => { q = e.target.value; clearTimeout(srT); const t = q.trim(); if (Fuzzy.norm(t).length >= 3) srT = setTimeout(() => missCheck(t), 2000); $('sbox').classList.toggle('has', !!q); shown = 60; render(false); });
+$('qx').onclick = () => { clearTimeout(srT); $('q').value = ''; q = ''; $('sbox').classList.remove('has'); render(false); $('q').focus(); };
+$('rfBtn').onclick = () => loadDoc(true, true);
 $('list').addEventListener('click', e => { const r = e.target.closest('[data-qty]'); if (r) { e.stopPropagation(); if (!r.disabled) qtyOpen(r.dataset.qty); return; } const c = e.target.closest('[data-open]'); if (c) openDetail(c.dataset.open); });
 $('list').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('[data-open]'); if (c) openDetail(c.dataset.open); } });
 $('sheet').addEventListener('click', e => {
@@ -752,7 +910,9 @@ function dnShow(v) {
 const saveDraft = () => { lsSet('diwanRxDraft', RX); if (RX.doctor) lsSet('diwanDocName', RX.doctor); };
 function ask(title, ok) { return new Promise(r => { const d = document.createElement('div'); d.className = 'qm'; d.innerHTML = `<div><b>${esc(title)}</b><div class="r"><button type="button" data-a="0">رجوع</button><button type="button" class="d" data-a="1">${esc(ok)}</button></div></div>`; d.onclick = e => { const b = e.target.closest('[data-a]'); if (b || e.target === d) { d.remove(); r(!!b && b.dataset.a === '1'); } }; document.body.appendChild(d); }); }
 const opts = (arr, v, ph) => `<option value="">${ph}</option>` + arr.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('');
+const RX_ON = false;   // الوصفات الإلكترونية معطّلة في الصفحة (الكود محفوظ للمستقبل)
 function rxOpen() {
+    if (!RX_ON) return;
     rxMode = 'form'; $('sheet').classList.add('big'); $('bg').classList.remove('mid'); rxForm();
     $('bg').classList.add('show'); document.body.style.overflow = 'hidden';
 }
@@ -866,6 +1026,7 @@ function rsRender() {
         <button type="button" class="go" data-rx="rssend">إرسال طلب الاسترجاع</button>`}`;
 }
 async function rsSend() {
+    if (!RX_ON) return;
     const nm = $('rsName').value.trim(); if (nm.replace(/^د\.?\s*/, '').length < 2) { toast('اكتب اسم الطبيب'); return; }
     const id = Array.from(crypto.getRandomValues(new Uint8Array(10))).map(b => b.toString(36).padStart(2, '0')).join(''), ph = Prog.start('إرسال طلب الاسترجاع', { text: 'الإرسال إلى الصيدلية...' });
     try { await firebase.firestore().collection('pharmacy_search_misses').doc('rs_' + id).set({ dr: 1, kind: 'rs', rid: id, doctor: nm, name: nm, count: 1, lastAt: new Date().toISOString() }); } catch (e) { ph.fail('تعذر الإرسال', 'تحقق من الاتصال وحاول مرة أخرى.'); return; }
@@ -895,10 +1056,10 @@ function rxPickOpen() {
 }
 function rxPickList(t, tid, max) {
     tid = tid || 'pkL'; if (tid === 'adl' && !t.trim()) { $('adl').innerHTML = ''; return; }
-    const n = norm(t.trim()); let rows = ALL.filter(m => !n || m.hay.includes(n)), g = false;
-    if (n && !rows.length) { rows = fuzzyRows(ALL, t.trim()); g = rows.length > 0; } rows = rows.slice(0, max || 40);
+    const n = Fuzzy.norm(t); let rows = ALL, g = false;
+    if (n) { const r = Fuzzy.search(modelCached().fz, t, { limit: 8 }); rows = r.items; g = r.mode === 'near' && rows.length > 0; } rows = rows.slice(0, max || 40);
     const tt = t.trim(), addx = tt.length > 1 ? `<div class="row ax" data-addx="1"><span dir="auto">إضافة «<bdi>${esc(tt)}</bdi>» كدواء غير موجود في الصيدلية</span>${svg(IC.plus)}</div>` : '';
-    $(tid).innerHTML = addx + (g ? '<div class="guess">هل تقصد:</div>' : '') + rows.map(m => `<div class="row s-${m.st}" data-add="${m.id}"><span dir="rtl"><bdi>${esc(m.n)}</bdi>${m.a ? `<small style="display:block;color:var(--sub);font-weight:500">${esc(m.a)}</small>` : ''}</span><i title="${ST[m.st].t}"></i></div>`).join('') || (addx ? '' : '<div class="noalt">اكتب اسم الدواء للبحث.</div>');
+    $(tid).innerHTML = addx + (g ? '<div class="guess">هل تقصد:</div>' : '') + rows.map(m => `<div class="row s-${m.st}" data-add="${esc(m.id)}"><span dir="rtl"><bdi>${esc(m.n)}</bdi>${m.a ? `<small style="display:block;color:var(--sub);font-weight:500">${esc(m.a)}</small>` : ''}</span><i title="${ST[m.st].t}"></i></div>`).join('') || (addx ? '' : '<div class="noalt">اكتب اسم الدواء للبحث.</div>');
 }
 function rxValid(forSave) {
     let ok = true; const sh = $('sheet');
@@ -913,6 +1074,7 @@ function rxValid(forSave) {
 }
 const rxRec = () => ({ num: RX.num, doctor: docName(), patient: RX.patient.trim(), phone: (RX.phone || '').trim(), clinic: { s: (CL.s || '').trim(), a: (CL.a || '').trim(), p: (CL.p || '').trim() }, dx: (RX.dx || '').trim(), note: RX.note.trim(), at: Date.now(), items: RX.items.map(i => ({ p: i.p || '', n: i.n.trim(), ext: !!i.ext, dose: (i.dose || '').trim(), freq: i.freq || '', dur: i.dur || '', ins: (i.ins || '').trim() })) });
 function rxPush(r, mode) {
+    if (!RX_ON) return Promise.reject(new Error('rx-off'));
     const o = { dr: 1, kind: 'r', rid: r.rid, did: getDid(), num: r.num, doctor: r.doctor, patient: r.patient, phone: r.phone || '', clinic: r.clinic || null, dx: r.dx || '', note: r.note || '', items: r.items, count: 1, name: r.patient, lastAt: new Date(r.at).toISOString() };
     if (mode === 'send') Object.assign(o, { st: 'new', ps: { msgs: [] }, silent: false });        // تصل كتنبيه عند الصيدلية
     else if (!r.sent) Object.assign(o, { st: 'new', ps: { msgs: [] }, silent: true });           // حفظ في سجل الطبيب فقط بلا تنبيه
@@ -920,6 +1082,7 @@ function rxPush(r, mode) {
     return Promise.race([w, new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 9000))]);
 }
 function rxRetry() {
+    if (!RX_ON) return;
     MY.filter(r => r.pend).forEach(r => { const pm = r.pm || 'send'; rxPush(r, pm).then(() => { delete r.pend; delete r.pm; if (pm === 'send') r.sent = true; lsSet('diwanRx', MY); try { ntWatch(); if (rxMode === 'hist') histList(); } catch (e) { /* تجاهل */ } }).catch(() => { }); });
 }
 async function rxSubmit(mode) {
@@ -984,9 +1147,10 @@ $('sheet').addEventListener('touchend', () => {
 $('bg').addEventListener('touchmove', e => { const s = e.target.closest('.sheet'); if (!s || s.scrollHeight <= s.clientHeight + 1) e.preventDefault(); }, { passive: false });
 try { new MutationObserver(() => { document.documentElement.classList.toggle('lk', $('bg').classList.contains('show')); }).observe($('bg'), { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* تجاهل */ }
 // ---------- إشعارات الطبيب ----------
-function ntUnread() { let n = AV.filter(a => !a.seen).length; Object.keys(NT).forEach(rid => { const d = NT[rid]; if (d && d.msgs) n += d.msgs.filter(m => m.at > (SEEN[rid] || 0)).length; }); return n; }
-function ntBadge() { const n = ntUnread(); $('ntN').textContent = n ? num(n) : ''; }
+function ntUnread() { let n = AV.filter(a => !a.seen).length; if (!RX_ON) return n; Object.keys(NT).forEach(rid => { const d = NT[rid]; if (d && d.msgs) n += d.msgs.filter(m => m.at > (SEEN[rid] || 0)).length; }); return n; }
+function ntBadge() { const n = ntUnread(); $('ntN').textContent = n ? num(n) : ''; try { document.title = (n ? '(' + num(n) + ') ' : '') + titleBase; } catch (e) { /* تجاهل */ } }
 function ntWatch() {
+    if (!RX_ON) return;
     MY.slice(0, 15).forEach(r => {
         if (NTU[r.rid]) return;
         try { NTU[r.rid] = firebase.firestore().collection('pharmacy').doc('rx_' + r.rid).onSnapshot(s => { NT[r.rid] = s.exists ? s.data() : null; ntBadge(); if (rxMode === 'nt') ntRender(); }, () => { }); } catch (e) { /* تجاهل */ }
@@ -996,14 +1160,14 @@ const hm = t => { const d = new Date(t), h = d.getHours(); return d.getDate() + 
 function ntRender() {
     const sh = $('sheet'), top = sh.scrollTop;
     const avh = AV.length ? `<div class="nrx"><div class="hd2"><b>تنبيهات المواد</b></div>${AV.map((a, i) => `<div class="it av t-${['ok','back','noph','nosup'].includes(a.s) ? a.s : 'ok'}" style="align-items:center"><span dir="auto"><bdi>${esc(a.n)}</bdi><small style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="st">${esc(AVT[a.s] || 'أصبحت متوفرة')}</span><span>${hm(a.at)}</span></small></span><span style="display:flex;gap:6px"><button type="button" class="addb" style="height:36px;padding:0 12px;border-style:solid" data-open="${esc(a.id)}">عرض</button><button type="button" class="addb ex" style="height:36px;padding:0 12px;border-style:solid" data-avx="${i}">إزالة</button></span></div>`).join('')}</div>` : '';
-    const html = avh + MY.map(r => {
+    const html = avh + (RX_ON ? MY : []).map(r => {
         const d = NT[r.rid], st = (d && d.st) || 'new', S = NSTAT[st] || NSTAT.new, ms = ((d && d.msgs) || []).slice().sort((a, b) => b.at - a.at), seen = ntSeenView[r.rid] != null ? ntSeenView[r.rid] : (SEEN[r.rid] || 0);
         return `<div class="nrx"><div class="hd2"><div><b>${esc(r.num)} · <bdi>${esc(r.patient)}</bdi></b><small>${hm(r.at)} · ${num(r.items.length)} ${r.items.length > 2 && r.items.length < 11 ? 'أدوية' : 'دواء'}</small></div><span class="st" style="--c:var(--${S[1]})">${S[0]}</span></div>
         <div style="margin-top:6px">${r.items.map((it, i) => { const x = d && d.is && d.is[i]; const t = x ? (x.s === 'no' ? '<span class="st" style="--c:var(--nosup)">غير متوفر</span>' : x.s === 'sub' ? `<span class="st" style="--c:var(--noph)">بديل: ${esc(x.sub || '')}</span>` : '<span class="st" style="--c:var(--ok)">مُجهَّز</span>') : ''; return `<div class="it"><span dir="auto"><bdi>${esc(it.n)}</bdi></span>${t}</div>`; }).join('')}</div>
         ${ms.length ? `<div class="ms">${ms.map(m => `<div class="${m.k || ''} ${m.at > seen ? 'nw' : ''}">${esc(m.t)}<small>${hm(m.at)}</small></div>`).join('')}</div>` : ''}
         <div class="addrow"><button type="button" class="addb" style="border-style:solid" data-rx="reprint" data-rid="${r.rid}">طباعة نسخة</button><button type="button" class="addb ex" style="border-style:solid" data-rx="forget" data-rid="${r.rid}">إزالة من القائمة</button></div></div>`;
     }).join('');
-    sh.innerHTML = `<div class="grab"></div><div class="rxt"><h3>الإشعارات</h3></div><p>تصلك هنا ردود الصيدلية وتنبيهات توفر الأدوية.</p>${html || '<div class="empty"><b>لا توجد تنبيهات</b></div>'}`;
+    sh.innerHTML = `<div class="grab"></div><div class="rxt"><h3>الإشعارات</h3></div><p>${RX_ON ? 'تصلك هنا ردود الصيدلية وتنبيهات توفر الأدوية.' : 'تصلك هنا تنبيهات توفر الأدوية.'}</p>${html || '<div class="empty"><b>لا توجد تنبيهات</b></div>'}`;
     sh.scrollTop = top;
     MY.forEach(r => { const d = NT[r.rid]; if (d && d.msgs && d.msgs.length) SEEN[r.rid] = Math.max(SEEN[r.rid] || 0, ...d.msgs.map(m => m.at)); }); lsSet('diwanRxSeen', SEEN); AV.forEach(a => { a.seen = true; }); lsSet('diwanAvail', AV); ntBadge();
 }
@@ -1085,6 +1249,7 @@ $('tfBg').onclick = () => tfShow(false);
 
 // ---------- طلب توفير بالعدد ----------
 function qtyOpen(id) {
+    if (UNAV) return;
     const m = ALL.find(x => x.id === id); if (!m) return;
     if (m.st === 'nosup') { toast('غير متوفر لدى المذخر حالياً'); return; }
     const key = 'dn_' + id; if (SENT[key] && Date.now() - SENT[key] < WEEK) { toast('سُجِّل طلبك مسبقاً'); return; }
@@ -1125,10 +1290,20 @@ $('bg').addEventListener('click', e => { if (e.target === $('bg')) closeSheet();
 $('favBtn').onclick = () => { favOnly = !favOnly; shown = 60; render(true); };
 
 try { const c = JSON.parse(localStorage.getItem(LS)); if (c) setDoc(c); } catch (e) { /* تجاهل */ }
-try {
-    firebase.initializeApp(firebaseConfig);
-    firebase.firestore().collection('pharmacy').doc('doctor').onSnapshot(s => { if (s.exists) setDoc(s.data()); else if (!doc) setDoc(null); }, () => { if (!doc) setDoc(null); });
-} catch (e) { if (!doc) setDoc(null); }
+if (NEWP) {
+    // المسار الجديد: رسم أولي من اللقطة المحلية ثم get واحد؛ لا onSnapshot على وثيقة الطبيب
+    $('rfBtn').hidden = BADTOK;
+    if (BADTOK) { showUnavailable(); }
+    else { if (!doc && lsGet('diwanDocOff', 0)) { showUnavailable(); }
+    loadDoc(!doc); }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !loadP && Date.now() - lastOk > 10 * 60 * 1000) loadDoc(false); });
+    addEventListener('online', () => { if (OFFL && !loadP) loadDoc(false); });
+} else {
+    try {
+        firebase.initializeApp(firebaseConfig);
+        firebase.firestore().collection('pharmacy').doc('doctor').onSnapshot(s => { if (s.exists) setDoc(s.data(), true); else if (!doc) setDoc(null); }, () => { if (!doc) setDoc(null); });
+    } catch (e) { if (!doc) setDoc(null); }
+}
 try { ntWatch(); ntBadge(); } catch (e) { /* تجاهل */ }
 setTimeout(rxRetry, 2500); addEventListener('online', rxRetry);
 function fit() { const r = document.documentElement.style; r.setProperty('--hh', $('top').offsetHeight + 'px'); r.setProperty('--fh', $('foot').offsetHeight + 'px'); }

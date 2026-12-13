@@ -521,7 +521,7 @@ function showSyncStatus(opts) {
     const u = usageGet(), cw = usageCap('w'), cr = usageCap('r');
     const bar = (label, n, cap) => { const pc = Math.min(100, Math.round(n / Math.max(1, cap) * 100)); return `<div class="ss-use"><div class="ss-ut"><span>${label}</span><b>${n} من ${cap}</b></div><div class="ss-bar"><i class="${pc >= 90 ? 'hi' : pc >= 70 ? 'mid' : ''}" style="width:${pc}%"></i></div></div>`; };
     const nearCap = u.w / Math.max(1, cw) >= .7 || u.r / Math.max(1, cr) >= .7;
-    const SRC = { pharmacy_products: 'المواد', pharmacy_stock: 'المخزون', pharmacy_cost: 'التكلفة', pharmacy_purchases: 'الواردات', pharmacy_suppliers: 'المذاخر', pharmacy_ledger: 'الدفتر', pharmacy_invoices: 'الفواتير', pharmacy_expenses: 'المصروفات', pharmacy_counts: 'الجرد', pharmacy_followups: 'المتابعات', pharmacy_moves: 'الحركات', pharmacy_log: 'السجل', pharmacy_backups: 'النسخ الاحتياطية', pharmacy_users: 'المستخدمون', pharmacy: 'الإعدادات', pharmacy_tomb: 'المحذوفات', pharmacy_search_misses: 'طلبات الأطباء' };
+    const SRC = { pharmacy_products: 'المواد', pharmacy_stock: 'المخزون', pharmacy_cost: 'التكلفة', pharmacy_purchases: 'الواردات', pharmacy_suppliers: 'المذاخر', pharmacy_ledger: 'الدفتر', pharmacy_invoices: 'الفواتير', pharmacy_expenses: 'المصروفات', pharmacy_counts: 'الجرد', pharmacy_followups: 'المتابعات', pharmacy_moves: 'الحركات', pharmacy_log: 'السجل', pharmacy_backups: 'النسخ الاحتياطية', pharmacy_users: 'المستخدمون', pharmacy: 'الإعدادات', pharmacy_tomb: 'المحذوفات', pharmacy_search_misses: 'طلبات الأطباء', doctor_pages: 'صفحات الأطباء' };
     const topBy = (t) => { const m = usageBy()[t] || {}; return Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 5).map(k => `<span>${escapeHtml(SRC[k] || k)}: <b>${fmtNum(m[k])}</b></span>`).join(' · '); };
     const byHtml = (topBy('r') || topBy('w')) ? `<div class="ss-note ss-by">${topBy('r') ? '<div>أكثر القراءات: ' + topBy('r') + '</div>' : ''}${topBy('c') ? '<div>منها قراءة كاملة بعد غياب (فتح بارد): ' + topBy('c') + '</div>' : ''}${topBy('w') ? '<div>أكثر الكتابات: ' + topBy('w') + '</div>' : ''}</div>` : '';
     const capHtml = userRole === 'owner' ? `<div class="ss-cap"><label for="ssCapR">الحد اليومي للقراءات</label><input id="ssCapR" type="number" inputmode="numeric" min="1000" step="1000" value="${cr}" onchange="usageSetCap('r', this.value)"><label for="ssCapW">الحد اليومي للكتابات</label><input id="ssCapW" type="number" inputmode="numeric" min="1000" step="500" value="${cw}" onchange="usageSetCap('w', this.value)"></div><div class="ss-note">حصة Firebase المجانية للمشروع كله 50,000 قراءة و20,000 كتابة يومياً، وهي مشتركة بين كل الأجهزة. يُفضّل أن يكون مجموع حدود الأجهزة أقل منها.</div>` : '';
@@ -3560,7 +3560,9 @@ function recordFailedSearch(q) {
     // محاولة تسجيله في السحابة (تنجح فقط إذا سمحت قواعد Firestore بذلك)
     if (isFirebaseReady && db && navigator.onLine) {
         try {
-            db.collection('pharmacy_search_misses').doc(encodeURIComponent(q).slice(0, 200)).set({
+            // معرّف آمن لقواعد R4: بادئة cs_ ثم نص مرمَّز بلا علامات اقتباس أو أقواس (يُدرج المالك المعرّف في onclick؛ معرّف فيه ' يسبب XSS مخزناً)
+            const safeId = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+            db.collection('pharmacy_search_misses').doc('cs_' + safeId(q).slice(0, 196)).set({
                 query: q,
                 count: firebase.firestore.FieldValue.increment(1),
                 lastAt: entry.last
