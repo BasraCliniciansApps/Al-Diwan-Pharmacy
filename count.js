@@ -331,7 +331,7 @@ function cnAddProduct(pid, seed) {   // seed: مادة جديدة أُنشئت �
         if (seed) rows.forEach(r => { const v = cnSysOf(r); if (v !== null) { r.cnt = String(v); r.sq = v; } });
         cnCur.rows.push(...rows); focusId = rows[0].id; cnTouch();
     }
-    const q = document.getElementById('cnQ'); if (q) q.value = ''; cnFound = [];
+    const q = document.getElementById('cnQ'); if (q) { q.value = ''; q.blur(); } cnFound = []; cnResults();   // إغلاق قائمة النتائج فوراً قبل الانتقال إلى المادة
     if (cnCur.rows.length > CN_BIG * 2) cnBusy('إضافة المادة', () => cnListRender(focusId), { heavy: true, text: 'جاري فتح القائمة...' }); else cnListRender(focusId);
 }
 function cnSearchInput() {
