@@ -6045,6 +6045,9 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-gadd { flex: 0 0 auto; width: var(--ds-btn-h-sm); height: var(--ds-btn-h-sm); display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--ds-r-pill); background: var(--ds-navy); color: var(--ds-text-on-dark); cursor: pointer; }
 .cn-dd-i span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cn-dd-i small { flex: 0 0 auto; color: var(--ds-text-mute); }
-.cn-dd-e, .cn-dd-x { flex: 0 0 auto; width: var(--ds-btn-h-sm); height: var(--ds-btn-h-sm); display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--ds-r-md); cursor: pointer; }
-.cn-dd-e { background: var(--ds-surface-alt); color: var(--ds-text); }
-.cn-dd-x { background: var(--ds-danger-soft); color: var(--ds-danger-on-soft); }
+.cn-dd-e, .cn-dd-x { flex: 0 0 auto; width: calc(var(--ds-btn-h-sm) - 8px); height: calc(var(--ds-btn-h-sm) - 8px); padding: 0; display: flex; align-items: center; justify-content: center; border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); background: var(--ds-surface); cursor: pointer; }
+.cn-dd-e { color: var(--ds-navy); }
+.cn-dd-x { color: var(--ds-danger); border-color: var(--ds-danger-line); }
+.cn-dd-e:active { background: var(--ds-surface-alt); }
+.cn-dd-x:active { background: var(--ds-danger-soft); }
+.cn-dd-e svg, .cn-dd-x svg { width: 18px; height: 18px; display: block; }
