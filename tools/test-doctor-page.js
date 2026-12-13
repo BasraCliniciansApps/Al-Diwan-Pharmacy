@@ -205,15 +205,8 @@ const cardOf = (pg, n) => pg.$$eval('.card', (c, n) => { const x = c.find(e => e
             const old = mkDoc(); delete old.name; old.cfg = { prices: false, qty: false, auto: true }; old.tx = { d: ['أ'], c: [] }; Object.values(old.items).forEach(i => { i.d = [0]; i.c = []; delete i.dn; delete i.cn; });
             const pg = await open(browser, 390, { url: URL0, docs: { 'pharmacy/doctor': old } });
             const l = await log(pg);
-            ok('قديم: onSnapshot على pharmacy/doctor ولا get على doctor_pages', l.some(x => x.op === 'onSnapshot' && x.path === 'pharmacy/doctor') && !l.some(x => x.path.startsWith('doctor_pages')));
-            ok('قديم: يعرض المواد ويحترم cfg.prices=false ولا زر تحديث', (await names(pg)).length === 7 && !(await cardOf(pg, 'Amoxicillin')).price && !(await pg.isVisible('#rfBtn')));
-            ok('قديم: مفاتيح بلا رمز', await pg.evaluate(() => localStorage.getItem('diwanDocPublic') !== null));
-            // فشل حقيقي في القديم يستعمل ds_
-            await pg.fill('#q', 'qwertyuiop'); await pg.waitForTimeout(2300);
-            const ds = (await log(pg)).filter(x => x.op === 'set' && x.path.startsWith('pharmacy_search_misses/ds_'));
-            ok('قديم: البحث الفاشل بمعرّف ds_', ds.length === 1, ds.map(x => x.path));
-            await pg.fill('#q', ''); await pg.click('.tab.t-noph'); await pg.fill('#q', 'panadol'); await pg.waitForTimeout(2300);
-            ok('قديم: نتيجة في تبويب آخر لا تُسجَّل (إصلاح الخلل)', (await log(pg)).filter(x => x.op === 'set' && x.path.startsWith('pharmacy_search_misses/ds_')).length === 1);
+            ok('الرابط العاري: لا onSnapshot ولا قراءة من pharmacy/doctor ولا doctor_pages', !l.some(x => x.op === 'onSnapshot' || x.path === 'pharmacy/doctor' || x.path.startsWith('doctor_pages')), l);
+            ok('الرابط العاري: رسالة عدم التوفر بلا مواد ولا زر تحديث', (await pg.textContent('#list')).includes('غير متاحة') && (await names(pg)).length === 0 && !(await pg.isVisible('#rfBtn')));
             await pg.__ctx.close();
         }
         // ========== ل) إصلاحات المراجعة ==========
@@ -249,7 +242,7 @@ const cardOf = (pg, n) => pg.$$eval('.card', (c, n) => { const x = c.find(e => e
             const pd = await open(browser, 390, { url: URL0, docs: { 'pharmacy/doctor': mkDoc({ name: 'قديم' }) }, pre: { diwanDocTok: TOK } });
             ok('مخزَّن لصفحة محذوفة: يُحذف الرمز فيعود المسار القديم عند الفتح التالي', await pd.evaluate(() => localStorage.getItem('diwanDocTok')) === null);
             await pd.reload({ waitUntil: 'domcontentloaded' }); await pd.waitForTimeout(500);
-            ok('بعد الحذف الرابط العاري يعرض الصفحة القديمة', (await names(pd)).length === 7, await names(pd));
+            ok('بعد الحذف الرابط العاري يعرض «غير متاحة» (الصفحة القديمة ألغيت)', (await pd.textContent('#list')).includes('غير متاحة') && (await names(pd)).length === 0);
             await pd.__ctx.close();
             const pe = await open(browser, 390, { url: URL0 + '#d=' + T3, docs: { ['doctor_pages/' + T3]: mkDoc() } });
             ok('وثيقة موجودة: الرمز يُخزَّن', await pe.evaluate(() => localStorage.getItem('diwanDocTok')) === T3);

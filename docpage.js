@@ -65,6 +65,7 @@ async function docPublish() {
     d.upd = Date.now(); d.sig = docSigOf(d);
     try { localStorage.setItem(DOC_LS, JSON.stringify(d)); } catch (e) { /* تجاهل */ }
     docPgChanged();   // pp/pt (تغيّر السعر) صارت في الذاكرة: تنشرها صفحات الأطباء بلا انتظار نشرة أخرى (بصمات فقط، بلا كتابة إضافية إن لم يتغيّر شيء)
+    return false;   // الصفحة العامة القديمة أُلغيت: لا نشر في pharmacy/doctor (تبقى الحالة محلية لتغذي صفحات الأطباء)
     try { if (typeof cloudReady === 'function' && cloudReady() && userRole === 'owner') { const body = JSON.parse(JSON.stringify(d)); window.__docKB = Math.round(JSON.stringify(body).length / 1024); if (window.__docKB > 900) { console.warn('docPublish: الوثيقة كبيرة', window.__docKB); return false; } const wr = fsSet(db.collection('pharmacy').doc('doctor'), body), tm = new Promise(r => setTimeout(() => r('t'), 30000));
             if (await Promise.race([wr.then(() => 'ok'), tm]) === 't') {   // تشخيص: هل القناة نفسها تعمل؟ كتابة صغيرة للمقارنة
                 const t0 = Date.now();
@@ -348,9 +349,6 @@ function drOpen() { if (typeof userRole !== "undefined" && userRole !== "owner")
     el.innerHTML = `<div class="tr-head"><b>🩺 ركن الأطباء</b></div>
     <div class="dh-body dr-body">
         ${btn('b1', 'dpOpen()', '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17 21h4v-4"/>', 'صفحات الأطباء', 'صفحة خاصة لكل طبيب برابط ورمز QR ومواد يحددها المالك')}
-        ${btn('b2', 'docOpen()', '<path d="M10.5 20.5 3.5 13.5a4.9 4.9 0 0 1 7-7l7 7a4.9 4.9 0 0 1-7 7z"/><path d="m8.5 8.5 7 7"/>', 'المواد المعروضة للأطباء', 'الصفحة العامة (القديمة): اختر المواد وحالتها')}
-        ${btn('b3', "docOpen('set')", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 'إعدادات صفحة الأطباء', 'الصفحة العامة (القديمة): التحديث التلقائي والأسعار والرابط وطلبات الأطباء')}
-        ${btn('b4', "location.href='doctor.html'", '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>', 'معاينة صفحة الأطباء', 'الصفحة العامة (القديمة) كما يراها الطبيب')}
     </div>`;
     document.body.classList.add('doc-open'); el.style.display = 'flex';
     try { rxBadges(); } catch (e) { /* تجاهل */ }

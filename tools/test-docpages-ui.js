@@ -64,7 +64,7 @@ async function run(browser, W) {
   T('غير المالك: لا يُفتح ركن الأطباء ولا الصفحات', await q(() => { const e = document.getElementById('drHub'), h = document.getElementById('docHub'); return (!e || e.style.display !== 'flex') && (!h || h.style.display !== 'flex'); }));
   await q(() => { userRole = 'owner'; drOpen(); });
   T('المالك: زر «صفحات الأطباء» ظاهر في ركن الأطباء', await q(() => [...document.querySelectorAll('#drHub .dr-btn')].some(b => b.textContent.includes('صفحات الأطباء') && b.getAttribute('onclick') === 'dpOpen()')));
-  T('ركن الأطباء: إشارة «الصفحة العامة (القديمة)»', await q(() => document.getElementById('drHub').textContent.includes('الصفحة العامة (القديمة)')));
+  T('ركن الأطباء: بلا مدخل للصفحة العامة القديمة', await q(() => { const t = document.getElementById('drHub').textContent; return !t.includes('القديمة') && !t.includes('المواد المعروضة للأطباء'); }));
   T('ركن الأطباء: لا ذكر للوصفات ولا شارة', await q(() => { const t = document.getElementById('drHub').textContent; return !/وصف/.test(t) && ![...document.querySelectorAll('#drHub .rx-badge')].some(b => getComputedStyle(b).display !== 'none'); }));
 
   // 2) القائمة
@@ -93,7 +93,9 @@ async function run(browser, W) {
   await q(() => document.querySelectorAll('#docHub .dp-main')[0].click()); await p.waitForTimeout(400);
 
   // 4) المواد
+  await q(() => { products.slice(0, 6).forEach(x => { x.counted = true; }); products.slice(6).forEach(x => { x.counted = false; }); dpRenderList(); });
   const pids = await q(() => products.slice(0, 3).map(x => String(x.id)));
+  T('القائمة: المجرودة فقط (والمختارة سابقاً تبقى)', await q(() => { const ids = [...document.querySelectorAll('#dpList .dp-row')].length; const cnt = products.filter(x => x.counted === true || dp.set.has(String(x.id))).length; return ids > 0 && ids <= cnt && products.length > 6 ? ids === Math.min(cnt, dp.shown) : ids > 0; }));
   T('قائمة المواد تُرسم وفيها مرفوعان من اثنين', await q(() => document.querySelectorAll('#dpList .dp-row').length > 3 && document.querySelectorAll('#dpList .dp-row.on').length === 2 && document.querySelector('#dpList .dp-count b').textContent === '2'));
   o = await hOverflow(); T('المواد: بلا حركة أفقية', o.doc && o.body && o.hub && !o.bad.length, o);
   T('أسماء المواد سطر واحد', await q(() => [...document.querySelectorAll('#dpList .dp-main b')].slice(0, 20).every(b => getComputedStyle(b).whiteSpace === 'nowrap' && b.getBoundingClientRect().height < 30)));
@@ -222,11 +224,9 @@ async function run(browser, W) {
   await q(() => docClose()); await p.waitForTimeout(150);
   T('زر الرجوع: يغلق الشاشة', await q(() => document.getElementById('docHub').style.display === 'none'));
 
-  // 8) الصفحة القديمة تعمل
-  await q(() => docOpen()); await p.waitForTimeout(700);
-  T('الصفحة العامة القديمة ما زالت تفتح (docOpen)', await q(() => !!document.getElementById('docList') && document.getElementById('docHub').textContent.includes('المواد المعروضة للأطباء')));
-  await q(() => { docClose(); });
-  T('بعد docOpen: docClose يغلق مباشرة (لا تعلق بحالة الصفحات الجديدة)', await q(() => document.getElementById('docHub').style.display === 'none'));
+  // 8) الصفحة القديمة أُلغيت: لا مدخل لها
+  T('docOpen لا يرسم قائمة قديمة ولا يظهر في ركن الأطباء', await q(() => typeof drOpen === 'function' && (drOpen(), !document.getElementById('drHub').textContent.includes('المواد المعروضة للأطباء'))));
+  await q(() => { drClose(); });
 
   // 9) الخطافات من docpage.js
   await q(() => { window.__calls.length = 0; });
@@ -323,7 +323,7 @@ async function run(browser, W) {
   o = await hOverflow(); T('القائمة مع الشارات: بلا حركة أفقية', o.doc && o.body && o.hub && !o.bad.length, o);
 
   // أسماء إنكليزية طويلة تبدأ من اليسار
-  await q(() => { products.push({ id: 'zlong1', name: 'Amoxicillin and Clavulanate Potassium Film Coated Tablets 1000 mg Extra Long Name', activeIngredient: 'Amoxicillin Clavulanic acid combination extended', brand: 'GSK' }); dpEdit('cccccccccccc'); });
+  await q(() => { products.push({ id: 'zlong1', name: 'Amoxicillin and Clavulanate Potassium Film Coated Tablets 1000 mg Extra Long Name', activeIngredient: 'Amoxicillin Clavulanic acid combination extended', brand: 'GSK', counted: true }); dpEdit('cccccccccccc'); });
   await p.fill('#dpQ', 'Amoxicillin and Clav'); await p.waitForTimeout(500);
   T('اسم المادة الإنكليزي الطويل: يبدأ من اليسار وينتهي بنقاط', await q(() => { const b = document.querySelector('#dpList .dp-main b'), cs = getComputedStyle(b), r = document.createRange(); r.setStart(b.firstChild, 0); r.setEnd(b.firstChild, 1); const cr = r.getBoundingClientRect(), br = b.getBoundingClientRect(); return b.getAttribute('dir') === 'auto' && cs.direction === 'ltr' && cs.textOverflow === 'ellipsis' && b.scrollWidth > b.clientWidth && cr.left >= br.left - 1 && cr.left - br.left < 4; }));
   T('السطر الفرعي الإنكليزي كذلك', await q(() => { const b = document.querySelector('#dpList .dp-main small'), r = document.createRange(); r.setStart(b.firstChild, 0); r.setEnd(b.firstChild, 1); const cr = r.getBoundingClientRect(), br = b.getBoundingClientRect(); return getComputedStyle(b).direction === 'ltr' && cr.left >= br.left - 1 && cr.left - br.left < 4; }));
@@ -338,7 +338,7 @@ async function run(browser, W) {
   T('زر تحديث الكلمات ← loadMisses({force:true})', (await calls()).some(c => c[0] === 'loadMisses' && c[2] && c[2].force === true));
   o = await hOverflow(); T('البحث الفاشل مع زر التحديث: بلا حركة أفقية', o.doc && o.body && o.hub && !o.bad.length, o);
   await q(() => { dpBack(); dpBack(); });
-  T('ملاحظة الصفحة العامة في سطر واحد', await q(() => { dpOpen(); const h = document.querySelector('#docHub .dp-hint'); return /الصفحة العامة القديمة تعمل برابطها السابق/.test(h.textContent) && h.getBoundingClientRect().height < 24; }));
+  T('لا ملاحظة عن الصفحة العامة القديمة', await q(() => { dpOpen(); return !document.querySelector('#docHub').textContent.includes('القديمة'); }));
   await q(() => { dpClose(); });
 
   T('لا أخطاء في الكونسول', errs.length === 0, errs);

@@ -95,7 +95,6 @@ function dpRenderHome(el) {
     el.innerHTML = dpHead('صفحات الأطباء') + `<div class="dh-body dp-body">
         <div class="dp-bar"><button type="button" class="dp-btn main" onclick="dpAdd()">${dpSvg('plus')}<span>إضافة طبيب</span></button><button type="button" class="dp-btn dp-sq" onclick="dpRefresh(true)" aria-label="تحديث القائمة" title="تحديث القائمة">${dpSvg('refresh')}</button></div>
         ${rows || '<div class="dp-empty">لا توجد صفحات أطباء بعد. اضغط «إضافة طبيب» لإنشاء صفحة خاصة بكل طبيب.</div>'}
-        <div class="dp-hint">الصفحة العامة القديمة تعمل برابطها السابق.</div>
     </div>`;
 }
 async function dpAdd() {
@@ -210,6 +209,7 @@ function dpFiltered() {
     const q = dpNorm(dp.q.trim());
     return products.filter(p => {
         const id = String(p.id), on = dp.set.has(id);
+        if (p.counted !== true && !on) return false;   // المجرودة فقط (والمختارة سابقاً تبقى ظاهرة ليمكن إلغاؤها)
         if (q && !(dpNorm(p.name).includes(q) || dpNorm(p.activeIngredient).includes(q))) return false;
         if ((dp.sel.d.size || dp.sel.c.size) && !tfMatch(dp.sel, deptsOf(p), catsOf(p))) return false;
         if (dp.fil === 'sel') return on || dp.keep.has(id);
@@ -219,7 +219,7 @@ function dpFiltered() {
 }
 function dpRenderList() {
     const box = document.getElementById('dpList'); if (!box) return;
-    const all = dpFiltered(), shown = all.slice(0, dp.shown), selN = dp.set.size;
+    const all = dpFiltered(), shown = all.slice(0, dp.shown), selN = dp.set.size, pool = products.filter(p => p.counted === true || dp.set.has(String(p.id))).length;
     const rows = shown.map(p => {
         const id = String(p.id), on = dp.set.has(id), sub = [p.brand && String(p.brand).trim().toUpperCase() !== 'GENERIC' ? String(p.brand).trim() : '', p.activeIngredient || ''].filter(Boolean).join(' · ');
         return `<div class="dp-row ${on ? 'on' : ''}"><button type="button" class="sel-ck ${on ? 'on' : ''}" role="checkbox" aria-checked="${on}" data-id="${dpE(id)}" onclick="dpToggle(this.dataset.id)" aria-label="تحديد المادة">${on ? dpSvg('check', 18) : ''}</button>
@@ -227,7 +227,7 @@ function dpRenderList() {
     }).join('');
     const opt = (v, t) => `<option value="${v}" ${dp.fil === v ? 'selected' : ''}>${t}</option>`;
     const sc = box.scrollTop;
-    box.innerHTML = `<div class="dp-stick"><div class="dp-count">مرفوعة لهذا الطبيب <b>${fmtNum(selN)}</b> من ${fmtNum(products.length)} مادة${all.length !== products.length ? ' · نتائج الفلتر ' + fmtNum(all.length) : ''}</div>
+    box.innerHTML = `<div class="dp-stick"><div class="dp-count">مرفوعة لهذا الطبيب <b>${fmtNum(selN)}</b> من ${fmtNum(pool)} مادة مجرودة${all.length !== pool ? ' · نتائج الفلتر ' + fmtNum(all.length) : ''}</div>
         <select id="dpBulk" class="dp-field" onchange="dpBulk(this)" aria-label="عرض وإجراءات">
             <optgroup label="العرض">${opt('all', 'كل المواد')}${opt('sel', 'المرفوعة فقط')}${opt('unsel', 'غير المرفوعة فقط')}</optgroup>
             <optgroup label="إجراءات"><option value="!selall">رفع كل نتائج البحث والفلتر</option><option value="!clear">إلغاء كل المواد المرفوعة</option></optgroup>

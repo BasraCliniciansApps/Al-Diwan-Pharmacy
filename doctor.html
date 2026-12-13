@@ -1299,10 +1299,8 @@ if (NEWP) {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !loadP && Date.now() - lastOk > 10 * 60 * 1000) loadDoc(false); });
     addEventListener('online', () => { if (OFFL && !loadP) loadDoc(false); });
 } else {
-    try {
-        firebase.initializeApp(firebaseConfig);
-        firebase.firestore().collection('pharmacy').doc('doctor').onSnapshot(s => { if (s.exists) setDoc(s.data(), true); else if (!doc) setDoc(null); }, () => { if (!doc) setDoc(null); });
-    } catch (e) { if (!doc) setDoc(null); }
+    // الصفحة العامة القديمة (بلا رمز) أُلغيت: لا قراءة من pharmacy/doctor؛ يلزم رابط الطبيب الخاص به
+    $('rfBtn').hidden = true; showUnavailable();
 }
 try { ntWatch(); ntBadge(); } catch (e) { /* تجاهل */ }
 setTimeout(rxRetry, 2500); addEventListener('online', rxRetry);
