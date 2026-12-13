@@ -68,8 +68,27 @@ const prod = (id, over) => Object.assign({ id, name: 'Panadol ' + id, activeIngr
   ok('لا تسرب في أي تركيبة (' + combos + ')', leakOk); ok('مفاتيح العناصر ضمن القائمة البيضاء', keysOk);
   const dd = P.buildDoc(['1', '3'], pr, gi, { name: 'أ', prices: true, qty: true, days: 7, off: true });
   ok('off:true يُكتب عند الإيقاف فقط', dd.off === true && !('off' in P.buildDoc(['1'], pr, gi, { name: 'أ' })));
-  ok('الحالة والملاحظة والتنبيه تُنقل', dd.items[1].s === 'ok' && dd.items[1].nt === 'يحفظ بالثلاجة' && dd.items[1].ad === 1.7e12 && dd.items[1].al.s === 'noph' && dd.items[1].pp === 1000 && dd.items[1].pt === 1.79e12);
-  ok('«عاد بعد انقطاع» الحديثة تبقى والمنتهية تسقط', dd.items[3].s === 'back' && !('s' in P.buildDoc(['3'], pr, { 3: { s: 'back', t: ctx.Date.now() - 9 * 864e5 } }, { name: 'أ', days: 7 }).items[3]));
+  ok('الملاحظة والتنبيه تُنقل (والحالة اليدوية «متوفر» لا تُنشر)', !('s' in dd.items[1]) && dd.items[1].nt === 'يحفظ بالثلاجة' && dd.items[1].ad === 1.7e12 && dd.items[1].al.s === 'noph' && dd.items[1].pp === 1000 && dd.items[1].pt === 1.79e12);
+  const pr3 = [prod(3, { qty: 5 })];
+  ok('«عاد بعد انقطاع» الحديثة تبقى (مع مخزون) والمنتهية تسقط والنفاد يلغيها', P.buildDoc(['3'], pr3, { 3: { s: 'back', t: ctx.Date.now() - 1000 } }, { name: 'أ', days: 7 }).items[3].s === 'back' && !('s' in P.buildDoc(['3'], pr3, { 3: { s: 'back', t: ctx.Date.now() - 9 * 864e5 } }, { name: 'أ', days: 7 }).items[3]) && !('s' in dd.items[3]));
+  // التوفر التلقائي: nosup من تصنيف المالك فقط عند النفاد، والبدائل من مجموعة الربط أو تحديد المالك
+  {
+    const A = prod(11, { qty: 0 }), B = prod(12, { qty: 4 }), C = prod(13, { qty: 0 }), E = prod(14, { qty: 3 }); A.subGid = 7; B.subGid = 7; C.subGid = 7; E.subGid = 7;
+    const ids = ['11', '12', '13', '14'], base = P.buildDoc(ids, [A, B, C, E], { 11: { s: 'nosup' }, 12: { s: 'noph' } }, { name: 'أ' }, { av: {} });
+    ok('الحالة اليدوية nosup/noph لا تُنشر (التوفر تلقائي)', !('s' in base.items[11]) && !('s' in base.items[12]));
+    const w = P.buildDoc(ids, [A, B, C, E], {}, { name: 'أ' }, { av: { 11: { m: 1 }, 12: { m: 1 } } });
+    ok('nosup يُنشر فقط للنافد المصنَّف مذخراً', w.items[11].s === 'nosup' && !('s' in w.items[12]));
+    ok('البدائل تلقائية من مجموعة الربط: المتوفرة فقط ضمن الصفحة', JSON.stringify(w.items[11].sb) === JSON.stringify(['12', '14']) && !('sb' in w.items[12]));
+    const w2 = P.buildDoc(ids, [A, B, C, E], {}, { name: 'أ' }, { av: { 11: { so: ['14', '13', '999'] } } });
+    ok('تحديد المالك يتجاوز التلقائي ويستبعد النافد وغير الموجود', JSON.stringify(w2.items[11].sb) === JSON.stringify(['14']));
+    const w3 = P.buildDoc(ids, [A, B, C, E], {}, { name: 'أ' }, { av: { 11: { so: [] } } });
+    ok('so فارغة = بلا بدائل صراحةً', !('sb' in w3.items[11]));
+    const w4 = P.buildDoc(['11', '12'], [A, B, C, E], {}, { name: 'أ' }, { av: {} });
+    ok('البديل غير المرفوع على الصفحة لا يُنشر', JSON.stringify(w4.items[11].sb) === JSON.stringify(['12']));
+    const w5 = P.buildDoc(ids, [A, B, C, E], {}, { name: 'أ' }, { av: {}, hold: new Set(['11']) });
+    ok('تأخير النفاد: المادة الموقوفة تُنشر متوفرة مؤقتاً', w5.items[11].k === 1 && !('sb' in w5.items[11]));
+    ok('sb ضمن القائمة البيضاء والعدد ≤ 3', P.ITEM_KEYS.includes('sb') && Object.values(w.items).every(it => !it.sb || it.sb.length <= 3));
+  }
   ok('الإدخال لا يُعدَّل (نقاء)', JSON.stringify(gi).includes('"pp":1000') && pr[0].costPrice === CANARY.cost);
   const bad = P.buildDoc(['1'], pr, { 1: { s: 'hack', nt: 'x'.repeat(500), al: { s: 'zzz', t: 1 }, evil: 'EVIL', cost: 5 } }, { name: 'أ' }).items[1];
   ok('قيم الحالة الغريبة والحقول الزائدة تُهمل والملاحظة تُقص', !('s' in bad) && !('al' in bad) && bad.nt.length === 80 && !JSON.stringify(bad).includes('EVIL'));
@@ -90,8 +109,8 @@ const prod = (id, over) => Object.assign({ id, name: 'Panadol ' + id, activeIngr
   ctx.document = { visibilityState: 'hidden' }; await P.flushNow(); ok('إخفاء الصفحة ينشر الأعداد فوراً', wr() === w1 + 1 && ctx.writes[ctx.writes.length - 1].d.items[1].q === 9);
   const w2 = wr(); ctx.products[0].price = 123; P.onProducts(); await ctx.advance(5000); const mid = wr(); await ctx.advance(2000);
   ok('تغيّر السعر ينشر بعد debounce 6 ثوانٍ لا قبلها', mid === w2 && wr() === w2 + 1 && ctx.writes[ctx.writes.length - 1].d.items[1].p === 123);
-  const w3 = wr(); ctx.docData.items[1].s = 'noph'; P.onStatusChange(); await ctx.advance(1000); const m3 = wr(); await ctx.advance(2000);
-  ok('تغيّر الحالة ينشر خلال ثوانٍ', m3 === w3 && wr() === w3 + 1 && ctx.writes[ctx.writes.length - 1].d.items[1].s === 'noph');
+  const w3 = wr(); ctx.docData.items[1].nt = 'ملاحظة جديدة'; P.onStatusChange(); await ctx.advance(1000); const m3 = wr(); await ctx.advance(2000);
+  ok('تغيّر الحالة ينشر خلال ثوانٍ', m3 === w3 && wr() === w3 + 1 && ctx.writes[ctx.writes.length - 1].d.items[1].nt === 'ملاحظة جديدة');
   const w4 = wr(); P.onStatusChange(); await ctx.advance(3000); ok('onStatusChange بلا تغيير: لا نشر', wr() === w4);
   await P.setCfg(tok, { prices: false }); const lw = ctx.writes[ctx.writes.length - 1].d; ok('إخفاء السعر ينعكس فوراً (set كامل بلا p)', !JSON.stringify(lw).includes('"p":') && lw.cfg.prices === false);
   const w5 = wr(); await P.setCfg(tok, { off: true }); ok('الإيقاف يكتب off:true', ctx.writes[ctx.writes.length - 1].d.off === true && wr() === w5 + 1);
@@ -286,7 +305,7 @@ const prod = (id, over) => Object.assign({ id, name: 'Panadol ' + id, activeIngr
     // عبر خط النشر الكامل: cfg.auto من الإعدادات العامة
     c.docData.cfg.auto = true; const tk = await P2.create('د. ك'); await P2.setItems(tk, ['1']);
     ok('cfg.auto عبر النشر من إعدادات المالك العامة', lastW(c).d.cfg.auto === true && Array.isArray(lastW(c).d.tx.d));
-    c.docData.cfg.auto = false; c.docPg.onStatusChange(); await c.advance(3000); await settle(c); ok('تغيّر auto العام ينعكس بالنشر', lastW(c).d.cfg.auto === false);
+    c.docData.cfg.auto = false; c.docPg.onStatusChange(); await c.advance(3000); await settle(c); ok('cfg.auto المنشور true دائماً (التوفر تلقائي)', lastW(c).d.cfg.auto === true);
     // pp/pt: docPublish الحقيقي يبلّغ docPgChanged فلا يتأخر نشرة
     await P2.setCfg(tk, { prices: true }); c.docData.items[1] = { s: 'ok', p: 100 }; const wb = wcount(c, tk);
     await vm.runInContext('docPublish()', c); await c.advance(3000); await settle(c);

@@ -534,8 +534,8 @@ if (NEWP && !BADTOK) { try { const mk = 'diwanDocMig:' + TOK; if (!localStorage.
 let FAV = new Set(lsGet('diwanDocFav', [])), SENT = lsGet('diwanDocSent', {});
 
 function eff(it, cfg) {
-    if (it.s === 'back' && Date.now() - (it.t || 0) <= (cfg.days || 7) * 864e5) return 'back';
-    if (it.s === 'nosup') return 'nosup';
+    if (it.s === 'back' && Date.now() - (it.t || 0) <= (cfg.days || 7) * 864e5 && !(cfg.auto === true && it.k === 0)) return 'back';   // نفاد جديد يلغي «عاد بعد انقطاع»
+    if (it.s === 'nosup' && !(cfg.auto === true && it.k === 1)) return 'nosup';   // رجوع المخزون يلغي «غير متوفر في المذخر»
     if (cfg.auto === true && it.k != null) return it.k ? 'ok' : 'noph';   // k يحدد المتوفر فقط عند cfg.auto === true؛ غياب الحقل = false فتُعتمد الحالة اليدوية s
     return it.s === 'noph' ? 'noph' : 'ok';
 }
@@ -556,7 +556,7 @@ function model() {
     Object.keys(doc.items || {}).forEach(id => {
         const it = doc.items[id]; if (!it || !it.n) return;
         const hasP = it.p != null && Number(it.p) > 0;
-        out.push({ id, n: it.n, a: it.a || '', ik: ingKey(it.a || ''), p: hasP ? Number(it.p) : 0, st: eff(it, cfg), t: it.t || 0,
+        out.push({ id, n: it.n, sb: Array.isArray(it.sb) ? it.sb.map(String) : null, a: it.a || '', ik: ingKey(it.a || ''), p: hasP ? Number(it.p) : 0, st: eff(it, cfg), t: it.t || 0,
             dk: (it.d || []).map(i => 'd' + i), ck: (it.c || []).map(i => 'c' + i), im: imgUrl(it.i), br: it.b || '', fm: it.f || '', nt: it.nt || '', q: ((NEWP || cfg.qty) && typeof it.q === 'number' && it.q > 0) ? it.q : null, isNew: it.ad && now - it.ad < WEEK, pc: hasP && it.pt && it.pp && now - it.pt < WEEK && it.pp !== it.p });
     });
     out.sort((a, b) => ORDER.indexOf(a.st) - ORDER.indexOf(b.st) || a.n.localeCompare(b.n, 'en'));
@@ -571,6 +571,10 @@ function modelCached() {
     return MC;
 }
 function altsOf(m) {
+    if (m.sb) {   // بدائل ينشرها المالك (من بطاقة المادة أو يحددها): تُتحقق وقت العرض من أنها ما زالت متوفرة على هذه الصفحة
+        const by = new Map(ALL.map(x => [x.id, x]));
+        return m.sb.map(id => by.get(id)).filter(x => x && x.id !== m.id && (x.st === 'ok' || x.st === 'back')).slice(0, 5);
+    }
     if (!m.ik) return [];
     return ALL.filter(x => x.id !== m.id && x.ik === m.ik && (x.st === 'ok' || x.st === 'back')).slice(0, 8);
 }
@@ -638,7 +642,7 @@ function detailHtml(m) {
     ${m.a ? `<div class="dai2"><span dir="ltr">${esc(m.a)}</span></div>` : ''}
     <div class="dpr s-${m.st}">${priceOn(m) ? `<span class="pv">${num(m.p)}<small>د.ع</small></span>` : '<span></span>'}<span class="chip"><i></i>${chipTxt(m)}${m.st === 'back' && m.t ? ` <em>· ${ago(m.t)}</em>` : ''}</span></div>
     ${m.nt ? `<div class="nt">${svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>')}<span>${esc(m.nt)}</span></div>` : ''}</div>
-    ${unav ? (alts.length ? foldBox('alt', svg(IC.swap) + 'بدائل متوفرة بنفس المادة الفعالة', alts.length, alts.map(a => row(a, false)).join('')) : `<div class="noalt">لا توجد بدائل متوفرة بنفس المادة الفعالة حالياً.</div>`) : ''}
+    ${unav ? (alts.length ? foldBox('alt', svg(IC.swap) + 'بدائل متوفرة', alts.length, alts.map(a => row(a, false)).join('')) : `<div class="noalt">لا توجد بدائل متوفرة حالياً.</div>`) : ''}
     ${same.length ? foldBox('br', svg(IC.plus) + '<span style="white-space:nowrap">مواد أخرى من</span><bdi dir="ltr">' + esc(m.br) + '</bdi>', same.length, same.map(a => row(a, true)).join('')) : ''}
     <div class="dact s-${m.st}"><button type="button" class="ib ${FAV.has(m.id) ? 'on' : ''}" data-fav="${esc(m.id)}" aria-label="المفضلة">${svg(IC.star)}</button><button type="button" class="ib" data-share="${esc(m.id)}" aria-label="مشاركة">${svg(IC.share)}</button>${unav ? qtyBtn(m) + watchBtn(m) : ''}</div>`;
 }

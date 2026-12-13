@@ -9,10 +9,10 @@
     const COLL = 'doctor_pages', LS_LIST = 'diwanDocPages', LS_SEL = 'diwanDocPagesSel', LS_SEEN = 'diwanDocPagesSeen', LS_CLEAN = 'diwanDocPagesClean';
     const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789', TOK_LEN = 12;
     const ST_OK = { ok: 1, noph: 1, nosup: 1, back: 1 };
-    const DAY = 864e5, MISS_KEEP_DAYS = 90, MAIN_DEBOUNCE = 6000, STATUS_DEBOUNCE = 2000, QTY_EVERY = 5 * 60000, DOC_MAX_BYTES = 800 * 1024, WRITE_TIMEOUT = 30000;
+    const DAY = 864e5, MISS_KEEP_DAYS = 90, MAIN_DEBOUNCE = 6000, STATUS_DEBOUNCE = 2000, QTY_EVERY = 5 * 60000, DOC_MAX_BYTES = 800 * 1024, WRITE_TIMEOUT = 30000, HOLD_MS = 60000, SUB_MAX = 3;
     const MAIN_MAX_WAIT = 30000, DEFER_IDLE = 8000, DEFER_MAX = 30000, REFRESH_TTL = 15 * 60000, MISS_TTL = 5 * 60000, CLOUD_CHECK_EVERY = 3600e3, BACKOFF = [60e3, 300e3, 1800e3], MISS_NEW_LIMIT = 10;
     const FATAL = { 'permission-denied': 1, 'invalid-argument': 1, 'too-large': 1, 'items-drop': 1 };   // تحتاج تدخلاً: لا إعادة محاولة تلقائية
-    const ITEM_KEYS = ['n', 'a', 'i', 'b', 'f', 'dn', 'cn', 'k', 's', 't', 'nt', 'ad', 'al', 'p', 'pp', 'pt', 'q'];   // القائمة البيضاء الوحيدة لحقول العنصر
+    const ITEM_KEYS = ['n', 'a', 'i', 'b', 'f', 'dn', 'cn', 'k', 's', 't', 'nt', 'ad', 'al', 'p', 'pp', 'pt', 'q', 'sb'];   // القائمة البيضاء الوحيدة لحقول العنصر
 
     // ---------- أدوات صغيرة ----------
     const err = (code, msg) => { const e = new Error(msg || code); e.code = code; return e; };
@@ -118,10 +118,10 @@
             it.dn = (Array.isArray(sn.dn) ? sn.dn : []).filter(Boolean).map(x => str(x, 80));
             it.cn = (Array.isArray(sn.cn) ? sn.cn : []).filter(Boolean).map(x => str(x, 80));
             it.k = sn.k === 1 ? 1 : sn.k === 0 ? 0 : null;
-            if (ST_OK[gi.s]) {   // حالة المالك العامة؛ «عاد بعد انقطاع» المنتهية تسقط (docEff هو المرجع الوحيد للمدة)
-                if (gi.s !== 'back') it.s = gi.s;
-                else { const t = num(gi.t) || 0; if (D.eff({ s: 'back', t, k: null }, { days }, now) === 'back') { it.s = 'back'; it.t = t; } }
-            }
+            if (opt.hold && opt.hold.has(id) && it.k === 0) it.k = 1;   // نفاد حديث: يؤخَّر دقيقة حتى لا يتذبذب النشر
+            // التوفر تلقائي من المخزن؛ لا تُنشر حالات «متوفر/غير متوفر» اليدوية. تبقى فقط «عاد بعد انقطاع» (ما لم يعد النفاد) و«غير متوفر في المذخر» المشتق من تصنيف المالك.
+            if (gi.s === 'back' && it.k !== 0) { const t = num(gi.t) || 0; if (D.eff({ s: 'back', t, k: null }, { days }, now) === 'back') { it.s = 'back'; it.t = t; } }
+            if (it.k === 0 && opt.av && opt.av[id] && opt.av[id].m === 1) it.s = 'nosup';
             const nt = str(gi.nt, 80).trim(); if (nt) it.nt = nt;
             const ad = num(gi.ad); if (ad && ad > 0) it.ad = ad;
             if (gi.al && ST_OK[gi.al.s] && num(gi.al.t) != null) it.al = { s: gi.al.s, t: num(gi.al.t) };
@@ -131,6 +131,13 @@
             }
             if (qty && it.k !== null) { const q = D.qty(p); if (!(q === 0 && it.k === 1)) it.q = q; }   // العدد للمجرودة فقط؛ متوفرة بعدد صفر (أجزاء فقط) ← لا q (يعرض «متوفر» بلا عدد)
             out[id] = it;
+        });
+        Object.keys(out).forEach(id => {   // البدائل: لكل مادة نافدة، من المتوفر على صفحة هذا الطبيب فقط (حد أقصى SUB_MAX)
+            if (out[id].k !== 0) return;
+            const av = opt.av && opt.av[id], p = byId.get(id), group = p && p.subGid ? [...byId.values()].filter(x => x.subGid === p.subGid && String(x.id) !== id && !x.arch).map(x => String(x.id)) : [];
+            const pick = list => (list || []).filter(c => c !== id && out[c] && out[c].k === 1).slice(0, SUB_MAX);
+            const sb = av && Array.isArray(av.so) ? pick(av.so) : pick(group);   // so (حتى لو فارغة = «بلا بدائل» صراحةً) تتجاوز التلقائي
+            if (sb.length) out[id].sb = sb;
         });
         const doc = { v: 1, name: str(cfg.name, 60).trim(), cfg: { prices, qty, days, auto }, items: out, tx: buildTx(out, opt.deptSubs), upd: now, qupd: qty ? now : 0 };   // auto: من إعدادات المالك العامة (true ← k يحدد المتوفر، غير ذلك ← s اليدوي)
         if (cfg.off === true) doc.off = true;
@@ -157,9 +164,24 @@
         let d = null;
         try { if (typeof docLoad === 'function') d = await docLoad(); } catch (e) { /* تجاهل */ }
         if (!d && typeof docData !== 'undefined') d = docData;
-        d = d || {}; return { items: d.items || {}, auto: !!(d.cfg && d.cfg.auto) };
+        d = d || {}; return { items: d.items || {}, av: d.av || {}, auto: true };   // التوفر تلقائي دائماً: k من المخزن يحدد المتوفر
     }
     function curCfg(tok, g) { const x = pageOf(tok); return x ? { name: x.name, prices: x.cfg.prices, qty: x.cfg.qty, days: x.cfg.days, off: x.off, auto: !!(g && g.auto) } : null; }
+    // تأخير النفاد: مادة نزل مخزونها لصفر أثناء هذه الجلسة تبقى «متوفرة» في الصفحة دقيقة؛ ما كان صفراً عند أول رصد يُعدّ مستقراً (فلا كتابات عند فتح التطبيق)
+    const prevZero = {}, zeroSince = {}; let holdT = null;
+    function holdSet(prods) {
+        const now = nowMs(), h = new Set();
+        (prods || []).forEach(p => {
+            const id = String(p.id), z = !(typeof setupSkip === 'function' && setupSkip(p)) && typeof isInStock === 'function' && !isInStock(p);
+            if (prevZero[id] === false && z) zeroSince[id] = now;
+            if (!z) delete zeroSince[id];
+            prevZero[id] = z;
+            if (zeroSince[id] && now - zeroSince[id] < HOLD_MS) h.add(id); else if (zeroSince[id]) delete zeroSince[id];
+        });
+        if (h.size && !holdT) holdT = setTimeout(() => { holdT = null; arm(1); }, HOLD_MS + 1000);
+        return h;
+    }
+    const bopt = (g, prods) => ({ av: g.av, hold: holdSet(prods) });
     const prodsNow = () => (typeof products !== 'undefined' && Array.isArray(products)) ? products : [];
     function cloudSigs(x) { const cf = x.cfg || {}; return sigsOf({ v: x.v || 1, name: x.name || '', cfg: { prices: cf.prices === true, qty: cf.qty === true, days: cleanDays(cf.days), auto: cf.auto === true }, off: x.off === true, items: x.items || {}, tx: x.tx }); }
 
@@ -213,7 +235,7 @@
         }
         clearDefer(tok);   // هذا النشر يشمل كل ما حُفظ محلياً الآن
         const G = await loadGlobal(), st = selOf(tok), rev0 = st.rev;
-        const doc = buildDoc(st.ids, prods, G.items, curCfg(tok, G)), n = Object.keys(doc.items).length;
+        const doc = buildDoc(st.ids, prods, G.items, curCfg(tok, G), bopt(G, prods)), n = Object.keys(doc.items).length;
         const by = bytesOf(doc); if (by > DOC_MAX_BYTES) throw err('too-large', 'وثيقة الطبيب كبيرة جداً (' + Math.round(by / 1024) + ' ك.ب).');
         if (auto && st.pubN >= 2) { const lost = st.pubN - n; if (lost >= 2 && lost > st.pubN * 0.2) throw err('items-drop', 'فقدت وثيقة الطبيب أكثر من 20% من موادها دفعة واحدة؛ تحقّق ثم انشر يدوياً.'); }   // حارس: لا نفرّغ الوثيقة آلياً بلا سبب صريح
         const sg = sigsOf(doc);
@@ -244,7 +266,7 @@
                 const st = selOf(x.tok);
                 if (st.dirty || st.pend) { await publish(x.tok, { auto: true }); continue; }
                 if (!prods.length) continue;
-                const doc = buildDoc(st.ids, prods, g.items, curCfg(x.tok, g)), sg = sigsOf(doc);
+                const doc = buildDoc(st.ids, prods, g.items, curCfg(x.tok, g), bopt(g, prods)), sg = sigsOf(doc);
                 if (sg.main !== st.sigMain) { await publish(x.tok, { auto: true }); }
                 else if (sg.qty !== st.sigQty) qtyDirty.add(x.tok);
             } catch (e) { if (!e.noted) setErr(e, x.tok); }

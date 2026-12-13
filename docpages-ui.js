@@ -18,6 +18,7 @@ const DP_IC = {
     filter: '<path d="M3 6h18M7 12h10M10 18h4"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
+    swap: '<path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/>',
     send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'
 };
 const dpSvg = (k, n) => `<svg viewBox="0 0 24 24" width="${n || 20}" height="${n || 20}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DP_IC[k]}</svg>`;
@@ -69,7 +70,7 @@ async function dpRefresh(force) {
     dp.busy = false;
     if (dp.active && !dp.cur) dpRender();
 }
-function dpOnProducts() { if (dpActive() && dp.cur && dp.tab === 'items') dpRenderList(); }
+function dpOnProducts() { if (dpActive() && dp.cur && dp.tab === 'items') dpRenderList(); if (dpActive() && dp.cur && dp.tab === 'out') dpRenderOut(); }
 function dpRender() {
     const el = dpEl(); if (!el) return;
     if (!dpPg()) { el.innerHTML = dpHead('صفحات الأطباء', false) + '<div class="dh-body dp-body"><div class="dp-empty">خدمة صفحات الأطباء غير متاحة في هذه النسخة.</div></div>'; return; }
@@ -193,17 +194,70 @@ function dpTab(t) {
 function dpRenderEdit(el) {
     const d = dpEntry(dp.cur);
     if (!d) { dp.cur = null; dpRenderHome(el); return; }
-    const tabs = [['items', 'المواد'], ['set', 'الإعدادات'], ['miss', 'البحث الفاشل']];
-    const top = `<div class="dp-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${dp.tab === k}" class="${dp.tab === k ? 'on' : ''}" onclick="dpTab('${k}')">${t}</button>`).join('')}</div>`;
+    const tabs = [['items', 'المواد'], ['out', 'غير المتوفرة'], ['set', 'الإعدادات'], ['miss', 'البحث الفاشل']], nOut = dpOutRows().length;
+    const top = `<div class="dp-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${dp.tab === k}" class="${dp.tab === k ? 'on' : ''}" onclick="dpTab('${k}')"><span>${t}</span>${k === 'out' && nOut ? `<span class="dp-cnt">${fmtNum(nOut)}</span>` : ''}</button>`).join('')}</div>`;
     let fixed = top, body = '';
     if (dp.tab === 'items') {
         fixed += `<div class="dc-bar"><input id="dpQ" type="search" placeholder="ابحث باسم المادة أو المادة الفعالة" autocomplete="off" value="${dpE(dp.q)}" oninput="dpSearch(this.value)">
             <button type="button" class="dc-fbtn ${tfCount(dp.sel) ? 'on' : ''}" onclick="dpToggleMenu()" aria-label="فلتر">${dpSvg('filter')}</button></div><div id="dpMenu"></div>`;
         body = '<div id="dpList" class="dp-scroll"></div>';
-    } else if (dp.tab === 'set') body = `<div class="dp-scroll">${dpSetHtml(d)}</div>`;
+    } else if (dp.tab === 'out') body = '<div id="dpOut" class="dp-scroll"></div>';
+    else if (dp.tab === 'set') body = `<div class="dp-scroll">${dpSetHtml(d)}</div>`;
     else body = `<div id="dpMiss" class="dp-scroll">${dpMissHtml()}</div>`;
     el.innerHTML = dpHead(d.name || 'صفحة طبيب') + `<div class="dh-body dp-body dp-fx"><div class="dp-fixed">${fixed}</div>${body}</div>`;
     if (dp.tab === 'items') { dpRenderMenu(); dpRenderList(); }
+    if (dp.tab === 'out') dpRenderOut();
+}
+
+// ----- تبويب غير المتوفرة: التصنيف بضغطة (المذخر / الصيدلية) والبديل -----
+// التوفر نفسه تلقائي من المخزن؛ هنا يحدد المالك فقط سبب النفاد والبديل، وينطبق ذلك على كل صفحات الأطباء.
+const dpIsOut = p => !!p && !(typeof setupSkip === 'function' && setupSkip(p)) && !isInStock(p);
+function dpOutRows() { return products.filter(p => dp.set.has(String(p.id)) && dpIsOut(p)); }
+const dpAv = id => (typeof docAvOf === 'function' ? docAvOf(id) : {});
+// البدائل الفعلية: تحديد المالك إن وُجد وإلا بقية مجموعة الربط في بطاقة المادة
+function dpSubsEff(id) { const a = dpAv(id); return Array.isArray(a.so) ? a.so.map(String) : (typeof docSubsAuto === 'function' ? docSubsAuto(id) : []); }
+function dpSubState(x) { const p = products.find(q => String(q.id) === String(x)); if (!p) return { n: 'مادة محذوفة', ok: false, why: 'محذوفة' }; if (!isInStock(p)) return { n: p.name, ok: false, why: 'غير متوفرة' }; if (!dp.set.has(String(p.id))) return { n: p.name, ok: false, why: 'غير مرفوعة للطبيب' }; return { n: p.name, ok: true, why: '' }; }
+function dpOutRowHtml(p) {
+    const id = String(p.id), a = dpAv(id), m = a.m === 1 ? 1 : a.m === 0 ? 0 : -1, subs = dpSubsEff(id), names = subs.map(x => dpSubState(x).n);
+    const pill = m === 1 ? ['dp-pill bad', 'غير متوفرة في المذخر'] : m === 0 ? ['dp-pill', 'غير متوفرة في الصيدلية'] : ['dp-pill wait', 'بانتظار التصنيف'];
+    const subTxt = names.length ? names.join(' · ') : 'لا بديل';
+    return `<div class="dp-out" data-pid="${dpE(id)}">
+        <div class="dp-outh"><b class="dp-outn" dir="ltr"><bdi>${dpE(p.name)}</bdi></b><span class="${pill[0]}">${pill[1]}</span></div>
+        <div class="dp-seg" role="group" aria-label="سبب عدم التوفر">
+            <button type="button" class="${m === 1 ? 'on' : ''}" aria-pressed="${m === 1}" onclick="dpOutSet(this,1)">المذخر</button>
+            <button type="button" class="${m === 0 ? 'on' : ''}" aria-pressed="${m === 0}" onclick="dpOutSet(this,0)">الصيدلية</button></div>
+        <button type="button" class="dp-subbtn" onclick="dpSubSheet(this.closest('[data-pid]').dataset.pid)" aria-label="تعديل البدائل">${dpSvg('swap', 18)}<span class="dp-subtx">${dpE(subTxt)}</span>${Array.isArray(a.so) ? '' : '<span class="dp-pill auto">تلقائي</span>'}</button></div>`;
+}
+function dpRenderOut() {
+    const box = document.getElementById('dpOut'); if (!box) return;
+    const rows = dpOutRows().sort((a, b) => String(a.name).localeCompare(String(b.name), 'en'));
+    const wait = rows.filter(p => dpAv(p.id).m == null).length;
+    if (!dp.set.size) { box.innerHTML = '<div class="dp-empty">لا توجد مواد مرفوعة لهذا الطبيب بعد.</div>'; return; }
+    if (!rows.length) { box.innerHTML = '<div class="dp-empty">جميع مواد الصفحة متوفرة.</div>'; return; }
+    box.innerHTML = `<div class="dp-count">غير متوفرة <b>${fmtNum(rows.length)}</b> · بانتظار التصنيف ${fmtNum(wait)}</div><div class="dp-hint">التصنيف ينطبق على كل صفحات الأطباء، ويزول تلقائياً عند عودة المخزون.</div>` + rows.map(dpOutRowHtml).join('');
+}
+async function dpOutSet(btn, v) {
+    const pid = btn.closest('[data-pid]').dataset.pid, cur = dpAv(pid).m;
+    const h = Prog.start('حفظ سبب عدم التوفر', { text: 'حفظ التصنيف...' });
+    try { await docAvSet(pid, { m: cur === v ? null : v }); h.ok('تم الحفظ'); } catch (e) { h.fail('تعذر الحفظ', 'حاول مرة أخرى.'); }
+    dpRenderOut();
+}
+async function dpSubSheet(pid) {
+    const p = products.find(q => String(q.id) === String(pid)); if (!p) return;
+    const subs = dpSubsEff(pid), auto = !Array.isArray(dpAv(pid).so);
+    const rows = subs.map(x => { const s = dpSubState(x); return `<div class="dp-subrow"><span class="dp-subn" dir="ltr"><bdi>${dpE(s.n)}</bdi></span>${s.ok ? '' : `<span class="dp-pill wait">${dpE(s.why)}</span>`}<button type="button" class="dp-ib" data-del="${dpE(x)}" aria-label="إزالة البديل">${dpSvg('trash', 18)}</button></div>`; }).join('') || '<div class="dp-empty">لا توجد بدائل.</div>';
+    const r = await Swal.fire({
+        title: 'بدائل المادة', html: `<div class="dp-subhead" dir="ltr"><bdi>${dpE(p.name)}</bdi></div><div class="dp-sublist">${rows}</div><div class="dp-hint">${auto ? 'البدائل مأخوذة تلقائياً من بطاقة المادة.' : 'البدائل محددة يدوياً لهذه المادة.'} تظهر للطبيب المتوفرة منها والمرفوعة في صفحته فقط.</div>`,
+        showCancelButton: true, showDenyButton: !auto, confirmButtonText: 'إضافة بديل', denyButtonText: 'استعادة التلقائي', cancelButtonText: 'إغلاق',
+        didOpen: () => { const l = Swal.getHtmlContainer(); l.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; Swal.close(); dpSubDel(pid, b.dataset.del); }); }
+    });
+    if (r.isConfirmed) { const id = await lkPick('اختيار البديل'); if (id != null) { const cur = dpSubsEff(pid); if (!cur.includes(String(id)) && String(id) !== String(pid)) { if (cur.length >= 3) { dpToast('الحد الأقصى ثلاثة بدائل', 'info'); } else { await docAvSet(pid, { so: [...cur, String(id)] }); } } dpRenderOut(); dpSubSheet(pid); } }
+    else if (r.isDenied) { if (await askSure('استعادة البدائل التلقائية؟', p.name, 'استعادة')) { await docAvSet(pid, { so: null }); } dpRenderOut(); dpSubSheet(pid); }
+}
+async function dpSubDel(pid, x) {
+    const s = dpSubState(x);
+    if (await askSure('إزالة البديل؟', s.n, 'إزالة')) { await docAvSet(pid, { so: dpSubsEff(pid).filter(y => y !== String(x)) }); }
+    dpRenderOut(); dpSubSheet(pid);
 }
 
 // ----- تبويب المواد -----

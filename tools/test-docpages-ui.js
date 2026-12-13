@@ -87,7 +87,7 @@ async function run(browser, W) {
   await p.fill('.swal2-input', 'خالد'); await p.click('.swal2-confirm'); await p.waitForTimeout(600);
   T('create(name) ثم تُفتح شاشة تعديله', (await calls()).some(c => c[0] === 'create' && c[1] === 'خالد') && await q(() => document.querySelector('#docHub .dp-ttl').textContent === 'خالد'));
   T('إنشاء بشريط التقدم', (await prog()).includes('إنشاء صفحة الطبيب'));
-  T('ثلاثة تبويبات بالأسماء المطلوبة', await q(() => [...document.querySelectorAll('#docHub .dp-tabs button')].map(b => b.textContent).join('|') === 'المواد|الإعدادات|البحث الفاشل'));
+  T('أربعة تبويبات بالأسماء المطلوبة', await q(() => [...document.querySelectorAll('#docHub .dp-tabs button')].map(b => b.textContent.replace(/\d+/g, '')).join('|') === 'المواد|غير المتوفرة|الإعدادات|البحث الفاشل'));
   // نعود للأول (الاسم الطويل) لاختبار المواد
   await q(() => dpBack()); await p.waitForTimeout(200);
   await q(() => document.querySelectorAll('#docHub .dp-main')[0].click()); await p.waitForTimeout(400);
@@ -133,7 +133,7 @@ async function run(browser, W) {
   void pids; void before;
 
   // 5) الإعدادات
-  await q(() => document.querySelectorAll('#docHub .dp-tabs button')[1].click()); await p.waitForTimeout(300);
+  await q(() => document.querySelectorAll('#docHub .dp-tabs button')[2].click()); await p.waitForTimeout(300);
   T('حقل الاسم', await q(() => document.getElementById('dpName').value.startsWith('د. أحمد')));
   T('مفاتيح تبديل (setup-sw) لا checkbox عادية', await q(() => { const c = document.querySelectorAll('#docHub .dp-card .setup-sw input[type=checkbox]'); return c.length === 3 && [...document.querySelectorAll('#docHub .dp-scroll input[type=checkbox]')].every(i => i.closest('.setup-sw')); }));
   T('حالات المفاتيح مطابقة (الأسعار فعّال، الأعداد لا، الإيقاف لا)', await q(() => { const c = [...document.querySelectorAll('#docHub .setup-sw input')].map(i => i.checked); return c.join() === 'true,false,false'; }));
@@ -223,6 +223,36 @@ async function run(browser, W) {
   T('زر الرجوع: من التعديل إلى القائمة', await q(() => !document.querySelector('#docHub .dp-tabs') && document.getElementById('docHub').style.display === 'flex'));
   await q(() => docClose()); await p.waitForTimeout(150);
   T('زر الرجوع: يغلق الشاشة', await q(() => document.getElementById('docHub').style.display === 'none'));
+
+  // 4b) تبويب غير المتوفرة
+  await q(() => {
+    products.slice(0, 6).forEach(x => { x.counted = true; delete x.arch; });
+    products[0].qty = 0; products[0].loose = 0; products[1].qty = 0; products[1].loose = 0; products[2].qty = 5; products[0].subGid = 991; products[2].subGid = 991; products[3].qty = 4;
+    dpEdit('cccccccccccc'); dp.set = new Set(products.slice(0, 4).map(x => String(x.id))); dp.tab = 'items'; dpTab('out');
+  }); await p.waitForTimeout(300);
+  T('غير المتوفرة: صفان فقط وشارة العدد 2', await q(() => document.querySelectorAll('#dpOut .dp-out').length === 2 && document.querySelector('#docHub .dp-tabs .dp-cnt').textContent.trim() === '2'));
+  T('غير المتوفرة: السبب افتراضياً «بانتظار التصنيف» والبديل تلقائي من بطاقة المادة', await q(() => { const r = document.querySelector('#dpOut .dp-out'); return r.querySelector('.dp-pill').textContent.includes('بانتظار التصنيف') && r.querySelector('.dp-subtx').textContent.includes(products[2].name) && !!r.querySelector('.dp-subbtn .dp-pill.auto'); }));
+  await q(() => document.querySelector('#dpOut .dp-seg button').click()); await p.waitForTimeout(400);
+  T('ضغطة «المذخر»: يُحفظ m=1 وتتغير الشارة', await q(() => docAvOf(document.querySelector('#dpOut .dp-out').dataset.pid).m === 1 && document.querySelector('#dpOut .dp-pill').textContent.includes('المذخر') && document.querySelector('#dpOut .dp-seg button').getAttribute('aria-pressed') === 'true'));
+  await q(() => document.querySelector('#dpOut .dp-seg button').click()); await p.waitForTimeout(400);
+  T('ضغطة ثانية على الزر الفعّال: يُزال التصنيف', await q(() => docAvOf(document.querySelector('#dpOut .dp-out').dataset.pid).m == null));
+  await q(() => document.querySelectorAll('#dpOut .dp-seg')[0].querySelectorAll('button')[1].click()); await p.waitForTimeout(400);
+  T('زر «الصيدلية»: m=0 مؤكَّد', await q(() => docAvOf(document.querySelector('#dpOut .dp-out').dataset.pid).m === 0 && document.querySelector('#dpOut .dp-pill').textContent.includes('في الصيدلية')));
+  T('غير المتوفرة: لا checkbox، وكل نص سطر واحد', await q(() => !document.querySelector('#dpOut input[type=checkbox]') && [...document.querySelectorAll('#dpOut .dp-outn, #dpOut .dp-subtx, #dpOut .dp-pill, #dpOut .dp-seg button')].every(e => getComputedStyle(e).whiteSpace === 'nowrap')));
+  o = await hOverflow(); T('غير المتوفرة: بلا حركة أفقية', o.doc && o.body && o.hub && !o.bad.length, o);
+  await q(() => { dpSubSheet(document.querySelector('#dpOut .dp-out').dataset.pid); }); await p.waitForSelector('.dp-subrow'); 
+  T('منتقي البدائل: صف واحد تلقائي (بلا زر استعادة)', await q(() => document.querySelectorAll('.dp-subrow').length === 1 && !document.querySelector('.swal2-deny:not([style*="display: none"])')));
+  await q(() => document.querySelector('.dp-subrow [data-del]').click()); await p.waitForSelector('.swal2-cancel', { state: 'visible' }); await p.waitForTimeout(300);
+  T('إزالة البديل تسأل بتأكيد', await q(() => /إزالة البديل/.test(document.querySelector('.swal2-title').textContent)));
+  await p.click('.swal2-cancel'); await p.waitForTimeout(500);
+  T('إلغاء التأكيد لا يغيّر البدائل (يبقى تلقائياً)', await q(() => !Array.isArray(docAvOf(document.querySelector('#dpOut .dp-out').dataset.pid).so)));
+  await q(() => Swal.close()); await p.waitForTimeout(200);
+  await q(() => { window.askSure = async () => true; }); await q(() => dpSubDel(document.querySelector('#dpOut .dp-out').dataset.pid, String(products[2].id))); await p.waitForTimeout(500);
+  T('تأكيد الإزالة: so مصفوفة فارغة صراحةً', await q(() => { const a = docAvOf(document.querySelector('#dpOut .dp-out').dataset.pid); return Array.isArray(a.so) && a.so.length === 0; }));
+  await q(() => Swal.close()); await p.waitForTimeout(200);
+  await q(() => { products[2].qty = 0; products[2].loose = 0; docAvReconcile(); dpRenderOut(); products[0].qty = 3; docAvReconcile(); });
+  T('عودة المخزون: يزول تصنيف المذخر/الصيدلية تلقائياً', await q(() => docAvOf(products[0].id).m == null));
+  await q(() => { dpTab('items'); });
 
   // 8) الصفحة القديمة أُلغيت: لا مدخل لها
   T('docOpen لا يرسم قائمة قديمة ولا يظهر في ركن الأطباء', await q(() => typeof drOpen === 'function' && (drOpen(), !document.getElementById('drHub').textContent.includes('المواد المعروضة للأطباء'))));

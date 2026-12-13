@@ -289,7 +289,7 @@ const cardOf = (pg, n) => pg.$$eval('.card', (c, n) => { const x = c.find(e => e
             await pg.evaluate(() => { doc.cfg.auto = false; docRev++; render(false); }); ok('auto=false مثله', (await pg.evaluate(() => ALL.find(m => m.n === 'A1 Drug').st)) === 'ok');
             await pg.evaluate(() => { doc.cfg.auto = true; docRev++; render(false); });
             const s2 = await pg.evaluate(() => Object.fromEntries(ALL.map(m => [m.n, m.st])));
-            ok('auto=true: k يحدد المتوفر مع أولوية nosup وback', s2['A1 Drug'] === 'noph' && s2['B2 Drug'] === 'ok' && s2['C3 Drug'] === 'nosup' && s2['D4 Drug'] === 'back', s2);
+            ok('auto=true: k يحدد المتوفر (رجوع المخزون يلغي nosup، والنفاد يلغي back)', s2['A1 Drug'] === 'noph' && s2['B2 Drug'] === 'ok' && s2['C3 Drug'] === 'ok' && s2['D4 Drug'] === 'noph', s2);
             await pg.evaluate(() => { doc.cfg.auto = 'true'; docRev++; render(false); }); ok('auto غير منطقي لا يُعدّ تفعيلاً', (await pg.evaluate(() => ALL.find(m => m.n === 'A1 Drug').st)) === 'ok');
             await pg.__ctx.close();
         }

@@ -7,13 +7,13 @@ const DOC_ST = { ok: 'متوفر', noph: 'غير متوفر في الصيدلي�
 const DOC_LS = 'diwanDocData';
 let docReqList = [], docReqUnsub = null, docData = null, docLoadP = null, docPubT = null, docWatchT = null, docQ = '', docFil = 'all', docShown = 60, docMenu = false, docSel = { d: new Set(), c: new Set() }, docTreeCfg = null;
 const docEsc = s => escapeHtml(String(s == null ? '' : s));
-const docDefault = () => ({ cfg: { auto: false, prices: true, qty: false, detect: true, days: 7 }, items: {}, upd: 0, sig: '' });
-function docNorm(d) { const b = docDefault(); d = d || {}; return { cfg: { ...b.cfg, ...(d.cfg || {}) }, items: d.items || {}, upd: d.upd || 0, sig: d.sig || '' }; }
+const docDefault = () => ({ cfg: { auto: false, prices: true, qty: false, detect: true, days: 7 }, items: {}, av: {}, upd: 0, sig: '' });
+function docNorm(d) { const b = docDefault(); d = d || {}; return { cfg: { ...b.cfg, ...(d.cfg || {}) }, items: d.items || {}, av: d.av && typeof d.av === 'object' ? d.av : {}, upd: d.upd || 0, sig: d.sig || '' }; }
 // الحالة الفعلية (نفس المنطق في doctor.html)
 function docEff(it, cfg, now) {
     now = now || Date.now();
-    if (it.s === 'back' && now - (it.t || 0) <= (cfg.days || 7) * 864e5) return 'back';
-    if (it.s === 'nosup') return 'nosup';
+    if (it.s === 'back' && now - (it.t || 0) <= (cfg.days || 7) * 864e5 && !(cfg.auto && it.k === 0)) return 'back';   // نفاد جديد يلغي «عاد بعد انقطاع»
+    if (it.s === 'nosup' && !(cfg.auto && it.k === 1)) return 'nosup';   // رجوع المخزون يلغي «غير متوفر في المذخر»
     if (cfg.auto && it.k != null) return it.k ? 'ok' : 'noph';
     return it.s === 'noph' ? 'noph' : 'ok';
 }
@@ -22,8 +22,8 @@ async function docLoad() {
     if (docLoadP) return docLoadP;
     docLoadP = (async () => {
         let loaded = false;
-        try { if (typeof cloudReady === 'function' && cloudReady()) { const d = await db.collection('pharmacy').doc('doctor').get(); if (d.exists) { docData = docNorm(d.data()); loaded = true; } } } catch (e) { /* تجاهل */ }
-        if (!loaded) { try { const c = JSON.parse(localStorage.getItem(DOC_LS)); if (c) docData = docNorm(c); } catch (e) { /* تجاهل */ } }
+        try { const c = JSON.parse(localStorage.getItem(DOC_LS)); if (c) { docData = docNorm(c); loaded = true; } } catch (e) { /* تجاهل */ }   // المحلي أولاً (السحابي القديم لم يعد يُحدَّث)
+        if (!loaded) { try { if (typeof cloudReady === 'function' && cloudReady()) { const d = await db.collection('pharmacy').doc('doctor').get(); if (d.exists) { docData = docNorm(d.data()); loaded = true; } } } catch (e) { /* تجاهل */ } }
         if (!docData) docData = docDefault();
         docLoadP = null; return docData;
     })();
@@ -76,6 +76,38 @@ async function docPublish() {
             await wr; return true; } } catch (e) { console.warn('docPublish', e); }
     return false;
 }
+
+// ---------- التوفر التلقائي: تصنيف المذخر والبدائل (لكل مادة، ينطبق على كل الأطباء) ----------
+// docData.av[pid] = { m: 1 غير متوفر في المذخر | 0 في الصيدلية فقط (مؤكَّد), so: معرّفات بدائل يحددها المالك (تتجاوز التلقائي) }
+function docAvPersist() { try { localStorage.setItem(DOC_LS, JSON.stringify(docData)); } catch (e) { /* تجاهل */ } }
+function docAvOf(pid) { return (docData && docData.av && docData.av[String(pid)]) || {}; }
+async function docAvSet(pid, patch) {
+    const d = await docLoad(); d.av = d.av || {}; pid = String(pid);
+    const cur = { ...(d.av[pid] || {}) };
+    if ('m' in patch) { if (patch.m === 0 || patch.m === 1) cur.m = patch.m; else delete cur.m; }
+    if ('so' in patch) { if (Array.isArray(patch.so)) cur.so = [...new Set(patch.so.map(String))].filter(x => x !== pid).slice(0, 3); else delete cur.so; }   // null ← عودة للتلقائي؛ مصفوفة (ولو فارغة) ← تحديد صريح
+    if (Object.keys(cur).length) d.av[pid] = cur; else delete d.av[pid];
+    docAvPersist(); docPgChanged(); return cur;
+}
+// البدائل التلقائية = بقية مجموعة الربط (subGid) من بطاقة المادة، بلا المؤرشف
+function docSubsAuto(pid) {
+    const p = docProd(pid); if (!p || !p.subGid) return [];
+    return products.filter(x => x.subGid === p.subGid && String(x.id) !== String(pid) && !x.arch).map(x => String(x.id));
+}
+// تنظيف: المادة التي عاد مخزونها تفقد تصنيف المذخر؛ والمحذوفة تُزال مع بدائلها
+function docAvReconcile() {
+    if (!docData || !docData.av) return false;
+    let ch = false;
+    Object.keys(docData.av).forEach(id => {
+        const p = docProd(id), e = docData.av[id];
+        if (!p) { delete docData.av[id]; ch = true; return; }
+        if (e.m != null && isInStock(p)) { delete e.m; ch = true; }
+        if (Array.isArray(e.so)) { const n = e.so.filter(x => docProd(x)); if (n.length !== e.so.length) { e.so = n; ch = true; } }
+        if (!Object.keys(e).length) { delete docData.av[id]; ch = true; }
+    });
+    if (ch) docAvPersist();
+    return ch;
+}
 // يُبلَّغ بتغيّر الحالة أو الملاحظة (مصدرهما إعدادات المالك العامة) فتنشرهما صفحات الأطباء المتعددة (docpages.js)
 function docPgChanged() { try { if (window.docPg && typeof docPg.onStatusChange === 'function') docPg.onStatusChange(); } catch (e) { /* تجاهل */ } }
 function docSaveSoon() { clearTimeout(docPubT); docPubT = setTimeout(docPublish, 700); }
@@ -84,6 +116,7 @@ function docOnProducts() {
     try { const h = document.getElementById('docHub'); if (h && h.style.display === 'flex' && typeof docRenderList === 'function' && docData) docRenderList(); } catch (e) { /* تجاهل */ }
     try { if (typeof dpOnProducts === 'function') dpOnProducts(); } catch (e) { /* تجاهل */ }
     if (typeof IS_ADMIN_PAGE === 'undefined' || !IS_ADMIN_PAGE || userRole !== 'owner') return;
+    try { docAvReconcile(); } catch (e) { /* تجاهل */ }
     try { if (window.docPg && typeof docPg.onProducts === 'function') docPg.onProducts(); } catch (e) { /* تجاهل */ }
     docStartWatch();
     clearTimeout(docWatchT);
