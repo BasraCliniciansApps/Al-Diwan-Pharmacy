@@ -6036,3 +6036,15 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .dp-sublist { display: flex; flex-direction: column; gap: var(--ds-sp-1); margin-bottom: var(--ds-sp-2); }
 .dp-subrow { display: flex; align-items: center; gap: var(--ds-sp-2); min-width: 0; }
 .dp-subn { flex: 1; min-width: 0; text-align: start; unicode-bidi: plaintext; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* شريط المجموعات في قائمة الجرد: اسم المجموعة بخط سفلي وسهم، و+ للإضافة (بلا إطار) */
+.cn-gbar { display: flex; align-items: center; gap: var(--ds-sp-3); padding: var(--ds-sp-2) var(--ds-sp-3); flex: none; min-width: 0; }
+.cn-gsel { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--ds-sp-2); height: var(--ds-btn-h-sm); padding: 0 var(--ds-sp-1); border: 0; border-bottom: var(--ds-bw-lg, 2px) solid var(--ds-navy); border-radius: var(--ds-r-sm); background: transparent; color: var(--ds-text); font-family: inherit; font-size: var(--ds-fs-md); font-weight: var(--ds-fw-bold); cursor: pointer; }
+.cn-gname { flex: 1; min-width: 0; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cn-gsel svg { flex: 0 0 auto; }
+.cn-gadd { flex: 0 0 auto; width: var(--ds-btn-h-sm); height: var(--ds-btn-h-sm); display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--ds-r-pill); background: var(--ds-navy); color: var(--ds-text-on-dark); cursor: pointer; }
+.cn-dd-i span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cn-dd-i small { flex: 0 0 auto; color: var(--ds-text-mute); }
+.cn-dd-e, .cn-dd-x { flex: 0 0 auto; width: var(--ds-btn-h-sm); height: var(--ds-btn-h-sm); display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--ds-r-md); cursor: pointer; }
+.cn-dd-e { background: var(--ds-surface-alt); color: var(--ds-text); }
+.cn-dd-x { background: var(--ds-danger-soft); color: var(--ds-danger-on-soft); }
