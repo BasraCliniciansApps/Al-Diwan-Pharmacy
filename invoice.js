@@ -854,6 +854,13 @@ function invDropRemoteDeleted(cloudIds, map, minDate, byDate, onlyUid) {
         return dropped.length;
     } catch (e) { return 0; }
 }
+// مزامنة يدوية لمستخدم غير المالك بصلاحيات تتجاوز «فواتيري فقط»: فواتيره التي حُذفت من جهاز آخر (المدير) تُزال محلياً أيضاً (استعلام byUid كامل من السيرفر)
+async function invReconcileOwn() {
+    if (!cloudReady() || !navigator.onLine || typeof userRole === 'undefined' || userRole === 'owner' || invOwnOnly()) return 0;
+    const snap = await invOwnCloud(); if (snap.metadata && snap.metadata.fromCache) return 0;
+    const ids = new Set(); snap.forEach(d => { const x = d.data(); if (x && x.id) ids.add(x.id); });
+    return invDropRemoteDeleted(ids, null, '', false, invMyUid());
+}
 async function pushLocalInvoices() {
     if (!cloudReady()) return 0;
     let local = []; try { local = JSON.parse(lsGet(BILL_LS.list)) || []; } catch (e) { return 0; }
@@ -898,7 +905,7 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
         let ids = new Set(own.map(x => x.id)); const me = invMyUid();
         [...map.keys()].forEach(k => { const x = map.get(k); if (!(x.byUid === me || ids.has(k))) map.delete(k); });
         let last = 0; try { last = +lsGet('diwanInvOwnAt') || 0; } catch (e) { /* تجاهل */ }
-        if (cloudReady() && navigator.onLine && (ttl === 0 || Date.now() - last > 10 * 60000)) {
+        if (cloudReady() && navigator.onLine && (ttl === 0 || window.__forceCloud > 0 || Date.now() - last > 10 * 60000)) {
             try { const snap = await invOwnCloud(), cids = new Set(); snap.forEach(d => { const x = d.data(); if (x && x.id) { map.set(x.id, x); cids.add(x.id); } }); lsSet('diwanInvOwnAt', String(Date.now())); if (!(snap.metadata && snap.metadata.fromCache)) invDropRemoteDeleted(cids, map, '', false, me); } catch (e) { /* تجاهل */ }
         }
         invReMergeOwn(map);

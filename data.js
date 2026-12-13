@@ -442,7 +442,7 @@ async function syncNow() {
     await usageResume();
     let n = 0;
     h.set(null, 'رفع السجلات المحفوظة محلياً...');
-    window.__forceCloud++;
+    window.__forceCloud++; let loadOk = true;
     try { if (typeof syncLocalRecords === 'function') n = await syncLocalRecords(false); } catch (e) { window.__forceCloud = Math.max(0, window.__forceCloud - 1); h.fail('تعذرت المزامنة', e && e.message); return; }
     try { if (typeof invCheckUnsent === 'function') await invCheckUnsent(); } catch (e) { /* تجاهل */ }
     h.set(null, 'تحديث السجلات من السحابة...');
@@ -451,10 +451,14 @@ async function syncNow() {
         if (typeof puLoad === 'function' && can('purchases')) jobs.push(puLoad());
         if (typeof lgLoad === 'function' && can('purchases')) jobs.push(lgLoad());
         if (typeof loadInvoices === 'function' && can('sell')) jobs.push(loadInvoices());
-        await Promise.allSettled(jobs);
-    } catch (e) { /* تجاهل */ }
+        if (typeof invReconcileOwn === 'function' && can('sell')) jobs.push(invReconcileOwn());   // حذف المدير للفواتير يصل لجهاز المستخدم
+        const res = await Promise.allSettled(jobs); loadOk = res.every(x => x.status === 'fulfilled');
+    } catch (e) { loadOk = false; }
     window.__forceCloud = Math.max(0, window.__forceCloud - 1);
     checkPending();
+    // نجاح المزامنة اليدوية يُسجَّل: لا عمليات معلّقة ووصل الجلب من السحابة (كان المؤشر يبقى «قبل 25 دقيقة» رغم نجاحها)
+    try { const drained = await Promise.race([db.waitForPendingWrites().then(() => true), new Promise(r => setTimeout(() => r(false), 8000))]); if (drained && loadOk && !pendingOps && navigator.onLine) markSynced(); } catch (e) { /* تجاهل */ }
+    syncRefresh();
     h.ok(n ? 'رُفع ' + n + ' سجل محفوظ محلياً' : 'تمت المزامنة — كل شيء محدّث');
 }
 function syncAgo(iso) {   // «قبل كذا» بدل التاريخ الكامل
