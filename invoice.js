@@ -829,18 +829,29 @@ function invScope(arr) {
 async function invOwnCloud() { return db.collection('pharmacy_invoices').where('byUid', '==', invMyUid()).get(); }
 // فاتورة وصلت السحابة سابقاً (diwanInvSent) ثم اختفت منها = حُذفت من جهاز آخر (المدير): نُزيل نسختها المحلية بعد حفظ نسخة في سلة المحذوفات.
 // لا نمسّ ما لم يصل السحابة قط (غير المرفوعة) ولا ما هو قيد الإصدار، ولا نعمل إلا على لقطة كاملة من السيرفر.
-function invDropRemoteDeleted(cloudIds, map, minDate) {
+function invDropRemoteDeleted(cloudIds, map, minDate, byDate, onlyUid) {
+    // minDate: حد نافذة اللقطة (يُستثنى ما يساوي الحد لأن limit قد يقطع فواتير بنفس التاريخ)؛ byDate: اللقطة مرتبة بالحقل date (فواتير بلا date لا تظهر فيها)؛ onlyUid: لا نمسّ فواتير غير هذا المستخدم
     try {
         let list = JSON.parse(lsGet(BILL_LS.list)) || [], sent = {}; try { sent = JSON.parse(lsGet(INV_SENT_K)) || {}; } catch (e) { sent = {}; }
         const infl = window.__inflightIds || new Set();
-        const gone = list.filter(r => r && r.id && r.issued && sent[r.id] && !cloudIds.has(r.id) && !infl.has(r.id) && !(r.syncIssue) && (!minDate || String(r.date || '') >= minDate));
+        const gone = list.filter(r => r && r.id && r.issued && sent[r.id] && !cloudIds.has(r.id) && !infl.has(r.id) && !(r.syncIssue)
+            && (!onlyUid || r.byUid === onlyUid) && (!byDate || !!r.date) && (!minDate || String(r.date || '') > minDate));
         if (!gone.length) return 0;
-        const ids = new Set(gone.map(r => r.id));
-        gone.forEach(r => { try { trashPut('invoice', r); } catch (e) { /* تجاهل */ } delete sent[r.id]; if (map) map.delete(r.id); try { if (typeof InvDB !== 'undefined') InvDB.del(r.id); } catch (e) { /* تجاهل */ } });
+        const dropped = [];
+        gone.forEach(r => {   // لا تُزال فاتورة قبل التأكد أن نسختها صارت في سلة المحذوفات المحلية
+            try { trashPut('invoice', r); } catch (e) { /* تجاهل */ }
+            let ok = false; try { ok = (JSON.parse(lsGet(LS_TRASH)) || []).some(x => x && x.id === 'invoice_' + r.id); } catch (e) { ok = false; }
+            if (ok) dropped.push(r);
+        });
+        if (!dropped.length) return 0;
+        const ids = new Set(dropped.map(r => r.id));
+        dropped.forEach(r => { delete sent[r.id]; if (map) map.delete(r.id); try { if (typeof InvDB !== 'undefined') InvDB.del(r.id); } catch (e) { /* تجاهل */ } });
+        list = JSON.parse(lsGet(BILL_LS.list)) || [];   // إعادة قراءة فورية قبل الكتابة (لا نطمس فاتورة حُفظت للتو)
         lsSet(BILL_LS.list, JSON.stringify(list.filter(r => !ids.has(r.id)))); lsSet(INV_SENT_K, JSON.stringify(sent));
         try { const raw = lsGet(INV_CK); if (raw) { const o = JSON.parse(raw); if (Array.isArray(o)) lsSet(INV_CK, JSON.stringify(o.filter(x => x && !ids.has(x.id)))); } } catch (e) { /* تجاهل */ }
         billAll = (billAll || []).filter(x => !ids.has(x.id));
-        return gone.length;
+        try { Swal.fire({ icon: 'info', title: 'أُزيلت ' + dropped.length + ' فاتورة حُذفت من جهاز آخر', text: dropped.slice(0, 5).map(r => r.no || '').join('، ') + ' — نسخها محفوظة في سلة المحذوفات.', toast: true, position: 'bottom', showConfirmButton: false, timer: 4500 }); } catch (e) { /* تجاهل */ }
+        return dropped.length;
     } catch (e) { return 0; }
 }
 async function pushLocalInvoices() {
@@ -851,7 +862,7 @@ async function pushLocalInvoices() {
     const snap = invOwnOnly() ? await invOwnCloud() : await db.collection('pharmacy_invoices').orderBy('issuedTs', 'desc').limit(300).get();
     snap.forEach(d => { const x = d.data(); if (x && x.id) cloud.set(x.id, x); });
     let n = 0, sent = {}; try { sent = JSON.parse(lsGet(INV_SENT_K)) || {}; } catch (e) { sent = {}; }
-    const complete = (invOwnOnly() || snap.size < 300) && !snap.metadata.fromCache;
+    const complete = (invOwnOnly() || snap.size < 300) && !(snap.metadata && snap.metadata.fromCache);
     for (const r of local) {
         const c = cloud.get(r.id);
         if (!c && complete && sent[r.id]) continue;   // وصلت السحابة سابقاً ثم حُذفت من جهاز آخر: لا نُعيد رفعها (إحياء فاتورة محذوفة)
@@ -888,7 +899,7 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
         [...map.keys()].forEach(k => { const x = map.get(k); if (!(x.byUid === me || ids.has(k))) map.delete(k); });
         let last = 0; try { last = +lsGet('diwanInvOwnAt') || 0; } catch (e) { /* تجاهل */ }
         if (cloudReady() && navigator.onLine && (ttl === 0 || Date.now() - last > 10 * 60000)) {
-            try { const snap = await invOwnCloud(), cids = new Set(); snap.forEach(d => { const x = d.data(); if (x && x.id) { map.set(x.id, x); cids.add(x.id); } }); lsSet('diwanInvOwnAt', String(Date.now())); if (!snap.metadata.fromCache) invDropRemoteDeleted(cids, map); } catch (e) { /* تجاهل */ }
+            try { const snap = await invOwnCloud(), cids = new Set(); snap.forEach(d => { const x = d.data(); if (x && x.id) { map.set(x.id, x); cids.add(x.id); } }); lsSet('diwanInvOwnAt', String(Date.now())); if (!(snap.metadata && snap.metadata.fromCache)) invDropRemoteDeleted(cids, map, '', false, me); } catch (e) { /* تجاهل */ }
         }
         invReMergeOwn(map);
         billAll = [...map.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));
@@ -902,7 +913,7 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
             if (r1) {
                 const ids = new Set(); let minD = '9999';
                 r1.snap.forEach(d => { const x = d.data(); if (x && x.id) { map.set(x.id, x); ids.add(x.id); if (String(x.date || '') < minD) minD = String(x.date || ''); } });
-                if (r1.full && !(r1.snap.metadata && r1.snap.metadata.fromCache)) invDropRemoteDeleted(ids, map, r1.snap.size < 300 ? '' : minD);
+                if (r1.full && !(r1.snap.metadata && r1.snap.metadata.fromCache)) invDropRemoteDeleted(ids, map, r1.snap.size < 300 ? '' : minD, true, invOwnOnly() ? invMyUid() : '');
                 if (r1.full) { const ownIds = new Set(own.map(x => x.id)); cached.forEach(c => { if (!ids.has(c.id) && !ownIds.has(c.id) && (r1.snap.size < 300 || String(c.date || '') >= minD)) map.delete(c.id); }); }   // حُذفت من السحابة
                 invReMergeOwn(map);
                 billAll = [...map.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));

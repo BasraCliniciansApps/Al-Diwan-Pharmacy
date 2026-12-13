@@ -16,7 +16,23 @@ const { chromium } = require('playwright');
     localStorage.setItem(BILL_LS.list, JSON.stringify([A])); localStorage.setItem(INV_SENT_K, JSON.stringify({ A: invSig(A) }));
     const n2 = invDropRemoteDeleted(new Set(), new Map(), '2026-12-14');
     const kept2 = JSON.parse(localStorage.getItem(BILL_LS.list)).length;
-    return { n, list, sent, mapKeys: [...map.keys()].sort().join(''), n2, kept2 }; });
+    // نافذة limit(300): ما يساوي حدّ التاريخ لا يُعدّ محذوفاً؛ والأحدث منه يُعدّ
+    const F = Object.assign(mk('F', 'INV-F'), { date: '2026-12-10' }), G = Object.assign(mk('G', 'INV-G'), { date: '2026-12-12' }), H = Object.assign(mk('H', 'INV-H'), { date: '' });
+    localStorage.setItem(BILL_LS.list, JSON.stringify([F, G, H])); localStorage.setItem(INV_SENT_K, JSON.stringify({ F: invSig(F), G: invSig(G), H: invSig(H) }));
+    const n3 = invDropRemoteDeleted(new Set(), new Map(), '2026-12-10', true);
+    const list3 = JSON.parse(localStorage.getItem(BILL_LS.list)).map(x => x.id).sort().join('');
+    // مستخدم آخر: لا تُمسّ فواتير غير مستخدمه
+    const U1 = Object.assign(mk('U1', 'INV-U1'), { byUid: 'me' }), U2 = Object.assign(mk('U2', 'INV-U2'), { byUid: 'other' });
+    localStorage.setItem(BILL_LS.list, JSON.stringify([U1, U2])); localStorage.setItem(INV_SENT_K, JSON.stringify({ U1: invSig(U1), U2: invSig(U2) }));
+    const n4 = invDropRemoteDeleted(new Set(), new Map(), '', false, 'me');
+    const list4 = JSON.parse(localStorage.getItem(BILL_LS.list)).map(x => x.id).join('');
+    const trash = JSON.parse(localStorage.getItem(LS_TRASH) || '[]').some(x => x.id === 'invoice_A') && JSON.parse(localStorage.getItem(LS_TRASH) || '[]').some(x => x.id === 'invoice_U1');
+    // تعذّر حفظ نسخة السلة: لا تُزال الفاتورة
+    const orig = window.trashPut; window.trashPut = async () => {};
+    const V = mk('V', 'INV-V'); localStorage.setItem(BILL_LS.list, JSON.stringify([V])); localStorage.setItem(INV_SENT_K, JSON.stringify({ V: invSig(V) }));
+    const n5 = invDropRemoteDeleted(new Set(), new Map()); window.trashPut = orig;
+    const kept5 = JSON.parse(localStorage.getItem(BILL_LS.list)).length;
+    return { n3, list3, n4, list4, trash, n5, kept5, n, list, sent, mapKeys: [...map.keys()].sort().join(''), n2, kept2 }; });
   console.log(JSON.stringify(r));
-  const ok = r.n === 1 && r.list === 'BCDE' && r.sent === 'CE' && r.mapKeys === 'BCDE' && r.n2 === 0 && r.kept2 === 1 && !errs.length;
+  const ok = r.n === 1 && r.list === 'BCDE' && r.sent === 'CE' && r.mapKeys === 'BCDE' && r.n2 === 0 && r.kept2 === 1 && r.n3 === 1 && r.list3 === 'FH' && r.n4 === 1 && r.list4 === 'U2' && r.trash && r.n5 === 0 && r.kept5 === 1 && !errs.length;
   console.log(ok ? 'PASS حذف المدير يُزال محلياً ولا تُمسّ غير المرفوعة/قيد الإصدار/الأقدم من النافذة' : 'FAIL ' + JSON.stringify(errs)); await b.close(); process.exit(ok ? 0 : 1); })();
