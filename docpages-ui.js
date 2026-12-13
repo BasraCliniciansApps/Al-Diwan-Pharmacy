@@ -17,6 +17,7 @@ const DP_IC = {
     refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
     filter: '<path d="M3 6h18M7 12h10M10 18h4"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
     send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'
 };
 const dpSvg = (k, n) => `<svg viewBox="0 0 24 24" width="${n || 20}" height="${n || 20}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DP_IC[k]}</svg>`;
@@ -88,6 +89,7 @@ function dpRenderHome(el) {
             ${er ? `<span class="dp-bad" title="${dpE(dpErrText(er))}" aria-label="خطأ في النشر">خطأ</span>` : ''}
             ${mn ? `<span class="dp-miss" title="بحث فاشل جديد" aria-label="بحث فاشل جديد">${fmtNum(mn)}</span>` : ''}
             <button type="button" class="dp-ib" onclick="dpCopy(this.closest('[data-tok]').dataset.tok)" aria-label="نسخ الرابط" title="نسخ الرابط">${dpSvg('copy')}</button>
+            <button type="button" class="dp-ib" onclick="dpPreview(this.closest('[data-tok]').dataset.tok)" aria-label="معاينة صفحة الطبيب" title="معاينة صفحة الطبيب">${dpSvg('eye')}</button>
             <button type="button" class="dp-ib" onclick="dpShare(this.closest('[data-tok]').dataset.tok)" aria-label="مشاركة الرابط" title="${wt ? 'المشاركة بعد عودة الاتصال' : 'مشاركة الرابط'}" ${wt ? 'disabled' : ''}>${dpSvg('share')}</button>
             <button type="button" class="dp-ib dp-go" onclick="dpEdit(this.closest('[data-tok]').dataset.tok)" aria-label="تعديل" title="تعديل">${dpSvg('next')}</button>
         </div>`;
@@ -156,6 +158,7 @@ async function dpShareSys(tok) {
     if (!navigator.share) return;
     try { await navigator.share({ text: dpMsg(tok) }); } catch (e) { /* أُلغيت المشاركة */ }
 }
+function dpPreview(tok) { const u = dpLink(tok); if (!u) return; try { window.open(u, '_blank', 'noopener'); } catch (e) { location.href = u; } }
 async function dpCopy(tok) {
     const link = dpLink(tok); if (!link) return;
     let ok = false;

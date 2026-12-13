@@ -74,7 +74,7 @@ async function run(browser, W) {
   T('refresh عند الفتح وبشريط التقدم', (await count('refresh')) >= 1 && (await prog()).includes('تحديث صفحات الأطباء'));
   T('cleanupMisses مرة واحدة صامتة', (await count('cleanupMisses')) === 1 && !(await prog()).some(t => /تنظيف/.test(t)));
   T('اسم الطبيب سطر واحد بنقاط', await q(() => { const b = document.querySelector('#docHub .dp-row .dp-main b'), cs = getComputedStyle(b); return cs.whiteSpace === 'nowrap' && cs.textOverflow === 'ellipsis' && b.scrollWidth > b.clientWidth && b.getBoundingClientRect().height < 30; }));
-  T('عدد المواد وشارة البحث الفاشل وزرا النسخ والمشاركة', await q(() => { const r = document.querySelector('#docHub .dp-row'); return /3 مادة/.test(r.textContent) && r.querySelector('.dp-miss').textContent.trim() === '2' && r.querySelectorAll('.dp-ib').length === 3; }));
+  T('عدد المواد وشارة البحث الفاشل وأزرار النسخ والمعاينة والمشاركة', await q(() => { const r = document.querySelector('#docHub .dp-row'); return /3 مادة/.test(r.textContent) && r.querySelector('.dp-miss').textContent.trim() === '2' && r.querySelectorAll('.dp-ib').length === 4 && !!r.querySelector('.dp-ib[aria-label="معاينة صفحة الطبيب"] svg'); }));
   T('الصفحة الموقوفة موسومة', await q(() => document.querySelectorAll('#docHub .dp-row')[1].textContent.includes('موقوفة')));
   T('بلا emoji في الشاشة الجديدة', await q(() => !/[\u{1F300}-\u{1FAFF}☀-➿]/u.test(document.getElementById('docHub').querySelector('.dh-body').textContent)));
   let o = await hOverflow(); T('القائمة: بلا حركة أفقية', o.doc && o.body && o.hub && !o.bad.length, o);
