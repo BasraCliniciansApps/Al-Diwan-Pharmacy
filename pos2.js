@@ -541,3 +541,13 @@ function p2Render() {
 
 // كل مداخل شاشة البيع (البطاقة، F2، أيقونة الأندرويد، زر الفاتورة) تفتح هذه الشاشة
 window.posOpen = p2Open; window.posClose = p2Close;
+
+// إغلاق قسم الخصم/التسوية/الآجل/الباقي (الورقة السفلية) عند الضغط خارجه، أو عند الضغط على زر الماسح أو الكاميرا. الضغط داخل القسم أو على أزرار فتحه لا يغلقه.
+document.addEventListener('click', e => {
+    try {
+        if (!P2_COMPACT || !p2.acc) return;
+        const ov = p2El('p2Ov'); if (!ov || ov.style.display === 'none' || !e.target || !e.target.closest) return;
+        if (e.target.closest('.p2-acc-b.open, .p2-pills, .swal2-container')) return;
+        setTimeout(() => { if (p2.acc) { p2.acc = null; p2Render(); } }, 0);   // بعد معالجة الضغطة نفسها، حتى لا يتعارض مع زر تحت الإصبع
+    } catch (x) { /* تجاهل */ }
+}, true);
