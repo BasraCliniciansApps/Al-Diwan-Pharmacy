@@ -62,12 +62,15 @@ function hdGo(view) {
     const HOME = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>';
     const BOX = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/></svg>';
     function mount(root) {
+        let mounted = 0;   // عدد الترويسات الجديدة: البحث في كل الصفحة عن نقطة المزامنة لا يُجرى إلا عند إضافة ترويسة (وإلا ضُرب بعدد كل عنصر يُضاف، مثل أسطر الجرد)
         (root.matches && root.matches(SEL) ? [root] : []).concat([...(root.querySelectorAll ? root.querySelectorAll(SEL) : [])]).forEach(h => {
             if (h.querySelector(':scope > .hd-row1') || h.closest('.top-bar, .bill-top')) return;
+            mounted++;
             const r = document.createElement('div'); r.className = 'hd-row1';
             r.innerHTML = '<span class="hd-brand"><span class="brand-logo"><img src="icon.jpg" alt=""><i class="sync-dot" data-state="ok"></i></span><b>صيدلية الديوان</b></span><span class="hd-nav">' + (h.matches('.pos-head') ? '<button type="button" class="hd-b" onclick="hdGo(\'bill\')" aria-label="الفواتير" title="الفواتير">' + '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>' + '</button>' : '') + '<button type="button" class="hd-b" onclick="hdGo(\'stock\')" aria-label="المخزن" title="المخزن">' + BOX + '</button><button type="button" class="hd-b" onclick="hdGo(\'home\')" aria-label="الرئيسية" title="الرئيسية">' + HOME + '</button></span>';
             h.classList.add('hd-2'); h.insertBefore(r, h.firstChild);
         });
+        if (!mounted) return;
         const src = document.querySelector('.brand-bar .sync-dot');
         if (src) document.querySelectorAll('.hd-brand .sync-dot').forEach(d => { d.dataset.state = src.dataset.state; d.dataset.pend = src.dataset.pend || '0'; d.title = src.title; });
     }

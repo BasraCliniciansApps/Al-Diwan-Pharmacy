@@ -23,13 +23,13 @@ const { chromium } = require('playwright');
     cnDdPick('g3'); await new Promise(r => setTimeout(r, 300));
     o.pick = { closed: document.getElementById('cnDd').style.display === 'none', rows: n(), label: document.querySelector('.cn-gname').textContent, searchKept: !!document.getElementById('cnQ') };
     // إضافة مادة موجودة تقفز لسطرها
-    document.getElementById('cnQ').value = 'x'; cnAddProduct(500); await new Promise(r => setTimeout(r, 400)); o.addNoErr = true; o.sel0 = cnSel.size === 0;
+    document.getElementById('cnQ').value = 'x'; cnAddProduct(500); await new Promise(r => setTimeout(r, 400)); o.addNoErr = true; o.sel0 = !!document.getElementById('cnr-' + cnCur.rows.find(x => x.pid === 500).id);
     { const rs = document.getElementById('cnRes'); rs.style.display = 'block'; rs.innerHTML = '<div>x</div>'; document.getElementById('cnQ').value = 'x'; cnAddProduct(501); await new Promise(r => setTimeout(r, 400)); o.resClosed = rs.style.display === 'none' && rs.innerHTML === '' && document.getElementById('cnQ').value === ''; }
     return o; });
   ok(r.first > 0 && r.first <= 60 && r.total === 900, 'الرسم الأول جزئي', r); ok(r.afterScroll > r.first, 'التمرير يضيف أسطراً', r);
   ok(r.farRow && r.farCount < 400, 'سطر بعيد يُرسم دون رسم الكل', r); ok(r.bar.sel && r.bar.plus && r.bar.label === 'كل المجموعات' && !r.bar.oldBtn, 'شريط المجموعات الجديد (سهم + و+ SVG)', r.bar);
   ok(r.dd.rows === 26 && r.dd.edit === 25 && r.dd.del === 25 && r.dd.cnt === '36', 'منسدلة: عدد وتعديل وحذف لكل مجموعة', r.dd); ok(r.pick.closed && r.pick.rows === 36 && r.pick.label === 'مجموعة 3' && r.pick.searchKept, 'اختيار مجموعة: تُغلق وتصفّي وحقل البحث باقٍ', r.pick);
-  ok(r.sel0, 'مادة موجودة خارج المجموعة تُعرض'); ok(r.resClosed, 'قائمة نتائج البحث تُغلق بعد الاختيار'); ok(!errs.length, 'بلا أخطاء', errs);
+  ok(r.sel0, 'مادة موجودة خارج المجموعة تُعرض (بمجموعتها)'); ok(r.resClosed, 'قائمة نتائج البحث تُغلق بعد الاختيار'); ok(!errs.length, 'بلا أخطاء', errs);
   // تعديل الاسم والحذف بتأكيد
   await pg.evaluate(() => { cnDd = true; cnDdRender(); });
   await pg.evaluate(() => { cnGroupRename('g3'); }); await pg.waitForSelector('.swal2-input'); await pg.fill('.swal2-input', 'اسم جديد طويل جداً للمجموعة'); await pg.click('.swal2-confirm'); await pg.waitForTimeout(500);

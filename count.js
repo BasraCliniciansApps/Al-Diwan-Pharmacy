@@ -213,6 +213,8 @@ async function cnBusy(title, work, o) {
     let h = null; const t = setTimeout(() => { h = Prog.start(title, { text: o.text || 'جاري التحديث من السحابة...' }); }, o.after || 350);
     try { return await work(); } finally { clearTimeout(t); if (h) h.close(); }
 }
+const CN_JUMP = 120;   // فوق هذا العدد لا يُرسم كل ما قبل المادة المضافة
+const CN_HUGE = 1500;   // الإضافة من البحث تُرسم أقل من 0.2 ث حتى بقوائم كبيرة؛ الشريط وحده يؤخّر (إطار + 30 م.ث) فلا يظهر إلا لقوائم ضخمة
 const CN_BIG = 150;   // عدد الأسطر الذي يُظهر عنده الشريط للرسم الثقيل
 async function cnOpen(id) { const l = cnLists.find(x => x.id === id); await cnBusy('فتح قائمة الجرد', () => cnOpenList(id), { heavy: 'if', cond: !!l && (l.rows || []).length > CN_BIG }); }
 
@@ -333,8 +335,9 @@ function cnAddProduct(pid, seed) {   // seed: مادة جديدة أُنشئت �
         if (seed) rows.forEach(r => { const v = cnSysOf(r); if (v !== null) { r.cnt = String(v); r.sq = v; } });
         cnCur.rows.push(...rows); focusId = rows[0].id; cnTouch();
     }
-    const q = document.getElementById('cnQ'); if (q) { q.value = ''; q.blur(); } cnFound = []; cnResults();   // إغلاق قائمة النتائج فوراً قبل الانتقال إلى المادة
-    if (cnCur.rows.length > CN_BIG * 2) cnBusy('إضافة المادة', () => cnListRender(focusId), { heavy: true, text: 'جاري فتح القائمة...' }); else cnListRender(focusId);
+    if (cnSel.size === 0 && cnCur.rows.length > CN_JUMP) { const fr = cnCur.rows.find(x => x.id === focusId); if (fr) cnSel = new Set([fr.gid || '_']); }   // قائمة كبيرة بعرض «كل المجموعات»: نعرض مجموعة المادة فقط، وإلا رُسمت كل الأسطر قبلها للوصول إليها
+    const q = document.getElementById('cnQ'); if (q) q.value = ''; cnFound = []; cnResults();   // إغلاق قائمة النتائج فوراً قبل الانتقال إلى المادة
+    if (cnCur.rows.length > CN_HUGE) cnBusy('إضافة المادة', () => cnListRender(focusId), { heavy: true, text: 'جاري فتح القائمة...' }); else cnListRender(focusId);
 }
 function cnSearchInput() {
     const q = document.getElementById('cnQ').value, qn = normSearch(q);
