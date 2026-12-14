@@ -349,6 +349,10 @@ async function run(browser, W) {
   await p.waitForTimeout(300);
   const ts = await q(() => window.__toasts.slice());
   T('خطأ النشر: toast واحد لكل رمز وكود، فصحى، يذكر R4 والاسم', ts.length === 2 && /تعذر نشر صفحة الطبيب «خالد»/.test(ts[0]) && /R4/.test(ts[0]) && /لا يوجد اتصال/.test(ts[1]), ts);
+  await q(() => { window.__toasts.length = 0; const ev = (t, c) => window.dispatchEvent(new CustomEvent('docpg-error', { detail: { tok: t, code: c } })); ev('cccccccccccc', 'timeout'); ev('cccccccccccc', 'timeout'); ev('dddddddddddd', 'timeout'); });
+  await p.waitForTimeout(300);
+  const tt = await q(() => window.__toasts.slice());
+  T('مهلة النشر: تنبيه واحد فقط (لا تكرار)، بنص مفهوم لا «خطأ غير متوقع»', tt.length === 1 && /بطيء/.test(tt[0]) && !/غير متوقع/.test(tt[0]), tt);
   T('شارة الخطأ على صف الطبيب', await q(() => !!document.querySelector('#docHub .dp-row[data-tok="cccccccccccc"] .dp-bad')));
   o = await hOverflow(); T('القائمة مع الشارات: بلا حركة أفقية', o.doc && o.body && o.hub && !o.bad.length, o);
 

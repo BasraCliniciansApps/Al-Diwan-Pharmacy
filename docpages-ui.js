@@ -127,18 +127,20 @@ window.addEventListener('online', () => { if (dp.active && (dp.wait.size)) { [..
 
 // ---------- أخطاء النشر الخلفي ----------
 function dpErrText(code) {
-    const m = { 'permission-denied': 'قواعد الأمان R4 غير منشورة في Firebase؛ انشرها ثم أعد المحاولة.', 'offline': 'لا يوجد اتصال بالإنترنت، وسيُعاد النشر عند عودته.', 'unavailable': 'لا يوجد اتصال بالإنترنت، وسيُعاد النشر عند عودته.', 'too-large': 'حجم الصفحة كبير جداً؛ قلّل عدد المواد المرفوعة.', 'resource-exhausted': 'بلغ التطبيق حد الكتابة اليومي في السحابة.' };
+    const m = { 'permission-denied': 'قواعد الأمان R4 غير منشورة في Firebase؛ انشرها ثم أعد المحاولة.', 'offline': 'لا يوجد اتصال بالإنترنت، وسيُعاد النشر عند عودته.', 'unavailable': 'لا يوجد اتصال بالإنترنت، وسيُعاد النشر عند عودته.', 'too-large': 'حجم الصفحة كبير جداً؛ قلّل عدد المواد المرفوعة.', 'resource-exhausted': 'بلغ التطبيق حد الكتابة اليومي في السحابة.', 'timeout': 'الاتصال بالسحابة بطيء، وستُعاد المحاولة تلقائياً.', 'deadline-exceeded': 'الاتصال بالسحابة بطيء، وستُعاد المحاولة تلقائياً.' };
     return m[code] || ('حدث خطأ غير متوقع (' + code + ').');
 }
 const dpErrSeen = {};
 window.addEventListener('docpg-error', ev => {
     const d = (ev && ev.detail) || {}, code = String(d.code || 'error'), tok = String(d.tok || '');
     if (tok) dp.err[tok] = code;
-    const k = tok + '|' + code, now = Date.now();
-    if (!dpErrSeen[k] || now - dpErrSeen[k] > 60000) {
+    // أعطال الاتصال العابرة (مهلة/بطء/انقطاع) تُعاد تلقائياً: تنبيه واحد كل 15 دقيقة لكل نوع بدل تكراره مع كل محاولة؛ وحالتها تبقى ظاهرة في بطاقة الطبيب
+    const transient = code === 'timeout' || code === 'deadline-exceeded' || code === 'unavailable' || code === 'offline';
+    const k = transient ? 'T|' + code : tok + '|' + code, now = Date.now();
+    if (!dpErrSeen[k] || now - dpErrSeen[k] > (transient ? 15 * 60000 : 60000)) {
         dpErrSeen[k] = now;
         const nm = (dpEntry(tok) || {}).name;
-        dpToast('تعذر نشر صفحة الطبيب' + (nm ? ' «' + dpE(nm) + '»' : '') + ': ' + dpErrText(code), 'error', 5000);
+        dpToast((transient ? 'تأخر نشر صفحة الطبيب' : 'تعذر نشر صفحة الطبيب') + (nm ? ' «' + dpE(nm) + '»' : '') + ': ' + dpErrText(code), transient ? 'warning' : 'error', 5000);
     }
     if (dpActive() && !dp.cur) dpRender();
 });
