@@ -2269,7 +2269,7 @@ function openFormModal(id = null) {
         document.getElementById('fName').value = '';
         document.getElementById('fDetails').value = '';
         document.getElementById('fMeta').value = '';
-        document.getElementById('fQty').value = 5;
+        document.getElementById('fQty').value = 0;   // مادة جديدة: بلا عدد افتراضي (كان 5 فيُنسب للدفعة ويُعدّ جرداً دون قصد)
         document.getElementById('fImg').value = '';
         if (typeof lkFormLoad === 'function') lkFormLoad(null);
         if (typeof altFormLoad === 'function') altFormLoad(null);
@@ -2674,8 +2674,9 @@ function fbtUnits(b, sc) { return (parseInt(b.q) || 0) * sc + (sc > 1 ? (parseIn
 function fbtTotals() { const sc = fbtSc(), u = formBt.reduce((a, b) => a + fbtUnits(b, sc), 0); return { u, q: Math.floor(u / sc), l: sc > 1 ? u % sc : 0, sc }; }
 function fbtSync() {
     const t = fbtTotals(), on = t.u > 0, q = document.getElementById('fQty'), l = document.getElementById('fLoose');
-    if (q) { if (on) q.value = t.q; q.readOnly = on; }
-    if (l && t.sc > 1) { if (on) l.value = t.l; l.readOnly = on; } else if (l) l.readOnly = false;
+    // العدد العام يتبع مجموع الدفعات ما دامت لها أعداد؛ وإذا صُفّرت كلها يعود صفراً (وإلا بقيت القيمة القديمة مخفية وأُعيدت للدفعة عند الحفظ)
+    if (q) { if (on) { q.value = t.q; q.dataset.fbtAuto = '1'; } else if (q.dataset.fbtAuto === '1') { q.value = 0; delete q.dataset.fbtAuto; } q.readOnly = on; }
+    if (l && t.sc > 1) { if (on) { l.value = t.l; l.dataset.fbtAuto = '1'; } else if (l.dataset.fbtAuto === '1') { l.value = 0; delete l.dataset.fbtAuto; } l.readOnly = on; } else if (l) l.readOnly = false;
     const tot = document.getElementById('fbtTot'); if (tot) tot.innerHTML = on ? 'المجموع: <b>' + t.q + '</b> علبة' + (t.sc > 1 ? ' + <b>' + t.l + '</b> جزء' : '') : 'أدخل عدد العلب لكل تاريخ، أو اترك العدد العام بالأعلى إن لم تكن للمادة تواريخ';
 }
 function fbtRender() {
@@ -2700,7 +2701,7 @@ function fbtAddDate(d) {   // تاريخ مقروء (من الذكاء الاص�
     fbtRender();
 }
 function fbtLoad(p) {
-    formBt = [];
+    formBt = []; ['fQty', 'fLoose'].forEach(id => { const e = document.getElementById(id); if (e) delete e.dataset.fbtAuto; });
     if (p) {
         getBatches(p).forEach(b => { if (b.legacy) b.legacy.forEach(d => formBt.push({ e: d, q: 0, l: 0 })); else formBt.push({ e: b.e, q: b.q, l: b.l, ...(b.pr ? { pr: b.pr } : {}) }); });
         getProductExpiryDates(p).forEach(d => { if (!formBt.some(b => b.e === d)) formBt.push({ e: d, q: 0, l: 0 }); });   // تواريخ بلا أعداد تظهر في المحرر ولا تضيع عند الحفظ
