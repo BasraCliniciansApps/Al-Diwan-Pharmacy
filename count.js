@@ -327,8 +327,7 @@ function cnAddProduct(pid, seed) {   // seed: مادة جديدة أُنشئت �
     const have = cnCur.rows.filter(r => r.pid === pid);
     let focusId = '';
     if (have.length) {
-        const gn = cnGroupName(cnCur, have[0].gid);
-        Swal.fire({ icon: 'info', title: 'المادة موجودة في القائمة', text: 'ضمن: ' + gn, toast: true, position: 'top', showConfirmButton: false, timer: 1800 });
+        Swal.fire({ icon: 'info', title: 'المادة موجودة مسبقاً', toast: true, position: 'top', showConfirmButton: false, timer: 1800 });
         focusId = (have.find(r => r.unit === 'pack') || have[0]).id; if (!cnInView(have[0].gid)) cnSel = new Set();
     } else {
         const rows = units.map(u => ({ id: cnId(), gid: tgt, pid, unit: u, cnt: '', price: cnDefPrice(p, u) || '', ts: Date.now() }));

@@ -3,11 +3,14 @@
     'use strict';
     if (!window.Swal || !Swal.fire || Swal.__dw) return;
     var ICMAP = { question: 'circle-question-mark', warning: 'triangle-alert', error: 'circle-x', success: 'circle-check', info: 'info' };
+    // تنبيهات غير مهمة: تأكيدات إجراء أثره ظاهر فوراً على الشاشة (صف جديد، مفتاح تبديل، قائمة تغيّرت). الأخطاء والتحذيرات وما لا يظهر أثره (نسخ، مزامنة، نسخ احتياطي، قوائم أخرى) تبقى.
+    var DW_QUIET = /^(تم التحديث|تم تغيير الاسم|أُضيفت المادة|تم تعديل العدد|أُضيف الشكل|أُضيف (?!المرافق)[^\s]+ «|تم النقل إلى|نُقل إلى «|أُزيل ارتباطه|(أُضيفت|عُدّلت): |أُضيف الباركود|وضع التأسيس|فُعّل |أُوقف |سُمح للمدير|مُنع |ستُفتح الكاميرا|أُلغي فتح الكاميرا|أُرشفت المادة|أُلغيت أرشفة|يجري تجهيز القارئ|تم الضم$|حُذفت المادة$)/;
     var orig = Swal.fire.bind(Swal);   // ملاحظة: التسعير السريع (qp-pop) يمر عبر الغلاف ليُعرض كصفحة كاملة مثل المفصل
     Swal.fire = function (o) {
+        if (o && typeof o === 'object' && o.toast && (o.icon === 'success' || o.icon === 'info') && DW_QUIET.test(String(o.title || ''))) return Promise.resolve({ isConfirmed: false, isDismissed: true, dismiss: 'quiet' });   // تأكيد أثره ظاهر على الشاشة: لا يُعرض
         if (o && typeof o === 'object' && o.toast) {   // الإشعارات الخفيفة: بطاقة بيضاء أسفل الترويسة بشريط لون يدل على النوع
             var ot = Object.assign({}, o), ct = Object.assign({}, o.customClass || {}), od0 = o.didOpen;
-            ct.popup = 'dw-toast dw-t-' + (o.icon || 'info') + (ct.popup ? ' ' + ct.popup : ''); ct.container = (ct.container ? ct.container + ' ' : '') + 'dw-cont-toast';
+            ct.popup = 'dw-toast dw-t-' + (o.icon || 'info') + ((String(o.title || '').length > 34 || o.text || o.html) ? ' dw-t-long' : '') + (ct.popup ? ' ' + ct.popup : ''); ct.container = (ct.container ? ct.container + ' ' : '') + 'dw-cont-toast';
             ot.customClass = ct; ot.position = 'top';
             if (o.icon && ICMAP[o.icon] && window.AppIcons && !o.iconHtml) ot.iconHtml = AppIcons.svg(ICMAP[o.icon]);
             ot.didOpen = function (el) {

@@ -5812,14 +5812,16 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .sp-q-r.best .sp-q-d { background: var(--ds-success-soft); color: var(--ds-success-on-soft); }
 /* الإشعارات الخفيفة */
 .swal2-container.dw-cont-toast { pointer-events: none; }
-.swal2-popup.swal2-toast.dw-toast { width: calc(100vw - 24px); max-width: 520px; padding: var(--ds-sp-3) var(--ds-sp-4); background: var(--ds-surface); color: var(--ds-text); border: 1px solid var(--ds-border-soft); border-inline-start: 5px solid var(--ds-info-solid); border-radius: var(--ds-r-md); box-shadow: var(--ds-shadow-md); pointer-events: auto; }
-.swal2-popup.swal2-toast.dw-toast .swal2-title { margin: 0; font-size: var(--ds-fs-sm); font-weight: 700; color: var(--ds-text); text-align: start; }
-.swal2-popup.swal2-toast.dw-toast .swal2-icon { width: 24px; height: 24px; min-width: 24px; margin: 0 0 0 var(--ds-sp-3); border: 0; background: none; }
+.swal2-popup.swal2-toast.dw-toast { width: fit-content !important; max-width: calc(100vw - 24px) !important; min-height: 0; padding: var(--ds-sp-2) var(--ds-sp-4) !important; background: var(--ds-surface); color: var(--ds-text); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-pill); box-shadow: var(--ds-shadow-sm); pointer-events: auto; animation: none !important; transform: none !important; display: flex !important; flex-direction: row; align-items: center; gap: var(--ds-sp-2); }
+.swal2-popup.swal2-toast.dw-toast > .swal2-icon { flex: 0 0 auto; grid-area: auto; align-self: center; }
+.swal2-popup.swal2-toast.dw-toast > .swal2-title { flex: 0 1 auto; min-width: 0; }
+.swal2-popup.swal2-toast.dw-toast .swal2-title { margin: 0; padding: 0; font-size: var(--ds-fs-sm); font-weight: 700; color: var(--ds-text); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swal2-popup.swal2-toast.dw-toast .swal2-icon { width: 24px; height: 24px; min-width: 24px; margin: 0; border: 0; background: none; }
 .swal2-popup.swal2-toast.dw-toast .swal2-icon .swal2-icon-content { font-size: 0; width: 100%; height: 100%; display: flex; }
 .swal2-popup.swal2-toast.dw-toast .swal2-icon svg { width: 100%; height: 100%; }
-.swal2-popup.swal2-toast.dw-toast.dw-t-success { border-inline-start-color: var(--ds-success-solid); } .swal2-popup.swal2-toast.dw-toast.dw-t-success .swal2-icon { color: var(--ds-success-solid); }
-.swal2-popup.swal2-toast.dw-toast.dw-t-warning { border-inline-start-color: var(--ds-warning-solid); } .swal2-popup.swal2-toast.dw-toast.dw-t-warning .swal2-icon { color: var(--ds-warning-solid); }
-.swal2-popup.swal2-toast.dw-toast.dw-t-error { border-inline-start-color: var(--ds-danger-solid); } .swal2-popup.swal2-toast.dw-toast.dw-t-error .swal2-icon { color: var(--ds-danger-solid); }
+.swal2-popup.swal2-toast.dw-toast.dw-t-success { } .swal2-popup.swal2-toast.dw-toast.dw-t-success .swal2-icon { color: var(--ds-success-solid); }
+.swal2-popup.swal2-toast.dw-toast.dw-t-warning { } .swal2-popup.swal2-toast.dw-toast.dw-t-warning .swal2-icon { color: var(--ds-warning-solid); }
+.swal2-popup.swal2-toast.dw-toast.dw-t-error { } .swal2-popup.swal2-toast.dw-toast.dw-t-error .swal2-icon { color: var(--ds-danger-solid); }
 .swal2-popup.swal2-toast.dw-toast.dw-t-info .swal2-icon, .swal2-popup.swal2-toast.dw-toast.dw-t-question .swal2-icon { color: var(--ds-info-solid); }
 .dw-sheet > .dw-ic { box-sizing: border-box; }
 .dw-sheet > .dw-ic-question, .dw-sheet > .dw-ic-warning { background: var(--ds-warning-soft); color: var(--ds-warning-solid); }
@@ -6070,3 +6072,9 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-fold > summary svg { width: 20px; height: 20px; flex: 0 0 auto; transition: transform .15s; }
 .cn-fold[open] > summary svg { transform: rotate(180deg); }
 .cn-fold .cn-stb { display: grid; gap: 8px; padding: 0 var(--ds-sp-3) var(--ds-sp-3); }
+
+/* تنبيه طويل (أكثر من سطر): يبقى بطاقة مدورة ويلتف النص بدل القطع حتى لا تضيع المعلومة */
+.swal2-popup.swal2-toast.dw-toast.dw-t-long { border-radius: var(--ds-r-lg); }
+.swal2-popup.swal2-toast.dw-toast.dw-t-long .swal2-title { white-space: normal; overflow: visible; }
+.swal2-popup.swal2-toast.dw-toast .swal2-html-container { margin: 0; padding: 0; font-size: var(--ds-fs-xs); color: var(--ds-text-soft, var(--ds-text)); }
+.swal2-container.dw-cont-toast > .swal2-popup.swal2-toast.dw-toast { justify-self: center; grid-column: 1 / -1 !important; }
