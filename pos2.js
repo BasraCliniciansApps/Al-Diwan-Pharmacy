@@ -234,6 +234,7 @@ async function p2CancelSale() {   // إلغاء الفاتورة الحالية 
     try { writeInvoiceFields(); renderInvoiceRows(); recalcInvoice(); } catch (e) { /* تجاهل */ }
     p2Render();
 }
+function p2CancelEdit() { if (p2.busy) return; p2EditExit(false); }   // إلغاء تعديل فاتورة صادرة: بعد تأكيد تُهمل التغييرات وتبقى الفاتورة كما كانت
 function p2RndOn() { const u = p2.rndUndo; return !!(u && u.bill === bill && bill.items.length); }
 function p2RndUndo() {   // إلغاء التسوية: إرجاع الأسعار والخصم كما كانت قبلها
     const u = p2.rndUndo; p2.rndUndo = null; if (!u) return;
@@ -327,7 +328,7 @@ async function p2Issue_(print) {
     }
     let mode = '';
     const needCu = p2.credit && !bill.customer;
-    if (print || needCu) { if (!(await p2AskInfo(needCu))) return; }   // 1) استكمال بيانات الفاتورة (اسم الزبون إلزامي للآجل)
+    if (print || p2.credit) { if (!(await p2AskInfo(needCu, true))) return; }   // الآجل أو الطباعة: تظهر نافذة بيانات الزبون دائماً، والمؤشر على اسم الزبون   // 1) استكمال بيانات الفاتورة (اسم الزبون إلزامي للآجل)
     if (print) { mode = await p2AskMode(); if (!mode) return; }
     writeInvoiceFields();
     await issueInvoice(false, true);
@@ -364,14 +365,14 @@ async function p2SaveEdit_(print) {
     }
     p2CrSync(); const t = billTotals();
     bill.paid = p2.credit ? String(Math.min(p2.paidEff, t.total)) : '';
-    if (p2.credit && !bill.customer) { msg('اسم الزبون مطلوب للبيع الآجل: أدخله في «بيانات الفاتورة»'); p2.extra = true; p2Render(); return; }
+    if (print || (p2.credit && !bill.customer)) { if (!(await p2AskInfo(p2.credit && !bill.customer, true, true))) return; }   // قبل الطباعة تظهر نافذة بيانات الزبون دائماً
     writeInvoiceFields(); billChanged(); try { qiRemember(); } catch (e) { /* تجاهل */ }
     const ok = await saveInvoiceEdit(false);
     if (!bill.editing) { p2Close(); if (ok && print) printInvoice(); }   // انتهى التعديل (حُفظ أو حُدّثت الفاتورة من السحابة): نعود لعرض الفاتورة
 }
 // نافذة بيانات الفاتورة قبل الطباعة: تظهر إن كان أحد حقول (الشركة، الزبون، الطبيب) فارغاً. تُرجع false عند الإلغاء.
-async function p2AskInfo(needCu) {
-    if (!needCu && bill.to && bill.customer && bill.doctor) return true;
+async function p2AskInfo(needCu, force, isEdit) {
+    if (!needCu && !force && bill.to && bill.customer && bill.doctor) return true;
     const v = x => posEsc(bill[x] || '');
     const r = await Swal.fire({
         title: needCu ? 'بيانات الزبون (بيع آجل)' : 'بيانات الفاتورة', showCancelButton: true, showDenyButton: !needCu, confirmButtonText: 'متابعة', denyButtonText: 'تخطي', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
@@ -379,13 +380,14 @@ async function p2AskInfo(needCu) {
             <label>إلى السيد / الشركة<input id="p2qTo" list="qiDl_to" autocomplete="off" placeholder="اختياري" value="${v('to')}"></label>
             <label>اسم الزبون<input id="p2qCu" list="qiDl_customer" autocomplete="off" placeholder="${needCu ? 'مطلوب للبيع الآجل' : 'اختياري'}" value="${v('customer')}"></label>
             <label>اسم الطبيب المعالج<input id="p2qDo" list="qiDl_doctor" autocomplete="off" placeholder="اختياري" value="${v('doctor')}"></label>
-            <label>التاريخ<input id="p2qDt" type="date" value="${posEsc(bill.date || todayLocalISO())}"></label>
+            ${isEdit ? '' : `<label>التاريخ<input id="p2qDt" type="date" value="${posEsc(bill.date || todayLocalISO())}"></label>`}
             <label>ملاحظات<textarea id="p2qNo" rows="2">${v('notes')}</textarea></label>
             ${['to', 'customer', 'doctor'].map(k => qiDl(k)).join('')}</div>`,
-        preConfirm: () => { const g = id => document.getElementById(id); if (needCu && !g('p2qCu').value.trim()) { Swal.showValidationMessage('اسم الزبون مطلوب للبيع الآجل'); return false; } return { to: g('p2qTo').value.trim(), customer: g('p2qCu').value.trim(), doctor: g('p2qDo').value.trim(), date: g('p2qDt').value, notes: g('p2qNo').value.trim() }; }
+        didOpen: () => { setTimeout(() => { const e = document.getElementById('p2qCu'); if (e) { e.focus(); try { e.select(); } catch (x) { /* تجاهل */ } } }, 60); },   // المؤشر مباشرة على اسم الزبون
+        preConfirm: () => { const g = id => document.getElementById(id); if (needCu && !g('p2qCu').value.trim()) { Swal.showValidationMessage('اسم الزبون مطلوب للبيع الآجل'); return false; } return { to: g('p2qTo').value.trim(), customer: g('p2qCu').value.trim(), doctor: g('p2qDo').value.trim(), date: g('p2qDt') ? g('p2qDt').value : '', notes: g('p2qNo').value.trim() }; }
     });
     if (r.isDismissed) return false;
-    if (r.isConfirmed && r.value) { const o = r.value; bill.to = o.to; bill.customer = o.customer; bill.doctor = fmtDoctor(o.doctor); bill.notes = o.notes; bill.date = o.date || todayLocalISO(); try { qiRemember(); } catch (e) { /* */ } }
+    if (r.isConfirmed && r.value) { const o = r.value; bill.to = o.to; bill.customer = o.customer; bill.doctor = fmtDoctor(o.doctor); bill.notes = o.notes; if (!isEdit) bill.date = o.date || todayLocalISO(); try { qiRemember(); } catch (e) { /* */ } }
     return true;
 }
 // نافذة اختيار طريقة الطباعة: pdf / normal / thermal. تُرجع '' عند الإلغاء.
@@ -517,7 +519,7 @@ function p2Panel() {
         <div class="p2-sumbar" id="p2SumBar"><span class="p2-sb-l">الصافي <small id="p2FSum"></small></span><b><span id="p2NetBar2"></span> <i>د.ع</i></b></div>
         <div class="p2-act"><div class="px-val" id="p2Val" style="display:none" role="alert"></div>
             ${p2Pills(el.length > 0)}<div class="p2-netbar"><span>الصافي</span><b id="p2NetBar">${fmtNum(t.total)}</b><i>د.ع</i></div>
-            <div class="p2-btns">${bill.editing ? '<button type="button" class="pos-big alt" onclick="p2SaveEdit(false)">حفظ التعديل</button><button type="button" class="pos-big go" onclick="p2SaveEdit(true)">حفظ وطباعة</button>' : '<button type="button" class="pos-big alt" onclick="p2Issue(false)">إصدار</button><button type="button" class="pos-big go" onclick="p2Issue(true)">إصدار وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelSale()">إلغاء</button>'}</div></div>`;
+            <div class="p2-btns">${bill.editing ? '<button type="button" class="pos-big alt" onclick="p2SaveEdit(false)">حفظ التعديل</button><button type="button" class="pos-big go" onclick="p2SaveEdit(true)">حفظ وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelEdit()">إلغاء</button>' : '<button type="button" class="pos-big alt" onclick="p2Issue(false)">إصدار</button><button type="button" class="pos-big go" onclick="p2Issue(true)">إصدار وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelSale()">إلغاء</button>'}</div></div>`;
 }
 function p2Render() {
     const ov = p2El('p2Ov'); if (!ov || !bill) return;
