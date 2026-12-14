@@ -6061,3 +6061,12 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-gh:not(.one) { flex-wrap: wrap; row-gap: 0; }
 .cn-gh:not(.one) small { order: 3; flex: 1 0 100%; }
 .cn-gh .cn-gm { height: calc(var(--ds-btn-h-sm) - 8px); }
+
+/* لوحتا حالة الجرد والربح: قابلتان للطي (مطويتان افتراضياً) */
+.cn-fold { display: block; padding: 0; }
+.cn-fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--ds-sp-3); min-height: var(--ds-btn-h-sm); padding: 0 var(--ds-sp-3); cursor: pointer; }
+.cn-fold > summary::-webkit-details-marker { display: none; }
+.cn-fold > summary b { font-size: .95rem; white-space: nowrap; }
+.cn-fold > summary svg { width: 20px; height: 20px; flex: 0 0 auto; transition: transform .15s; }
+.cn-fold[open] > summary svg { transform: rotate(180deg); }
+.cn-fold .cn-stb { display: grid; gap: 8px; padding: 0 var(--ds-sp-3) var(--ds-sp-3); }

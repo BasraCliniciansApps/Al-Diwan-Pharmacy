@@ -92,12 +92,14 @@ function cnStatus(l) {
     const cnted = pids.filter(id => l.rows.some(r => r.pid === id && r.cnt !== '' && r.cnt != null)).length;
     return { total: pids.length, counted: cnted, left: pids.length - cnted, cur: cnValSum(l.rows, 'cur'), parts: cnValSum(l.rows, 'parts'), prio: cnValSum(l.rows, 'prio') };
 }
+const cnStOpen = { st: false, mk: false };   // لوحتا حالة الجرد والربح: مطويتان افتراضياً، وتبقى الحالة التي اختارها المستخدم أثناء الجلسة
+function cnStTog(k, v) { cnStOpen[k] = !!v; }
 function cnStatusHtml(l) {
     const s = cnStatus(l);
-    return `<div class="cn-stat"><b>📊 حالة الجرد</b><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span ${s.left ? `class="cn-stgb" onclick="cnLeft('${l.id}')" role="button"` : ''}>لم يُجرد<b>${s.left}${s.left ? ' ‹' : ''}</b></span></div>
+    return `<details class="cn-stat cn-fold" ${cnStOpen.st ? 'open' : ''} ontoggle="cnStTog('st', this.open)"><summary><b>📊 حالة الجرد</b>${ICONS.chevD}</summary><div class="cn-stb"><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span ${s.left ? `class="cn-stgb" onclick="cnLeft('${l.id}')" role="button"` : ''}>لم يُجرد<b>${s.left}${s.left ? ' ‹' : ''}</b></span></div>
         <div class="cn-stl"><span>مبلغ الجرد الحالي</span><b>${fmtNum(s.cur)}</b></div>
         <div class="cn-stl"><span>بعد التحويل إلى أجزاء</span><b>${fmtNum(s.parts)}</b></div>
-        <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div></div>`;
+        <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div></div></details>`;
 }
 // لوحة نسبة الإضافة على الكلفة وهامش الربح (على سعر البيع) للمواد المجرودة (للمالك فقط لأنها تعتمد على سعر الشراء)
 function cnMkPanelHtml() {
@@ -106,13 +108,13 @@ function cnMkPanelHtml() {
     const S = exMkStats(cnt), M = exMkStats(cnt.filter(exIsMin)), F = exMkStats(cnt.filter(p => !exIsMin(p))), nMin = cnt.filter(exIsMin).length;
     const pc = v => (Math.round(v * 1000) / 10) + '%', mg = w => w / (1 + w);
     const row = (a, X) => `<div class="cn-stl cn-st3"><span>${a}</span><b>${X.n ? pc(X.w) : '—'}</b><b>${X.n ? pc(mg(X.w)) : '—'}</b></div>`;
-    return `<div class="cn-stat"><b>📈 الربح للمواد المجرودة</b>
+    return `<details class="cn-stat cn-fold" ${cnStOpen.mk ? 'open' : ''} ontoggle="cnStTog('mk', this.open)"><summary><b>📈 الربح للمواد المجرودة</b>${ICONS.chevD}</summary><div class="cn-stb">
         <div class="cn-stg"><span>مجرودة<b>${fmtNum(cnt.length)}</b></span><span>غير مجرودة<b>${fmtNum(live.length - cnt.length)}</b></span></div>
         <div class="cn-stl cn-st3 cn-sth"><span></span><b>إضافة على الكلفة</b><b>هامش على البيع</b></div>
         ${row('العام', S)}${row('التسعيرة الوزارية', M)}${row('بقية الطرق', F)}
         <div class="cn-stl"><span>نسبة المسعّرة وزارياً (بالعدد)</span><b>${cnt.length ? pc(nMin / cnt.length) : '—'}</b></div>
         <div class="cn-stl"><span>نسبتها بقيمة المخزون</span><b>${S.n && S.sale ? pc(M.sale / S.sale) : '—'}</b></div>
-        <small class="cn-stn">المواد الموجودة بالمخزن فقط، والقيم مرجّحة بالقيمة.<br>الإضافة على الكلفة = (البيع − الشراء) ÷ الشراء.<br>الهامش على البيع = (البيع − الشراء) ÷ البيع.<br>تُستثنى المجرودة بلا سعر شراء (${fmtNum(cnt.length - S.n)}).</small></div>`;
+        <small class="cn-stn">المواد الموجودة بالمخزن فقط، والقيم مرجّحة بالقيمة.<br>الإضافة على الكلفة = (البيع − الشراء) ÷ الشراء.<br>الهامش على البيع = (البيع − الشراء) ÷ البيع.<br>تُستثنى المجرودة بلا سعر شراء (${fmtNum(cnt.length - S.n)}).</small></div></details>`;
 }
 function cnSum(rows) { return rows.reduce((s, r) => s + (cnRowTotal(r) || 0), 0); }
 
