@@ -3680,7 +3680,7 @@ body.ov-open #formModal { z-index: 9200; } body.ov-open #expiryModal, body.ov-op
 
 .cn-n { align-self: center; text-align: center; font-weight: 800; font-size: .85rem; color: var(--ds-text-mute); }
 @media (max-width: 560px) { .cn-row { grid-template-columns: 22px 1fr 64px 84px 34px; } .cn-n { grid-row: 1 / 3; } .cn-tt { grid-column: 2 / 5; } .cn-sd { grid-column: 5; } .cn-nm { grid-column: 2; } }
-.cn-gm { align-self: start; justify-self: start; margin-top: 2px; min-height: 26px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 13px; background: #f8fafc; font: 600 .75rem inherit; font-family: inherit; color: #0f1c38; cursor: pointer; }
+.cn-gm { flex: 0 0 auto; white-space: nowrap; height: var(--ds-btn-h-sm); padding: 0 var(--ds-sp-3); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); background: var(--ds-surface); font: 600 .8rem inherit; font-family: inherit; color: var(--ds-navy); cursor: pointer; }
 .cn-gh .cn-gm { margin: 0; }
 
 /* ===== v454: إعادة ترتيب الرئيسية (شاشة البيع + فاتورة، مخزن + وارد مربعان، صف ثالث ورابع بحجم موحّد) + البحث السريع + الزبائن ===== */
@@ -6049,3 +6049,15 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .cn-dd-e, .cn-dd-x { color: var(--ds-navy); }
 .cn-dd-e:active, .cn-dd-x:active { background: var(--ds-surface-alt); }
 .cn-dd-e svg, .cn-dd-x svg { width: 18px; height: 18px; display: block; }
+
+/* زر نقل المادة إلى مجموعة: أيقونة في عمود أزرار البطاقة بدل تكرار اسم المجموعة */
+.cn-sd .cn-mv { display: flex; align-items: center; justify-content: center; padding: 0; border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-sm); background: var(--ds-surface); color: var(--ds-navy); cursor: pointer; }
+.cn-sd .cn-mv svg { width: 18px; height: 18px; display: block; }
+.cn-gh.one { justify-content: flex-start; gap: var(--ds-sp-3); }
+.cn-gh.one .cn-gm { margin-inline-start: auto; }
+.cn-gh small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cn-gh b { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cn-gh { gap: var(--ds-sp-3); }
+.cn-gh:not(.one) { flex-wrap: wrap; row-gap: 0; }
+.cn-gh:not(.one) small { order: 3; flex: 1 0 100%; }
+.cn-gh .cn-gm { height: calc(var(--ds-btn-h-sm) - 8px); }

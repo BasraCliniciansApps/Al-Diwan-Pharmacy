@@ -399,11 +399,11 @@ function cnRowHtml(r, n) {
     const p = cnP(r.pid);
     if (!p) return `<div class="cn-row" id="cnr-${r.id}"><div class="cn-n">${n || ''}</div><div class="cn-nm"><b dir="ltr" class="cn-nmb"><span>${cnEsc(r.nm || ('#' + r.pid))}</span></b><small>المادة غير متوفرة حالياً في السجل • السطر محفوظ</small></div><button type="button" class="cn-x" onclick="cnDelRow('${r.id}')" aria-label="حذف">✕</button></div>`;
     const part = r.unit === 'part', t = cnRowTotal(r), sys = part ? cnInt(p.loose) : cnInt(p.qty);
-    return `<div class="cn-row" id="cnr-${r.id}"><div class="cn-n">${cnMvBtns(r, n)}</div><div class="cn-nm"><b dir="ltr" class="cn-nmb"><span onclick="cnEditProduct(${r.pid})">${cnEsc(dispName(p, part))}</span></b><small>${part ? cnEsc(subTypeOf(p)) : 'قطعة كاملة'} • بالنظام: ${sys}</small>${typeof lkCountChip === 'function' ? lkCountChip(p) : ''}<button type="button" class="cn-gm" onclick="cnMovePick([${r.pid}])">📁 ${cnEsc(cnGroupName(cnCur, r.gid))} ▾</button></div>
+    return `<div class="cn-row" id="cnr-${r.id}"><div class="cn-n">${cnMvBtns(r, n)}</div><div class="cn-nm"><b dir="ltr" class="cn-nmb"><span onclick="cnEditProduct(${r.pid})">${cnEsc(dispName(p, part))}</span></b><small>${part ? cnEsc(subTypeOf(p)) : 'قطعة كاملة'} • بالنظام: ${sys}</small>${typeof lkCountChip === 'function' ? lkCountChip(p) : ''}</div>
         <label class="cn-f"><span>العدد</span><input class="cn-cnt" type="number" inputmode="numeric" min="0" value="${cnEsc(r.cnt)}" oninput="cnSetCnt('${r.id}',this.value)" onchange="cnCommit('${r.id}','cnt')" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();var q=document.getElementById('cnQ');if(q)q.focus();}"></label>
         <label class="cn-f"><span>السعر</span><input class="cn-pr" type="number" inputmode="numeric" min="0" value="${cnEsc(r.price)}" oninput="cnSetPrice('${r.id}',this.value)" onchange="cnCommit('${r.id}','price')"></label>
         <div class="cn-f cn-tt"><span>المجموع</span><b id="cnt-${r.id}">${t === null ? '' : fmtNum(t)}</b></div>
-        <div class="cn-sd"><button type="button" class="cn-bc ${barcodesOf(p).length ? 'has' : 'none'}" onclick="cnBarcode(${r.pid})" aria-label="باركود" title="${barcodesOf(p).length ? 'للمادة باركود' : 'بلا باركود'}">▦</button><button type="button" class="cn-mg" onclick="cnMergeOpen(${r.pid})" aria-label="ضم" title="ضم مواد">⇄</button><button type="button" class="cn-x" onclick="cnDelRow('${r.id}')" aria-label="حذف">✕</button></div></div>`;
+        <div class="cn-sd"><button type="button" class="cn-bc ${barcodesOf(p).length ? 'has' : 'none'}" onclick="cnBarcode(${r.pid})" aria-label="باركود" title="${barcodesOf(p).length ? 'للمادة باركود' : 'بلا باركود'}">▦</button><button type="button" class="cn-mg" onclick="cnMergeOpen(${r.pid})" aria-label="ضم" title="ضم مواد">⇄</button><button type="button" class="cn-mv" onclick="cnMovePick([${r.pid}])" aria-label="نقل إلى مجموعة" title="نقل إلى مجموعة: ${cnEsc(cnGroupName(cnCur, r.gid))}">${ICONS.folder}</button><button type="button" class="cn-x" onclick="cnDelRow('${r.id}')" aria-label="حذف">✕</button></div></div>`;
 }
 // العدد المجرود يتبع المخزن: إن كان مطابقاً له وقت الجرد فإنه ينقص تلقائياً مع أي بيع (حتى من جهاز آخر)
 function cnSysOf(r) { const p = cnP(r.pid); return p ? (r.unit === 'part' ? cnInt(p.loose) : cnInt(p.qty)) : null; }
@@ -454,10 +454,10 @@ function cnLiveSync() {
 const CN_FIRST = 24, CN_STEP = 30;
 let cnItems = [], cnDone = 0;
 function cnBuildItems(l, rows) {
-    const items = [], gids = [...l.groups.map(g => g.id), ''];
+    const items = [], gids = [...l.groups.map(g => g.id), ''], one = cnSel.size === 1;   // مجموعة واحدة مختارة: اسمها في الشريط فلا يتكرر في العنوان
     gids.forEach(gid => {
         const rr = rows.filter(r => r.gid === gid); if (!rr.length) return;
-        items.push({ hd: `<div class="cn-gh"><b>${cnEsc(cnGroupName(l, gid))}</b><small>${rr.length} سطر • ${fmtNum(cnSum(rr))} د.ع</small><button type="button" class="cn-gm" onclick="cnMovePick('g:${gid}')">نقل الكل ▾</button></div>` });
+        items.push({ hd: `<div class="cn-gh${one ? ' one' : ''}">${one ? '' : `<b>${cnEsc(cnGroupName(l, gid))}</b>`}<small>${rr.length} سطر • ${fmtNum(cnSum(rr))} د.ع</small><button type="button" class="cn-gm" onclick="cnMovePick('g:${gid}')">نقل الكل ▾</button></div>` });
         const ord = cnProdOrder(l, gid), pos = new Map(ord.map((pid, i) => [pid, i + 1]));
         rr.forEach(r => items.push({ r, n: pos.get(r.pid) || 0 }));
     });
