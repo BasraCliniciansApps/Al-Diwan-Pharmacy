@@ -208,9 +208,14 @@ function openReport(o) {
     const html = o.html || rvTableFromLines(o.lines || []);
     const d = document.createElement('div'); d.id = 'reportViewer'; d.setAttribute('dir', 'rtl');
     d.innerHTML = `<div class="rv-top"><b>${escapeHtml(o.title || 'تقرير')}</b><button type="button" class="rv-x" onclick="closeReport()" aria-label="إغلاق">✕</button></div>
-        <div class="rv-body"><div class="rv-sheet"><h2 class="rv-h">${escapeHtml(o.title || 'تقرير')}</h2><div class="rv-d">${escapeHtml(fmtDateDMY(todayLocalISO()))}</div>${html}</div></div>
+        <div class="rv-body"><div class="rv-sheet">${o.brand ? rvBrandHtml() : ''}<h2 class="rv-h">${escapeHtml(o.title || 'تقرير')}</h2><div class="rv-d">${escapeHtml(fmtDateDMY(todayLocalISO()))}</div>${html}</div></div>
         <div class="rv-bar">${o.lines && o.csvName ? '<button type="button" class="rv-b" onclick="rvExcel()">⬇️ Excel</button>' : ''}<button type="button" class="rv-b rv-p" onclick="rvPrint()">🖨️ طباعة</button><button type="button" class="rv-b rv-c" onclick="closeReport()">إغلاق</button></div>`;
     document.body.appendChild(d); document.body.classList.add('rv-open'); rvState = o;
+}
+function rvBrandHtml() {   // ترويسة الصيدلية (شعار + اسم + عنوان/هاتف) للتقارير التي تُرسل خارج التطبيق
+    let m = {}; try { m = getInvMeta(); } catch (e) { /* تجاهل */ }
+    const sub = [m.addr, m.phone ? 'هاتف: ' + m.phone : '', m.lic ? 'رقم التسجيل: ' + m.lic : ''].filter(Boolean);
+    return '<div class="rv-brand"><img src="icon.jpg" alt=""><div><b>صيدلية الديوان</b>' + sub.map(x => '<small>' + escapeHtml(x) + '</small>').join('') + '</div></div>';
 }
 function closeReport(silent) {
     const d = document.getElementById('reportViewer'); if (d) d.remove();

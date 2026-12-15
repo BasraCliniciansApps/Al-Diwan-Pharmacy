@@ -6198,3 +6198,8 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .pl-it { display: flex; align-items: center; gap: var(--ds-sp-2); min-height: var(--ds-tap); padding: 0 var(--ds-sp-2); border-bottom: var(--ds-bw) solid var(--ds-border-soft); font-size: var(--ds-fs-sm); }
 .pl-it span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-sum { padding: var(--ds-sp-2) 2px; font-size: var(--ds-fs-sm); color: var(--ds-text-sub); font-weight: var(--ds-fw-bold); }
+.rv-brand { display: flex; align-items: center; gap: var(--ds-sp-2); padding-bottom: var(--ds-sp-2); margin-bottom: var(--ds-sp-2); border-bottom: var(--ds-bw) solid var(--ds-border-soft); }
+.rv-brand img { width: 48px; height: 48px; border-radius: var(--ds-r-md); object-fit: cover; flex: none; }
+.rv-brand div { display: flex; flex-direction: column; min-width: 0; }
+.rv-brand b { font-size: var(--ds-fs-lg); color: var(--ds-navy); }
+.rv-brand small { font-size: var(--ds-fs-xs); color: var(--ds-text-sub); }

@@ -66,5 +66,5 @@ function pullShow() {
     [...bySup].sort((a, b) => b[1].q - a[1].q).forEach(([k, o]) => L.push([k, o.nos.size, o.q]));
     L.push(['المجموع', '', grand]);
     const safe = s => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    openReport({ title: 'مسحوبات ' + (one ? rows[0].name : PULL.brand) + (yr ? ' — ' + yr : ' — كل المدة'), lines: L, csvName: 'purchases-by-item-' + (yr || 'all') + '.csv', fileName: 'Al-Diwan-Pharmacy_Purchases-by-Item_' + (safe(one ? rows[0].name : PULL.brand) || 'Company') + '_' + (yr || 'All') });
+    openReport({ brand: true, title: 'مسحوبات ' + (one ? rows[0].name : PULL.brand) + (yr ? ' — ' + yr : ' — كل المدة'), lines: L, csvName: 'purchases-by-item-' + (yr || 'all') + '.csv', fileName: 'Al-Diwan-Pharmacy_Purchases-by-Item_' + (safe(one ? rows[0].name : PULL.brand) || 'Company') + '_' + (yr || 'All') });
 }
