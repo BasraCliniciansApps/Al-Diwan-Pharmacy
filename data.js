@@ -5620,7 +5620,7 @@ function closeBarcodeScanner(why) {
     bcNativeStop();
     stopBarcodeCamera();
     { const sb = document.getElementById('bcSearchBox'), mr = document.getElementById('bcManualRow'); if (sb) sb.style.display = 'none'; if (mr) mr.style.display = ''; }
-    document.getElementById('barcodeModal').style.display = 'none';
+    document.getElementById('barcodeModal').style.display = 'none'; document.body.classList.remove('bc-over');
     barcodeCallback = null;
     if (typeof scOnCamClose === 'function') scOnCamClose();
 }
@@ -5693,7 +5693,7 @@ function barcodeFound(code, force) {
     const c = g ? g.gtin : cleanBarcode(code);
     if (!c) return;
     if (!force) {
-        if (bcDialogOpen()) return;   // نافذة مفتوحة فوق الكاميرا: لا نقرأ
+        if (bcDialogOpen() && !document.body.classList.contains('bc-over')) return;   // نافذة مفتوحة فوق الكاميرا: لا نقرأ (إلا إن أُخفيت عمداً لتفسح للكاميرا)
         if (!bcAccept(c, g)) return;
     }
     if (barcodeKeep && !force) {

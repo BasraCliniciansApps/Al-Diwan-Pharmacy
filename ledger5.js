@@ -44,8 +44,10 @@ async function lgBreqDelImported() {   // حذف طلبات البونص الق�
         lgBreqRefresh(); Swal.fire({ icon: 'success', title: `تم حذف ${L.length} طلب`, timer: 1800, showConfirmButton: false });
     } catch (err) { Swal.fire({ icon: 'error', title: 'تعذّر الحذف', text: String(err && err.message || err) }); }
 }
-function lgbScan() {   // مسح باركود المادة داخل نموذج البونص (نفس طريقة الوارد)
+function lgbScan() {   // مسح باركود المادة داخل نموذج البونص: النموذج نافذة، فنخفيها أثناء المسح (bc-over) كي تظهر الكاميرا وتقرأ
+    document.body.classList.add('bc-over');
     openBarcodeScanner((code, gs1) => {
+        document.body.classList.remove('bc-over');
         gs1 = gs1 || parseGS1(code); code = gs1 ? gs1.gtin : cleanBarcode(code);
         const p = findByBarcode(code), n = document.getElementById('swQKn'), N = document.getElementById('swQN'); if (!N) return;
         if (!p) { if (n) n.textContent = 'باركود غير مسجّل بالمخزن (' + code + ') — أضف المادة للمخزن أولاً أو اكتب اسمها.'; return; }

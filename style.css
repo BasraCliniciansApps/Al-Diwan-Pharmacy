@@ -6186,3 +6186,4 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .pvt-acts { position: sticky; bottom: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--ds-sp-2) 0; background: var(--ds-bg); }
 .pvt-stick { position: sticky; top: var(--pvt-top, 0px); z-index: var(--ds-z-raised); display: flex; flex-direction: column; gap: var(--ds-sp-2); padding: var(--ds-sp-1) 0 var(--ds-sp-2); background: var(--ds-bg); }
 .no-exp .bill-exp { display: none; }
+body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء مسح باركود من داخل نافذة: تُخفى النافذة مؤقتاً فتظهر الكاميرا */

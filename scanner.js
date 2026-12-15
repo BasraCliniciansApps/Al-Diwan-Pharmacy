@@ -187,7 +187,7 @@ function scScanTimed() {
 function scBack() { flightLog('sc-back'); scClose(); }   // زر الرجوع يغلق الفاحص دائماً (يخرج من التطبيق إن فُتح من الأيقونة) ولا يعيد فتح الكاميرا
 
 // إغلاق الكاميرا دون اختيار مادة يعيد المستخدم للرئيسية مباشرة (بلا شاشة فارغة)
-function scOnCamClose() { const el = scOvEl(); if (el && el.style.display === 'flex' && !scCur) scClose(); }
+function scOnCamClose() { document.body.classList.remove('bc-over'); const el = scOvEl(); if (el && el.style.display === 'flex' && !scCur) scClose(); }
 
 // باركود غير مسجّل: إضافته لمادة موجودة (ربط) أو إنشاء مادة جديدة، مثل شاشة الوارد، ثم تُعرض بطاقة المادة
 function scUnknown(code) { offerUnknownBarcode(cleanBarcode(code), p2 => scPick(p2.id)); }
