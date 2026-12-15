@@ -3664,7 +3664,7 @@ input.pl-in{direction:ltr;text-align:center}
 .cn-pa { background: #0f766e; color: #fff; } .cn-pm { background: #e0f2fe; color: #0369a1; } .cn-pd { background: #fee2e2; color: #b91c1c; } .cn-pb button:disabled { opacity: .4; }
 .cn-ok { font-style: normal; color: #15803d; font-weight: 700; }
 @media (max-width: 560px) { .cn-sd { grid-column: 4; grid-row: 1 / 3; } }
-body.ov-open #formModal { z-index: 9200; } body.ov-open #expiryModal, body.ov-open #inventoryModal { z-index: 9200; }
+body.ov-open #formModal, body.ov-open .sheet-backdrop, body.ov-open .bottom-sheet { z-index: 9200; } body.ov-open #expiryModal, body.ov-open #inventoryModal { z-index: 9200; }
 
 .cn-dd-b { flex: 1; min-width: 0; min-height: 36px; padding: 0 12px; border: 1px solid #0f1c38; border-radius: 18px; background: #fff; font: 700 .85rem inherit; font-family: inherit; text-align: right; cursor: pointer; display: flex; gap: 6px; align-items: center; } .cn-dd-b span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cn-dd { margin: 0 12px; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; max-height: 46vh; overflow-y: auto; padding: 6px 10px; box-shadow: 0 8px 24px rgba(15,28,56,.15); flex: none; }
@@ -6079,4 +6079,6 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .swal2-popup.swal2-toast.dw-toast .swal2-html-container { margin: 0; padding: 0; font-size: var(--ds-fs-xs); color: var(--ds-text-soft, var(--ds-text)); }
 .swal2-container.dw-cont-toast > .swal2-popup.swal2-toast.dw-toast { justify-self: center; grid-column: 1 / -1 !important; }
 
-.nd-main small.nd-alt { color: var(--ds-navy); font-weight: 800; }
+.nd-main small.nd-alt { display: flex; align-items: center; gap: 6px; color: var(--ds-navy); font-weight: 800; white-space: nowrap; }
+.nd-main small.nd-alt > span { flex: none; }
+.nd-main small.nd-alt > button { flex: 0 1 auto; min-width: 0; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--ds-navy); font: inherit; text-decoration: underline; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }

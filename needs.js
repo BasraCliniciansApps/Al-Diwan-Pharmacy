@@ -89,6 +89,7 @@ function ndBack() { if (ndScr !== 'list') { ndScr = 'list'; ndView = null; ndRen
 function ndRender() { if (ndScr === 'order') return ndOrderRender(); if (ndScr === 'add') return ndAddRender(); ndListRender(); }
 
 // ---------- شاشة القائمة ----------
+function ndAltOpen(id) { try { openSheet(id); } catch (e) { /* تجاهل */ } }   // الدخول إلى بطاقة المادة البديلة
 function ndExtras(p, i) {   // سطر ثانٍ قصير: قيد الطلب، قريب الانتهاء، المطلوب، آخر كلفة، الأرخص
     const t = [];
     if (i.onOrder > 0) t.push('قيد الطلب ' + fmtNum(i.onOrder));
@@ -102,7 +103,7 @@ function ndExtras(p, i) {   // سطر ثانٍ قصير: قيد الطلب، ق�
     let alt = '';
     if (!p.custom && typeof spGroupMates === 'function') {   // البديل الذي حدّده الصيدلي يدوياً (سجل البدائل) ويكون متوفراً
         const a = spGroupMates(p).filter(x => isInStock(x)).slice(0, 2);
-        if (a.length) alt = `<small class="nd-ex nd-alt">بديل متوفر: ${a.map(x => `<bdi dir="ltr">${dispNameHtml(x)}</bdi> (${ndEsc(stockLabel(x))})`).join(' • ')}</small>`;
+        if (a.length) alt = a.map(x => `<small class="nd-ex nd-alt"><span>بديل متوفر: ${ndEsc(stockLabel(x))}</span><button type="button" dir="ltr" onclick="ndAltOpen(${x.id})">${dispNameHtml(x)}</button></small>`).join('');
     }
     return (t.length ? `<small class="nd-ex">${ndEsc(t.join(' • '))}</small>` : '') + alt;
 }
