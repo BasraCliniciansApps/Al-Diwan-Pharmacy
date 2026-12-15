@@ -12,10 +12,12 @@ const LBL_SHEETS = [
     [100, 5, 20, 42, 14.85, 0, 0]
 ];
 const LBL_DEF = { sheet: '24', custom: { cols: 3, rows: 8, w: 63.5, h: 33.9, gx: 2.5, gy: 0, ml: '', mt: '' }, name: true, num: true, price: false, shop: false,
-    shopName: 'صيدلية الديوان', copies: 1, start: 1, guides: false, offX: 0, offY: 0 };
+    shopName: 'صيدلية الديوان', copies: 1, start: 1, guides: false, offX: 0, offY: 0,
+    target: 'a4', exp: false, th: { size: '50x25', w: 50, h: 25, gap: 3, cols: 0, tear: 10, ox: 0 } };
+const LBL_TH_SIZES = [['50x25', '50×25 ملم'], ['50x15', '50×15 ملم'], ['40x30', '40×30 ملم'], ['60x40', '60×40 ملم'], ['30x20', '30×20 ملم'], ['custom', 'مخصّص (أدخل القياسات)']];
 function lblCfg() {
     let s = null; try { s = JSON.parse(localStorage.getItem(LBL_LS)); } catch (e) { s = null; }
-    const c = Object.assign({}, LBL_DEF, s || {}); c.custom = Object.assign({}, LBL_DEF.custom, (s && s.custom) || {}); return c;
+    const c = Object.assign({}, LBL_DEF, s || {}); c.custom = Object.assign({}, LBL_DEF.custom, (s && s.custom) || {}); c.th = Object.assign({}, LBL_DEF.th, (s && s.th) || {}); return c;
 }
 function lblCfgSave(c) { try { localStorage.setItem(LBL_LS, JSON.stringify(c)); } catch (e) { /* تجاهل */ } }
 function lblGeom(c) {
@@ -123,9 +125,95 @@ function lblPrint(c, items) {
         f.srcdoc = doc; document.body.appendChild(f);
     } catch (e) { h.fail('تعذر تجهيز الملصقات', e && e.message); }
 }
+// ---------- الطباعة الحرارية للملصقات (رول) ----------
+// الملصق يُرسم صورةً بدقة 203 نقطة/بوصة (8 نقاط لكل ملم) ثم يُرسل كصورة ESC/POS إلى الطابعة، فيصلح لأي طابعة حرارية 58 أو 80 ملم.
+const LBL_DPM = 8;
+function lblThDims(c) {
+    const t = c.th, pw = (window.NAT && NAT.cfg && NAT.cfg().paper === 58) ? 48 : 72;   // العرض المطبوع بالملم
+    let w, h;
+    if (t.size === 'custom') { w = parseFloat(t.w) || 50; h = parseFloat(t.h) || 25; } else { const m = String(t.size).split('x'); w = +m[0] || 50; h = +m[1] || 25; }
+    w = Math.min(pw, Math.max(10, w)); h = Math.min(120, Math.max(8, h));
+    const gx = 2, maxCols = Math.max(1, Math.floor((pw + gx) / (w + gx))), cols = Math.min(maxCols, Math.max(1, parseInt(t.cols) || maxCols));
+    return { pw, w, h, gx, cols, wd: Math.round(w * LBL_DPM), hd: Math.round(h * LBL_DPM), pd: pw * LBL_DPM, gapd: Math.round(Math.max(0, parseFloat(t.gap) || 0) * LBL_DPM), teard: Math.round(Math.max(0, parseFloat(t.tear) || 0) * LBL_DPM), oxd: Math.round((parseFloat(t.ox) || 0) * LBL_DPM) };
+}
+function lblDrawOne(c, it, W, H) {   // يرسم ملصقاً واحداً (اللون الأسود فقط على الأبيض)
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, W, H); x.fillStyle = 'black'; x.textBaseline = 'top'; x.textAlign = 'center';
+    const ff = getComputedStyle(document.body).fontFamily || 'sans-serif', pad = Math.round(LBL_DPM * 1.2), iw = W - pad * 2;
+    const dirOf = s => /[؀-ۿ]/.test(s) ? 'rtl' : 'ltr', font = (sz, b) => (b ? '700 ' : '500 ') + Math.round(sz) + 'px ' + ff;
+    const wrap = (s, sz, b, maxLines) => {
+        x.font = font(sz, b); x.direction = dirOf(s);
+        const words = String(s).split(/\s+/).filter(Boolean), lines = []; let cur = '';
+        words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (!cur || x.measureText(t).width <= iw) cur = t; else { lines.push(cur); cur = w; } });
+        if (cur) lines.push(cur);
+        if (lines.length > maxLines) { lines.length = maxLines; let l = lines[maxLines - 1]; while (l.length > 1 && x.measureText(l + '…').width > iw) l = l.slice(0, -1); lines[maxLines - 1] = l + '…'; }
+        return lines;
+    };
+    const shop = c.shop && c.shopName ? String(c.shopName) : '', name = c.name ? String(it.name || '') : '', num = c.num ? String(it.bc || '') : '';
+    const pr = c.price && parseFloat(it.price) > 0 ? fmtNum(it.price) + ' د.ع' : '', exp = c.exp && it.exp ? 'ينتهي ' + it.exp : '';
+    const base = Math.min(30, Math.max(12, H / 8)); let sc = 1, plan;
+    for (;;) {
+        const sz = { shop: base * 0.75 * sc, name: base * sc, num: base * 0.7 * sc, pr: base * 1.1 * sc, exp: base * 0.75 * sc }, nl = sc > 0.8 ? 2 : 1;
+        const nameLines = name ? wrap(name, sz.name, true, nl) : [], lh = k => Math.round(sz[k] * 1.2);
+        const fixed = (shop ? lh('shop') : 0) + nameLines.length * lh('name') + (num ? lh('num') : 0) + (pr ? lh('pr') : 0) + (exp ? lh('exp') : 0);
+        const bh = H - pad * 2 - fixed - 6;
+        plan = { sz, nameLines, lh, bh };
+        if (bh >= H * 0.3 || sc <= 0.5) break;
+        sc -= 0.08;
+    }
+    let y = pad; const cx = W / 2, line = (s, k, b) => { x.font = font(plan.sz[k], b); x.direction = dirOf(s); x.fillText(s, cx, y); y += plan.lh(k); };
+    if (shop) line(wrap(shop, plan.sz.shop, true, 1)[0], 'shop', true);
+    plan.nameLines.forEach(l => { x.font = font(plan.sz.name, true); x.direction = dirOf(l); x.fillText(l, cx, y); y += plan.lh('name'); });
+    const bh = Math.max(12, plan.bh), r = lblBits(it.bc), tot = r.bits.length + r.quiet * 2, mod = Math.max(1, Math.floor(iw / tot)), x0 = Math.round((W - tot * mod) / 2) + r.quiet * mod;
+    for (let i = 0; i < r.bits.length;) { if (r.bits[i] === '1') { let j = i; while (j < r.bits.length && r.bits[j] === '1') j++; x.fillRect(x0 + i * mod, y + 3, (j - i) * mod, bh); i = j; } else i++; }
+    y += bh + 6;
+    if (num) { x.font = '500 ' + Math.round(plan.sz.num) + 'px monospace'; x.direction = 'ltr'; x.fillText(num, cx, y); y += plan.lh('num'); }
+    if (pr) line(pr, 'pr', true);
+    if (exp) line(exp, 'exp', false);
+    return cv;
+}
+function lblThCanvases(c, list, withTear) {   // يجمع الملصقات في صفوف حسب عرض الورق ويقسمها إلى صور لا يزيد ارتفاعها عن حد آمن
+    const d = lblThDims(c), rows = [];
+    for (let i = 0; i < list.length; i += d.cols) rows.push(list.slice(i, i + d.cols));
+    const rowH = d.hd + d.gapd, per = Math.max(1, Math.floor(6000 / rowH)), out = [];
+    const left = Math.max(0, Math.round((d.pd - (d.cols * d.wd + (d.cols - 1) * d.gx * LBL_DPM)) / 2) + d.oxd);
+    for (let r0 = 0; r0 < rows.length; r0 += per) {
+        const part = rows.slice(r0, r0 + per), last = r0 + per >= rows.length;
+        const cv = document.createElement('canvas'); cv.width = d.pd; cv.height = part.length * rowH + (last && withTear ? d.teard : 0);
+        const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, cv.width, cv.height);
+        part.forEach((row, ri) => row.forEach((it, ci) => x.drawImage(lblDrawOne(c, it, d.wd, d.hd), left + ci * (d.wd + d.gx * LBL_DPM), ri * rowH)));
+        out.push(cv);
+    }
+    return out;
+}
+function lblAskHow() {   // طريقة الاتصال: بلوتوث أو USB
+    return Swal.fire({ title: 'طريقة الطباعة', text: 'اختر طريقة الاتصال بالطابعة الحرارية.', showDenyButton: true, showCancelButton: true, confirmButtonText: 'بلوتوث', denyButtonText: 'USB', cancelButtonText: 'إلغاء' })
+        .then(r => r.isConfirmed ? 'bt' : r.isDenied ? 'usb' : '');
+}
+async function lblPrintThermal(c, items) {
+    if (!(window.NAT && NAT.is && typeof NAT.printPngs === 'function')) { Swal.fire({ icon: 'info', title: 'الطباعة الحرارية للملصقات تعمل داخل تطبيق الأندرويد فقط', confirmButtonText: 'حسناً' }); return; }
+    const how = await lblAskHow(); if (!how) return;
+    if (!(await NAT.ensurePrinter(how))) return;
+    const h = Prog.start('طباعة الملصقات', { text: 'تجهيز الملصقات...' });
+    try {
+        try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
+        const list = []; items.forEach(it => { for (let k = 0; k < Math.max(1, parseInt(c.copies) || 1); k++) list.push(it); });
+        const d = lblThDims(c), pngs = lblThCanvases(c, list, true).map(cv => cv.toDataURL('image/png'));
+        h.set(30, 'إرسال ' + fmtNum(list.length) + ' ملصق...');
+        await NAT.printPngs(pngs, { how, width: d.pd, h });
+        h.ok('تمت الطباعة');
+    } catch (e) { h.fail('تعذرت الطباعة', String(e && e.message || e)); }
+}
 // ---------- النافذة ----------
 let lblSt = null;
-function lblItemsOf(list) { return list.map(p => ({ id: p.id, name: p.name, price: p.price, bc: barcodesOf(p)[0] || '' })); }
+function lblExpOf(p) {   // أقرب تاريخ انتهاء لدفعة متوفرة (بصيغة شهر/سنة)
+    try {
+        let best = '';
+        getBatches(p).forEach(b => { if (b.e && ((b.q | 0) > 0 || (b.l | 0) > 0) && (!best || String(b.e) < best)) best = String(b.e); });
+        const m = /^(\d{4})-(\d{2})/.exec(best); return m ? m[2] + '/' + m[1] : best;
+    } catch (e) { return ''; }
+}
+function lblItemsOf(list) { return list.map(p => ({ id: p.id, name: p.name, price: p.price, bc: barcodesOf(p)[0] || '', exp: lblExpOf(p) })); }
 function lblCan() { return typeof can === 'function' ? can('stockEdit') : true; }
 function lblOpen(arg, opt) {   // arg: مصفوفة مواد/عناصر، أو بلا وسيط لاختيار المصدر من داخل النافذة
     opt = opt || {};
@@ -133,7 +221,7 @@ function lblOpen(arg, opt) {   // arg: مصفوفة مواد/عناصر، أو �
     lblSt = { cfg: lblCfg(), items: picker ? [] : (arg[0] && arg[0].id !== undefined && arg[0].bc === undefined ? lblItemsOf(arg) : arg), picker, src: 'nobc', picked: [] };
     if (picker) lblPickRecalc();
     Swal.fire({ title: (typeof pgIc === 'function' ? pgIc('lbl') : '') + 'ملصقات الباركود', html: lblTabsHtml(opt.tab) + '<div id="lbPane1"' + (opt.tab === 2 ? ' hidden' : '') + '>' + lblDlgHtml() + '</div><div id="lbPane2"' + (opt.tab === 2 ? '' : ' hidden') + '></div>', width: 560, showCancelButton: true, confirmButtonText: '🖨️ طباعة', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38', customClass: { popup: 'lbl-pop' },
-        didOpen: () => { lblWire(); lblTabWire(opt.tab === 2 ? 2 : 1); }, preConfirm: () => { lblRead(); const ok = lblSt.items.filter(i => i.bc); if (!ok.length) { Swal.showValidationMessage('لا توجد مواد بباركود للطباعة'); return false; } lblCfgSave(lblSt.cfg); lblPrint(lblSt.cfg, ok); return false; } });
+        didOpen: () => { lblWire(); lblTabWire(opt.tab === 2 ? 2 : 1); }, preConfirm: () => { lblRead(); const ok = lblSt.items.filter(i => i.bc); if (!ok.length) { Swal.showValidationMessage('لا توجد مواد بباركود للطباعة'); return false; } lblCfgSave(lblSt.cfg); if (lblSt.cfg.target === 'th') lblPrintThermal(lblSt.cfg, ok); else lblPrint(lblSt.cfg, ok); return false; } });
 }
 function lblPickRecalc() {
     const act = products.filter(p => !p.arch);
@@ -153,13 +241,20 @@ function lblDlgHtml() {
         ${lblSt.picker ? `<label class="lbl-f"><span>المواد المطلوب طباعتها</span><select id="lbSrc"><option value="nobc">المواد التي بلا باركود</option><option value="cnobc">المواد المجرودة التي بلا باركود</option><option value="all">كل المواد</option><option value="pick">اختيار مواد بالاسم</option></select></label>
         <div id="lbPick"><input id="lbQ" type="search" placeholder="إضافة مادة أخرى: ابحث باسمها..." autocomplete="off"><div id="lbRes" class="lbl-res"></div><div id="lbChips" class="lbl-chips"></div></div>` : ''}
         <div id="lbSum" class="lbl-sum"></div><div id="lbGenW"></div>
-        <label class="lbl-f"><span>نوع تقسيم الورقة (A4)</span><select id="lbSheet">${LBL_SHEETS.map(s => `<option value="${s[0]}">${s[0]} ملصقاً — ${s[1]}×${s[2]} — ${s[3]}×${s[4]} ملم</option>`).join('')}<option value="custom">مخصّص (أدخل القياسات)</option></select></label>
+        ${(window.NAT && NAT.is) ? `<label class="lbl-f"><span>الطباعة على</span><select id="lbTarget"><option value="a4">ورق A4 (صفحات ملصقات)</option><option value="th">طابعة حرارية (رول ملصقات)</option></select></label>` : ''}
+        <div id="lbTh" hidden>
+            <label class="lbl-f"><span>قياس الملصق</span><select id="lbThSize">${LBL_TH_SIZES.map(z => `<option value="${z[0]}">${z[1]}</option>`).join('')}</select></label>
+            <div id="lbThCust" class="lbl-grid" hidden>${num('lbThW', c.th.w, 'عرض الملصق (ملم)')}${num('lbThH', c.th.h, 'ارتفاع الملصق (ملم)')}</div>
+            <div class="lbl-grid">${num('lbThGap', c.th.gap, 'الفاصل بين الملصقين (ملم)')}${num('lbThCols', c.th.cols, 'ملصقات بالصف (0 = تلقائي)', 1)}${num('lbThTear', c.th.tear, 'تغذية الورق بعد الطباعة (ملم)')}${num('lbThOx', c.th.ox, 'إزاحة أفقية (ملم، سالب = يسار)')}</div>
+            <div class="lbl-note">اجعل «الفاصل بين الملصقين» بقدر المسافة الفعلية على الرول حتى تنطبق الطباعة على الملصقات. جرّب ملصقاً واحداً أولاً وعدّل الفاصل والإزاحة.</div>
+        </div>
+        <div id="lbA4"><label class="lbl-f"><span>نوع تقسيم الورقة (A4)</span><select id="lbSheet">${LBL_SHEETS.map(s => `<option value="${s[0]}">${s[0]} ملصقاً — ${s[1]}×${s[2]} — ${s[3]}×${s[4]} ملم</option>`).join('')}<option value="custom">مخصّص (أدخل القياسات)</option></select></label></div>
         <div id="lbCust" class="lbl-grid" hidden>${num('cuCols', cu.cols, 'عدد الأعمدة', 1)}${num('cuRows', cu.rows, 'عدد الصفوف', 1)}${num('cuW', cu.w, 'عرض الملصق (ملم)')}${num('cuH', cu.h, 'ارتفاع الملصق (ملم)')}${num('cuGx', cu.gx, 'مسافة أفقية (ملم)')}${num('cuGy', cu.gy, 'مسافة عمودية (ملم)')}${num('cuMl', cu.ml, 'هامش أيسر (فارغ = وسط)')}${num('cuMt', cu.mt, 'هامش علوي (فارغ = وسط)')}</div>
         <div class="lbl-sec">محتوى الملصق</div>
-        ${sw('lbName', c.name, 'اسم المادة')}${sw('lbNum', c.num, 'رقم الباركود تحت الخطوط')}${sw('lbPrice', c.price, 'السعر')}${sw('lbShop', c.shop, 'اسم الصيدلية')}
+        ${sw('lbName', c.name, 'اسم المادة')}${sw('lbNum', c.num, 'رقم الباركود تحت الخطوط')}${sw('lbPrice', c.price, 'السعر')}${sw('lbShop', c.shop, 'اسم الصيدلية')}<div id="lbExpW">${sw('lbExp', c.exp, 'تاريخ الانتهاء (أقرب دفعة متوفرة)')}</div>
         <label class="lbl-f" id="lbShopW"><span>اسم الصيدلية على الملصق</span><input id="lbShopN" type="text" value="${escapeHtml(c.shopName)}"></label>
-        <div class="lbl-grid">${num('lbCopies', c.copies, 'عدد النسخ لكل مادة', 1)}${num('lbStart', c.start, 'البدء من الملصق رقم', 1)}</div>
-        <details class="lbl-det"><summary>ضبط الإزاحة والتجربة</summary>
+        <div class="lbl-grid">${num('lbCopies', c.copies, 'عدد النسخ لكل مادة', 1)}<div id="lbStartW">${num('lbStart', c.start, 'البدء من الملصق رقم', 1)}</div></div>
+        <details class="lbl-det" id="lbDetA4"><summary>ضبط الإزاحة والتجربة</summary>
             <div class="lbl-grid">${num('lbOx', c.offX, 'إزاحة أفقية (ملم، سالب = يسار)')}${num('lbOy', c.offY, 'إزاحة عمودية (ملم، سالب = أعلى)')}</div>
             ${sw('lbGuides', c.guides, 'إظهار حدود الملصقات (للتجربة على ورقة عادية)')}
         </details>
@@ -174,15 +269,26 @@ function lblRead() {
     c.name = $('lbName').checked; c.num = $('lbNum').checked; c.price = $('lbPrice').checked; c.shop = $('lbShop').checked; c.guides = $('lbGuides').checked;
     c.shopName = $('lbShopN').value; c.copies = Math.max(1, parseInt($('lbCopies').value) || 1); c.start = Math.max(1, parseInt($('lbStart').value) || 1);
     c.offX = parseFloat($('lbOx').value) || 0; c.offY = parseFloat($('lbOy').value) || 0;
+    if ($('lbTarget')) c.target = $('lbTarget').value; else c.target = 'a4';
+    if ($('lbExp')) c.exp = $('lbExp').checked;
+    if ($('lbThSize')) c.th = { size: $('lbThSize').value, w: $('lbThW').value, h: $('lbThH').value, gap: $('lbThGap').value, cols: $('lbThCols').value, tear: $('lbThTear').value, ox: $('lbThOx').value };
 }
 function lblRefresh() {
     const $ = id => document.getElementById(id); if (!$('lbPv')) return;
     lblRead(); const c = lblSt.cfg; lblCfgSave(c);
-    $('lbCust').hidden = c.sheet !== 'custom'; $('lbShopW').style.display = c.shop ? '' : 'none';
+    const th = c.target === 'th';
+    $('lbCust').hidden = th || c.sheet !== 'custom'; $('lbShopW').style.display = c.shop ? '' : 'none';
+    if ($('lbA4')) { $('lbA4').hidden = th; $('lbTh').hidden = !th; $('lbThCust').hidden = c.th.size !== 'custom'; $('lbExpW').hidden = !th; $('lbStartW').hidden = th; $('lbDetA4').hidden = th; }
     const ok = lblSt.items.filter(i => i.bc), no = lblSt.items.filter(i => !i.bc && i.id !== undefined);
     $('lbSum').innerHTML = `المواد: <b>${ok.length}</b> بباركود${no.length ? ` · <b style="color:#b91c1c">${no.length}</b> بلا باركود (لن تُطبع)` : ''}`;
     $('lbGenW').innerHTML = no.length && lblCan() ? `<button type="button" class="lbl-gen" id="lbGen">⚙ توليد الباركود<b class="lbl-bdg">${no.length}</b></button><small class="lbl-gen-n">يُنشأ باركود داخلي ويُحفظ لـ ${no.length} مادة بلا باركود.</small>` : '';
     const g = $('lbGen'); if (g) g.onclick = lblGenAll;
+    if (th) {   // معاينة ملصق واحد بالحجم الحراري
+        const d = lblThDims(c), it = ok[0] || { name: 'اسم المادة', price: 5000, bc: '2000000000015', exp: '12/2027' }, pv = $('lbPv');
+        pv.style.height = 'auto'; pv.innerHTML = ''; const im = document.createElement('img'); im.className = 'lbl-thimg'; im.alt = 'معاينة الملصق'; im.src = lblDrawOne(c, it, d.wd, d.hd).toDataURL('image/png'); pv.appendChild(im);
+        $('lbInfo').textContent = ok.length ? `${fmtNum(ok.length * c.copies)} ملصق · ${d.w}×${d.h} ملم · ${fmtNum(d.cols)} بالصف` : 'لا توجد مواد بباركود. المعاينة تجريبية.';
+        return;
+    }
     const r = lblPagesHtml(c, ok.length ? ok : [{ name: 'اسم المادة', price: 5000, bc: '2000000000015' }], true), full = lblPagesHtml(c, ok, false), geo = lblGeom(c);
     const pv = $('lbPv'), s = Math.max(.2, (pv.clientWidth || 300) / (210 * 3.7795));
     pv.style.height = (297 * 3.7795 * s) + 'px';
@@ -192,6 +298,7 @@ function lblRefresh() {
 function lblWire() {
     const $ = id => document.getElementById(id), c = lblSt.cfg;
     $('lbSheet').value = c.sheet;
+    if ($('lbTarget')) { $('lbTarget').value = c.target; $('lbThSize').value = c.th.size; }
     const any = () => lblRefresh();
     document.querySelectorAll('.lbl-box input, .lbl-box select').forEach(e => { if (e.id !== 'lbQ') { e.addEventListener('input', any); e.addEventListener('change', any); } });
     if (lblSt.picker) {

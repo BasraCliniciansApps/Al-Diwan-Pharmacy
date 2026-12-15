@@ -206,7 +206,7 @@
         } finally { document.body.classList.remove('capturing-bill'); if (bv) bv.style.cssText = keep[0]; if (pane) pane.style.cssText = keep[1]; }
     }
     // تحويل صورة الفاتورة إلى أوامر ESC/POS (GS v 0) للإرسال عبر USB: عرض 384 نقطة لورق 58 ملم و576 لورق 80 ملم
-    async function pngToEscPos(png, width) {
+    async function pngToEscPos(png, width, receipt) {
         const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('تعذر قراءة صورة الفاتورة')); i.src = png; });
         const W = width, H = Math.max(1, Math.round(img.height * W / img.width)), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(img, 0, 0, W, H);
@@ -220,11 +220,29 @@
                 out.push(v);
             }
         }
-        out.push(0x1B, 0x64, 0x05, 0x1D, 0x56, 0x42, 0x00);   // تغذية 5 أسطر ثم قص (تتجاهله الطابعات بلا قاطع)
+        if (receipt !== false) out.push(0x1B, 0x64, 0x05, 0x1D, 0x56, 0x42, 0x00);   // تغذية 5 أسطر ثم قص (تتجاهله الطابعات بلا قاطع)؛ الملصقات بلا تغذية إضافية
         const u = Uint8Array.from(out); let bin = '';
         for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
         return btoa(bin);
     }
+    // يتأكد من وجود طابعة محفوظة للطريقة المطلوبة (يفتح نافذة الاختيار عند الحاجة)
+    NAT.ensurePrinter = async function (how) {
+        if (how === 'bt' || how === 'usb') setCfg({ conn: how });
+        const usb = cfg().conn === 'usb';
+        if (usb ? !DU : !TP) { Swal.fire({ icon: 'info', title: 'غير متاح', text: 'هذه الطريقة غير متوفرة في هذه النسخة من التطبيق.', confirmButtonText: 'حسناً' }); return null; }
+        return (usb ? cfg().usbKey : cfg().printer) || await NAT.printerChoose() || null;
+    };
+    // يرسل صوراً (PNG) جاهزة بعرض الورق إلى الطابعة الحرارية بلا تغذية أو قص إضافي (للملصقات)
+    NAT.printPngs = async function (pngs, o) {
+        const usb = cfg().conn === 'usb', addr = usb ? cfg().usbKey : cfg().printer, h = o.h;
+        if (!addr) throw new Error('لم تُحدَّد طابعة');
+        if (!usb) { try { if (!(await TP.isConnected()).state) await TP.connect({ address: addr }); } catch (e) { await TP.connect({ address: addr }); } }
+        for (let i = 0; i < pngs.length; i++) {
+            if (h) h.set(30 + Math.round(60 * i / pngs.length), 'إرسال الدفعة ' + (i + 1) + ' من ' + pngs.length + '...');
+            if (usb) await DU.print({ key: addr, data: await pngToEscPos(pngs[i], o.width, false) });
+            else { await TP.begin(); await TP.limitWidth({ width: o.width }); await TP.align({ alignment: 'center' }); await TP.image({ image: pngs[i] }); await TP.write(); }
+        }
+    };
     NAT.pngToEscPos = pngToEscPos;
     NAT.printBill = async function (how) {   // how: 'bt' | 'usb' من نافذة طريقة الطباعة؛ بلا قيمة = ما في الإعدادات
         if (how === 'bt' || how === 'usb') setCfg({ conn: how });
