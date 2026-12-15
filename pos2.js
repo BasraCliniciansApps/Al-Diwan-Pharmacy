@@ -400,6 +400,13 @@ async function p2AskMode() {
     });
     return r.isConfirmed ? window.__p2pm : '';
 }
+// زر «طباعة» و«طباعة نسخة» و«طباعة فقط»: يسأل عن طريقة الطباعة (PDF / عادية / حرارية بلوتوث أو USB) ثم يطبع
+async function printAsk() {
+    try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
+    if (typeof bill === 'undefined' || !bill || !bill.items || !bill.items.length) { printInvoice(); return; }   // القائمة الفارغة: يظهر تنبيهها المعتاد
+    const mode = await p2AskMode(); if (!mode) return;
+    p2PrintBy(mode);
+}
 function p2PrintBy(mode) {
     if (mode === 'thermal' || mode === 'thermal-usb') {
         if (window.NAT && NAT.is && typeof NAT.printBill === 'function') { try { readInvoiceFields(); } catch (e) { /* */ } NAT.printBill(mode === 'thermal-usb' ? 'usb' : 'bt'); }
@@ -528,7 +535,7 @@ function p2Render() {
     if (p2.done) {
         main.style.display = 'none'; done.style.display = 'flex';
         done.innerHTML = `<div class="pos-ok">✓</div><h2>صدرت الفاتورة</h2><div class="pos-okno" dir="ltr">${posEsc(bill.no)}</div><div class="pos-oktot">${fmtNum(billTotals().total)} د.ع</div>
-            <button type="button" class="pos-big go" onclick="p2New()">فاتورة جديدة</button><button type="button" class="pos-big alt" onclick="printInvoice()">🖨️ طباعة</button><button type="button" class="pos-big alt" onclick="billSharePdf()">📤 مشاركة PDF</button>${window.NAT && NAT.is ? '<button type="button" class="pos-big alt" onclick="NAT.printBill()">🧾 طباعة حرارية</button>' : ''}`;
+            <button type="button" class="pos-big go" onclick="p2New()">فاتورة جديدة</button><button type="button" class="pos-big alt" onclick="printAsk()">🖨️ طباعة</button><button type="button" class="pos-big alt" onclick="billSharePdf()">📤 مشاركة PDF</button>${window.NAT && NAT.is ? '<button type="button" class="pos-big alt" onclick="NAT.printBill()">🧾 طباعة حرارية</button>' : ''}`;
         return;
     }
     done.style.display = 'none'; main.style.display = '';

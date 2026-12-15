@@ -1,0 +1,21 @@
+// «طباعة نسخة» و«طباعة فقط» و«طباعة» بعد الإصدار: تسأل عن طريقة الطباعة أولاً
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(async () => { const o = {};
+    o.btns = ['billReprintBtn', 'billPrintOnlyBtn'].map(i => (document.getElementById(i) || {}).getAttribute && document.getElementById(i).getAttribute('onclick'));
+    let asked = 0, printed = [];
+    p2AskMode = async () => { asked++; return 'normal'; }; const real = printInvoice; printInvoice = () => { printed.push('inv'); };
+    bill = { items: [{ pid: 1, name: 'x', qty: 1, price: 1000 }] }; readInvoiceFields = () => {};
+    await printAsk(); o.asked = asked; o.printed = printed.length;
+    p2AskMode = async () => ''; await printAsk(); o.cancelNoPrint = printed.length === 1;
+    bill = { items: [] }; printed.length = 0; await printAsk(); o.emptyFallsBack = printed.length === 1;
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('both print buttons call printAsk', r.btns.every(x => x === 'printAsk()'));
+  ok('printAsk asks method then prints', r.asked === 1 && r.printed === 1);
+  ok('dismissing the dialog prints nothing', r.cancelNoPrint);
+  ok('empty bill keeps the usual warning path', r.emptyFallsBack);
+  ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
+  await b.close(); })();
