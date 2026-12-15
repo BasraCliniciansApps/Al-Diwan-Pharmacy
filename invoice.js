@@ -155,6 +155,7 @@ function updateIssuedUI() {
     sheet.classList.toggle('locked', issued && !editing);
     sheet.classList.toggle('cancelled', cancelled);
     show('billNewBtn', !editing);
+    try { pvBtnSync(); } catch (e) { /* تجاهل */ }
     show('billPrintOnlyBtn', !issued); show('billIssueOnlyBtn', !issued); show('billIssueBtn', !issued);
     show('billReprintBtn', issued && !editing && !cancelled); show('billEditBtn', issued && !editing && !cancelled); show('billInfoBtn', issued && !editing && !cancelled); show('billCancelBtn', issued && !editing && !cancelled && invCanOwn(bill, 'cancelOwn')); show('billDeleteBtn', issued && cancelled && invCanOwn(bill, 'deleteOwn'));
     show('billEditBackBtn', editing); show('billSaveEditBtn', editing); show('billSaveEditPrintBtn', editing);

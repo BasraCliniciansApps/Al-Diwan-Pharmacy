@@ -4,8 +4,18 @@
    كل الصفحات تُمرَّر كصور: { src, wmm, hmm } للصفحة ذات القياس الثابت، أو { src, flow: true } لصفحة A4 تُقسَّم على عدة صفحات.
    ===================================================== */
 const PV_LS = 'diwanPreview';
-function pvOn() { try { return !!(JSON.parse(localStorage.getItem(PV_LS)) || {}).on; } catch (e) { return false; } }
-function pvSet(on) { try { localStorage.setItem(PV_LS, JSON.stringify({ on: !!on })); } catch (e) { /* تجاهل */ } }
+const pvGet = () => { try { return JSON.parse(localStorage.getItem(PV_LS)) || {}; } catch (e) { return {}; } };
+const pvPut = o => { try { localStorage.setItem(PV_LS, JSON.stringify(Object.assign(pvGet(), o))); } catch (e) { /* تجاهل */ } };
+function pvOn() { return !!pvGet().on; }
+function pvSet(on) { pvPut({ on: !!on }); }
+// زر «معاينة حرارية» في شريط الفاتورة: ظاهر افتراضياً ويمكن إيقافه من الإعدادات
+function pvBtnOn() { return pvGet().btn !== false; }
+function pvBtnSet(on) { pvPut({ btn: !!on }); pvBtnSync(); }
+function pvBtnSync() {
+    const b = document.getElementById('billThermPvBtn'); if (!b) return;
+    if (!b.dataset.ic) { b.innerHTML = (window.AppIcons ? AppIcons.svg('eye') : '') + '<span>معاينة حرارية</span>'; b.dataset.ic = '1'; }
+    b.classList.toggle('pv-off', !pvBtnOn());
+}
 function pvLoad(src) {
     return new Promise((ok, no) => {
         if ([...document.scripts].some(x => x.src && x.src.endsWith(src))) return ok();
@@ -16,8 +26,10 @@ function pvLoad(src) {
 function pvRenderSetting() {
     const host = document.getElementById('pvSetRows'); if (!host) return;
     host.innerHTML = `<h5 class="set-sec">المعاينة</h5><div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div>`;
-    const sw = document.getElementById('pvOnSw');
-    if (sw) sw.onchange = e => { pvSet(e.target.checked); try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
+    host.insertAdjacentHTML('beforeend', `<div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`);
+    const ok = () => { try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
+    const sw = document.getElementById('pvOnSw'); if (sw) sw.onchange = e => { pvSet(e.target.checked); ok(); };
+    const sb = document.getElementById('pvBtnSw'); if (sb) sb.onchange = e => { pvBtnSet(e.target.checked); ok(); };
 }
 // ---------- نافذة المعاينة ----------
 // o: { title, images: [...], pdfName, printText }؛ تُرجع وعداً قيمته true إن ضغط المستخدم «طباعة»، وfalse عند الرجوع
@@ -113,9 +125,18 @@ async function pvThermalOf(png, width) {
 }
 // معاينة إيصال حراري (صورة PNG مصوَّرة) أو ملصقات حرارية (لوحات canvas)
 // مع مفتاح عرض الورق (58 / 80 ملم) لمعرفة شكل الطباعة بكل قياس؛ ترجع 0 عند الرجوع، أو عرض الورق المختار بالنقاط (384 أو 576) عند الطباعة
-async function pvThermalReceipt(png, width, name) {
+async function pvThermalReceipt(png, width, name, noPrint) {
     const render = async w => [await pvThermalOf(png, w)];
-    return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], render });
+    return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], render, noPrint: !!noPrint });
+}
+// زر المعاينة الحرارية: يعرض الإيصال بلا طباعة (يعمل في المتصفح والتطبيق)
+async function pvThermalOpen() {
+    try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
+    if (typeof bill === 'undefined' || !bill || !bill.items || !bill.items.length) { printInvoice(); return; }   // القائمة الفارغة: التنبيه المعتاد
+    const h = Prog.start('تجهيز المعاينة', { text: 'تصوير الفاتورة...' });
+    let png; try { png = await pvCaptureBill(); h.ok('المعاينة جاهزة'); } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); return; }
+    let w = 384; try { if (window.NAT && NAT.cfg && NAT.cfg().paper === 80) w = 576; } catch (e) { /* تجاهل */ }
+    await pvThermalReceipt(png, w, bill.no || 'receipt', true);
 }
 // معاينة قياسات مختلفة جنباً إلى جنب (بلا زر طباعة): images بتعليق لكل قياس
 function pvSizes(images, title) { return pvShow({ title: title || 'معاينة القياسات', images, noPrint: true, pdfName: 'sizes' }); }
@@ -139,3 +160,6 @@ async function pvLabelPages(html, css, name) {
     const images = await pvLabelImages(html, css); if (!images) return false;
     return pvShow({ title: 'معاينة الملصقات', images, pdfName: name || 'labels' });
 }
+
+// تهيئة الزر عند التحميل (أيقونة + إظهار/إخفاء حسب الإعداد)
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", pvBtnSync); else pvBtnSync();

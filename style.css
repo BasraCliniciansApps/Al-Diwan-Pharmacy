@@ -6111,3 +6111,6 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .pv-pages { width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--ds-sp-4); }
 .pv-ft.np { grid-template-columns: 1fr auto; }
 .lbl-thimg { max-width: 380px; margin-inline: auto; }
+
+/* زر المعاينة الحرارية في شريط الفاتورة (يُخفى من الإعدادات) */
+.bill-tb-btn.pv-off { display: none !important; }
