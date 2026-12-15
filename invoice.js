@@ -310,22 +310,27 @@ function billAddByBarcode(code) {
 // ---------- بيانات الصيدلية والصور ----------
 function defaultInvMeta() {
     const w = String(typeof PHARMACY_WHATSAPP !== 'undefined' ? PHARMACY_WHATSAPP : '').replace(/^964/, '0');
-    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
+    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', exp: '1', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
 }
 function getInvMeta() { try { const m = { ...defaultInvMeta(), ...(JSON.parse(lsGet(BILL_LS.meta)) || {}) }; if (!m.lic && m.reg) m.lic = m.reg; delete m.reg; return m; } catch (e) { return defaultInvMeta(); } }   // حقل واحد «رقم التسجيل» (يخزَّن باسم lic)
 const imField = k => document.querySelector('.im-f[data-k="' + k + '"]');
 function billSaveMeta(src) {
     if (src && src.dataset && src.dataset.k) document.querySelectorAll('.im-f[data-k="' + src.dataset.k + '"]').forEach(e => { if (e !== src) e.value = src.value; });   // مزامنة النسختين فوراً
     const v = k => (imField(k) || { value: '' }).value;
-    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), ret: v('ret'), foot: v('foot') }));
+    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), exp: getInvMeta().exp === '0' ? '0' : '1', ret: v('ret'), foot: v('foot') }));
     renderInvMeta();
 }
 function renderInvMeta() {
     const m = getInvMeta();
     document.getElementById('billPhLine1').innerText = m.addr || '';
     document.getElementById('billPhLine2').innerHTML = [m.phone ? 'هاتف: <bdi dir="ltr">' + escapeHtml(m.phone) + '</bdi>' : '', m.lic ? 'رقم التسجيل: <bdi dir="ltr">' + escapeHtml(m.lic) + '</bdi>' : ''].filter(Boolean).join('  |  ');
+    const sh = document.getElementById('billSheet'); if (sh) sh.classList.toggle('no-exp', m.exp === '0');   // إخفاء تاريخ النفاذ من الفاتورة (A4)
     document.getElementById('billFootTxt').innerText = m.foot || '';
     document.getElementById('billRetTxt').innerText = m.ret ? 'سياسة الإرجاع: ' + m.ret : '';
+}
+function billExpSet(on) {   // إظهار/إخفاء تاريخ النفاذ في الفاتورة (A4 والحرارية)؛ الافتراضي: يظهر
+    const m = { ...getInvMeta(), exp: on ? '1' : '0' }; lsSet(BILL_LS.meta, JSON.stringify(m));
+    document.querySelectorAll('.im-ex').forEach(c => { c.checked = !!on; }); renderInvMeta();
 }
 function renderInvImages() {
     const put = (boxId, key) => {
@@ -394,20 +399,16 @@ const INV_SET_HTML = `<div class="bill-set-title im-main-title">⚙️ بيان�
 <label class="bill-tb-btn">🔵 صورة الختم<input type="file" accept="image/*" hidden onchange="billPickImage('stamp', this)"></label>
 <button type="button" class="bill-tb-btn" onclick="billClearImages()">إزالة الصورتين</button>
 </div>
-<div class="bill-set-hint">إن تركت الصورتين فارغتين يبقى مكان التوقيع والختم فارغاً لتوقّع وتختم بيدك بعد الطباعة.</div>
-<div class="bill-set-title" style="margin-top:18px">✏️ تعديل الفاتورة</div>
-<label class="bill-field" style="flex-direction:row;align-items:center;gap:12px"><input type="checkbox" class="im-bd" onchange="billDirectSet(this.checked)"><span>السماح بالتعديل المباشر على الفاتورة</span></label>
-<div class="bill-set-hint">الافتراضي: الفاتورة للعرض فقط. الفاتورة الصادرة تُعدَّل بزر «تعديل الفاتورة».</div>
-<div class="bill-set-title" style="margin-top:18px">🔗 المادة المرافقة</div>
-<div class="bill-set-hint">الافتراضي: يظهر اقتراح «إضافة» أو «تخطي» عند بيع مادة مرتبطة بمرافق (مثل السرنجة للأمبول).</div>
+<div class="bill-set-hint">التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.</div>
+<div class="bill-set-title" style="margin-top:18px">🧾 محتوى الفاتورة</div>
+<div class="qk-row"><div><b>إظهار تاريخ النفاذ</b><small>يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.</small></div><label class="setup-sw"><input type="checkbox" class="im-ex" onchange="billExpSet(this.checked)"><i></i></label></div>
 <div class="bill-set-title" style="margin-top:18px">🧮 شاشة البيع الجديدة</div>
-<label class="bill-field" style="flex-direction:row;align-items:center;gap:12px"><input type="checkbox" class="im-pc" onchange="posCountSet(this.checked)"><span>طلب جرد المادة عند أول بيع (للمواد غير المجرودة في وضع التأسيس)</span></label>
-<div class="bill-set-hint">عند التفعيل يظهر تنبيه على المادة غير المجرودة داخل شاشة البيع؛ بالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. الخيار متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.</div>`;
+<div class="qk-row"><div><b>طلب جرد المادة عند أول بيع</b><small>للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.</small></div><label class="setup-sw"><input type="checkbox" class="im-pc" onchange="posCountSet(this.checked)"><i></i></label></div>`;
 function invSettingsRender() { document.querySelectorAll('[data-inv-set]').forEach(c => { if (!c.dataset.r) { c.innerHTML = INV_SET_HTML; c.dataset.r = '1'; } }); }
 function initBillSettings() {
     invSettingsRender();
     const m = getInvMeta();
-    document.querySelectorAll('.im-bd').forEach(c => { c.checked = billDirectOn(); });
+    document.querySelectorAll('.im-ex').forEach(c => { c.checked = m.exp !== '0'; });
     try { const on = !!scCfg().posCount; document.querySelectorAll('.im-pc').forEach(c => { c.checked = on; }); } catch (e) { /* تجاهل */ }
     ['addr', 'phone', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = m[k] || ''; }));
 }

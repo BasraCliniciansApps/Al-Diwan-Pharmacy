@@ -43,7 +43,7 @@ function rcHtml(width, logo) {
     if (b.to) info.push(['إلى شركة', esc(b.to)]); if (b.customer) info.push(['الزبون', esc(b.customer)]); if (b.doctor) info.push(['الطبيب', esc(b.doctor)]);
     const items = b.items.map((it, i) => {
         const q = parseFloat(it.qty) || 0, p = parseFloat(it.price) || 0, ql = fmtNum(q) + (it.unit === 'part' && typeof billPartLbl === 'function' && billPartLbl(it) ? ' ' + billPartLbl(it) : '');
-        return `<div class="rc-it"><div class="rc-nm"><i>${i + 1}</i><span dir="auto">${esc(it.name || '')}</span></div>${it.exp ? `<small class="rc-ex">الصلاحية: <bdi dir="ltr">${esc(it.exp)}</bdi></small>` : ''}<div class="rc-qp"><span><bdi dir="ltr">${ql} × ${fmtNum(p)}</bdi></span><b>${fmtNum(q * p)}</b></div></div>`;
+        return `<div class="rc-it"><div class="rc-nm"><i>${i + 1}</i><span dir="auto">${esc(it.name || '')}</span></div>${it.exp && m.exp !== '0' ? `<small class="rc-ex">الصلاحية: <bdi dir="ltr">${esc(it.exp)}</bdi></small>` : ''}<div class="rc-qp"><span><bdi dir="ltr">${ql} × ${fmtNum(p)}</bdi></span><b>${fmtNum(q * p)}</b></div></div>`;
     }).join('');
     const nItems = b.items.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
     const w = numberToArabicWords(t.total), bc = rcBarcode(b.no || '', W - 64);

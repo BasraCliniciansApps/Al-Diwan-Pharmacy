@@ -1,0 +1,23 @@
+// إعدادات الفواتير: تبديل إظهار تاريخ النفاذ (الافتراضي يظهر) + مفاتيح بدل مربعات + حقل رقم التسجيل
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 390, height: 844 } }), errs = []; pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3000);
+  const r = await pg.evaluate(async () => { const o = {}, w = ms => new Promise(r => setTimeout(r, ms));
+    document.getElementById('loginModal').style.display = 'none'; userRole = 'owner'; localStorage.removeItem(BILL_LS.meta);
+    bill = emptyInvoice(); bill.items = [{ pid: 1, name: 'Panadol', qty: 1, price: 1000, exp: '2028-09' }];
+    o.defOn = getInvMeta().exp === '1' && rcHtml(576).includes('الصلاحية:');
+    initBillSettings(); await w(300);
+    const sw = document.querySelector('.im-ex'); o.sw = !!sw && !!sw.closest('.setup-sw') && sw.checked;
+    sw.checked = false; sw.onchange(); sw.dispatchEvent(new Event('change'));
+    o.off = getInvMeta().exp === '0' && !rcHtml(576).includes('الصلاحية:') && document.getElementById('billSheet').classList.contains('no-exp');
+    imField('addr').value = 'x'; billSaveMeta(imField('addr')); o.keepOff = getInvMeta().exp === '0';
+    billExpSet(true); o.on = getInvMeta().exp === '1' && rcHtml(576).includes('الصلاحية:') && !document.getElementById('billSheet').classList.contains('no-exp');
+    o.noCb = !document.querySelector('[data-inv-set] input[type=checkbox]:not(.im-ex):not(.im-pc)') && !document.querySelector('.im-bd');
+    o.lic = /رقم تسجيل الصيدلاني/.test(document.querySelector('[data-inv-set]').innerHTML);
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('expiry shown by default (thermal)', r.defOn); ok('toggle switch exists and is on', r.sw);
+  ok('turning off hides expiry on receipt and A4', r.off); ok('saving other fields keeps the choice', r.keepOff); ok('turning on shows it again', r.on);
+  ok('no leftover checkboxes / dead direct-edit option', r.noCb); ok('registration field label', r.lic);
+  ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
+  await b.close(); })();
