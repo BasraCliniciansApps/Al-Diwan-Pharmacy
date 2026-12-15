@@ -3,12 +3,12 @@
    مفتاح «فاتورة A4 | فاتورة حرارية»؛ A4: طباعة عادية + PDF، والحرارية: بلوتوث + USB + PDF.
    ومسح باركود رقم الفاتورة لفتحها مباشرة هنا.
    ===================================================== */
-const PREV = { mode: 'th', images: null };   // الافتراضي: الإيصال الحراري
+const PREV = { mode: 'th', w: 576, images: null };   // w: عرض الورق (576 = 80 ملم تلقائياً عند كل فتح للمعاينة)   // الافتراضي: الإيصال الحراري
 let _prevSeq = 0;
 const prevIc = n => (window.AppIcons ? AppIcons.svg(n) : '');
-function prevW() { return pvGet().pw === 384 ? 384 : 576; }   // الافتراضي 80 ملم
-function prevSetW(w) { pvPut({ pw: w }); try { if (window.NAT && NAT.setCfg) NAT.setCfg({ paper: w === 576 ? 80 : 58 }); } catch (e) { /* تجاهل */ } }
-function prevOpenMode(m) { PREV.mode = m === 'th' ? 'th' : 'a4'; billTab('prev'); }
+function prevW() { return PREV.w === 384 ? 384 : 576; }
+function prevSetW(w) { PREV.w = w === 384 ? 384 : 576; pvPut({ pw: w }); try { if (window.NAT && NAT.setCfg) NAT.setCfg({ paper: w === 576 ? 80 : 58 }); } catch (e) { /* تجاهل */ } }
+function prevOpenMode(m) { PREV.w = 576; PREV.mode = m === 'th' ? 'th' : 'a4'; billTab('prev'); }
 function prevMode(m) { if (m === PREV.mode) return; PREV.mode = m; prevRender(); }
 async function prevRender() {
     const host = document.getElementById('billPrevBody'); if (!host) return;

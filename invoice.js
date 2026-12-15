@@ -1006,7 +1006,7 @@ async function billOpenSaved(id) {
     if (!(await invStashDraft())) return;   // سلة بيع غير مصدرة: تُعلَّق قبل فتح الفاتورة بدل أن تُمسح
     bill = JSON.parse(JSON.stringify(b));
     lsSet(BILL_LS.draft, JSON.stringify(bill));
-    if (typeof PREV !== 'undefined') PREV.mode = 'th';   // الافتراضي: الإيصال الحراري
+    if (typeof PREV !== 'undefined') { PREV.mode = 'th'; PREV.w = 576; }   // الافتراضي: الإيصال الحراري
     currentBillTab = 'issued';   // لا تُقرأ حقول المحرر فوق الفاتورة المفتوحة
     billTab('prev');   // فتح الفاتورة من الصادرة يدخل على تبويب المعاينة (العرض والطباعة)؛ التعديل من زر «تعديل» في البطاقة
     window.scrollTo(0, 0);
