@@ -27,9 +27,7 @@ function pvRenderSetting() {
     const host = document.getElementById('pvSetRows'); if (!host) return;
     host.innerHTML = `<h5 class="set-sec">المعاينة</h5><div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div>`;
     host.insertAdjacentHTML('beforeend', `<div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`);
-    host.insertAdjacentHTML('beforeend', `<div class="qk-row"><div><b>تصميم الإيصال الحراري</b><small>«العالمي» تصميم تجريبي بعمود واحد وخطوط متقطعة وباركود؛ تراه في المعاينة الحرارية قبل اعتماده.</small></div><select id="rcStyleSel" class="dev-sel">${RC_STYLES.map(s => `<option value="${s.k}" ${rcStyle() === s.k ? 'selected' : ''}>${s.t}</option>`).join('')}</select></div>`);
     const ok = () => { try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
-    const ss = document.getElementById('rcStyleSel'); if (ss) ss.onchange = e => { rcStyleSet(e.target.value); ok(); };
     const sw = document.getElementById('pvOnSw'); if (sw) sw.onchange = e => { pvSet(e.target.checked); ok(); };
     const sb = document.getElementById('pvBtnSw'); if (sb) sb.onchange = e => { pvBtnSet(e.target.checked); ok(); };
 }
@@ -88,10 +86,12 @@ async function pvSavePdf(o) {
         const bytes = await doc.save(), name = (o.pdfName || 'preview') + '.pdf', blob = new Blob([bytes], { type: 'application/pdf' });
         // في التطبيق: نسخة تُحفظ في الجهاز ثم تُفتح نافذة المشاركة (واتساب وغيره)؛ وفي المتصفح: مشاركة الهاتف أو تنزيل الملف
         let r = '', where = '';
+        const mode = o.mode || 'both';   // save: حفظ فقط · share: مشاركة (واتساب وغيره) فقط · both: كلاهما
         if (window.NAT && NAT.is) {
-            if (NAT.saveBlob) { try { where = (await NAT.saveBlob(blob, name)) || ''; } catch (e) { where = ''; } }
-            if (NAT.shareFile) { try { r = (await NAT.shareFile(blob, name, o.title || name)) || ''; } catch (e) { r = ''; } }
+            if (mode !== 'share' && NAT.saveBlob) { try { where = (await NAT.saveBlob(blob, name)) || ''; } catch (e) { where = ''; } if (mode === 'save' && where) r = 'saved'; }
+            if (mode !== 'save' && NAT.shareFile) { try { r = (await NAT.shareFile(blob, name, o.title || name)) || ''; } catch (e) { r = ''; } }
         }
+        if (!r && mode === 'share') { try { const f = new File([blob], name, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: o.title || name }); r = 'shared'; } } catch (e) { if (e && e.name === 'AbortError') r = 'cancelled'; } }
         if (!r) { r = await dlTry(blob, name, 'application/pdf'); if (r === 'saved' && !where) where = window._natSavedPath || ''; }
         if (r === 'blocked') h.fail('تعذر حفظ الملف', 'منع المتصفح التنزيل. أعد المحاولة.');
         else h.ok(where ? 'حُفظ الملف في ' + where : (r === 'cancelled' ? 'أُغلقت نافذة المشاركة' : 'الملف جاهز'));
@@ -150,7 +150,7 @@ async function pvThermalOf(png, width) {
 async function pvReceiptPng(w, curPng) { return rcStyle() === 'intl' ? rcCapture(w) : (curPng || await pvCaptureBill()); }
 async function pvThermalReceipt(png, width, name, noPrint) {
     const render = async w => [await pvThermalOf(await pvReceiptPng(w, png), w)];
-    return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], styles: RC_STYLES, style: rcStyle(), render, noPrint: !!noPrint });
+    return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], render, noPrint: !!noPrint });
 }
 // زر «معاينة حرارية» في شريط الفاتورة: يفتح تبويب «معاينة الفاتورة» على الوضع الحراري
 function pvThermalOpen() { try { readInvoiceFields(); } catch (e) { /* تجاهل */ } prevOpenMode('th'); }

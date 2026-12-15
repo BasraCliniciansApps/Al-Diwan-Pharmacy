@@ -6,10 +6,7 @@
 const PREV = { mode: 'th', images: null };   // الافتراضي: الإيصال الحراري
 let _prevSeq = 0;
 const prevIc = n => (window.AppIcons ? AppIcons.svg(n) : '');
-function prevW() {   // مصدر واحد: إعداد الطابعة في التطبيق، وفي المتصفح آخر اختيار في المعاينة
-    try { if (window.NAT && NAT.cfg) return NAT.cfg().paper === 80 ? 576 : 384; } catch (e) { /* تجاهل */ }
-    const w = pvGet().pw; return w === 576 ? 576 : 384;
-}
+function prevW() { return pvGet().pw === 384 ? 384 : 576; }   // الافتراضي 80 ملم
 function prevSetW(w) { pvPut({ pw: w }); try { if (window.NAT && NAT.setCfg) NAT.setCfg({ paper: w === 576 ? 80 : 58 }); } catch (e) { /* تجاهل */ } }
 function prevOpenMode(m) { PREV.mode = m === 'th' ? 'th' : 'a4'; billTab('prev'); }
 function prevMode(m) { if (m === PREV.mode) return; PREV.mode = m; prevRender(); }
@@ -32,31 +29,37 @@ async function prevRender() {
 }
 function prevDraw() {
     const host = document.getElementById('billPrevBody'); if (!host || !PREV.images) return;
-    const th = PREV.mode === 'th', w = prevW(), esc = escapeHtml, isApp = !!(window.NAT && NAT.is);
+    const th = PREV.mode === 'th', w = prevW(), esc = escapeHtml, cx = !!bill.cancelled;
     const seg = (attr, list, cur) => `<div class="pv-seg" role="group">${list.map(x => `<button type="button" class="${x.k === cur ? 'on' : ''}" ${attr}="${x.k}">${esc(x.t)}</button>`).join('')}</div>`;
     const pages = PREV.images.map(im => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="معاينة الفاتورة" src="${im.src}">${im.cap ? `<figcaption>${esc(im.cap)}</figcaption>` : ''}</figure>`).join('');
     const btn = (cls, ic, t, fn) => `<button type="button" class="pv-b ${cls}" onclick="${fn}">${prevIc(ic)}<span>${esc(t)}</span></button>`;
-    const cx = !!bill.cancelled, pdfB = btn('', 'file-text', 'ملف PDF (حفظ ومشاركة)', 'prevPdf()');
-    const acts = cx ? pdfB   // الفاتورة الملغاة: لا طباعة (PDF للأرشفة فقط)
-        : th ? btn('go', 'printer', 'طباعة حرارية — بلوتوث', "prevPrint('thermal')") + (isApp ? btn('go', 'printer', 'طباعة حرارية — USB', "prevPrint('thermal-usb')") : '') + pdfB
-        : btn('go', 'printer', 'طباعة بالطابعة العادية', "prevPrint('normal')") + pdfB;
-    host.innerHTML = `<div class="pvt-bar"><div class="pvt-no"><b dir="ltr">${esc(bill.no || '')}</b>${bill.issued ? '<em class="tg ok">صادرة</em>' : '<em class="tg warn">مسودة</em>'}${bill.cancelled ? '<em class="tg bad">ملغاة</em>' : ''}</div>
-        <button type="button" class="bill-tb-btn pvt-scan" onclick="billScanInvoice()" aria-label="مسح باركود فاتورة">${prevIc('scan-barcode')}<span>مسح باركود</span></button></div>
-        ${seg('data-m', [{ k: 'a4', t: 'فاتورة A4' }, { k: 'th', t: 'فاتورة حرارية' }], PREV.mode)}
-        ${th ? `<div class="pvt-opts">${seg('data-w', [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], w)}${seg('data-s', RC_STYLES, rcStyle())}</div>` : ''}
+    const acts = (cx ? btn('', 'file-text', 'حفظ PDF', "prevPdf('save')") : btn('go', 'printer', 'طباعة', 'prevAsk()')) + btn('', 'message-circle', 'مشاركة واتساب', "prevPdf('share')");
+    host.innerHTML = `<div class="pvt-no"><b dir="ltr">${esc(bill.no || '')}</b>${bill.issued ? '<em class="tg ok">صادرة</em>' : '<em class="tg warn">مسودة</em>'}${cx ? '<em class="tg bad">ملغاة</em>' : ''}</div>
+        ${seg('data-m', [{ k: 'th', t: 'طابعة حرارية' }, { k: 'a4', t: 'طابعة عادية A4' }], PREV.mode)}
+        ${th ? seg('data-w', [{ k: 576, t: 'ورق 80 ملم' }, { k: 384, t: 'ورق 58 ملم' }], w) : ''}
         <div class="pvt-pages">${pages}</div>
-        <div class="pvt-acts">${acts}${bill.issued && !bill.cancelled && bill.id ? btn('', 'pencil', 'تعديل الفاتورة', `billListEdit('${bill.id}','items')`) : ''}</div>`;
+        <div class="pvt-acts">${acts}</div>`;
     host.querySelectorAll('[data-m]').forEach(b => b.onclick = () => prevMode(b.dataset.m));
     host.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { prevSetW(+b.dataset.w); prevRender(); });
-    host.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { rcStyleSet(b.dataset.s); prevRender(); });
+}
+// زر «طباعة»: نافذة اختيار الطريقة حسب نوع المعاينة (حرارية: بلوتوث/USB/PDF — عادية: طابعة/PDF)
+async function prevAsk() {
+    const th = PREV.mode === 'th', isApp = !!(window.NAT && NAT.is);
+    window.__p2pm = '';
+    const b = (k, ic, t, d) => `<button type="button" class="p2-pm" onclick="window.__p2pm='${k}';Swal.clickConfirm()"><span class="p2-pm-i">${prevIc(ic)}</span><span><b>${t}</b><small>${d}</small></span></button>`;
+    const list = th
+        ? b('thermal', 'receipt-text', 'حرارية — بلوتوث', 'طباعة الإيصال على الطابعة الحرارية') + (isApp ? b('thermal-usb', 'receipt-text', 'حرارية — USB', 'طباعة الإيصال بكبل USB') : '') + b('pdf', 'file-text', 'ملف PDF', 'حفظ الإيصال كملف PDF')
+        : b('normal', 'printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة') + b('pdf', 'file-text', 'ملف PDF', 'حفظ الفاتورة كملف PDF');
+    const r = await Swal.fire({ title: 'طريقة الطباعة', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'إلغاء', html: `<div class="p2-pms">${list}</div>` });
+    if (r.isConfirmed && window.__p2pm) { if (window.__p2pm === 'pdf') prevPdf('save'); else prevPrint(window.__p2pm); }
 }
 function prevPrint(mode) {
     if (mode === 'thermal' || mode === 'thermal-usb') { prevSetW(prevW()); try { readInvoiceFields(); } catch (e) { /* تجاهل */ } }
     p2PrintBy(mode);
 }
-function prevPdf() {
+function prevPdf(mode) {
     if (!PREV.images) return;
-    pvSavePdf({ title: 'فاتورة ' + (bill.no || ''), images: PREV.images.map(im => ({ src: im.src, pdf: im.pdf, flow: im.flow, wmm: im.wmm, hmm: im.hmm })), pdfName: bill.no || 'invoice' });
+    pvSavePdf({ mode: mode || 'both', title: 'فاتورة ' + (bill.no || ''), images: PREV.images.map(im => ({ src: im.src, pdf: im.pdf, flow: im.flow, wmm: im.wmm, hmm: im.hmm })), pdfName: bill.no || 'invoice' });
 }
 // ---------- مسح باركود رقم الفاتورة ----------
 function invLoadAll() {

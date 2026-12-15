@@ -952,7 +952,7 @@ function billCardHtml(b, extra) {
     const sk = invSyncKind(b);
     const tags = (b.cancelled ? '<em class="tg bad">ملغاة</em>' : '') + (rem > 0 ? `<em class="tg warn">آجل ${fmtNum(rem)}</em>` : '') + (sk === 'deduct' ? '<em class="tg bad">لم تنخصم من مخزن السحابة</em>' : sk === 'upload' ? '<em class="tg warn">لم تُرفع للسحابة</em>' : '');
     const ic = n => (window.AppIcons ? AppIcons.svg(n) : '');
-    const bt = (fn, icon, t, cls) => `<button type="button" class="bc-b ${cls || ''}" onclick="${fn}">${ic(icon)}<span>${t}</span></button>`;
+    const bt = (fn, icon, t, cls) => `<button type="button" class="bc-b ${cls || ''}" onclick="${fn}" aria-label="${t}" title="${t}">${ic(icon)}</button>`;
     const acts = extra ? extra
         : bt(`prevOpenFor('${b.id}')`, 'eye', 'معاينة')
         + (b.issued && !b.cancelled ? bt(`billListEdit('${b.id}','items')`, 'pencil', 'تعديل') + bt(`billListEdit('${b.id}','data')`, 'file-pen', 'تعديل بيانات') : '')

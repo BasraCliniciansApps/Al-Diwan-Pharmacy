@@ -6181,3 +6181,7 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .pvt-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ds-sp-2); }
 .pvt-opts .pv-seg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pvt-opts .pv-seg button { font-size: var(--ds-fs-xs); padding: 0 var(--ds-sp-1); white-space: nowrap; }
+
+.pvt-no { align-self: stretch; }
+.pv-pg.fix { max-width: 560px; }
+.pvt-acts { position: sticky; bottom: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--ds-sp-2) 0; background: var(--ds-bg); }

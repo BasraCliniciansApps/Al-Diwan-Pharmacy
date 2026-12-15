@@ -54,7 +54,7 @@ const { chromium } = require('playwright');
   ok('«save and print» in edit asks for the print method', r.src);
   ok('unissued cart is held before opening an invoice', r.held);
   ok('full held list: asks before discarding; declining keeps the cart', r.asks && r.kept);
-  ok('cancelled invoice: only PDF, receipt band, dithered logo', r.cxActs.length === 1 && /PDF/.test(r.cxActs[0]) && r.rcBand && r.logo);
+  ok('cancelled invoice: no print button (PDF save + share only), receipt band, dithered logo', r.cxActs.length === 2 && /PDF/.test(r.cxActs[0]) && !r.cxActs.some(x => x === 'طباعة') && r.rcBand && r.logo);
   ok('cancel shows the progress bar', r.prog);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();

@@ -4,8 +4,8 @@
    يُرسَم بعرض منطقة الطباعة نفسه (384 أو 576 بكسل) فيُطبع بلا أي تصغير.
    ===================================================== */
 const RC_STYLES = [{ k: 'cur', t: 'التصميم الحالي' }, { k: 'intl', t: 'التصميم العالمي' }];
-function rcStyle() { return pvGet().rcp === 'cur' ? 'cur' : 'intl'; }   // الافتراضي: التصميم العالمي
-function rcStyleSet(k) { pvPut({ rcp: k === 'intl' ? 'intl' : 'cur' }); }
+function rcStyle() { return 'intl'; }   // التصميم العالمي هو المعتمد الوحيد
+function rcStyleSet() { /* لا تبديل: تصميم واحد معتمد */ }
 // باركود رقم الفاتورة كصورة (Code 128 من مولّد الملصقات)
 function rcBarcode(code, maxW) {
     try {
