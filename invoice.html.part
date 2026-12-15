@@ -5,6 +5,7 @@
     </div>
     <div class="bill-tabs no-print" id="billTabs">
         <button type="button" data-tab="new" class="active" onclick="billTab('new')">➕ فاتورة جديدة</button>
+        <button type="button" data-tab="prev" onclick="billTab('prev')">🧾 معاينة الفاتورة</button>
         <button type="button" data-tab="issued" onclick="billTab('issued')">📚 الصادرة</button>
         <button type="button" data-tab="sync" onclick="billTab('sync')">⚠️ لم تُزامن <i id="billSyncN" class="bill-sync-n" style="display:none"></i></button>
         <button type="button" data-tab="debt" onclick="billTab('debt')">💳 الآجل</button>
@@ -59,7 +60,7 @@
                 </div>
 
                 <div class="bill-meta">
-                    <label class="bill-field bill-to"><span>إلى السيد / الشركة:</span><input id="billTo" placeholder="اكتب اسم الشركة" oninput="billChanged()"></label>
+                    <label class="bill-field bill-to"><span>إلى شركة:</span><input id="billTo" placeholder="اكتب اسم الشركة" oninput="billChanged()"></label>
                     <label class="bill-field bill-date"><span>التاريخ:</span>
                         <input type="date" id="billDate" class="bill-date-input" oninput="billChanged()">
                         <span class="bill-date-txt" id="billDateTxt"></span>
@@ -100,10 +101,16 @@
             </div>
         </section>
 
+        <!-- ===== معاينة الفاتورة (عرض وطباعة فقط) ===== -->
+        <section class="bill-pane" id="billPane-prev">
+            <div class="bill-panel no-print" id="billPrevBody"></div>
+        </section>
+
         <!-- ===== الفواتير الصادرة ===== -->
         <section class="bill-pane" id="billPane-issued">
             <div class="bill-panel no-print">
-                <input type="search" class="bill-list-search" id="billListSearch" placeholder="🔍 ابحث برقم الفاتورة أو الاسم أو المادة..." oninput="renderIssuedListSoon()" autocomplete="off">
+                <div class="bill-list-row"><input type="search" class="bill-list-search" id="billListSearch" placeholder="🔍 ابحث برقم الفاتورة أو الاسم أو المادة..." oninput="renderIssuedListSoon()" onkeydown="billListEnter(event)" autocomplete="off">
+                <button type="button" class="bill-tb-btn" id="billListScanBtn" onclick="billScanInvoice()" aria-label="مسح باركود فاتورة"></button></div>
                 <div class="bill-list" id="billList"></div>
                 <div class="bill-older"><small id="billOlderNote"></small><div class="bill-older-row"><input type="date" id="billOlderFrom"><button type="button" class="bill-tb-btn" onclick="billLoadOlder()">تحميل الفواتير من هذا التاريخ</button></div></div>
             </div>

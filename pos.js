@@ -457,7 +457,7 @@ function posRender() {
     list.innerHTML = gs.map(posCardHtml).join('') || '<div class="pos-empty"><div>🛒</div>امسح باركود أو اكتب اسم المادة للبدء</div>';
     const ex = document.getElementById('posExtra');
     ex.innerHTML = `<button type="button" class="pos-more" onclick="posToggleExtra()">${posExtraOpen ? '▲ إخفاء بيانات الفاتورة' : '▼ بيانات الفاتورة (الشركة، الزبون، الطبيب، التاريخ، ملاحظات)'}</button>` + (posExtraOpen ? `<div class="pos-fields">
-        <label>إلى السيد / الشركة<input list="qiDl_to" autocomplete="off" placeholder="اختياري" value="${posEsc(bill.to || '')}" onchange="posField('to', this.value)"></label>
+        <label>إلى شركة<input list="qiDl_to" autocomplete="off" placeholder="اختياري" value="${posEsc(bill.to || '')}" onchange="posField('to', this.value)"></label>
         <label>اسم الزبون<input list="qiDl_customer" autocomplete="off" placeholder="اختياري" value="${posEsc(bill.customer || '')}" onchange="posField('customer', this.value)"></label>
         <label>اسم الطبيب المعالج<input list="qiDl_doctor" autocomplete="off" placeholder="اختياري" value="${posEsc(bill.doctor || '')}" onchange="posField('doctor', this.value)"></label>
         <label>التاريخ<input type="date" value="${posEsc(bill.date || todayLocalISO())}" onchange="posField('date', this.value || todayLocalISO())"></label>

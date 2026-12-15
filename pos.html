@@ -766,6 +766,7 @@
     </div>
     <div class="bill-tabs no-print" id="billTabs">
         <button type="button" data-tab="new" class="active" onclick="billTab('new')">➕ فاتورة جديدة</button>
+        <button type="button" data-tab="prev" onclick="billTab('prev')">🧾 معاينة الفاتورة</button>
         <button type="button" data-tab="issued" onclick="billTab('issued')">📚 الصادرة</button>
         <button type="button" data-tab="sync" onclick="billTab('sync')">⚠️ لم تُزامن <i id="billSyncN" class="bill-sync-n" style="display:none"></i></button>
         <button type="button" data-tab="debt" onclick="billTab('debt')">💳 الآجل</button>
@@ -820,7 +821,7 @@
                 </div>
 
                 <div class="bill-meta">
-                    <label class="bill-field bill-to"><span>إلى السيد / الشركة:</span><input id="billTo" placeholder="اكتب اسم الشركة" oninput="billChanged()"></label>
+                    <label class="bill-field bill-to"><span>إلى شركة:</span><input id="billTo" placeholder="اكتب اسم الشركة" oninput="billChanged()"></label>
                     <label class="bill-field bill-date"><span>التاريخ:</span>
                         <input type="date" id="billDate" class="bill-date-input" oninput="billChanged()">
                         <span class="bill-date-txt" id="billDateTxt"></span>
@@ -861,10 +862,16 @@
             </div>
         </section>
 
+        <!-- ===== معاينة الفاتورة (عرض وطباعة فقط) ===== -->
+        <section class="bill-pane" id="billPane-prev">
+            <div class="bill-panel no-print" id="billPrevBody"></div>
+        </section>
+
         <!-- ===== الفواتير الصادرة ===== -->
         <section class="bill-pane" id="billPane-issued">
             <div class="bill-panel no-print">
-                <input type="search" class="bill-list-search" id="billListSearch" placeholder="🔍 ابحث برقم الفاتورة أو الاسم أو المادة..." oninput="renderIssuedListSoon()" autocomplete="off">
+                <div class="bill-list-row"><input type="search" class="bill-list-search" id="billListSearch" placeholder="🔍 ابحث برقم الفاتورة أو الاسم أو المادة..." oninput="renderIssuedListSoon()" onkeydown="billListEnter(event)" autocomplete="off">
+                <button type="button" class="bill-tb-btn" id="billListScanBtn" onclick="billScanInvoice()" aria-label="مسح باركود فاتورة"></button></div>
                 <div class="bill-list" id="billList"></div>
                 <div class="bill-older"><small id="billOlderNote"></small><div class="bill-older-row"><input type="date" id="billOlderFrom"><button type="button" class="bill-tb-btn" onclick="billLoadOlder()">تحميل الفواتير من هذا التاريخ</button></div></div>
             </div>
@@ -1200,7 +1207,7 @@
 <script src="invoice.js"></script><script src="invdb.js"></script><script src="bigstore.js"></script><script src="sellpop.js"></script><script src="linkpick.js"></script><script src="quickinv.js"></script><script src="pos.js"></script><script src="pos2.js"></script><script src="formsmgr.js"></script><script src="pricelist.js"></script><script src="purchase-xlsx.js"></script><script src="desktop.js"></script><script src="desktopui.js"></script><script src="lansync.js"></script><script src="wasync.js"></script><script src="perfdiag.js"></script><script src="purchase.js"></script><script src="purchase2.js"></script><script src="ledger.js"></script><script src="ledger2.js"></script><script src="ledger3.js"></script><script src="ledger4.js"></script><script src="ledger5.js"></script><script src="blink.js"></script><script src="unify.js"></script><script src="catalog.js"></script><script src="taxmap.js"></script><script src="taxonomy.js"></script><script src="datahub.js"></script><script src="taxfilter.js"></script><script src="docpage.js"></script><script src="docpages.js"></script><script src="qr.js"></script><script src="docpages-ui.js"></script><script src="rxprint.js"></script><script src="rx.js"></script><script src="quick.js"></script><script src="learn.js"></script><script src="settings.js"></script><script src="sselect.js"></script><script src="scanner.js"></script><script src="formsec.js"></script><script src="security.js"></script><script src="backup.js"></script><script src="admin.js"></script><script src="progsave.js"></script><script src="pricefix.js"></script><script src="labels.js"></script><script src="help.js"></script><script src="navtabs.js"></script><script src="count.js"></script><script src="formtabs.js"></script><script src="expenses.js"></script><script src="followups.js"></script><script src="deadstock.js"></script><script src="ingauto.js"></script><script src="needs.js"></script><script src="stockguard.js"></script><script src="smartpo.js"></script><script src="customers.js"></script><script src="recon.js"></script><script src="taxmembers.js"></script><script src="formx.js"></script><script src="homeplus.js"></script><script src="hdtools.js"></script><script src="dose-engine.js"></script><script src="dose.js"></script>
 <script src="bidi.js"></script>
 <script src="autobackup.js"></script>
-<script src="imgstore.js"></script><script src="native.js"></script><script src="preview.js"></script><script src="receipt.js"></script>
+<script src="imgstore.js"></script><script src="native.js"></script><script src="preview.js"></script><script src="receipt.js"></script><script src="billprev.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
             const hadCtl = !!navigator.serviceWorker.controller;

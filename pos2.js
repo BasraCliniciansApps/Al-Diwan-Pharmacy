@@ -340,7 +340,7 @@ function p2EditFold() {
     const v = k => posEsc(bill[k] || ''), open = p2.extra;
     const sm = [bill.customer, bill.to, bill.doctor].filter(Boolean).map(posEsc).join(' · ');
     return `<button type="button" class="pos-more p2-fold" onclick="p2ToggleExtra()">${open ? '▲ إخفاء بيانات الفاتورة' : '▼ بيانات الفاتورة'}</button>` + (open ? `<div class="pos-fields">
-        <label>إلى السيد / الشركة<input list="qiDl_to" autocomplete="off" placeholder="اختياري" value="${v('to')}" onchange="p2Field('to', this.value)"></label>
+        <label>إلى شركة<input list="qiDl_to" autocomplete="off" placeholder="اختياري" value="${v('to')}" onchange="p2Field('to', this.value)"></label>
         <label>اسم الزبون<input list="qiDl_customer" autocomplete="off" placeholder="اختياري" value="${v('customer')}" onchange="p2Field('customer', this.value)"></label>
         <label>اسم الطبيب المعالج<input list="qiDl_doctor" autocomplete="off" placeholder="اختياري" value="${v('doctor')}" onchange="p2Field('doctor', this.value); this.value = bill.doctor"></label>
         <label>التاريخ (ثابت)<input type="date" value="${posEsc(bill.date || todayLocalISO())}" disabled></label>
@@ -377,7 +377,7 @@ async function p2AskInfo(needCu, force, isEdit) {
     const r = await Swal.fire({
         title: needCu ? 'بيانات الزبون (بيع آجل)' : 'بيانات الفاتورة', showCancelButton: true, showDenyButton: !needCu, confirmButtonText: 'متابعة', denyButtonText: 'تخطي', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
         html: `<div class="pos-fields" style="text-align:right">
-            <label>إلى السيد / الشركة<input id="p2qTo" list="qiDl_to" autocomplete="off" placeholder="اختياري" value="${v('to')}"></label>
+            <label>إلى شركة<input id="p2qTo" list="qiDl_to" autocomplete="off" placeholder="اختياري" value="${v('to')}"></label>
             <label>اسم الزبون<input id="p2qCu" list="qiDl_customer" autocomplete="off" placeholder="${needCu ? 'مطلوب للبيع الآجل' : 'اختياري'}" value="${v('customer')}"></label>
             <label>اسم الطبيب المعالج<input id="p2qDo" list="qiDl_doctor" autocomplete="off" placeholder="اختياري" value="${v('doctor')}"></label>
             ${isEdit ? '' : `<label>التاريخ<input id="p2qDt" type="date" value="${posEsc(bill.date || todayLocalISO())}"></label>`}

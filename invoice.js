@@ -310,20 +310,20 @@ function billAddByBarcode(code) {
 // ---------- بيانات الصيدلية والصور ----------
 function defaultInvMeta() {
     const w = String(typeof PHARMACY_WHATSAPP !== 'undefined' ? PHARMACY_WHATSAPP : '').replace(/^964/, '0');
-    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
+    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', reg: '', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
 }
 function getInvMeta() { try { return { ...defaultInvMeta(), ...(JSON.parse(lsGet(BILL_LS.meta)) || {}) }; } catch (e) { return defaultInvMeta(); } }
 const imField = k => document.querySelector('.im-f[data-k="' + k + '"]');
 function billSaveMeta(src) {
     if (src && src.dataset && src.dataset.k) document.querySelectorAll('.im-f[data-k="' + src.dataset.k + '"]').forEach(e => { if (e !== src) e.value = src.value; });   // مزامنة النسختين فوراً
     const v = k => (imField(k) || { value: '' }).value;
-    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), ret: v('ret'), foot: v('foot') }));
+    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), reg: v('reg'), ret: v('ret'), foot: v('foot') }));
     renderInvMeta();
 }
 function renderInvMeta() {
     const m = getInvMeta();
     document.getElementById('billPhLine1').innerText = m.addr || '';
-    document.getElementById('billPhLine2').innerHTML = [m.phone ? 'هاتف: <bdi dir="ltr">' + escapeHtml(m.phone) + '</bdi>' : '', escapeHtml(m.lic || '')].filter(Boolean).join('  |  ');
+    document.getElementById('billPhLine2').innerHTML = [m.phone ? 'هاتف: <bdi dir="ltr">' + escapeHtml(m.phone) + '</bdi>' : '', m.reg ? 'رقم التسجيل: <bdi dir="ltr">' + escapeHtml(m.reg) + '</bdi>' : '', escapeHtml(m.lic || '')].filter(Boolean).join('  |  ');
     document.getElementById('billFootTxt').innerText = m.foot || '';
     document.getElementById('billRetTxt').innerText = m.ret ? 'سياسة الإرجاع: ' + m.ret : '';
 }
@@ -355,12 +355,14 @@ async function billClearImages() { if (!(await askSure('إزالة الصورت�
 
 // ---------- فتح الصفحات ----------
 function billTab(name) {
-    if (typeof userRole !== 'undefined' && userRole !== 'owner' && !['new', 'issued', 'sync'].includes(name)) name = 'new';
+    if (name === 'prev' && currentBillTab === 'new') { try { readInvoiceFields(); } catch (e) { /* تجاهل */ } }   // احفظ ما كُتب قبل الانتقال للمعاينة
+    if (typeof userRole !== 'undefined' && userRole !== 'owner' && !['new', 'prev', 'issued', 'sync'].includes(name)) name = 'new';
     currentBillTab = name;
     document.querySelectorAll('#billTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.bill-pane').forEach(p => { p.classList.toggle('active', p.id === 'billPane-' + name); p.classList.remove('print-active'); });
     const pane = $b('billPane-' + name); if (pane && (name === 'new' || name === 'po')) pane.classList.add('print-active');
     if (name === 'new') initBillEditor();
+    else if (name === 'prev') { initBillEditor(); if (typeof prevRender === 'function') prevRender(); }
     else if (name === 'settings') initBillSettings();
     else if (name === 'po') renderPO();
     else if (name === 'sync') invSyncRender();
@@ -384,6 +386,7 @@ function initBillEditor() {
 const INV_SET_HTML = `<div class="bill-set-title im-main-title">⚙️ بيانات الصيدلية على الفاتورة <small>(تُحفظ على هذا الجهاز)</small></div>
 <label class="bill-field"><span>العنوان</span><input class="im-f" data-k="addr" oninput="billSaveMeta(this)" placeholder="مثال: البصرة - ..."></label>
 <label class="bill-field"><span>الهاتف</span><input class="im-f" data-k="phone" dir="ltr" oninput="billSaveMeta(this)"></label>
+<label class="bill-field"><span>رقم التسجيل</span><input class="im-f" data-k="reg" dir="ltr" oninput="billSaveMeta(this)" placeholder="يظهر بجانب الهاتف"></label>
 <label class="bill-field"><span>الصيدلاني / رقم الإجازة</span><input class="im-f" data-k="lic" oninput="billSaveMeta(this)" placeholder="اختياري"></label>
 <label class="bill-field"><span>سياسة الإرجاع</span><input class="im-f" data-k="ret" oninput="billSaveMeta(this)" placeholder="مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام"></label>
 <label class="bill-field"><span>سطر أسفل الفاتورة</span><input class="im-f" data-k="foot" oninput="billSaveMeta(this)" placeholder="مثال: شكراً لثقتكم"></label>
@@ -407,7 +410,7 @@ function initBillSettings() {
     const m = getInvMeta();
     document.querySelectorAll('.im-bd').forEach(c => { c.checked = billDirectOn(); });
     try { const on = !!scCfg().posCount; document.querySelectorAll('.im-pc').forEach(c => { c.checked = on; }); } catch (e) { /* تجاهل */ }
-    ['addr', 'phone', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = m[k] || ''; }));
+    ['addr', 'phone', 'reg', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = m[k] || ''; }));
 }
 function onShowBill() { billTab(currentBillTab || 'new'); }
 function newInvoice() {
@@ -593,7 +596,7 @@ async function quickEditInvoice_() {
     const r = await Swal.fire({
         title: 'تعديل بيانات الفاتورة ' + escapeHtml(bill.no), showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
         html: `<div class="pos-fields" style="text-align:right">
-            <label>إلى السيد / الشركة<input id="qeTo" list="qiDl_to" autocomplete="off" value="${v('to')}"></label>
+            <label>إلى شركة<input id="qeTo" list="qiDl_to" autocomplete="off" value="${v('to')}"></label>
             <label>اسم الزبون<input id="qeCu" list="qiDl_customer" autocomplete="off" value="${v('customer')}"></label>
             <label>اسم الطبيب المعالج<input id="qeDo" list="qiDl_doctor" autocomplete="off" value="${v('doctor')}"></label>
             <label>تاريخ الفاتورة<input id="qeDt" type="date" max="${todayLocalISO()}" value="${v('date')}"></label>
@@ -990,7 +993,8 @@ function billOpenSaved(id) {
     const b = billAll.find(x => x.id === id); if (!b) return;
     bill = JSON.parse(JSON.stringify(b));
     lsSet(BILL_LS.draft, JSON.stringify(bill));
-    billTab('new');
+    currentBillTab = 'issued';   // لا تُقرأ حقول المحرر فوق الفاتورة المفتوحة
+    billTab('prev');   // فتح الفاتورة من الصادرة يدخل على تبويب المعاينة (العرض والطباعة)؛ التعديل من «فاتورة جديدة»
     window.scrollTo(0, 0);
 }
 function renderDebt() {

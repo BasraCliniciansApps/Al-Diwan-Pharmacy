@@ -1,0 +1,58 @@
+// تبويب «معاينة الفاتورة»: مفتاح A4/حرارية، أزرار كل وضع، فتح الصادرة عليه، مسح الباركود، رقم التسجيل و«إلى شركة»
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 430, height: 900 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(async () => { const o = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+    const tabBtn = document.querySelector('#billTabs button[data-tab="prev"]'); o.tab = tabBtn && tabBtn.textContent.trim(); const ks = [...document.querySelectorAll('#billTabs button')].map(x => x.dataset.tab); o.order = ks.slice(0, 3).join(',');
+    o.toLbl = document.querySelector('#billSheet .bill-to span').textContent.trim();
+    // الفاتورة الفارغة
+    bill = emptyInvoice(); billTab('prev'); await wait(300); o.empty = !!document.querySelector('#billPrevBody .pvt-empty');
+    // رقم التسجيل
+    initBillSettings(); await wait(300); imField('addr').value = 'البصرة'; imField('phone').value = '0780 526 1843'; imField('reg').value = 'REG-77'; billSaveMeta(imField('reg'));
+    o.line2 = document.getElementById('billPhLine2').textContent;
+    const inv = { id: 'T-1', no: 'INV-T-0001', date: '2026-12-14', to: 'شركة النور', customer: 'أحمد', issued: true, issuedAt: '2026-12-14', issuedTs: '2026-12-14T09:41:00', items: [{ pid: 1, name: 'Larius Syrup', qty: 2, price: 3500 }, { pid: 2, name: 'Brufen', qty: 1, price: 6250 }] };
+    const h = rcHtml(576); o.rcReg = h.includes('REG-77'); o.rcOrder = (bill = JSON.parse(JSON.stringify(inv)), rcHtml(576)); o.toBeforeCust = o.rcOrder.indexOf('إلى شركة') > 0 && o.rcOrder.indexOf('إلى شركة') < o.rcOrder.indexOf('الزبون'); delete o.rcOrder;
+    billAll = [inv]; 
+    // فتح من الصادرة ← تبويب المعاينة
+    billOpenSaved('T-1'); await wait(1500);
+    o.active = currentBillTab; o.paneOn = document.getElementById('billPane-prev').classList.contains('active');
+    o.a4img = !!document.querySelector('#billPrevBody .pv-pg.flow img'); o.a4btns = [...document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')].map(x => x.textContent.trim());
+    o.noEditFields = !document.querySelector('#billPrevBody input, #billPrevBody textarea');
+    let printed = 0, via = ''; const rp = window.p2PrintBy; p2PrintBy = m => { printed++; via = m; };
+    document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')[0].click(); o.a4Print = printed === 1 && via === 'normal';
+    // الحراري
+    document.querySelector('#billPrevBody [data-m="th"]').click(); await wait(1500);
+    o.thBtns = [...document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')].map(x => x.textContent.trim());
+    o.thImg = document.querySelector('#billPrevBody .pv-pg.fix img') ? document.querySelector('#billPrevBody .pv-pg.fix img').naturalWidth : 0;
+    document.querySelector('#billPrevBody [data-w="576"]').click(); await wait(1500); o.th80 = document.querySelector('#billPrevBody .pv-pg img').naturalWidth;
+    document.querySelector('#billPrevBody [data-s="intl"]').click(); await wait(1500); o.intl = rcStyle() === 'intl' && !!document.querySelector('#billPrevBody .pv-pg img');
+    document.querySelector('#billPrevBody [data-s="cur"]').click(); await wait(1200);
+    document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')[0].click(); o.thPrint = printed === 2 && via === 'thermal';
+    o.hasPdf = !!document.querySelector('#billPrevBody .pvt-acts .pv-b:not(.go) svg');
+    // مسح الباركود
+    o.find = !!invFindByNo('inv-t-0001') && !invFindByNo('zzz'); billTab('issued'); await wait(300);
+    const ip = document.getElementById('billListSearch'); ip.value = 'INV-T-0001'; billListEnter({ key: 'Enter', target: ip, preventDefault() {} }); await wait(1500); o.enterOpens = currentBillTab === 'prev';
+    billTab('issued'); await wait(200); let cb; window.openBarcodeScanner = c => { cb = c; }; billScanInvoice(); cb && cb('INV-T-0001'); await wait(1200); o.scanOpens = currentBillTab === 'prev';
+    o.scanBtn = !!document.querySelector('#billListScanBtn svg');
+    // زر المعاينة الحرارية بشريط الفاتورة ينقل للتبويب
+    billTab('new'); await wait(200); pvThermalOpen(); await wait(1500); o.toolbarGo = currentBillTab === 'prev' && PREV.mode === 'th';
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('tab «معاينة الفاتورة» is second, after new invoice', /معاينة الفاتورة/.test(r.tab) && r.order === 'new,prev,issued');
+  ok('company label is «إلى شركة:»', r.toLbl === 'إلى شركة:');
+  ok('empty bill shows empty message', r.empty);
+  ok('registration number beside phone (A4) and on receipt', /هاتف/.test(r.line2) && /رقم التسجيل/.test(r.line2) && r.rcReg);
+  ok('receipt prints «إلى شركة» before the customer', r.toBeforeCust);
+  ok('opening an issued invoice lands on the preview tab', r.active === 'prev' && r.paneOn);
+  ok('A4 mode: image, view-only, print + PDF + edit buttons', r.a4img && r.noEditFields && r.a4btns.length === 3 && /العادية/.test(r.a4btns[0]) && /PDF/.test(r.a4btns[1]));
+  ok('A4 print goes to the normal printer', r.a4Print);
+  ok('thermal mode: bluetooth + PDF + edit, 58→460, 80→636', /بلوتوث/.test(r.thBtns[0]) && r.thBtns.some(x => /PDF/.test(x)) && r.thImg === 460 && r.th80 === 636);
+  ok('thermal design switch works', r.intl);
+  ok('thermal print goes to thermal printer', r.thPrint && r.hasPdf);
+  ok('scan: find by number (case-insensitive)', r.find);
+  ok('keyboard scanner Enter opens the invoice', r.enterOpens);
+  ok('camera scanner callback opens the invoice', r.scanOpens && r.scanBtn);
+  ok('toolbar thermal button opens preview tab in thermal mode', r.toolbarGo);
+  ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
+  await b.close(); })();

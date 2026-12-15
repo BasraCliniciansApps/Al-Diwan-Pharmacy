@@ -22,15 +22,15 @@ function rcHtml(width) {
     const time = pad(ts.getHours()) + ':' + pad(ts.getMinutes());
     const row = (l, v, cls) => `<div class="rc-r ${cls || ''}"><span>${esc(l)}</span><b>${v}</b></div>`;
     const info = [['رقم الفاتورة', `<bdi dir="ltr">${esc(b.no || '—')}</bdi>`], ['التاريخ', `<bdi dir="ltr">${esc(fmtDateDMY(b.date))}</bdi>`], ['الوقت', `<bdi dir="ltr">${time}</bdi>`]];
-    if (b.customer) info.push(['الزبون', esc(b.customer)]); if (b.to) info.push(['الجهة', esc(b.to)]); if (b.doctor) info.push(['الطبيب', esc(b.doctor)]);
+    if (b.to) info.push(['إلى شركة', esc(b.to)]); if (b.customer) info.push(['الزبون', esc(b.customer)]); if (b.doctor) info.push(['الطبيب', esc(b.doctor)]);
     const items = b.items.map((it, i) => {
         const q = parseFloat(it.qty) || 0, p = parseFloat(it.price) || 0, ql = fmtNum(q) + (it.unit === 'part' && typeof billPartLbl === 'function' && billPartLbl(it) ? ' ' + billPartLbl(it) : '');
         return `<div class="rc-it"><div class="rc-nm"><i>${i + 1}</i><span dir="auto">${esc(it.name || '')}</span></div>${it.exp ? `<small class="rc-ex">الصلاحية: <bdi dir="ltr">${esc(it.exp)}</bdi></small>` : ''}<div class="rc-qp"><span><bdi dir="ltr">${ql} × ${fmtNum(p)}</bdi></span><b>${fmtNum(q * p)}</b></div></div>`;
     }).join('');
     const nItems = b.items.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
     const w = numberToArabicWords(t.total), bc = rcBarcode(b.no || '', W - 64);
-    return `<div class="rc" id="rcRoot" dir="rtl" style="width:${W}px">
-        <div class="rc-hd"><img src="icon.jpg" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${m.phone ? `<div class="rc-sm">هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></div>` : ''}${m.lic ? `<div class="rc-sm">${esc(m.lic)}</div>` : ''}</div>
+    return `<div class="rc${W < 500 ? ' rc-n' : ''}" id="rcRoot" dir="rtl" style="width:${W}px">
+        <div class="rc-hd"><img src="icon.jpg" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${(m.phone || m.reg) ? `<div class="rc-sm rc-contact">${m.phone ? `<span>هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></span>` : ''}${m.reg ? `<span>رقم التسجيل: <bdi dir="ltr">${esc(m.reg)}</bdi></span>` : ''}</div>` : ''}${m.lic ? `<div class="rc-sm">${esc(m.lic)}</div>` : ''}</div>
         <div class="rc-ln"></div><div class="rc-ti">فاتورة بيع</div><div class="rc-ln"></div>
         ${info.map(x => row(x[0], x[1])).join('')}
         <div class="rc-ln"></div>

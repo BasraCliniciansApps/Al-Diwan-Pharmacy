@@ -6143,3 +6143,20 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .rc-bc img { display: block; margin: 0 auto 2px; max-width: 100%; height: 64px; }
 .rc-bc bdi { font-size: 18px; letter-spacing: 2px; }
 .rc-end { height: 40px; }
+
+/* ===== تبويب «معاينة الفاتورة» (billprev.js) ===== */
+.rc-contact { display: flex; justify-content: center; gap: 14px; white-space: nowrap; }
+.rc-n .rc-sm { font-size: 17px; }
+.rc-n .rc-contact { gap: 8px; }
+#billPrevBody { display: flex; flex-direction: column; gap: var(--ds-sp-3); }
+.pvt-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-sp-2); }
+.pvt-no { display: flex; align-items: center; gap: var(--ds-sp-2); font-weight: var(--ds-fw-bold); min-width: 0; }
+.pvt-scan { display: inline-flex; align-items: center; gap: var(--ds-sp-2); flex: none; }
+.pvt-scan svg { width: 20px; height: 20px; flex: none; }
+.pvt-pages { display: flex; flex-direction: column; align-items: center; gap: var(--ds-sp-3); }
+.pvt-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-sp-2); }
+.pvt-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ds-sp-3); padding: var(--ds-sp-6) var(--ds-sp-3); text-align: center; color: var(--ds-text-mute); }
+.bill-list-row { display: flex; gap: var(--ds-sp-2); align-items: stretch; }
+.bill-list-row .bill-list-search { flex: 1 1 auto; min-width: 0; }
+#billListScanBtn { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+#billListScanBtn svg { width: 22px; height: 22px; }

@@ -142,15 +142,8 @@ async function pvThermalReceipt(png, width, name, noPrint) {
     const render = async w => [await pvThermalOf(await pvReceiptPng(w, png), w)];
     return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], styles: RC_STYLES, style: rcStyle(), render, noPrint: !!noPrint });
 }
-// زر المعاينة الحرارية: يعرض الإيصال بلا طباعة (يعمل في المتصفح والتطبيق)
-async function pvThermalOpen() {
-    try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
-    if (typeof bill === 'undefined' || !bill || !bill.items || !bill.items.length) { printInvoice(); return; }   // القائمة الفارغة: التنبيه المعتاد
-    const h = Prog.start('تجهيز المعاينة', { text: 'تصوير الفاتورة...' });
-    let png = null; try { if (rcStyle() !== 'intl') png = await pvCaptureBill(); h.ok('المعاينة جاهزة'); } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); return; }
-    let w = 384; try { if (window.NAT && NAT.cfg && NAT.cfg().paper === 80) w = 576; } catch (e) { /* تجاهل */ }
-    await pvThermalReceipt(png, w, bill.no || 'receipt', true);
-}
+// زر «معاينة حرارية» في شريط الفاتورة: يفتح تبويب «معاينة الفاتورة» على الوضع الحراري
+function pvThermalOpen() { try { readInvoiceFields(); } catch (e) { /* تجاهل */ } prevOpenMode('th'); }
 // معاينة قياسات مختلفة جنباً إلى جنب (بلا زر طباعة): images بتعليق لكل قياس
 function pvSizes(images, title) { return pvShow({ title: title || 'معاينة القياسات', images, noPrint: true, pdfName: 'sizes' }); }
 function pvThermalCanvases(cvs, name) { return pvShow({ title: 'معاينة الملصقات', images: cvs.map(c => ({ src: c.toDataURL('image/png'), wmm: c.width / 8, hmm: c.height / 8 })), pdfName: name || 'labels' }); }
