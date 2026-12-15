@@ -961,7 +961,7 @@ function billCardHtml(b, extra) {
     return `<div class="bill-card bc2 ${b.cancelled ? 'cancelled' : ''}" data-bid="${escapeHtml(String(b.id))}">
         <div class="bill-card-main" onclick="billOpenSaved('${b.id}')">
             <div class="bc-top"><b dir="ltr">${escapeHtml(b.no || '')}</b>${tags}<span class="bc-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></span></div>
-            <div class="bc-name">${escapeHtml(b.to || b.customer || 'بدون اسم')}</div>
+            <div class="bc-name">${escapeHtml(b.customer || 'بدون اسم')}</div>
             <small class="bc-meta">${escapeHtml(fmtDateDMY(b.date))}${invTimeOf(b) ? ' ' + '<bdi dir="ltr">' + invTimeOf(b) + '</bdi>' : ''} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
         </div>
         <div class="bc-acts">${acts}</div>
@@ -1325,7 +1325,7 @@ function invSyncRender() {
         const mine = invSyncMine(b);
         const btns = k === 'deduct' ? `<button type="button" class="bill-tb-btn" onclick="invSyncReplay('${b.id}')">${isOwner && !mine ? 'تطبيق الخصم من جهازي' : 'إعادة المحاولة'}</button><button type="button" class="bill-tb-btn" onclick="invSyncResolve('${b.id}')">تم الحل يدوياً</button>`
             : k === 'upload' ? `<button type="button" class="bill-tb-btn" onclick="invSyncUpload('${b.id}')">إعادة الرفع</button>` : '';
-        return `<div class="bill-card"><div class="bill-card-main" onclick="billOpenSaved('${b.id}')"><b dir="ltr">${escapeHtml(b.no || '')}</b> <span>${escapeHtml(b.to || b.customer || 'بدون اسم')}</span> ${tag}<small>${escapeHtml(fmtDateDMY(b.date))} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small><small class="bill-sync-why">السبب: ${escapeHtml(why)}</small></div><div class="bill-card-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></div><div class="bill-sync-btns">${btns}</div></div>`;
+        return `<div class="bill-card"><div class="bill-card-main" onclick="billOpenSaved('${b.id}')"><b dir="ltr">${escapeHtml(b.no || '')}</b> <span>${escapeHtml(b.customer || b.to || 'بدون اسم')}</span> ${tag}<small>${escapeHtml(fmtDateDMY(b.date))} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small><small class="bill-sync-why">السبب: ${escapeHtml(why)}</small></div><div class="bill-card-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></div><div class="bill-sync-btns">${btns}</div></div>`;
     }).join('') || '<div class="bill-none">كل الفواتير متزامنة مع السحابة ✅</div>';
     invSyncBadge();
 }
