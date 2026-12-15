@@ -6160,3 +6160,20 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .bill-list-row .bill-list-search { flex: 1 1 auto; min-width: 0; }
 #billListScanBtn { flex: none; display: inline-flex; align-items: center; justify-content: center; }
 #billListScanBtn svg { width: 22px; height: 22px; }
+.bill-tabs button[hidden] { display: none !important; }
+
+/* ===== بطاقة الفاتورة (الصادرة): رقم الفاتورة أعلى، تحته اسم الزبون، ثم التاريخ والتفاصيل، ثم ثلاثة أزرار ===== */
+.bill-card.bc2 { flex-direction: column; align-items: stretch; gap: var(--ds-sp-2); }
+.bc2 .bill-card-main { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--ds-sp-1); min-width: 0; }
+.bc2 .bc-top { display: flex; align-items: center; gap: var(--ds-sp-2); min-width: 0; }
+.bc2 .bc-top b { font-size: 1rem; white-space: nowrap; }
+.bc2 .bc-amt { margin-inline-start: auto; font-weight: 900; font-size: 1.02rem; color: var(--ds-navy); white-space: nowrap; display: inline-flex; align-items: baseline; gap: var(--ds-sp-1); }
+.bc2 .bc-amt small { display: inline; font-size: .75rem; color: var(--ds-text-mute); font-weight: 700; }
+.bc2 .bc-name { font-weight: var(--ds-fw-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc2 .bc-meta { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc2 .bc-acts { display: flex; gap: var(--ds-sp-2); }
+.bc2 .bc-b { flex: 1 1 0; min-width: 0; min-height: var(--ds-btn-h-sm); display: inline-flex; align-items: center; justify-content: center; gap: var(--ds-sp-1); padding: 0 var(--ds-sp-2); border: var(--ds-bw) solid var(--ds-navy); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font-family: inherit; font-weight: var(--ds-fw-bold); font-size: var(--ds-fs-sm); white-space: nowrap; cursor: pointer; }
+.bc2 .bc-b svg { width: 18px; height: 18px; flex: none; }
+.bc2 .bc-b.bill-danger { border-color: var(--ds-danger); color: var(--ds-danger); }
+.bc2 .bc-acts > .bill-tb-btn { flex: 1 1 0; }
+.bill-card.bc2.cancelled { opacity: .85; }

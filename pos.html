@@ -765,9 +765,9 @@
 <div class="page-title">🧾 الفواتير</div>
     </div>
     <div class="bill-tabs no-print" id="billTabs">
-        <button type="button" data-tab="new" class="active" onclick="billTab('new')">➕ فاتورة جديدة</button>
+        <button type="button" data-tab="new" onclick="billTab('new')" hidden>➕ فاتورة جديدة</button>
         <button type="button" data-tab="prev" onclick="billTab('prev')">🧾 معاينة الفاتورة</button>
-        <button type="button" data-tab="issued" onclick="billTab('issued')">📚 الصادرة</button>
+        <button type="button" data-tab="issued" class="active" onclick="billTab('issued')">📚 الصادرة</button>
         <button type="button" data-tab="sync" onclick="billTab('sync')">⚠️ لم تُزامن <i id="billSyncN" class="bill-sync-n" style="display:none"></i></button>
         <button type="button" data-tab="debt" onclick="billTab('debt')">💳 الآجل</button>
         <button type="button" data-tab="reports" onclick="billTab('reports')">📊 التقارير</button>

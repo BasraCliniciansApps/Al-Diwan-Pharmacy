@@ -5,7 +5,7 @@ const BILL_LS = { list: 'diwanInvoicesLocal', draft: 'diwanInvoiceDraft', seq: '
 let bill = null;
 let billSaveTimer = null;
 let billAll = [];            // كل الفواتير الصادرة (محلي + سحابي)
-let currentBillTab = 'new';
+let currentBillTab = 'issued';
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 let lsFullAt = 0;
@@ -945,14 +945,20 @@ function billCardHtml(b, extra) {
     const rem = invRemaining(b);
     const sk = invSyncKind(b);
     const tags = (b.cancelled ? '<em class="tg bad">ملغاة</em>' : '') + (rem > 0 ? `<em class="tg warn">آجل ${fmtNum(rem)}</em>` : '') + (sk === 'deduct' ? '<em class="tg bad">لم تنخصم من مخزن السحابة</em>' : sk === 'upload' ? '<em class="tg warn">لم تُرفع للسحابة</em>' : '');
-    return `<div class="bill-card ${b.cancelled ? 'cancelled' : ''}" data-bid="${escapeHtml(String(b.id))}">
+    const ic = n => (window.AppIcons ? AppIcons.svg(n) : '');
+    const bt = (fn, icon, t, cls) => `<button type="button" class="bc-b ${cls || ''}" onclick="${fn}">${ic(icon)}<span>${t}</span></button>`;
+    const acts = extra ? extra
+        : bt(`prevOpenFor('${b.id}')`, 'eye', 'معاينة')
+        + (b.issued && !b.cancelled ? bt(`billListEdit('${b.id}','items')`, 'pencil', 'تعديل') + bt(`billListEdit('${b.id}','data')`, 'file-pen', 'تعديل بيانات') : '')
+        + (sk ? `<button type="button" class="bc-b" onclick="billTab('sync')"><span>معالجة</span></button>` : '')
+        + (b.cancelled && invCanOwn(b, 'deleteOwn') ? bt(`deleteInvoicePermanently('${b.id}')`, 'trash', 'حذف نهائي', 'bill-danger') : '');
+    return `<div class="bill-card bc2 ${b.cancelled ? 'cancelled' : ''}" data-bid="${escapeHtml(String(b.id))}">
         <div class="bill-card-main" onclick="billOpenSaved('${b.id}')">
-            <b dir="ltr">${escapeHtml(b.no || '')}</b> <span>${escapeHtml(b.to || b.customer || 'بدون اسم')}</span> ${tags}
-            <small>${escapeHtml(fmtDateDMY(b.date))}${invTimeOf(b) ? ' ' + '<bdi dir="ltr">' + invTimeOf(b) + '</bdi>' : ''} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
+            <div class="bc-top"><b dir="ltr">${escapeHtml(b.no || '')}</b>${tags}<span class="bc-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></span></div>
+            <div class="bc-name">${escapeHtml(b.to || b.customer || 'بدون اسم')}</div>
+            <small class="bc-meta">${escapeHtml(fmtDateDMY(b.date))}${invTimeOf(b) ? ' ' + '<bdi dir="ltr">' + invTimeOf(b) + '</bdi>' : ''} • ${(b.items || []).length} مادة${b.by ? ' • ' + escapeHtml(b.by) : ''}</small>
         </div>
-        <div class="bill-card-amt">${fmtNum(invTotalOf(b))}<small>د.ع</small></div>
-        ${!extra && b.issued && !b.cancelled ? `<button type="button" class="bill-card-edit ic" onclick="billListEdit('${b.id}','items')" aria-label="تعديل الفاتورة" title="تعديل الفاتورة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button><button type="button" class="bill-card-edit ic" onclick="billListEdit('${b.id}','data')" aria-label="تعديل البيانات" title="تعديل البيانات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8v4H8z"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 11h8M8 15h5"/></svg></button>` : ''}
-        ${extra || (sk ? `<button type="button" class="bill-tb-btn" onclick="billTab('sync')">معالجة</button>` : '') || (b.cancelled && invCanOwn(b, 'deleteOwn') ? `<button type="button" class="bill-tb-btn bill-danger" onclick="deleteInvoicePermanently('${b.id}')">🗑 حذف</button>` : '')}
+        <div class="bc-acts">${acts}</div>
     </div>`;
 }
 const _bhs = new WeakMap();
@@ -993,6 +999,7 @@ function billOpenSaved(id) {
     const b = billAll.find(x => x.id === id); if (!b) return;
     bill = JSON.parse(JSON.stringify(b));
     lsSet(BILL_LS.draft, JSON.stringify(bill));
+    if (typeof PREV !== 'undefined') PREV.mode = 'th';
     currentBillTab = 'issued';   // لا تُقرأ حقول المحرر فوق الفاتورة المفتوحة
     billTab('prev');   // فتح الفاتورة من الصادرة يدخل على تبويب المعاينة (العرض والطباعة)؛ التعديل من «فاتورة جديدة»
     window.scrollTo(0, 0);

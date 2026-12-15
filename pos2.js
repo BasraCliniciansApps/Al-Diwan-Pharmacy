@@ -234,7 +234,16 @@ async function p2CancelSale() {   // إلغاء الفاتورة الحالية 
     try { writeInvoiceFields(); renderInvoiceRows(); recalcInvoice(); } catch (e) { /* تجاهل */ }
     p2Render();
 }
-function p2CancelEdit() { if (p2.busy) return; p2EditExit(false); }   // إلغاء تعديل فاتورة صادرة: بعد تأكيد تُهمل التغييرات وتبقى الفاتورة كما كانت
+function p2CancelEdit() { if (p2.busy) return; p2EditExit(false); }
+async function p2CancelInvoice() {   // إلغاء الفاتورة الصادرة نفسها (بتأكيد، وتُرجَع الكميات المخصومة)؛ أما التراجع عن التعديل فمن زر الرجوع
+    if (p2.busy || !p2EditLive()) return;
+    const base = billEditBase; if (!base) return;
+    p2.busy = true; document.querySelectorAll('.p2-btns .pos-big').forEach(b => { b.disabled = true; });
+    try {
+        await cancelInvoice(base);
+        if (base.cancelled) { try { cancelInvoiceEditNow(); } catch (e) { /* تجاهل */ } p2Close(); if (typeof currentBillTab !== 'undefined' && currentBillTab !== 'issued') billTab('issued'); else try { renderIssuedList(); } catch (e) { /* تجاهل */ } }
+    } finally { p2.busy = false; document.querySelectorAll('.p2-btns .pos-big').forEach(b => { b.disabled = false; }); }
+}   // إلغاء تعديل فاتورة صادرة: بعد تأكيد تُهمل التغييرات وتبقى الفاتورة كما كانت
 function p2RndOn() { const u = p2.rndUndo; return !!(u && u.bill === bill && bill.items.length); }
 function p2RndUndo() {   // إلغاء التسوية: إرجاع الأسعار والخصم كما كانت قبلها
     const u = p2.rndUndo; p2.rndUndo = null; if (!u) return;
@@ -408,6 +417,7 @@ async function printAsk() {
     p2PrintBy(mode);
 }
 function p2PrintBy(mode) {
+    if (mode === 'pdf') { invPdfNow(); return; }
     if (mode === 'thermal' || mode === 'thermal-usb') {
         if (window.NAT && NAT.is && typeof NAT.printBill === 'function') { try { readInvoiceFields(); } catch (e) { /* */ } NAT.printBill(mode === 'thermal-usb' ? 'usb' : 'bt'); }
         else Swal.fire({ icon: 'info', title: 'الطباعة الحرارية تعمل داخل تطبيق الأندرويد فقط', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' });
@@ -526,7 +536,7 @@ function p2Panel() {
         <div class="p2-sumbar" id="p2SumBar"><span class="p2-sb-l">الصافي <small id="p2FSum"></small></span><b><span id="p2NetBar2"></span> <i>د.ع</i></b></div>
         <div class="p2-act"><div class="px-val" id="p2Val" style="display:none" role="alert"></div>
             ${p2Pills(el.length > 0)}<div class="p2-netbar"><span>الصافي</span><b id="p2NetBar">${fmtNum(t.total)}</b><i>د.ع</i></div>
-            <div class="p2-btns">${bill.editing ? '<button type="button" class="pos-big alt" onclick="p2SaveEdit(false)">حفظ التعديل</button><button type="button" class="pos-big go" onclick="p2SaveEdit(true)">حفظ وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelEdit()">إلغاء</button>' : '<button type="button" class="pos-big alt" onclick="p2Issue(false)">إصدار</button><button type="button" class="pos-big go" onclick="p2Issue(true)">إصدار وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelSale()">إلغاء</button>'}</div></div>`;
+            <div class="p2-btns">${bill.editing ? '<button type="button" class="pos-big alt" onclick="p2SaveEdit(false)">حفظ التعديل</button><button type="button" class="pos-big go" onclick="p2SaveEdit(true)">حفظ وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelInvoice()">إلغاء الفاتورة</button>' : '<button type="button" class="pos-big alt" onclick="p2Issue(false)">إصدار</button><button type="button" class="pos-big go" onclick="p2Issue(true)">إصدار وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelSale()">إلغاء</button>'}</div></div>`;
 }
 function p2Render() {
     const ov = p2El('p2Ov'); if (!ov || !bill) return;

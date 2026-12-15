@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     products.length = 0; products.push({ id: 1, name: 'A', price: 1000, qty: 9 });
     bill = emptyInvoice(); bill.items.push({ pid: 1, name: 'A', qty: 1, price: 1000, unit: 'pack' }); bill.issued = true; bill.no = 'INV-T-1'; bill.to = 'ش'; bill.customer = 'زبون'; bill.doctor = 'د';
     billEditBase = JSON.parse(JSON.stringify(bill)); bill.editing = true; posOpen(); await new Promise(r => setTimeout(r, 400));
-    o.cancelBtn = !![...document.querySelectorAll('.p2-btns .pos-big.cx')].find(x => x.textContent.trim() === 'إلغاء');
+    o.cancelBtn = !![...document.querySelectorAll('.p2-btns .pos-big.cx')].find(x => x.textContent.trim() === 'إلغاء الفاتورة');
     // الإلغاء يطلب تأكيداً
     p2CancelEdit(); await new Promise(r => setTimeout(r, 500)); o.confirmShown = Swal.isVisible() && /إلغاء التعديل/.test(document.querySelector('.swal2-popup').textContent);
     Swal.clickCancel(); await new Promise(r => setTimeout(r, 300)); o.stillEditing = bill.editing === true;
