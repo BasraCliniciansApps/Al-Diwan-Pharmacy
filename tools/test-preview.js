@@ -30,6 +30,13 @@ const { chromium } = require('playwright');
     // 5) ملصقات حرارية: canvases
     const cvs = lblThCanvases(c, [items[0]], true); const pr4 = pvThermalCanvases(cvs, 'l'); await wait(300);
     o.thFix = !!document.querySelector('#pvOv .pv-pg.fix img'); document.querySelector('#pvOv .pv-x').click(); o.thBack = (await pr4) === false;
+    // 6) إيصال حراري: مفتاح عرض الورق 58/80 يعيد رسم الصورة ويُرجع العرض المختار عند الطباعة
+    const cv = document.createElement('canvas'); cv.width = 600; cv.height = 900; const g = cv.getContext('2d'); g.fillStyle = 'white'; g.fillRect(0, 0, 600, 900); g.fillStyle = 'black'; g.fillRect(50, 50, 500, 60);
+    const pr5 = pvThermalReceipt(cv.toDataURL('image/png'), 576, 'r'); await wait(600);
+    o.segBtns = document.querySelectorAll('#pvOv .pv-seg button').length; const w0 = document.querySelector('#pvOv img').naturalWidth;
+    document.querySelector('#pvOv .pv-seg button[data-w="384"]').click(); await wait(900);
+    o.w58 = document.querySelector('#pvOv img').naturalWidth; o.w80 = w0; document.querySelector('#pvOv .pv-b.go').click(); o.chosen = await pr5;
+    const pr6 = pvThermalReceipt(cv.toDataURL('image/png'), 576, 'r'); await wait(600); document.querySelector('#pvOv .pv-b.no').click(); o.backIsZero = !(await pr6);
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('setting row: off by default, toggle turns on', r.swExists && r.offByDefault && r.turnedOn);
@@ -39,5 +46,6 @@ const { chromium } = require('playwright');
   ok('preview off = direct print, no overlay', r.directWhenOff);
   ok('invoice preview + print callback', r.invOv && r.invPrinted === 1);
   ok('thermal canvases preview fixed-size, back returns false', r.thFix && r.thBack);
+  ok('receipt preview: 58/80 toggle redraws and print returns chosen width', r.segBtns === 2 && r.w58 === 384 && r.w80 === 576 && r.chosen === 384 && r.backIsZero);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();

@@ -26,15 +26,23 @@ function pvShow(o) {
         const old = document.getElementById('pvOv'); if (old) old.remove();
         const ov = document.createElement('div'); ov.id = 'pvOv'; ov.className = 'pv-ov no-print'; ov.setAttribute('dir', 'rtl'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
         const ic = n => (window.AppIcons ? AppIcons.svg(n) : '');
+        const pages = () => o.images.map((im, i) => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="صفحة ${i + 1}" src="${im.src}">${im.cap ? `<figcaption>${escapeHtml(im.cap)}</figcaption>` : (o.images.length > 1 ? `<figcaption>صفحة ${i + 1} من ${o.images.length}</figcaption>` : '')}</figure>`).join('');
+        const seg = () => o.widths ? `<div class="pv-seg" role="group" aria-label="عرض الورق">${o.widths.map(w => `<button type="button" class="${w.k === o.width ? 'on' : ''}" data-w="${w.k}">${escapeHtml(w.t)}</button>`).join('')}</div>` : '';
         ov.innerHTML = `<div class="pv-hd"><b>${escapeHtml(o.title || 'معاينة قبل الطباعة')}</b><button type="button" class="pv-x" aria-label="رجوع">${ic('x')}</button></div>
-            <div class="pv-bd">${o.images.map((im, i) => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="صفحة ${i + 1}" src="${im.src}">${o.images.length > 1 ? `<figcaption>صفحة ${i + 1} من ${o.images.length}</figcaption>` : ''}</figure>`).join('')}</div>
-            <div class="pv-ft"><button type="button" class="pv-b go">${ic('printer')}<span>${escapeHtml(o.printText || 'طباعة')}</span></button><button type="button" class="pv-b pdf">${ic('file-text')}<span>حفظ كملف PDF</span></button><button type="button" class="pv-b no"><span>رجوع</span></button></div>`;
+            <div class="pv-bd">${seg()}<div class="pv-pages" id="pvPages">${pages()}</div></div>
+            <div class="pv-ft${o.noPrint ? ' np' : ''}">${o.noPrint ? '' : `<button type="button" class="pv-b go">${ic('printer')}<span>${escapeHtml(o.printText || 'طباعة')}</span></button>`}<button type="button" class="pv-b pdf">${ic('file-text')}<span>PDF (حفظ ومشاركة)</span></button><button type="button" class="pv-b no"><span>رجوع</span></button></div>`;
         document.body.appendChild(ov); document.documentElement.classList.add('pv-lock');
         const done = v => { ov.remove(); document.documentElement.classList.remove('pv-lock'); resolve(v); };
         ov.querySelector('.pv-x').onclick = () => done(false);
         ov.querySelector('.pv-b.no').onclick = () => done(false);
-        ov.querySelector('.pv-b.go').onclick = () => done(true);
+        const go = ov.querySelector('.pv-b.go'); if (go) go.onclick = () => done(o.widths ? o.width : true);   // مع اختيار عرض الورق: تُرجع العرض المختار
         ov.querySelector('.pv-b.pdf').onclick = () => pvSavePdf(o);
+        ov.querySelectorAll('.pv-seg button').forEach(bt => bt.onclick = async () => {   // تبديل عرض الورق (58 / 80 ملم): تُعاد الصورة بالعرض الجديد
+            const w = +bt.dataset.w; if (w === o.width) return;
+            const h = Prog.start('تحديث المعاينة', { text: 'إعادة رسم الإيصال...' });
+            try { o.images = await o.render(w); o.width = w; ov.querySelector('#pvPages').innerHTML = pages(); ov.querySelectorAll('.pv-seg button').forEach(x => x.classList.toggle('on', +x.dataset.w === w)); h.ok('تم التحديث'); }
+            catch (e) { h.fail('تعذر التحديث', String(e && e.message || e)); }
+        });
     });
 }
 const pvBytes = src => { const b = atob(src.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -57,10 +65,15 @@ async function pvSavePdf(o) {
         }
         h.set(90, 'حفظ الملف...');
         const bytes = await doc.save(), name = (o.pdfName || 'preview') + '.pdf', blob = new Blob([bytes], { type: 'application/pdf' });
-        const r = await dlTry(blob, name, 'application/pdf');
-        if (r === 'cancelled') h.ok('أُغلقت نافذة المشاركة');
-        else if (r === 'blocked') h.fail('تعذر حفظ الملف', 'منع المتصفح التنزيل. أعد المحاولة.');
-        else h.ok(r === 'saved' && window._natSavedPath ? 'حُفظ الملف في ' + window._natSavedPath : 'الملف جاهز');
+        // في التطبيق: نسخة تُحفظ في الجهاز ثم تُفتح نافذة المشاركة (واتساب وغيره)؛ وفي المتصفح: مشاركة الهاتف أو تنزيل الملف
+        let r = '', where = '';
+        if (window.NAT && NAT.is) {
+            if (NAT.saveBlob) { try { where = (await NAT.saveBlob(blob, name)) || ''; } catch (e) { where = ''; } }
+            if (NAT.shareFile) { try { r = (await NAT.shareFile(blob, name, o.title || name)) || ''; } catch (e) { r = ''; } }
+        }
+        if (!r) { r = await dlTry(blob, name, 'application/pdf'); if (r === 'saved' && !where) where = window._natSavedPath || ''; }
+        if (r === 'blocked') h.fail('تعذر حفظ الملف', 'منع المتصفح التنزيل. أعد المحاولة.');
+        else h.ok(where ? 'حُفظ الملف في ' + where : (r === 'cancelled' ? 'أُغلقت نافذة المشاركة' : 'الملف جاهز'));
     } catch (e) { h.fail('تعذر إنشاء الملف', String(e && e.message || e)); }
 }
 // ---------- مساعدات التصوير ----------
@@ -99,7 +112,13 @@ async function pvThermalOf(png, width) {
     return { src: cv.toDataURL('image/png'), wmm: W / 8, hmm: H / 8 };
 }
 // معاينة إيصال حراري (صورة PNG مصوَّرة) أو ملصقات حرارية (لوحات canvas)
-async function pvThermalReceipt(png, width, name) { return pvShow({ title: 'معاينة الإيصال', images: [await pvThermalOf(png, width)], pdfName: name || 'receipt' }); }
+// مع مفتاح عرض الورق (58 / 80 ملم) لمعرفة شكل الطباعة بكل قياس؛ ترجع 0 عند الرجوع، أو عرض الورق المختار بالنقاط (384 أو 576) عند الطباعة
+async function pvThermalReceipt(png, width, name) {
+    const render = async w => [await pvThermalOf(png, w)];
+    return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], render });
+}
+// معاينة قياسات مختلفة جنباً إلى جنب (بلا زر طباعة): images بتعليق لكل قياس
+function pvSizes(images, title) { return pvShow({ title: title || 'معاينة القياسات', images, noPrint: true, pdfName: 'sizes' }); }
 function pvThermalCanvases(cvs, name) { return pvShow({ title: 'معاينة الملصقات', images: cvs.map(c => ({ src: c.toDataURL('image/png'), wmm: c.width / 8, hmm: c.height / 8 })), pdfName: name || 'labels' }); }
 // صفحات ملصقات A4 كصور (210×297 ملم): html الصفحات + css؛ ترجع المصفوفة أو null عند الفشل
 async function pvLabelImages(html, css) {

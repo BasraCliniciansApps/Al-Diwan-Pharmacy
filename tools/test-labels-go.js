@@ -19,6 +19,13 @@ const { chromium } = require('playwright');
     const t = document.getElementById('lbTarget'); t.value = 'th'; t.dispatchEvent(new Event('change', { bubbles: true })); await wait(400);
     await press('pdf'); await wait(3500); o.rollpdf = saved.slice(1);
     o.noPreviewOverlay = !document.getElementById('pvOv');
+    // معاينة حقيقية بمقياس الورق + عرض الملصق بكل القياسات (بلا زر طباعة)
+    o.thPreviewImg = !!document.querySelector('#lbPv img.lbl-thimg');
+    lblThAll(); for (let k = 0; k < 20 && !document.querySelector('#pvOv img'); k++) await wait(500); await wait(500);
+    o.sizeImgs = document.querySelectorAll('#pvOv img').length; o.noGo = !document.querySelector('#pvOv .pv-b.go'); o.caps = [...document.querySelectorAll('#pvOv figcaption')].map(x => x.textContent);
+    // مشاركة PDF من المعاينة: في التطبيق تُحفظ نسخة ثم تُفتح المشاركة
+    let shared = null, kept = null; NAT.shareFile = async (blob, name) => { shared = name; return 'shared'; }; NAT.saveBlob = async (blob, name) => { kept = name; return 'Documents/' + name; };
+    document.querySelector('#pvOv .pv-b.pdf').click(); await wait(4500); o.shared = shared; o.kept = kept;
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('normal → A4 print, dialog reopens with state', r.calls[0] && r.calls[0].join() === 'normal,a4' && r.reopenedAfterNormal);
@@ -26,5 +33,8 @@ const { chromium } = require('playwright');
   ok('dismissing prints nothing', r.calls.length === 3);
   ok('PDF direct (A4 layout) saves a real PDF', r.a4pdf.length === 1 && r.a4pdf[0].head === '%PDF-' && r.a4pdf[0].size > 1000);
   ok('PDF direct (roll layout) saves a real PDF, no preview', r.rollpdf.length === 1 && r.rollpdf[0].head === '%PDF-' && r.noPreviewOverlay);
+  ok('roll preview in dialog is a paper-width strip image', r.thPreviewImg);
+  ok('all-sizes view: image per size, no print button', r.sizeImgs >= 5 && r.noGo && r.caps[0].includes('50×25'));
+  ok('PDF button in preview saves a copy and opens share', r.shared === 'sizes.pdf' && r.kept === 'sizes.pdf');
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();

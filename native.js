@@ -256,7 +256,9 @@
             const png = await captureBill();
             if (typeof pvOn === 'function' && pvOn()) {   // معاينة قبل الطباعة (اختيارية من الإعدادات)
                 h.ok('المعاينة جاهزة');
-                if (!(await pvThermalReceipt(png, cfg().paper === 80 ? 576 : 384, (typeof bill !== 'undefined' && bill && bill.no) ? bill.no : 'receipt'))) return;
+                const wch = await pvThermalReceipt(png, cfg().paper === 80 ? 576 : 384, (typeof bill !== 'undefined' && bill && bill.no) ? bill.no : 'receipt');
+                if (!wch) return;
+                setCfg({ paper: wch === 576 ? 80 : 58 });   // يُطبع بالعرض الذي شاهدته في المعاينة
                 h = Prog.start('الطباعة الحرارية', { text: 'الاتصال بالطابعة...' });
             }
             if (usb) {

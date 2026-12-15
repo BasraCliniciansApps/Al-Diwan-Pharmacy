@@ -213,6 +213,17 @@ async function lblPrintThermal(c, items, how) {
         h.ok('تمت الطباعة');
     } catch (e) { h.fail('تعذرت الطباعة', String(e && e.message || e)); }
 }
+// يعرض الملصق نفسه (بالمحتوى المختار) بكل القياسات الجاهزة على عرض الورق الحالي لمقارنة الشكل
+async function lblThAll() {
+    lblRead(); const c = lblSt.cfg, ok = lblSt.items.filter(i => i.bc), it = ok[0] || { name: 'اسم المادة', price: 5000, bc: '2000000000015', exp: '12/2027' };
+    try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
+    const images = [];
+    LBL_TH_SIZES.filter(z => z[0] !== 'custom').concat(c.th.size === 'custom' ? [['custom', c.th.w + '×' + c.th.h + ' ملم']] : []).forEach(z => {
+        const cc = Object.assign({}, c, { th: Object.assign({}, c.th, { size: z[0], cols: 0 }) }), d = lblThDims(cc), cv = lblThCanvases(cc, new Array(d.cols * 2).fill(it), false)[0];
+        images.push({ src: cv.toDataURL('image/png'), wmm: cv.width / 8, hmm: cv.height / 8, cap: z[1] + ' · ' + fmtNum(d.cols) + ' بالصف' });
+    });
+    await pvSizes(images, 'الملصق بكل القياسات');
+}
 // ---------- النافذة ----------
 let lblSt = null;
 function lblExpOf(p) {   // أقرب تاريخ انتهاء لدفعة متوفرة (بصيغة شهر/سنة)
@@ -281,6 +292,7 @@ function lblDlgHtml() {
             <label class="lbl-f"><span>قياس الملصق</span><select id="lbThSize">${LBL_TH_SIZES.map(z => `<option value="${z[0]}">${z[1]}</option>`).join('')}</select></label>
             <div id="lbThCust" class="lbl-grid" hidden>${num('lbThW', c.th.w, 'عرض الملصق (ملم)')}${num('lbThH', c.th.h, 'ارتفاع الملصق (ملم)')}</div>
             <div class="lbl-grid">${num('lbThGap', c.th.gap, 'الفاصل بين الملصقين (ملم)')}${num('lbThCols', c.th.cols, 'ملصقات بالصف (0 = تلقائي)', 1)}${num('lbThTear', c.th.tear, 'تغذية الورق بعد الطباعة (ملم)')}${num('lbThOx', c.th.ox, 'إزاحة أفقية (ملم، سالب = يسار)')}</div>
+            <button type="button" class="lbl-gen" id="lbThAll">عرض الملصق بكل القياسات</button>
             <div class="lbl-note">اجعل «الفاصل بين الملصقين» بقدر المسافة الفعلية على الرول حتى تنطبق الطباعة على الملصقات. جرّب ملصقاً واحداً أولاً وعدّل الفاصل والإزاحة.</div>
         </div>
         <div id="lbA4"><label class="lbl-f"><span>نوع تقسيم الورقة (A4)</span><select id="lbSheet">${LBL_SHEETS.map(s => `<option value="${s[0]}">${s[0]} ملصقاً — ${s[1]}×${s[2]} — ${s[3]}×${s[4]} ملم</option>`).join('')}<option value="custom">مخصّص (أدخل القياسات)</option></select></label></div>
@@ -320,8 +332,9 @@ function lblRefresh() {
     const g = $('lbGen'); if (g) g.onclick = lblGenAll;
     if (th) {   // معاينة ملصق واحد بالحجم الحراري
         const d = lblThDims(c), it = ok[0] || { name: 'اسم المادة', price: 5000, bc: '2000000000015', exp: '12/2027' }, pv = $('lbPv');
-        pv.style.height = 'auto'; pv.innerHTML = ''; const im = document.createElement('img'); im.className = 'lbl-thimg'; im.alt = 'معاينة الملصق'; im.src = lblDrawOne(c, it, d.wd, d.hd).toDataURL('image/png'); pv.appendChild(im);
-        $('lbInfo').textContent = ok.length ? `${fmtNum(ok.length * c.copies)} ملصق · ${d.w}×${d.h} ملم · ${fmtNum(d.cols)} بالصف` : 'لا توجد مواد بباركود. المعاينة تجريبية.';
+        pv.style.height = 'auto'; pv.innerHTML = ''; const im = document.createElement('img'); im.className = 'lbl-thimg'; im.alt = 'معاينة الملصق على الورق';
+        im.src = lblThCanvases(c, new Array(d.cols * 2).fill(it), false)[0].toDataURL('image/png'); pv.appendChild(im);   // صفان على عرض الورق بمقياس حقيقي
+        $('lbInfo').textContent = (ok.length ? `${fmtNum(ok.length * c.copies)} ملصق · ` : 'المعاينة تجريبية · ') + `${d.w}×${d.h} ملم · ${fmtNum(d.cols)} بالصف · ورق ${d.pw === 48 ? '58' : '80'} ملم`;
         return;
     }
     const r = lblPagesHtml(c, ok.length ? ok : [{ name: 'اسم المادة', price: 5000, bc: '2000000000015' }], true), full = lblPagesHtml(c, ok, false), geo = lblGeom(c);
@@ -333,6 +346,7 @@ function lblRefresh() {
 function lblWire() {
     const $ = id => document.getElementById(id), c = lblSt.cfg;
     $('lbSheet').value = c.sheet;
+    if ($('lbThAll')) $('lbThAll').onclick = lblThAll;
     if ($('lbTarget')) { $('lbTarget').value = c.target; $('lbThSize').value = c.th.size; }
     const any = () => lblRefresh();
     document.querySelectorAll('.lbl-box input, .lbl-box select').forEach(e => { if (e.id !== 'lbQ') { e.addEventListener('input', any); e.addEventListener('change', any); } });
