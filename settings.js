@@ -181,6 +181,7 @@ function shHome(anim) {
 function shPrnName(c, raw) { const n = c.conn === 'usb' ? c.usbName : c.printerName; return n ? (raw ? n : escapeHtml(n)) : 'لم تُحدَّد طابعة بعد.'; }   // اسم الطابعة بحسب طريقة الاتصال
 // صفوف الجهاز: خيارات التطبيق الأصلي (أندرويد) فقط
 function shDeviceRows() {
+    try { if (typeof pvRenderSetting === 'function') pvRenderSetting(); } catch (e) { /* تجاهل */ }
     try { const ib = shBox('install'); if (ib) ib.hidden = !!((window.NAT && NAT.is) || isStandalone()); } catch (e) { /* تجاهل */ }
     try { const db = shBox('device'); if (db) db.hidden = !(window.NAT && NAT.is); } catch (e) { /* تجاهل */ }
     const host = document.getElementById('devNativeRows'), ph = document.getElementById('devPrintRows');

@@ -129,6 +129,7 @@
     --ds-z-modal: 2000;
     --ds-z-toast: 3000;
     --ds-z-swal: 4000;
+    --ds-z-preview: 9800;   /* نافذة المعاينة فوق كل النوافذ */
 }
 
 @media (prefers-reduced-motion: reduce) {

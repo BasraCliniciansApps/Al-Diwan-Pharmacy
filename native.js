@@ -251,9 +251,14 @@
         let addr = usb ? cfg().usbKey : cfg().printer;
         if (!addr) addr = await NAT.printerChoose();
         if (!addr) return;
-        const h = Prog.start('الطباعة الحرارية', { text: 'تصوير الفاتورة...' });
+        let h = Prog.start('الطباعة الحرارية', { text: 'تصوير الفاتورة...' });
         try {
             const png = await captureBill();
+            if (typeof pvOn === 'function' && pvOn()) {   // معاينة قبل الطباعة (اختيارية من الإعدادات)
+                h.ok('المعاينة جاهزة');
+                if (!(await pvThermalReceipt(png, cfg().paper === 80 ? 576 : 384, (typeof bill !== 'undefined' && bill && bill.no) ? bill.no : 'receipt'))) return;
+                h = Prog.start('الطباعة الحرارية', { text: 'الاتصال بالطابعة...' });
+            }
             if (usb) {
                 h.set(55, 'تجهيز الفاتورة للطابعة...');
                 const data = await pngToEscPos(png, cfg().paper === 80 ? 576 : 384);

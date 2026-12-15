@@ -420,6 +420,7 @@ function printInvoice(draftOnly) {
     readInvoiceFields();
     if (!bill.items.length) { Swal.fire({ icon: 'warning', title: 'القائمة فارغة', text: 'أضف مادة واحدة على الأقل قبل الطباعة.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); return; }
     lsSet(BILL_LS.draft, JSON.stringify(bill));
+    if (typeof pvOn === 'function' && pvOn()) { pvInvoice(() => doPrint('billPane-new')); return; }   // معاينة قبل الطباعة (اختيارية من الإعدادات)
     doPrint('billPane-new');
 }
 function fitSheetToPage(sheet) {   // يضبط المحتوى على ورقة A4 واحدة (هامش 12مم)

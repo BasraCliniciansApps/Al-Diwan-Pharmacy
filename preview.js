@@ -1,0 +1,117 @@
+/* =====================================================
+   معاينة قبل الطباعة (اختيارية): للفواتير وملصقات الباركود.
+   تُفعَّل وتُوقَف من الإعدادات (لكل جهاز). تعرض صورة مطابقة للمطبوع مع «طباعة» و«حفظ كملف PDF» و«رجوع».
+   كل الصفحات تُمرَّر كصور: { src, wmm, hmm } للصفحة ذات القياس الثابت، أو { src, flow: true } لصفحة A4 تُقسَّم على عدة صفحات.
+   ===================================================== */
+const PV_LS = 'diwanPreview';
+function pvOn() { try { return !!(JSON.parse(localStorage.getItem(PV_LS)) || {}).on; } catch (e) { return false; } }
+function pvSet(on) { try { localStorage.setItem(PV_LS, JSON.stringify({ on: !!on })); } catch (e) { /* تجاهل */ } }
+function pvLoad(src) {
+    return new Promise((ok, no) => {
+        if ([...document.scripts].some(x => x.src && x.src.endsWith(src))) return ok();
+        const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = () => no(new Error('تعذر تحميل الأداة')); document.head.appendChild(e);
+    });
+}
+// صف الإعداد في صفحة الإعدادات (صندوق «بيانات الفاتورة»)
+function pvRenderSetting() {
+    const host = document.getElementById('pvSetRows'); if (!host) return;
+    host.innerHTML = `<h5 class="set-sec">المعاينة</h5><div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div>`;
+    const sw = document.getElementById('pvOnSw');
+    if (sw) sw.onchange = e => { pvSet(e.target.checked); try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
+}
+// ---------- نافذة المعاينة ----------
+// o: { title, images: [...], pdfName, printText }؛ تُرجع وعداً قيمته true إن ضغط المستخدم «طباعة»، وfalse عند الرجوع
+function pvShow(o) {
+    return new Promise(resolve => {
+        const old = document.getElementById('pvOv'); if (old) old.remove();
+        const ov = document.createElement('div'); ov.id = 'pvOv'; ov.className = 'pv-ov no-print'; ov.setAttribute('dir', 'rtl'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+        const ic = n => (window.AppIcons ? AppIcons.svg(n) : '');
+        ov.innerHTML = `<div class="pv-hd"><b>${escapeHtml(o.title || 'معاينة قبل الطباعة')}</b><button type="button" class="pv-x" aria-label="رجوع">${ic('x')}</button></div>
+            <div class="pv-bd">${o.images.map((im, i) => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="صفحة ${i + 1}" src="${im.src}">${o.images.length > 1 ? `<figcaption>صفحة ${i + 1} من ${o.images.length}</figcaption>` : ''}</figure>`).join('')}</div>
+            <div class="pv-ft"><button type="button" class="pv-b go">${ic('printer')}<span>${escapeHtml(o.printText || 'طباعة')}</span></button><button type="button" class="pv-b pdf">${ic('file-text')}<span>حفظ كملف PDF</span></button><button type="button" class="pv-b no"><span>رجوع</span></button></div>`;
+        document.body.appendChild(ov); document.documentElement.classList.add('pv-lock');
+        const done = v => { ov.remove(); document.documentElement.classList.remove('pv-lock'); resolve(v); };
+        ov.querySelector('.pv-x').onclick = () => done(false);
+        ov.querySelector('.pv-b.no').onclick = () => done(false);
+        ov.querySelector('.pv-b.go').onclick = () => done(true);
+        ov.querySelector('.pv-b.pdf').onclick = () => pvSavePdf(o);
+    });
+}
+const pvBytes = src => { const b = atob(src.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+async function pvSavePdf(o) {
+    const h = Prog.start('إنشاء ملف PDF', { text: 'تحميل الأدوات...' });
+    try {
+        await pvLoad('vendor/pdf-lib.min.js');
+        const { PDFDocument } = PDFLib, doc = await PDFDocument.create(), MM = 72 / 25.4;
+        for (let i = 0; i < o.images.length; i++) {
+            h.set(15 + Math.round(70 * i / o.images.length), 'صفحة ' + (i + 1) + ' من ' + o.images.length + '...');
+            const im = o.images[i], img = await doc.embedPng(pvBytes(im.src));
+            if (im.flow) {   // ورقة A4 تُقسَّم عند الحاجة (نفس أسلوب مشاركة الفاتورة)
+                const W = 595.28, H = 841.89, M = 24, usable = H - 2 * M; let iw = W - 2 * M, ih = img.height * iw / img.width;
+                if (ih > usable && ih <= usable * 1.3) { iw = iw * usable / ih; ih = usable; }
+                const pages = Math.max(1, Math.ceil(ih / usable - 0.02));
+                for (let k = 0; k < pages; k++) { const pg = doc.addPage([W, H]); pg.drawImage(img, { x: (W - iw) / 2, y: H - M - ih + k * usable, width: iw, height: ih }); }
+            } else {
+                const w = im.wmm * MM, hh = im.hmm * MM, pg = doc.addPage([w, hh]); pg.drawImage(img, { x: 0, y: 0, width: w, height: hh });
+            }
+        }
+        h.set(90, 'حفظ الملف...');
+        const bytes = await doc.save(), name = (o.pdfName || 'preview') + '.pdf', blob = new Blob([bytes], { type: 'application/pdf' });
+        const r = await dlTry(blob, name, 'application/pdf');
+        if (r === 'cancelled') h.ok('أُغلقت نافذة المشاركة');
+        else if (r === 'blocked') h.fail('تعذر حفظ الملف', 'منع المتصفح التنزيل. أعد المحاولة.');
+        else h.ok(r === 'saved' && window._natSavedPath ? 'حُفظ الملف في ' + window._natSavedPath : 'الملف جاهز');
+    } catch (e) { h.fail('تعذر إنشاء الملف', String(e && e.message || e)); }
+}
+// ---------- مساعدات التصوير ----------
+function pvImgOf(src) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('تعذر قراءة الصورة')); i.src = src; }); }
+// صفحة الفاتورة كما ستُطبع (A4): تصوير عنصر الفاتورة ولو كانت شاشة البيع تخفيها
+async function pvCaptureBill() {
+    await pvLoad('vendor/html-to-image.js');
+    const sheet = document.getElementById('billSheet'); if (!sheet) throw new Error('الفاتورة غير جاهزة');
+    const bv = document.getElementById('billView'), pane = document.getElementById('billPane-new'), keep = [bv, pane].map(e => e ? e.style.cssText : '');
+    if (!sheet.offsetWidth) {
+        if (bv) bv.style.cssText += ';display:block !important;position:fixed !important;left:-12000px !important;top:0 !important;width:820px !important;height:auto !important;overflow:visible !important;';
+        if (pane) pane.style.cssText += ';display:block !important;';
+    }
+    document.body.classList.add('capturing-bill'); document.querySelectorAll('#billPane-new textarea').forEach(t => { try { autoGrow(t); } catch (e) { /* تجاهل */ } });
+    await new Promise(r => setTimeout(r, 120));
+    try {
+        if (!sheet.offsetWidth) throw new Error('تعذر تجهيز صفحة الفاتورة للتصوير');
+        return await htmlToImage.toPng(sheet, { pixelRatio: 2.5, backgroundColor: 'white', cacheBust: true, filter: n => !(n.classList && n.classList.contains('no-print')) });
+    } finally { document.body.classList.remove('capturing-bill'); if (bv) bv.style.cssText = keep[0]; if (pane) pane.style.cssText = keep[1]; }
+}
+// معاينة فاتورة A4؛ onPrint يُنفَّذ إن ضغط المستخدم «طباعة»
+async function pvInvoice(onPrint) {
+    const h = Prog.start('تجهيز المعاينة', { text: 'تصوير الفاتورة...' });
+    let png;
+    try { png = await pvCaptureBill(); h.ok('المعاينة جاهزة'); } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); return; }
+    const go = await pvShow({ title: 'معاينة الفاتورة', images: [{ src: png, flow: true }], pdfName: (typeof bill !== 'undefined' && bill && bill.no ? bill.no : 'invoice') });
+    if (go) onPrint();
+}
+// صورة الإيصال كما تراها الطابعة الحرارية: أبيض وأسود بعرض الورق
+async function pvThermalOf(png, width) {
+    const img = await pvImgOf(png), W = width, H = Math.max(1, Math.round(img.height * W / img.width)), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, W, H); x.drawImage(img, 0, 0, W, H);
+    const d = x.getImageData(0, 0, W, H), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const v = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114 < 170 ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; }
+    x.putImageData(d, 0, 0);
+    return { src: cv.toDataURL('image/png'), wmm: W / 8, hmm: H / 8 };
+}
+// معاينة إيصال حراري (صورة PNG مصوَّرة) أو ملصقات حرارية (لوحات canvas)
+async function pvThermalReceipt(png, width, name) { return pvShow({ title: 'معاينة الإيصال', images: [await pvThermalOf(png, width)], pdfName: name || 'receipt' }); }
+function pvThermalCanvases(cvs, name) { return pvShow({ title: 'معاينة الملصقات', images: cvs.map(c => ({ src: c.toDataURL('image/png'), wmm: c.width / 8, hmm: c.height / 8 })), pdfName: name || 'labels' }); }
+// معاينة صفحات ملصقات A4: html الصفحات + css؛ تُصوَّر كل صفحة بقياس 210×297 ملم
+async function pvLabelPages(html, css, name) {
+    const h = Prog.start('تجهيز المعاينة', { text: 'تصوير صفحات الملصقات...' });
+    const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-12000px;top:0;direction:ltr';
+    host.innerHTML = '<style>' + css + '</style>' + html; document.body.appendChild(host);
+    try {
+        await pvLoad('vendor/html-to-image.js'); try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
+        const pgs = [...host.querySelectorAll('.lpg')], images = [];
+        for (let i = 0; i < pgs.length; i++) { h.set(10 + Math.round(80 * i / pgs.length), 'صفحة ' + (i + 1) + ' من ' + pgs.length + '...'); images.push({ src: await htmlToImage.toPng(pgs[i], { pixelRatio: 2, backgroundColor: 'white', cacheBust: true }), wmm: 210, hmm: 297 }); }
+        h.ok('المعاينة جاهزة');
+        return pvShow({ title: 'معاينة الملصقات', images, pdfName: name || 'labels' });
+    } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); return false; }
+    finally { host.remove(); }
+}

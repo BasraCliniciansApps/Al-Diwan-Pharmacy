@@ -113,7 +113,14 @@ function lblCss() {
 .lbar{flex:1 1 auto;min-height:0;width:100%;margin:.4mm 0}.lbar svg{width:100%;height:100%;display:block}
 .lnum{font-family:monospace;letter-spacing:.05em;direction:ltr;white-space:nowrap;font-size:.85em}.lpr{font-weight:800;font-size:1.05em}`;
 }
-function lblPrint(c, items) {
+async function lblPrint(c, items) {   // A4: معاينة اختيارية ثم الطباعة
+    if (typeof pvOn === 'function' && pvOn()) {
+        const r = lblPagesHtml(c, items, false);
+        if (!(await pvLabelPages(r.html, lblCss(), 'labels'))) return;
+    }
+    lblPrintNow(c, items);
+}
+function lblPrintNow(c, items) {
     const h = Prog.start('تجهيز الملصقات', { text: 'جارٍ تجهيز الصفحات للطباعة...', indeterminate: true });
     try {
         const r = lblPagesHtml(c, items, false);
@@ -192,13 +199,15 @@ function lblAskHow() {   // طريقة الاتصال: بلوتوث أو USB
 }
 async function lblPrintThermal(c, items) {
     if (!(window.NAT && NAT.is && typeof NAT.printPngs === 'function')) { Swal.fire({ icon: 'info', title: 'الطباعة الحرارية للملصقات تعمل داخل تطبيق الأندرويد فقط', confirmButtonText: 'حسناً' }); return; }
+    try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
+    const list = []; items.forEach(it => { for (let k = 0; k < Math.max(1, parseInt(c.copies) || 1); k++) list.push(it); });
+    const d = lblThDims(c), cvs = lblThCanvases(c, list, true);
+    if (typeof pvOn === 'function' && pvOn() && !(await pvThermalCanvases(cvs, 'labels'))) return;   // معاينة اختيارية
     const how = await lblAskHow(); if (!how) return;
     if (!(await NAT.ensurePrinter(how))) return;
     const h = Prog.start('طباعة الملصقات', { text: 'تجهيز الملصقات...' });
     try {
-        try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
-        const list = []; items.forEach(it => { for (let k = 0; k < Math.max(1, parseInt(c.copies) || 1); k++) list.push(it); });
-        const d = lblThDims(c), pngs = lblThCanvases(c, list, true).map(cv => cv.toDataURL('image/png'));
+        const pngs = cvs.map(cv => cv.toDataURL('image/png'));
         h.set(30, 'إرسال ' + fmtNum(list.length) + ' ملصق...');
         await NAT.printPngs(pngs, { how, width: d.pd, h });
         h.ok('تمت الطباعة');
