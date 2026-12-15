@@ -6114,3 +6114,32 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 
 /* زر المعاينة الحرارية في شريط الفاتورة (يُخفى من الإعدادات) */
 .bill-tb-btn.pv-off { display: none !important; }
+
+/* ===== الإيصال الحراري «العالمي» (receipt.js): يُرسم بعرض منطقة الطباعة بالنقاط ===== */
+.rc-host { position: fixed; left: -12000px; top: 0; direction: rtl; }
+.rc { background: white; color: black; font-family: inherit; padding: 16px 12px 8px; box-sizing: border-box; font-size: 22px; line-height: 1.35; }
+.rc-hd { text-align: center; }
+.rc-logo { width: 88px; height: 88px; object-fit: contain; filter: grayscale(1) contrast(1.6); }
+.rc-shop { font-size: 34px; font-weight: 800; margin-top: 4px; }
+.rc-sm { font-size: 20px; }
+.rc-ln { border-top: 2px dashed black; margin: 10px 0; }
+.rc-ti { text-align: center; font-size: 28px; font-weight: 800; }
+.rc-r { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.rc-r b { font-weight: 700; text-align: left; }
+.rc-bd { font-weight: 800; }
+.rc-it { padding: 6px 0; border-bottom: 1px dotted black; }
+.rc-it:last-of-type { border-bottom: 0; }
+.rc-nm { display: flex; gap: 8px; font-weight: 700; font-size: 23px; }
+.rc-nm i { font-style: normal; flex: none; min-width: 1.4em; }
+.rc-ex { display: block; font-size: 18px; padding-inline-start: 1.9em; }
+.rc-qp { display: flex; justify-content: space-between; padding-inline-start: 1.9em; }
+.rc-qp b { font-weight: 800; }
+.rc-tot { display: flex; justify-content: space-between; align-items: baseline; border-top: 3px double black; border-bottom: 3px double black; margin: 10px 0 6px; padding: 8px 2px; font-size: 32px; font-weight: 800; }
+.rc-w { text-align: center; font-size: 19px; margin-top: 6px; }
+.rc-nt { font-size: 20px; }
+.rc-ft { text-align: center; font-size: 19px; margin-top: 4px; }
+.rc-th { font-size: 22px; font-weight: 700; margin-top: 8px; }
+.rc-bc { text-align: center; margin-top: 12px; }
+.rc-bc img { display: block; margin: 0 auto 2px; max-width: 100%; height: 64px; }
+.rc-bc bdi { font-size: 18px; letter-spacing: 2px; }
+.rc-end { height: 40px; }

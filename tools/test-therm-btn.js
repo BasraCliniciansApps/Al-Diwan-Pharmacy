@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
     bill = { no: 'T1', items: [{ pid: 1, name: 'x', qty: 1, price: 1000 }] };
     pvCaptureBill = async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 900; const x = c.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, 600, 900); x.fillStyle = 'black'; x.fillRect(20, 20, 300, 40); return c.toDataURL('image/png'); };
     pvThermalOpen(); await new Promise(r => setTimeout(r, 900));
-    const ov = document.getElementById('pvOv'); o.open = !!ov; o.noPrintBtn = !!ov && !ov.querySelector('.pv-b.go'); o.hasPdf = !!ov && !!ov.querySelector('.pv-b.pdf'); o.seg = ov ? ov.querySelectorAll('.pv-seg button').length : 0;
+    const ov = document.getElementById('pvOv'); o.open = !!ov; o.noPrintBtn = !!ov && !ov.querySelector('.pv-b.go'); o.hasPdf = !!ov && !!ov.querySelector('.pv-b.pdf'); o.seg = ov ? ov.querySelectorAll('.pv-seg button[data-w]').length : 0;
     o.imgW = ov ? ov.querySelector('.pv-pg img').naturalWidth : 0;
     if (ov) { ov.querySelector('.pv-seg button[data-w="576"]').click(); await new Promise(r => setTimeout(r, 900)); o.imgW80 = document.querySelector('#pvOv .pv-pg img').naturalWidth; ov.querySelector('.pv-b.no').click(); }
     return o; });

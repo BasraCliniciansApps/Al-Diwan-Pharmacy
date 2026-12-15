@@ -253,7 +253,8 @@
         if (!addr) return;
         let h = Prog.start('الطباعة الحرارية', { text: 'تصوير الفاتورة...' });
         try {
-            const png = await captureBill();
+            const intl = typeof rcStyle === 'function';
+            let png = intl && rcStyle() === 'intl' ? null : await captureBill();
             if (typeof pvOn === 'function' && pvOn()) {   // معاينة قبل الطباعة (اختيارية من الإعدادات)
                 h.ok('المعاينة جاهزة');
                 const wch = await pvThermalReceipt(png, cfg().paper === 80 ? 576 : 384, (typeof bill !== 'undefined' && bill && bill.no) ? bill.no : 'receipt');
@@ -261,6 +262,7 @@
                 setCfg({ paper: wch === 576 ? 80 : 58 });   // يُطبع بالعرض الذي شاهدته في المعاينة
                 h = Prog.start('الطباعة الحرارية', { text: 'الاتصال بالطابعة...' });
             }
+            if (intl) png = rcStyle() === 'intl' ? await rcCapture(cfg().paper === 80 ? 576 : 384) : (png || await captureBill());   // التصميم المختار (قد يتبدل داخل المعاينة)
             if (usb) {
                 h.set(55, 'تجهيز الفاتورة للطابعة...');
                 const data = await pngToEscPos(png, cfg().paper === 80 ? 576 : 384);

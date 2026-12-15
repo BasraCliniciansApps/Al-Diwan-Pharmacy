@@ -1,0 +1,62 @@
+/* =====================================================
+   تصميم الإيصال الحراري «العالمي» (تجريبي): عمود واحد بعرض منطقة الطباعة،
+   ترويسة في الوسط، خطوط متقطعة، كل مادة بسطرين، المبلغ الكلي بخط كبير، وباركود رقم الفاتورة.
+   يُرسَم بعرض منطقة الطباعة نفسه (384 أو 576 بكسل) فيُطبع بلا أي تصغير.
+   ===================================================== */
+const RC_STYLES = [{ k: 'cur', t: 'التصميم الحالي' }, { k: 'intl', t: 'التصميم العالمي' }];
+function rcStyle() { const s = pvGet().rcp; return s === 'intl' ? 'intl' : 'cur'; }
+function rcStyleSet(k) { pvPut({ rcp: k === 'intl' ? 'intl' : 'cur' }); }
+// باركود رقم الفاتورة كصورة (Code 128 من مولّد الملصقات)
+function rcBarcode(code, maxW) {
+    try {
+        const r = lblBits(String(code)); if (!r || !r.bits) return '';
+        const tot = r.bits.length + r.quiet * 2, mod = Math.max(1, Math.floor(maxW / tot)), cv = document.createElement('canvas'); cv.width = tot * mod; cv.height = 64;
+        const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = 'black';
+        for (let i = 0; i < r.bits.length; i++) if (r.bits[i] === '1') x.fillRect((r.quiet + i) * mod, 0, mod, cv.height);
+        return cv.toDataURL('image/png');
+    } catch (e) { return ''; }
+}
+function rcHtml(width) {
+    const b = bill, t = billTotals(), m = getInvMeta(), esc = escapeHtml, W = width;
+    const ts = b.issuedTs ? new Date(b.issuedTs) : new Date(), pad = n => String(n).padStart(2, '0');
+    const time = pad(ts.getHours()) + ':' + pad(ts.getMinutes());
+    const row = (l, v, cls) => `<div class="rc-r ${cls || ''}"><span>${esc(l)}</span><b>${v}</b></div>`;
+    const info = [['رقم الفاتورة', `<bdi dir="ltr">${esc(b.no || '—')}</bdi>`], ['التاريخ', `<bdi dir="ltr">${esc(fmtDateDMY(b.date))}</bdi>`], ['الوقت', `<bdi dir="ltr">${time}</bdi>`]];
+    if (b.customer) info.push(['الزبون', esc(b.customer)]); if (b.to) info.push(['الجهة', esc(b.to)]); if (b.doctor) info.push(['الطبيب', esc(b.doctor)]);
+    const items = b.items.map((it, i) => {
+        const q = parseFloat(it.qty) || 0, p = parseFloat(it.price) || 0, ql = fmtNum(q) + (it.unit === 'part' && typeof billPartLbl === 'function' && billPartLbl(it) ? ' ' + billPartLbl(it) : '');
+        return `<div class="rc-it"><div class="rc-nm"><i>${i + 1}</i><span dir="auto">${esc(it.name || '')}</span></div>${it.exp ? `<small class="rc-ex">الصلاحية: <bdi dir="ltr">${esc(it.exp)}</bdi></small>` : ''}<div class="rc-qp"><span><bdi dir="ltr">${ql} × ${fmtNum(p)}</bdi></span><b>${fmtNum(q * p)}</b></div></div>`;
+    }).join('');
+    const nItems = b.items.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
+    const w = numberToArabicWords(t.total), bc = rcBarcode(b.no || '', W - 64);
+    return `<div class="rc" id="rcRoot" dir="rtl" style="width:${W}px">
+        <div class="rc-hd"><img src="icon.jpg" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${m.phone ? `<div class="rc-sm">هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></div>` : ''}${m.lic ? `<div class="rc-sm">${esc(m.lic)}</div>` : ''}</div>
+        <div class="rc-ln"></div><div class="rc-ti">فاتورة بيع</div><div class="rc-ln"></div>
+        ${info.map(x => row(x[0], x[1])).join('')}
+        <div class="rc-ln"></div>
+        ${items || ''}
+        <div class="rc-ln"></div>
+        ${row('عدد المواد', fmtNum(b.items.length) + ' (' + fmtNum(nItems) + ' قطعة)')}
+        ${row('مجموع المواد', fmtNum(t.sub))}
+        ${t.disc ? row('الخصم', '- ' + fmtNum(t.disc)) : ''}
+        <div class="rc-tot"><span>المبلغ الكلي</span><b>${fmtNum(t.total)} د.ع</b></div>
+        ${t.paid !== null ? row('المدفوع', fmtNum(t.paid)) + row('المتبقي (آجل)', fmtNum(t.rem || 0), 'rc-bd') : ''}
+        ${(t.total > 0 && w) ? `<div class="rc-w">${esc(w)} دينار عراقي فقط لا غير</div>` : ''}
+        ${b.notes ? `<div class="rc-ln"></div><div class="rc-nt"><b>ملاحظات:</b> ${esc(b.notes)}</div>` : ''}
+        <div class="rc-ln"></div>
+        ${m.ret ? `<div class="rc-ft">سياسة الإرجاع: ${esc(m.ret)}</div>` : ''}
+        ${m.foot ? `<div class="rc-ft rc-th">${esc(m.foot)}</div>` : ''}
+        ${bc ? `<div class="rc-bc"><img src="${bc}" alt=""><bdi dir="ltr">${esc(b.no || '')}</bdi></div>` : ''}
+        <div class="rc-end"></div></div>`;
+}
+// تصوير الإيصال بعرض منطقة الطباعة بالنقاط (بكسل واحد لكل نقطة)
+async function rcCapture(width) {
+    await pvLoad('vendor/html-to-image.js'); try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
+    try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
+    const host = document.createElement('div'); host.className = 'rc-host no-print'; host.innerHTML = rcHtml(width); document.body.appendChild(host);
+    try {
+        await Promise.all([...host.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+        await new Promise(r => setTimeout(r, 80));
+        return await htmlToImage.toPng(host.firstElementChild, { pixelRatio: 1, backgroundColor: 'white', cacheBust: true });
+    } finally { host.remove(); }
+}

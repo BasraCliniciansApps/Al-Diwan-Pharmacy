@@ -27,7 +27,9 @@ function pvRenderSetting() {
     const host = document.getElementById('pvSetRows'); if (!host) return;
     host.innerHTML = `<h5 class="set-sec">المعاينة</h5><div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div>`;
     host.insertAdjacentHTML('beforeend', `<div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`);
+    host.insertAdjacentHTML('beforeend', `<div class="qk-row"><div><b>تصميم الإيصال الحراري</b><small>«العالمي» تصميم تجريبي بعمود واحد وخطوط متقطعة وباركود؛ تراه في المعاينة الحرارية قبل اعتماده.</small></div><select id="rcStyleSel" class="dev-sel">${RC_STYLES.map(s => `<option value="${s.k}" ${rcStyle() === s.k ? 'selected' : ''}>${s.t}</option>`).join('')}</select></div>`);
     const ok = () => { try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
+    const ss = document.getElementById('rcStyleSel'); if (ss) ss.onchange = e => { rcStyleSet(e.target.value); ok(); };
     const sw = document.getElementById('pvOnSw'); if (sw) sw.onchange = e => { pvSet(e.target.checked); ok(); };
     const sb = document.getElementById('pvBtnSw'); if (sb) sb.onchange = e => { pvBtnSet(e.target.checked); ok(); };
 }
@@ -40,8 +42,9 @@ function pvShow(o) {
         const ic = n => (window.AppIcons ? AppIcons.svg(n) : '');
         const pages = () => o.images.map((im, i) => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="صفحة ${i + 1}" src="${im.src}">${im.cap ? `<figcaption>${escapeHtml(im.cap)}</figcaption>` : (o.images.length > 1 ? `<figcaption>صفحة ${i + 1} من ${o.images.length}</figcaption>` : '')}</figure>`).join('');
         const seg = () => o.widths ? `<div class="pv-seg" role="group" aria-label="عرض الورق">${o.widths.map(w => `<button type="button" class="${w.k === o.width ? 'on' : ''}" data-w="${w.k}">${escapeHtml(w.t)}</button>`).join('')}</div>` : '';
+        const sty = () => o.styles ? `<div class="pv-seg" role="group" aria-label="تصميم الإيصال">${o.styles.map(s => `<button type="button" class="${s.k === o.style ? 'on' : ''}" data-s="${s.k}">${escapeHtml(s.t)}</button>`).join('')}</div>` : '';
         ov.innerHTML = `<div class="pv-hd"><b>${escapeHtml(o.title || 'معاينة قبل الطباعة')}</b><button type="button" class="pv-x" aria-label="رجوع">${ic('x')}</button></div>
-            <div class="pv-bd">${seg()}<div class="pv-pages" id="pvPages">${pages()}</div></div>
+            <div class="pv-bd">${sty()}${seg()}<div class="pv-pages" id="pvPages">${pages()}</div></div>
             <div class="pv-ft${o.noPrint ? ' np' : ''}">${o.noPrint ? '' : `<button type="button" class="pv-b go">${ic('printer')}<span>${escapeHtml(o.printText || 'طباعة')}</span></button>`}<button type="button" class="pv-b pdf">${ic('file-text')}<span>PDF (حفظ ومشاركة)</span></button><button type="button" class="pv-b no"><span>رجوع</span></button></div>`;
         document.body.appendChild(ov); document.documentElement.classList.add('pv-lock');
         const done = v => { ov.remove(); document.documentElement.classList.remove('pv-lock'); resolve(v); };
@@ -49,7 +52,13 @@ function pvShow(o) {
         ov.querySelector('.pv-b.no').onclick = () => done(false);
         const go = ov.querySelector('.pv-b.go'); if (go) go.onclick = () => done(o.widths ? o.width : true);   // مع اختيار عرض الورق: تُرجع العرض المختار
         ov.querySelector('.pv-b.pdf').onclick = () => pvSavePdf(o);
-        ov.querySelectorAll('.pv-seg button').forEach(bt => bt.onclick = async () => {   // تبديل عرض الورق (58 / 80 ملم): تُعاد الصورة بالعرض الجديد
+        ov.querySelectorAll('.pv-seg button[data-s]').forEach(bt => bt.onclick = async () => {   // تبديل تصميم الإيصال (الحالي / العالمي)
+        const k = bt.dataset.s; if (k === o.style) return;
+        const h = Prog.start('تحديث المعاينة', { text: 'إعادة رسم الإيصال...' });
+        try { rcStyleSet(k); o.style = k; o.images = await o.render(o.width); ov.querySelector('#pvPages').innerHTML = pages(); ov.querySelectorAll('.pv-seg button[data-s]').forEach(x => x.classList.toggle('on', x.dataset.s === k)); h.ok('تم التحديث'); }
+        catch (e) { h.fail('تعذر التحديث', String(e && e.message || e)); }
+    });
+    ov.querySelectorAll('.pv-seg button[data-w]').forEach(bt => bt.onclick = async () => {   // تبديل عرض الورق (58 / 80 ملم): تُعاد الصورة بالعرض الجديد
             const w = +bt.dataset.w; if (w === o.width) return;
             const h = Prog.start('تحديث المعاينة', { text: 'إعادة رسم الإيصال...' });
             try { o.images = await o.render(w); o.width = w; ov.querySelector('#pvPages').innerHTML = pages(); ov.querySelectorAll('.pv-seg button').forEach(x => x.classList.toggle('on', +x.dataset.w === w)); h.ok('تم التحديث'); }
@@ -128,16 +137,17 @@ async function pvThermalOf(png, width) {
 }
 // معاينة إيصال حراري (صورة PNG مصوَّرة) أو ملصقات حرارية (لوحات canvas)
 // مع مفتاح عرض الورق (58 / 80 ملم) لمعرفة شكل الطباعة بكل قياس؛ ترجع 0 عند الرجوع، أو عرض الورق المختار بالنقاط (384 أو 576) عند الطباعة
+async function pvReceiptPng(w, curPng) { return rcStyle() === 'intl' ? rcCapture(w) : (curPng || await pvCaptureBill()); }
 async function pvThermalReceipt(png, width, name, noPrint) {
-    const render = async w => [await pvThermalOf(png, w)];
-    return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], render, noPrint: !!noPrint });
+    const render = async w => [await pvThermalOf(await pvReceiptPng(w, png), w)];
+    return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], styles: RC_STYLES, style: rcStyle(), render, noPrint: !!noPrint });
 }
 // زر المعاينة الحرارية: يعرض الإيصال بلا طباعة (يعمل في المتصفح والتطبيق)
 async function pvThermalOpen() {
     try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
     if (typeof bill === 'undefined' || !bill || !bill.items || !bill.items.length) { printInvoice(); return; }   // القائمة الفارغة: التنبيه المعتاد
     const h = Prog.start('تجهيز المعاينة', { text: 'تصوير الفاتورة...' });
-    let png; try { png = await pvCaptureBill(); h.ok('المعاينة جاهزة'); } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); return; }
+    let png = null; try { if (rcStyle() !== 'intl') png = await pvCaptureBill(); h.ok('المعاينة جاهزة'); } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); return; }
     let w = 384; try { if (window.NAT && NAT.cfg && NAT.cfg().paper === 80) w = 576; } catch (e) { /* تجاهل */ }
     await pvThermalReceipt(png, w, bill.no || 'receipt', true);
 }

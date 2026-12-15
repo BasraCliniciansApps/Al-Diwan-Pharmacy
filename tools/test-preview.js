@@ -33,7 +33,7 @@ const { chromium } = require('playwright');
     // 6) إيصال حراري: مفتاح عرض الورق 58/80 يعيد رسم الصورة ويُرجع العرض المختار عند الطباعة
     const cv = document.createElement('canvas'); cv.width = 600; cv.height = 900; const g = cv.getContext('2d'); g.fillStyle = 'white'; g.fillRect(0, 0, 600, 900); g.fillStyle = 'black'; g.fillRect(50, 50, 500, 60);
     const pr5 = pvThermalReceipt(cv.toDataURL('image/png'), 576, 'r'); await wait(600);
-    o.segBtns = document.querySelectorAll('#pvOv .pv-seg button').length; const w0 = document.querySelector('#pvOv img').naturalWidth;
+    o.segBtns = document.querySelectorAll('#pvOv .pv-seg button[data-w]').length; const w0 = document.querySelector('#pvOv img').naturalWidth;
     document.querySelector('#pvOv .pv-seg button[data-w="384"]').click(); await wait(900);
     o.w58 = document.querySelector('#pvOv img').naturalWidth; o.w80 = w0; document.querySelector('#pvOv .pv-b.go').click(); o.chosen = await pr5;
     const pr6 = pvThermalReceipt(cv.toDataURL('image/png'), 576, 'r'); await wait(600); document.querySelector('#pvOv .pv-b.no').click(); o.backIsZero = !(await pr6);
