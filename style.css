@@ -6145,9 +6145,8 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .rc-end { height: 40px; }
 
 /* ===== تبويب «معاينة الفاتورة» (billprev.js) ===== */
-.rc-contact { display: flex; justify-content: center; gap: 14px; white-space: nowrap; }
+.rc-contact { display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; }
 .rc-n .rc-sm { font-size: 17px; }
-.rc-n .rc-contact { gap: 8px; }
 #billPrevBody { display: flex; flex-direction: column; gap: var(--ds-sp-3); }
 .pvt-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-sp-2); }
 .pvt-no { display: flex; align-items: center; gap: var(--ds-sp-2); font-weight: var(--ds-fw-bold); min-width: 0; }
