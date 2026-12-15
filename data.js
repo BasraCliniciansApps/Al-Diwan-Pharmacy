@@ -820,6 +820,7 @@ async function initFirebase() {
                 if (data.taxLegacy && Array.isArray(data.taxLegacy.d) && Array.isArray(data.taxLegacy.c)) taxLegacy = data.taxLegacy;
                 if (data.learn && typeof learnImport === 'function') learnImport(data.learn, learnPending());
                 if (data.scan && typeof scImport === 'function') scImport(data.scan);
+                if (data.invMeta && typeof invMetaImport === 'function') invMetaImport(data.invMeta); else if (!data.invMeta && typeof invMetaSeed === 'function') invMetaSeed();
                 if (typeof data.lowStockThreshold === 'number') lowStockThreshold = data.lowStockThreshold;
                 if (Array.isArray(data.alertMonths) && data.alertMonths.length === 3) alertMonths = data.alertMonths;
                 if (data.pricingCfg) pricingCfg = normPricingCfg(data.pricingCfg);

@@ -318,7 +318,34 @@ function billSaveMeta(src) {
     if (src && src.dataset && src.dataset.k) document.querySelectorAll('.im-f[data-k="' + src.dataset.k + '"]').forEach(e => { if (e !== src) e.value = src.value; });   // مزامنة النسختين فوراً
     const v = k => (imField(k) || { value: '' }).value;
     lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), exp: getInvMeta().exp === '0' ? '0' : '1', ret: v('ret'), foot: v('foot') }));
-    renderInvMeta();
+    renderInvMeta(); invMetaPush();
+}
+// ---- مزامنة بيانات الفاتورة عبر السحابة (pharmacy/metadata.invMeta): المدير يكتب والباقون يقرؤون ----
+let _imPushT = 0, _imPend = false;
+function invMetaPush() {
+    clearTimeout(_imPushT); _imPend = true;
+    _imPushT = setTimeout(() => {
+        _imPend = false;
+        try { if (userRole !== 'owner' || typeof isFirebaseReady === 'undefined' || !isFirebaseReady || !currentUser || !navigator.onLine) return; fsSet(db.collection('pharmacy').doc('metadata'), { invMeta: getInvMeta() }, { mergeFields: ['invMeta'] }).catch(() => { /* تجاهل */ }); } catch (e) { /* تجاهل */ }
+    }, 1500);
+}
+function invMetaImport(o) {   // يصل من السحابة: يُحفظ محلياً ويُحدَّث العرض (لا يُستورد أثناء تعديل غير مرفوع)
+    if (!o || typeof o !== 'object' || _imPend) return;
+    try {
+        const cur = getInvMeta(), nw = { ...defaultInvMeta(), ...o }; delete nw.reg;
+        if (JSON.stringify(cur) === JSON.stringify(nw)) return;
+        lsSet(BILL_LS.meta, JSON.stringify(nw)); renderInvMeta();
+        ['addr', 'phone', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = nw[k] || ''; }));
+        document.querySelectorAll('.im-ex').forEach(c => { c.checked = nw.exp !== '0'; });
+    } catch (e) { /* تجاهل */ }
+}
+function invMetaSeed() {   // أول مرة: إن لم تكن البيانات في السحابة وعند المدير بيانات محلية يرفعها
+    try { const m = getInvMeta(); if (userRole === 'owner' && (m.addr || m.lic)) invMetaPush(); } catch (e) { /* تجاهل */ }
+}
+function invMetaLock() {   // غير المدير: عرض فقط
+    const ro = userRole !== 'owner';
+    document.querySelectorAll('.im-f').forEach(e => { e.readOnly = ro; });
+    document.querySelectorAll('.im-ex').forEach(c => { c.disabled = ro; });
 }
 function renderInvMeta() {
     const m = getInvMeta();
@@ -330,7 +357,7 @@ function renderInvMeta() {
 }
 function billExpSet(on) {   // إظهار/إخفاء تاريخ النفاذ في الفاتورة (A4 والحرارية)؛ الافتراضي: يظهر
     const m = { ...getInvMeta(), exp: on ? '1' : '0' }; lsSet(BILL_LS.meta, JSON.stringify(m));
-    document.querySelectorAll('.im-ex').forEach(c => { c.checked = !!on; }); renderInvMeta();
+    document.querySelectorAll('.im-ex').forEach(c => { c.checked = !!on; }); renderInvMeta(); invMetaPush();
 }
 function renderInvImages() {
     const put = (boxId, key) => {
@@ -409,6 +436,7 @@ function initBillSettings() {
     invSettingsRender();
     const m = getInvMeta();
     document.querySelectorAll('.im-ex').forEach(c => { c.checked = m.exp !== '0'; });
+    invMetaLock();
     try { const on = !!scCfg().posCount; document.querySelectorAll('.im-pc').forEach(c => { c.checked = on; }); } catch (e) { /* تجاهل */ }
     ['addr', 'phone', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = m[k] || ''; }));
 }
