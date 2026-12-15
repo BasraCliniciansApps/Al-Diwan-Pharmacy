@@ -112,14 +112,14 @@ function ndRowsHtml(list) {
         const info = i.rate > 0 ? `يُباع ${Math.round(i.rate * 10) / 10} علبة/يوم • يكفي ${i.left < 1 ? 'أقل من يوم' : Math.floor(i.left) + ' يوماً'}` : (out ? 'نافدة' : 'كمية قليلة');
         return `<div class="nd-row ${ndSel.has(p.id) ? 'on' : ''}" data-id="${p.id}">
             <label class="nd-chk"><input type="checkbox" ${ndSel.has(p.id) ? 'checked' : ''} onchange="ndToggle(${p.id},this.checked)"><i></i></label>
-            <div class="nd-main">${p.custom ? `<b dir="auto">${ndEsc(p.name)}</b><small>مادة خارج المخزن • مضافة يدوياً</small>` : `<b dir="ltr">${dispNameHtml(p)}</b><small>المتوفر: ${ndEsc(stockLabel(p))} • ${info}${ndSupOf(p) ? ' • ' + ndEsc(ndSupOf(p)) : ''}${manual && ndTab !== 'mine' ? ' • مضافة يدوياً' : ''}</small>${ndExtras(p, i)}`}</div>
+            <div class="nd-main">${p.custom ? `<b dir="auto">${ndEsc(p.name)}</b><small>مادة خارج المخزن • مضافة يدوياً</small>` : `<b dir="ltr" class="nd-lnk" onclick="ndAltOpen(${p.id})">${dispNameHtml(p)}</b><small>المتوفر: ${ndEsc(stockLabel(p))} • ${info}${ndSupOf(p) ? ' • ' + ndEsc(ndSupOf(p)) : ''}${manual && ndTab !== 'mine' ? ' • مضافة يدوياً' : ''}</small>${ndExtras(p, i)}`}</div>
             <div class="nd-qty"><button type="button" onclick="ndStep(${p.id},-1)" aria-label="إنقاص">−</button><input type="number" inputmode="numeric" min="1" value="${qty}" oninput="ndQty(${p.id},this.value)" onfocus="this.select()"><button type="button" onclick="ndStep(${p.id},1)" aria-label="زيادة">+</button></div>
             <button type="button" class="nd-x" onclick="${ndTab === 'mine' ? 'ndUnmine' : 'ndRemove'}(${p.id})" aria-label="إزالة من القائمة">✕</button></div>`;
     }).join('');
 }
 function ndDeadHtml(list) {   // مواد ناقصة لكن بلا مبيعات منذ مدة: لا تُطلب إلا إذا أبقيتها
     const c = spoCfg();
-    return list.map(({ p, out }) => `<div class="nd-row nd-dead" data-id="${p.id}"><div class="nd-main"><b dir="ltr">${dispNameHtml(p)}</b><small>المتوفر: ${ndEsc(stockLabel(p))} • بلا مبيعات منذ ${fmtNum(c.dead)} يوماً</small></div>
+    return list.map(({ p, out }) => `<div class="nd-row nd-dead" data-id="${p.id}"><div class="nd-main"><b dir="ltr" class="nd-lnk" onclick="ndAltOpen(${p.id})">${dispNameHtml(p)}</b><small>المتوفر: ${ndEsc(stockLabel(p))} • بلا مبيعات منذ ${fmtNum(c.dead)} يوماً</small></div>
         <button type="button" class="nd-keep" onclick="ndKeep(${p.id})">أبقِ في النواقص</button></div>`).join('') || '<div class="cu-none">لا توجد مواد راكدة.</div>';
 }
 function ndKeep(id) { const s = ndState(); s.keep[id] = 1; ndSave(s); ndRender(); ndBadge(); Swal.fire({ icon: 'success', title: 'تُطلب هذه المادة عند نقصها', toast: true, position: 'bottom', showConfirmButton: false, timer: 1500 }); }

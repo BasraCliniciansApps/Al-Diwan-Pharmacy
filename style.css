@@ -6082,3 +6082,4 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .nd-main small.nd-alt { display: flex; align-items: center; gap: 6px; color: var(--ds-navy); font-weight: 800; white-space: nowrap; }
 .nd-main small.nd-alt > span { flex: none; }
 .nd-main small.nd-alt > button { flex: 0 1 auto; min-width: 0; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--ds-navy); font: inherit; text-decoration: underline; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.nd-main b.nd-lnk { text-decoration: underline; cursor: pointer; }
