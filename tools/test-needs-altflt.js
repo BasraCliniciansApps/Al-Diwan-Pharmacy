@@ -1,0 +1,22 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(async () => { const o = {}; userRole = 'owner'; ndBadge = () => {};
+    const mk = (id, name, qty, extra) => Object.assign({ id, name, price: 5000, costPrice: 3000, qty, loose: 0, subCount: 0, counted: true, barcodes: [] }, extra || {});
+    // X: ناقصة ولها بديل متوفر (Y بنفس المجموعة)؛ Z: ناقصة بلا بديل؛ W: ناقصة وبديلها نافد
+    products.length = 0; products.push(mk(960001, 'AltX', 0, { subGid: 'g1' }), mk(960002, 'AltY', 9, { subGid: 'g1' }), mk(960003, 'AltZ', 0), mk(960004, 'AltW', 0, { subGid: 'g2' }), mk(960005, 'AltV', 0, { subGid: 'g2' }));
+    lsSet('diwanNeedState', JSON.stringify({ extra: [960001, 960003, 960004] })); lsSet('diwanNeedOrders', '[]'); billAll = [];
+    await ndOpen(); ndTab = 'mine'; ndRender();
+    o.before = ndFiltered().map(x => x.p.name);
+    o.hasAltLink = !!document.querySelector('.nd-alt button');
+    o.fltBtn = !!document.querySelector('.nd-fb');
+    ndFltTog(); o.panel = !!document.querySelector('.nd-fdd input[type=checkbox]');
+    ndFltSet('noAlt', true); o.after = ndFiltered().map(x => x.p.name); o.checked = document.querySelector('.nd-fdd input').checked;
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('all 3 shown before filter', r.before.length === 3);
+  ok('alt link shown + filter button + checkbox panel', r.hasAltLink && r.fltBtn && r.panel);
+  ok('filter hides only item with in-stock alt', r.after.length === 2 && !r.after.includes('AltX') && r.after.includes('AltZ') && r.after.includes('AltW') && r.checked);
+  ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
+  await b.close(); })();

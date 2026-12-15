@@ -6,6 +6,7 @@
 const ND_ST = 'diwanNeedState', ND_OR = 'diwanNeedOrders', ND_NO = 'diwanNeedNo', ND_STALE_DAYS = 30;   // طلب أقدم من هذا لا تُحسب كميته «قيد الطلب»
 const ND_CNT = 'diwanNdCounted';
 const ndCountedOnly = () => { try { return localStorage.getItem(ND_CNT) !== '0'; } catch (e) { return true; } };
+let ndFlt = { noAlt: false }, ndFltOpen = false;   // تصفية العرض (قائمة منسدلة بخانات اختيار)
 let ndOpenFlag = false, ndScr = 'list', ndTab = 'list', ndSupF = '', ndQ = '', ndSel = new Set(), ndAddRes = [], ndView = null;
 const ndEsc = s => escapeHtml(String(s == null ? '' : s));
 function ndState() { let s = {}; try { s = JSON.parse(lsGet(ND_ST)) || {}; } catch (e) { s = {}; } return { qty: s.qty || {}, off: s.off || {}, extra: s.extra || [], ordered: s.ordered || {}, custom: s.custom || [], cseq: s.cseq || 0, sup: s.sup || {}, keep: s.keep || {} }; }
@@ -75,7 +76,7 @@ function ndEnsureDom() {
 async function ndOpen() {
     if (userRole !== 'owner') { Swal.fire({ icon: 'info', title: 'غير مصرّح', text: 'قائمة النواقص للمدير فقط.', confirmButtonColor: '#0f1c38' }); return; }
     ndEnsureDom(); document.getElementById('ndOv').style.display = 'flex'; document.documentElement.classList.add('lk'); document.body.classList.add('ov-open');
-    ndOpenFlag = true; ndScr = 'list'; ndTab = 'list'; ndSel = new Set(); ndQ = ''; ndSupF = '';
+    ndOpenFlag = true; ndScr = 'list'; ndTab = 'list'; ndSel = new Set(); ndQ = ''; ndSupF = ''; ndFlt = { noAlt: false }; ndFltOpen = false;
     ndRender();
     try { if (typeof puLoad === 'function' && !puSuppliers.length) await puLoad(); } catch (e) { /* تجاهل */ }
     try { if (typeof spoEnsure === 'function') { const c = spoCfg(); if (c.on) { await spoEnsure(c); if (ndOpenFlag && ndScr === 'list') ndRender(); } } } catch (e) { /* تجاهل */ }
@@ -89,6 +90,13 @@ function ndBack() { if (ndScr !== 'list') { ndScr = 'list'; ndView = null; ndRen
 function ndRender() { if (ndScr === 'order') return ndOrderRender(); if (ndScr === 'add') return ndAddRender(); ndListRender(); }
 
 // ---------- شاشة القائمة ----------
+function ndAlts(p) { return (p && !p.custom && typeof spGroupMates === 'function') ? spGroupMates(p).filter(x => isInStock(x)) : []; }   // البدائل المتوفرة (سجل البدائل)
+function ndFltTog() { ndFltOpen = !ndFltOpen; ndRender(); }
+function ndFltSet(k, v) { ndFlt[k] = !!v; ndRender(); }
+function ndFltHtml() {
+    const n = Object.values(ndFlt).filter(Boolean).length;
+    return `<div class="nd-flt"><button type="button" class="nd-fb" onclick="ndFltTog()" aria-haspopup="listbox" aria-expanded="${ndFltOpen}"><span>تصفية${n ? ' (' + fmtNum(n) + ')' : ''}</span>${ICONS.chevD}</button>${ndFltOpen ? `<div class="cn-dd nd-fdd"><label class="cn-dd-i"><input type="checkbox" ${ndFlt.noAlt ? 'checked' : ''} onchange="ndFltSet('noAlt',this.checked)"><span>إخفاء المواد التي لها بديل</span></label></div>` : ''}</div>`;
+}
 function ndAltOpen(id) { try { openSheet(id); } catch (e) { /* تجاهل */ } }   // الدخول إلى بطاقة المادة البديلة
 function ndExtras(p, i) {   // سطر ثانٍ قصير: قيد الطلب، قريب الانتهاء، المطلوب، آخر كلفة، الأرخص
     const t = [];
@@ -101,8 +109,8 @@ function ndExtras(p, i) {   // سطر ثانٍ قصير: قيد الطلب، ق�
         if (sp) { const e = Object.entries(sp).sort((a, b) => a[1] - b[1]); if (e.length > 1 && e[0][0] !== cur && (!cur || !sp[cur] || e[0][1] < sp[cur] * 0.97)) t.push('الأرخص: ' + e[0][0]); }
     }
     let alt = '';
-    if (!p.custom && typeof spGroupMates === 'function') {   // البديل الذي حدّده الصيدلي يدوياً (سجل البدائل) ويكون متوفراً
-        const a = spGroupMates(p).filter(x => isInStock(x)).slice(0, 2);
+    {   // البديل الذي حدّده الصيدلي يدوياً (سجل البدائل) ويكون متوفراً
+        const a = ndAlts(p).slice(0, 2);
         if (a.length) alt = a.map(x => `<small class="nd-ex nd-alt"><span>بديل متوفر: ${ndEsc(stockLabel(x))}</span><button type="button" dir="ltr" onclick="ndAltOpen(${x.id})">${dispNameHtml(x)}</button></small>`).join('');
     }
     return (t.length ? `<small class="nd-ex">${ndEsc(t.join(' • '))}</small>` : '') + alt;
@@ -125,6 +133,7 @@ function ndDeadHtml(list) {   // مواد ناقصة لكن بلا مبيعات 
 function ndKeep(id) { const s = ndState(); s.keep[id] = 1; ndSave(s); ndRender(); ndBadge(); Swal.fire({ icon: 'success', title: 'تُطلب هذه المادة عند نقصها', toast: true, position: 'bottom', showConfirmButton: false, timer: 1500 }); }
 function ndFiltered() {
     let list = ndList().filter(x => ndTab === 'mine' ? x.mine : x.auto); const q = ndQ ? normSearch(ndQ) : '', toks = q ? q.split(' ') : [];
+    if (ndFlt.noAlt) list = list.filter(x => !ndAlts(x.p).length);
     if (ndSupF) list = list.filter(x => (ndSupF === '__none' ? !ndSupOf(x.p) : ndSupOf(x.p) === ndSupF));
     if (q) list = list.filter(x => x.p.custom ? toks.every(t => normSearch(x.p.name).includes(t)) : searchScore(x.p, q, toks) > 0);
     return list;
@@ -143,6 +152,7 @@ function ndListRender() {
         const hid = ndTab === 'list' ? ndList.hid : 0;
         body = (ndTab === 'list' ? ndSetHtml(hid) : '<div class="bill-set-hint">قائمة تختار موادها بنفسك: لا تتغير تلقائياً.<br>أضف المادة بالزر ثم حدّد الكمية وأصدر الطلب.<br>يمكنك أيضاً إضافة مادة غير موجودة في المخزن.</div>') + `<div class="nd-tools"><select class="fu-in" onchange="ndSupF=this.value;ndRender()"><option value="">كل المذاخر</option>${sups.map(s => `<option value="${ndEsc(s)}" ${ndSupF === s ? 'selected' : ''}>${ndEsc(s)}</option>`).join('')}${noSup ? `<option value="__none" ${ndSupF === '__none' ? 'selected' : ''}>بلا مذخر معروف</option>` : ''}</select>
             <button type="button" class="nd-add" onclick="ndAddOpen()">+ إضافة مادة</button></div>
+            ${ndFltHtml()}
             <div class="fu-q"><input type="search" autocomplete="off" placeholder="بحث في القائمة" value="${ndEsc(ndQ)}" oninput="ndQ=this.value;ndRowsRedraw()"></div>
             <div class="nd-selall"><label class="nd-chk"><input type="checkbox" id="ndAll" ${allOn ? 'checked' : ''} onchange="ndSelAll(this.checked)"><i></i></label><span>تحديد الكل (${fmtNum(list.length)})</span></div>
             <div id="ndRows">${ndRowsHtml(list) || (ndTab === 'mine' ? '<div class="cu-none">قائمتك فارغة. أضف موادك بالزر أعلاه.</div>' : '<div class="cu-none">لا توجد مواد ناقصة 🎉</div>')}</div><div style="height:78px"></div>`;
