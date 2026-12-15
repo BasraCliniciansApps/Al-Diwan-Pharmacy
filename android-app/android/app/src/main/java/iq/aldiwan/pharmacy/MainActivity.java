@@ -102,6 +102,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DiwanPrintPlugin.class);
+        registerPlugin(DiwanUsbPlugin.class);
         super.onCreate(savedInstanceState);
         sendTarget(targetOf(getIntent()));
         sendFile(getIntent());

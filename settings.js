@@ -178,6 +178,7 @@ function shHome(anim) {
     card.scrollTop = 0;
     if (anim && (shHubY > 0 || shHubQ)) { const y = shHubY, q = shHubQ; shHubY = 0; shHubQ = ''; if (q) { const i = document.getElementById('shQ'); if (i) { i.value = q; shSearch(q); } } [0, 60, 200].forEach(ms => setTimeout(() => { if (!shCur) card.scrollTo({ top: y, behavior: 'instant' }); }, ms)); } else { shHubY = 0; shHubQ = ''; }
 }
+function shPrnName(c, raw) { const n = c.conn === 'usb' ? c.usbName : c.printerName; return n ? (raw ? n : escapeHtml(n)) : 'لم تُحدَّد طابعة بعد.'; }   // اسم الطابعة بحسب طريقة الاتصال
 // صفوف الجهاز: خيارات التطبيق الأصلي (أندرويد) فقط
 function shDeviceRows() {
     try { const ib = shBox('install'); if (ib) ib.hidden = !!((window.NAT && NAT.is) || isStandalone()); } catch (e) { /* تجاهل */ }
@@ -194,15 +195,17 @@ function shDeviceRows() {
         ${sel('devPaper', 'حجم الورق الافتراضي', [['A4', 'A4'], ['A5', 'A5'], ['LETTER', 'Letter'], ['LEGAL', 'Legal']], ps)}
         ${sel('devOri', 'اتجاه الورق', [['portrait', 'عمودي'], ['landscape', 'أفقي']], ori)}
         <h5 class="set-sec">الطابعة الحرارية</h5>
+        ${sel('devConn', 'طريقة الاتصال بالطابعة', [['bt', 'بلوتوث'], ['usb', 'USB (كابل OTG)']], c.conn || 'bt')}
         ${sw('devP80', c.paper === 80, 'عرض الورق 80 ملم', 'الافتراضي 58 ملم.')}
-        <button type="button" class="set-nav" id="devPrn"><div><b>اختيار الطابعة الحرارية</b><small id="devPrnN">${c.printerName ? escapeHtml(c.printerName) : 'لم تُحدَّد طابعة بعد.'}</small></div><i>‹</i></button>`;
+        <button type="button" class="set-nav" id="devPrn"><div><b>اختيار الطابعة الحرارية</b><small id="devPrnN">${shPrnName(c)}</small></div><i>‹</i></button>`;
     const g = id => document.getElementById(id);
     if (g('devBio')) g('devBio').onchange = async e => { const ok = await NAT.setBio(e.target.checked); if (!ok) e.target.checked = !e.target.checked; else shToast('تم الحفظ ✓'); };
     if (g('devRem')) g('devRem').onchange = e => { NAT.setRemind(e.target.checked); shToast('تم الحفظ ✓'); };
     if (g('devPaper')) g('devPaper').onchange = e => { NAT.setCfg({ paperSize: e.target.value }); shToast('تم الحفظ ✓'); };
     if (g('devOri')) g('devOri').onchange = e => { NAT.setCfg({ orient: e.target.value }); shToast('تم الحفظ ✓'); };
+    if (g('devConn')) g('devConn').onchange = e => { NAT.setCfg({ conn: e.target.value }); if (g('devPrnN')) g('devPrnN').textContent = shPrnName(NAT.cfg(), true); shToast('تم الحفظ ✓'); };
     if (g('devP80')) g('devP80').onchange = e => { NAT.setCfg({ paper: e.target.checked ? 80 : 58 }); shToast('تم الحفظ ✓'); };
-    if (g('devPrn')) g('devPrn').onclick = async () => { await NAT.printerChoose(); const n = NAT.cfg().printerName; g('devPrnN').textContent = n || 'لم تُحدَّد طابعة بعد.'; };
+    if (g('devPrn')) g('devPrn').onclick = async () => { await NAT.printerChoose(); g('devPrnN').textContent = shPrnName(NAT.cfg(), true); };
 }
 function shScopeOnce(els) {
     const old = document.getElementById('shScopeTop'); if (old) old.remove();

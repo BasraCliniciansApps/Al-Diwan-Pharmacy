@@ -25,10 +25,10 @@
         }
         return null;
     };
-    NAT.plugins = () => ({ DP: !!DP, FS: !!FS, LN: !!LN, BS: !!BS, BIO: !!BIO, TP: !!TP, APP: !!APP });
+    NAT.plugins = () => ({ DP: !!DP, FS: !!FS, LN: !!LN, BS: !!BS, BIO: !!BIO, TP: !!TP, DU: !!DU, APP: !!APP });
     NAT.bs = () => BS;   // قارئ ML Kit الأصلي (يستعمله السكانر إن توفّر)
     const FS = P('Filesystem'), LN = P('LocalNotifications'), BS = P('BarcodeScanner'),
-        BIO = P('BiometricAuthNative'), TP = P('CapacitorThermalPrinter'), APP = P('App');
+        BIO = P('BiometricAuthNative'), TP = P('CapacitorThermalPrinter'), DU = P('DiwanUsb'), APP = P('App');
     const KEY = 'diwanNative';
     const cfg = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
     const setCfg = o => { try { localStorage.setItem(KEY, JSON.stringify(Object.assign(cfg(), o))); } catch (e) { /* تجاهل */ } };
@@ -162,6 +162,7 @@
         });
     };
     NAT.printerChoose = async function () {
+        if (cfg().conn === 'usb') return NAT.usbChoose();
         const h = Prog.start('البحث عن الطابعات', { text: 'جاري البحث عبر البلوتوث...' });
         let list = [];
         try { list = await NAT.printerScan(); h.ok('انتهى البحث'); } catch (e) { h.fail('تعذر البحث', String(e && e.message || e)); return; }
@@ -171,6 +172,23 @@
         if (!r.isConfirmed || !r.value) return;
         setCfg({ printer: r.value, printerName: opts[r.value] });
         return r.value;
+    };
+    // اختيار طابعة USB: الكابل (OTG) موصول بالهاتف والطابعة مشغّلة
+    NAT.usbChoose = async function () {
+        if (!DU) { Swal.fire({ icon: 'info', title: 'غير متاح', text: 'دعم USB غير موجود في هذه النسخة. حدّث التطبيق من نسخة APK الجديدة.', confirmButtonText: 'حسناً' }); return; }
+        const h = Prog.start('البحث عن الطابعات', { text: 'جاري البحث عن طابعة USB...' });
+        let list = [];
+        try { list = (await DU.list()).devices || []; h.ok('انتهى البحث'); } catch (e) { h.fail('تعذر البحث', String(e && e.message || e)); return; }
+        if (!list.length) { Swal.fire({ icon: 'info', title: 'لم يُعثر على طابعة USB', text: 'وصّل الطابعة بالهاتف بكابل OTG وشغّلها، ثم أعد المحاولة.', confirmButtonText: 'حسناً' }); return; }
+        let pick = list[0];
+        if (list.length > 1) {
+            const opts = {}; list.forEach(d => { opts[d.key] = d.name; });
+            const r = await Swal.fire({ title: 'اختر الطابعة', input: 'select', inputOptions: opts, showCancelButton: true, confirmButtonText: 'اعتماد', cancelButtonText: 'إلغاء' });
+            if (!r.isConfirmed || !r.value) return;
+            pick = list.find(d => d.key === r.value) || list[0];
+        }
+        setCfg({ usbKey: pick.key, usbName: pick.name });
+        return pick.key;
     };
     async function captureBill() {
         await new Promise((ok, no) => { if (window.htmlToImage) return ok(); const s = document.createElement('script'); s.src = 'vendor/html-to-image.js'; s.onload = ok; s.onerror = () => no(new Error('تعذر تحميل أداة التصوير')); document.head.appendChild(s); });
@@ -187,14 +205,43 @@
             return await htmlToImage.toPng(sheet, { pixelRatio: 1.2, backgroundColor: '#ffffff', cacheBust: true, filter: n => !(n.classList && n.classList.contains('no-print')) });
         } finally { document.body.classList.remove('capturing-bill'); if (bv) bv.style.cssText = keep[0]; if (pane) pane.style.cssText = keep[1]; }
     }
+    // تحويل صورة الفاتورة إلى أوامر ESC/POS (GS v 0) للإرسال عبر USB: عرض 384 نقطة لورق 58 ملم و576 لورق 80 ملم
+    async function pngToEscPos(png, width) {
+        const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('تعذر قراءة صورة الفاتورة')); i.src = png; });
+        const W = width, H = Math.max(1, Math.round(img.height * W / img.width)), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(img, 0, 0, W, H);
+        const px = cx.getImageData(0, 0, W, H).data, wb = W / 8, out = [0x1B, 0x40, 0x1B, 0x61, 0x01];
+        for (let y0 = 0; y0 < H; y0 += 128) {
+            const rows = Math.min(128, H - y0);
+            out.push(0x1D, 0x76, 0x30, 0x00, wb & 255, wb >> 8, rows & 255, rows >> 8);
+            for (let y = y0; y < y0 + rows; y++) for (let bx = 0; bx < wb; bx++) {
+                let v = 0;
+                for (let k = 0; k < 8; k++) { const i = (y * W + bx * 8 + k) * 4; if (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114 < 170) v |= 0x80 >> k; }
+                out.push(v);
+            }
+        }
+        out.push(0x1B, 0x64, 0x05, 0x1D, 0x56, 0x42, 0x00);   // تغذية 5 أسطر ثم قص (تتجاهله الطابعات بلا قاطع)
+        const u = Uint8Array.from(out); let bin = '';
+        for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+        return btoa(bin);
+    }
+    NAT.pngToEscPos = pngToEscPos;
     NAT.printBill = async function () {
-        if (!TP) return;
-        let addr = cfg().printer;
+        const usb = cfg().conn === 'usb';
+        if (usb ? !DU : !TP) return;
+        let addr = usb ? cfg().usbKey : cfg().printer;
         if (!addr) addr = await NAT.printerChoose();
         if (!addr) return;
         const h = Prog.start('الطباعة الحرارية', { text: 'تصوير الفاتورة...' });
         try {
             const png = await captureBill();
+            if (usb) {
+                h.set(55, 'تجهيز الفاتورة للطابعة...');
+                const data = await pngToEscPos(png, cfg().paper === 80 ? 576 : 384);
+                h.set(80, 'إرسال الفاتورة عبر USB...');
+                await DU.print({ key: addr, data });
+                h.ok('تمت الطباعة'); return;
+            }
             h.set(45, 'الاتصال بالطابعة...');
             try { if (!(await TP.isConnected()).state) await TP.connect({ address: addr }); } catch (e) { await TP.connect({ address: addr }); }
             h.set(70, 'إرسال الفاتورة...');
@@ -259,13 +306,15 @@
                 <label>حجم الورق الافتراضي<select id="natPaper">${opt('A4', 'A4', ps)}${opt('A5', 'A5', ps)}${opt('LETTER', 'Letter', ps)}${opt('LEGAL', 'Legal', ps)}</select></label>
                 <label>اتجاه الورق<select id="natOri">${opt('portrait', 'عمودي', ori)}${opt('landscape', 'أفقي', ori)}</select></label>
                 <b style="font-size:.84rem;margin-top:8px;display:block">الطابعة الحرارية (إيصال البيع)</b>
+                <label>طريقة الاتصال بالطابعة الحرارية<select id="natConn">${opt('bt', 'بلوتوث', c.conn || 'bt')}${opt('usb', 'USB (كابل OTG)', c.conn || 'bt')}</select></label>
                 ${sw('natP80', c.paper === 80, 'عرض ورق الطابعة 80 ملم (الافتراضي 58 ملم)')}
-                <button type="button" class="icon-btn" id="natPrn" style="margin-top:6px;width:100%">🖨️ اختيار الطابعة الحرارية${c.printerName ? ' — ' + escapeHtml(c.printerName) : ''}</button>
+                <button type="button" class="icon-btn" id="natPrn" style="margin-top:6px;width:100%">🖨️ اختيار الطابعة الحرارية${(c.conn === 'usb' ? c.usbName : c.printerName) ? ' — ' + escapeHtml(c.conn === 'usb' ? c.usbName : c.printerName) : ''}</button>
                 <button type="button" class="icon-btn" id="natBack" style="margin-top:10px;width:100%">← رجوع</button></div>`,
             didOpen: () => {
                 const g = id => document.getElementById(id);
                 g('natPaper').onchange = e => setCfg({ paperSize: e.target.value });
                 g('natOri').onchange = e => setCfg({ orient: e.target.value });
+                g('natConn').onchange = e => { setCfg({ conn: e.target.value }); NAT.printSettings(); };
                 g('natP80').onchange = e => setCfg({ paper: e.target.checked ? 80 : 58 });
                 g('natPrn').onclick = async () => { await NAT.printerChoose(); NAT.printSettings(); };
                 g('natBack').onclick = () => Swal.close();
