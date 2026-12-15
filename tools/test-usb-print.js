@@ -26,3 +26,16 @@ const { chromium } = require('playwright');
   ok('usbChoose saves key + name', r.key === '1:2' && r.cfg.usbKey === '1:2' && r.cfg.usbName === 'Xprinter');
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();
+// نافذة طريقة الطباعة (البيع): خياران للحرارية داخل تطبيق الأندرويد، وخيار واحد فقط خارجه
+(async () => { const { chromium: c2 } = require('playwright'); const b = await c2.launch(); const res = {};
+  for (const native of [true, false]) {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 780 } }), pg = await ctx.newPage();
+    if (native) await pg.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, Plugins: { DiwanUsb: {} } }; });
+    await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3000);
+    res[native] = await pg.evaluate(async () => { setTimeout(() => { window.__t = [...document.querySelectorAll('.p2-pm b')].map(e => e.textContent); Swal.clickCancel(); }, 400); await p2AskMode(); return window.__t; });
+    await ctx.close();
+  }
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(res)); process.exitCode = 1; } };
+  ok('app: PDF, normal, thermal BT, thermal USB', res[true].length === 4 && res[true][3].includes('USB'));
+  ok('browser: no USB option', res[false].length === 3 && !res[false].join().includes('USB'));
+  await b.close(); })();

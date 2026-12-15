@@ -226,7 +226,8 @@
         return btoa(bin);
     }
     NAT.pngToEscPos = pngToEscPos;
-    NAT.printBill = async function () {
+    NAT.printBill = async function (how) {   // how: 'bt' | 'usb' من نافذة طريقة الطباعة؛ بلا قيمة = ما في الإعدادات
+        if (how === 'bt' || how === 'usb') setCfg({ conn: how });
         const usb = cfg().conn === 'usb';
         if (usb ? !DU : !TP) return;
         let addr = usb ? cfg().usbKey : cfg().printer;
