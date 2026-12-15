@@ -4,7 +4,7 @@
    يُرسَم بعرض منطقة الطباعة نفسه (384 أو 576 بكسل) فيُطبع بلا أي تصغير.
    ===================================================== */
 const RC_STYLES = [{ k: 'cur', t: 'التصميم الحالي' }, { k: 'intl', t: 'التصميم العالمي' }];
-function rcStyle() { const s = pvGet().rcp; return s === 'intl' ? 'intl' : 'cur'; }
+function rcStyle() { return pvGet().rcp === 'cur' ? 'cur' : 'intl'; }   // الافتراضي: التصميم العالمي
 function rcStyleSet(k) { pvPut({ rcp: k === 'intl' ? 'intl' : 'cur' }); }
 // باركود رقم الفاتورة كصورة (Code 128 من مولّد الملصقات)
 function rcBarcode(code, maxW) {
@@ -16,7 +16,25 @@ function rcBarcode(code, maxW) {
         return cv.toDataURL('image/png');
     } catch (e) { return ''; }
 }
-function rcHtml(width) {
+// شعار بالأبيض والأسود (تنقيط Floyd-Steinberg) حتى لا يُطبع مربعاً أسود
+let _rcLogo = null;
+async function rcLogo() {
+    if (_rcLogo) return _rcLogo;
+    try {
+        const img = await pvImgOf('icon.jpg'), S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S;
+        const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, S, S); x.drawImage(img, 0, 0, S, S);
+        const d = x.getImageData(0, 0, S, S), g = new Float32Array(S * S);
+        for (let i = 0; i < S * S; i++) g[i] = d.data[i * 4] * 0.299 + d.data[i * 4 + 1] * 0.587 + d.data[i * 4 + 2] * 0.114;
+        for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) {
+            const i = y * S + xx, o = g[i], v = o < 128 ? 0 : 255, e = o - v; g[i] = v;
+            if (xx + 1 < S) g[i + 1] += e * 7 / 16; if (y + 1 < S) { if (xx > 0) g[i + S - 1] += e * 3 / 16; g[i + S] += e * 5 / 16; if (xx + 1 < S) g[i + S + 1] += e / 16; }
+        }
+        for (let i = 0; i < S * S; i++) { const v = g[i] > 127 ? 255 : 0; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; }
+        x.putImageData(d, 0, 0); _rcLogo = cv.toDataURL('image/png');
+    } catch (e) { _rcLogo = 'icon.jpg'; }
+    return _rcLogo;
+}
+function rcHtml(width, logo) {
     const b = bill, t = billTotals(), m = getInvMeta(), esc = escapeHtml, W = width;
     const ts = b.issuedTs ? new Date(b.issuedTs) : new Date(), pad = n => String(n).padStart(2, '0');
     const time = pad(ts.getHours()) + ':' + pad(ts.getMinutes());
@@ -30,8 +48,8 @@ function rcHtml(width) {
     const nItems = b.items.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
     const w = numberToArabicWords(t.total), bc = rcBarcode(b.no || '', W - 64);
     return `<div class="rc${W < 500 ? ' rc-n' : ''}" id="rcRoot" dir="rtl" style="width:${W}px">
-        <div class="rc-hd"><img src="icon.jpg" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${(m.phone || m.reg) ? `<div class="rc-sm rc-contact">${m.phone ? `<span>هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></span>` : ''}${m.reg ? `<span>رقم التسجيل: <bdi dir="ltr">${esc(m.reg)}</bdi></span>` : ''}</div>` : ''}${m.lic ? `<div class="rc-sm">${esc(m.lic)}</div>` : ''}</div>
-        <div class="rc-ln"></div><div class="rc-ti">فاتورة بيع</div><div class="rc-ln"></div>
+        <div class="rc-hd"><img src="${logo || 'icon.jpg'}" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${(m.phone || m.reg) ? `<div class="rc-sm rc-contact">${m.phone ? `<span>هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></span>` : ''}${m.reg ? `<span>رقم التسجيل: <bdi dir="ltr">${esc(m.reg)}</bdi></span>` : ''}</div>` : ''}${m.lic ? `<div class="rc-sm">${esc(m.lic)}</div>` : ''}</div>
+        <div class="rc-ln"></div><div class="rc-ti">فاتورة بيع</div>${b.cancelled ? '<div class="rc-cx">ملغاة</div>' : ''}<div class="rc-ln"></div>
         ${info.map(x => row(x[0], x[1])).join('')}
         <div class="rc-ln"></div>
         ${items || ''}
@@ -53,7 +71,7 @@ function rcHtml(width) {
 async function rcCapture(width) {
     await pvLoad('vendor/html-to-image.js'); try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
     try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
-    const host = document.createElement('div'); host.className = 'rc-host no-print'; host.innerHTML = rcHtml(width); document.body.appendChild(host);
+    const host = document.createElement('div'); host.className = 'rc-host no-print'; host.innerHTML = rcHtml(width, await rcLogo()); document.body.appendChild(host);
     try {
         await Promise.all([...host.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
         await new Promise(r => setTimeout(r, 80));

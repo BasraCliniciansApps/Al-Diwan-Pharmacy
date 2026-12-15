@@ -5,7 +5,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 390, height: 780 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('http://localhost:8765/admin.html'); await pg.waitForTimeout(2500);
   const r = await pg.evaluate(async () => {
-    const o = {};
+    const o = {}; document.getElementById('loginModal').style.display='none'; userRole='owner';
     products.length = 0; products.push({ id: 1, name: 'A', price: 1000, qty: 9 });
     bill = emptyInvoice(); bill.items.push({ pid: 1, name: 'A', qty: 1, price: 1000, unit: 'pack' }); bill.issued = true; bill.no = 'INV-T-1'; bill.to = 'ش'; bill.customer = 'زبون'; bill.doctor = 'د';
     billEditBase = JSON.parse(JSON.stringify(bill)); bill.editing = true; posOpen(); await new Promise(r => setTimeout(r, 400));

@@ -6119,7 +6119,7 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .rc-host { position: fixed; left: -12000px; top: 0; direction: rtl; }
 .rc { background: white; color: black; font-family: inherit; padding: 16px 12px 8px; box-sizing: border-box; font-size: 22px; line-height: 1.35; }
 .rc-hd { text-align: center; }
-.rc-logo { width: 88px; height: 88px; object-fit: contain; filter: grayscale(1) contrast(1.6); }
+.rc-logo { width: 96px; height: 96px; object-fit: contain; image-rendering: pixelated; }
 .rc-shop { font-size: 34px; font-weight: 800; margin-top: 4px; }
 .rc-sm { font-size: 20px; }
 .rc-ln { border-top: 2px dashed black; margin: 10px 0; }
@@ -6177,3 +6177,7 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .bc2 .bc-b.bill-danger { border-color: var(--ds-danger); color: var(--ds-danger); }
 .bc2 .bc-acts > .bill-tb-btn { flex: 1 1 0; }
 .bill-card.bc2.cancelled { opacity: .85; }
+.rc-cx { text-align: center; font-size: 30px; font-weight: 800; border: 3px solid black; margin: 8px 24px 0; padding: 2px 0; letter-spacing: 2px; }
+.pvt-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ds-sp-2); }
+.pvt-opts .pv-seg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pvt-opts .pv-seg button { font-size: var(--ds-fs-xs); padding: 0 var(--ds-sp-1); white-space: nowrap; }

@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
   await pg.screenshot({ path: '/tmp/rcp-intl.png' });
   const r2 = await pg.evaluate(async () => { const o = {}; document.querySelector('#pvOv .pv-seg button[data-s="cur"]').click(); await new Promise(r => setTimeout(r, 1800)); o.curSaved = rcStyle(); o.imgs = document.querySelectorAll('#pvOv .pv-pg img').length; rcStyleSet('cur'); document.querySelector('#pvOv .pv-b.no').click(); return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify([r, r2])); process.exitCode = 1; } };
-  ok('current design stays the default', r.def === 'cur');
+  ok('international design is the default now', r.def === 'intl');
   ok('rendered at exact print width (576 / 384 dots)', r.d576[0] === 576 && r.d384[0] === 384 && r.d576[1] > 600);
   ok('temp element removed', r.hostGone);
   ok('preview shows design switch and follows saved style', r.open && r.styleBtns === 2 && r.on === 'intl');

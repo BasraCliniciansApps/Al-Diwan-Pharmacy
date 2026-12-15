@@ -100,7 +100,17 @@ async function pvSavePdf(o) {
 // ---------- مساعدات التصوير ----------
 function pvImgOf(src) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('تعذر قراءة الصورة')); i.src = src; }); }
 // صفحة الفاتورة كما ستُطبع (A4): تصوير عنصر الفاتورة ولو كانت شاشة البيع تخفيها
-async function pvCaptureBill() {
+// تُنفَّذ اللقطات واحدة بعد الأخرى (كل لقطة تعدّل أنماط الشاشة مؤقتاً فلا يجوز تداخلها)، ونسخة اللقطة الأخيرة تُحفظ 30 ثانية لنفس الفاتورة والبيانات
+let _pvCapQ = Promise.resolve(), _pvCapC = null;
+function pvSerial(fn) { const p = _pvCapQ.then(fn, fn); _pvCapQ = p.catch(() => { /* تجاهل */ }); return p; }
+function pvCaptureBill() {
+    return pvSerial(async () => {
+        let key = ''; try { key = JSON.stringify(bill) + '|' + JSON.stringify(getInvMeta()); } catch (e) { key = ''; }
+        if (key && _pvCapC && _pvCapC.k === key && Date.now() - _pvCapC.t < 30000) return _pvCapC.png;
+        const png = await pvCaptureBillRaw(); if (key) _pvCapC = { k: key, t: Date.now(), png }; return png;
+    });
+}
+async function pvCaptureBillRaw() {
     await pvLoad('vendor/html-to-image.js');
     const sheet = document.getElementById('billSheet'); if (!sheet) throw new Error('الفاتورة غير جاهزة');
     const bv = document.getElementById('billView'), pane = document.getElementById('billPane-new'), keep = [bv, pane].map(e => e ? e.style.cssText : '');
@@ -133,7 +143,7 @@ async function pvThermalOf(png, width) {
         const d = x.getImageData(m, 0, W, H), p = d.data;
         for (let i = 0; i < p.length; i += 4) { const v = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114 < 170 ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; }
         x.putImageData(d, m, 0); return cv.toDataURL('image/png'); };
-    return { src: mk(true), pdf: mk(false), wmm: P / 8, hmm: H / 8, cap: 'الورق ' + (W === 576 ? '80' : '58') + ' ملم · منطقة الطباعة ' + (W / 8) + ' ملم (الهامشان الرماديان لا يُطبع عليهما)' };
+    return { src: mk(true), pdf: mk(false), wmm: P / 8, hmm: H / 8, cap: 'الورق ' + (W === 576 ? '80' : '58') + ' ملم · منطقة الطباعة ' + (W / 8) + ' ملم' };
 }
 // معاينة إيصال حراري (صورة PNG مصوَّرة) أو ملصقات حرارية (لوحات canvas)
 // مع مفتاح عرض الورق (58 / 80 ملم) لمعرفة شكل الطباعة بكل قياس؛ ترجع 0 عند الرجوع، أو عرض الورق المختار بالنقاط (384 أو 576) عند الطباعة

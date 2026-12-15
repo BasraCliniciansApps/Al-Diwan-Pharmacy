@@ -190,7 +190,8 @@
         setCfg({ usbKey: pick.key, usbName: pick.name });
         return pick.key;
     };
-    async function captureBill() {
+    function captureBill() { return window.pvCaptureBill ? pvCaptureBill() : captureBillRaw(); }   // لقطة واحدة موحّدة مع المعاينة (متسلسلة ومخزّنة مؤقتاً)
+    async function captureBillRaw() {
         await new Promise((ok, no) => { if (window.htmlToImage) return ok(); const s = document.createElement('script'); s.src = 'vendor/html-to-image.js'; s.onload = ok; s.onerror = () => no(new Error('تعذر تحميل أداة التصوير')); document.head.appendChild(s); });
         const sheet = document.getElementById('billSheet');
         if (!sheet) throw new Error('الفاتورة غير جاهزة');

@@ -1,12 +1,15 @@
 /* =====================================================
-   تبويب «معاينة الفاتورة»: عرض وطباعة فقط (التعديل من «فاتورة جديدة»).
+   تبويب «معاينة الفاتورة»: عرض وطباعة فقط (التعديل من زر «تعديل» في بطاقة الفاتورة).
    مفتاح «فاتورة A4 | فاتورة حرارية»؛ A4: طباعة عادية + PDF، والحرارية: بلوتوث + USB + PDF.
    ومسح باركود رقم الفاتورة لفتحها مباشرة هنا.
    ===================================================== */
 const PREV = { mode: 'th', images: null };   // الافتراضي: الإيصال الحراري
 let _prevSeq = 0;
 const prevIc = n => (window.AppIcons ? AppIcons.svg(n) : '');
-function prevW() { const w = pvGet().pw; if (w === 384 || w === 576) return w; try { if (window.NAT && NAT.cfg) return NAT.cfg().paper === 80 ? 576 : 384; } catch (e) { /* تجاهل */ } return 384; }
+function prevW() {   // مصدر واحد: إعداد الطابعة في التطبيق، وفي المتصفح آخر اختيار في المعاينة
+    try { if (window.NAT && NAT.cfg) return NAT.cfg().paper === 80 ? 576 : 384; } catch (e) { /* تجاهل */ }
+    const w = pvGet().pw; return w === 576 ? 576 : 384;
+}
 function prevSetW(w) { pvPut({ pw: w }); try { if (window.NAT && NAT.setCfg) NAT.setCfg({ paper: w === 576 ? 80 : 58 }); } catch (e) { /* تجاهل */ } }
 function prevOpenMode(m) { PREV.mode = m === 'th' ? 'th' : 'a4'; billTab('prev'); }
 function prevMode(m) { if (m === PREV.mode) return; PREV.mode = m; prevRender(); }
@@ -33,13 +36,14 @@ function prevDraw() {
     const seg = (attr, list, cur) => `<div class="pv-seg" role="group">${list.map(x => `<button type="button" class="${x.k === cur ? 'on' : ''}" ${attr}="${x.k}">${esc(x.t)}</button>`).join('')}</div>`;
     const pages = PREV.images.map(im => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="معاينة الفاتورة" src="${im.src}">${im.cap ? `<figcaption>${esc(im.cap)}</figcaption>` : ''}</figure>`).join('');
     const btn = (cls, ic, t, fn) => `<button type="button" class="pv-b ${cls}" onclick="${fn}">${prevIc(ic)}<span>${esc(t)}</span></button>`;
-    const acts = th
-        ? btn('go', 'printer', 'طباعة حرارية — بلوتوث', "prevPrint('thermal')") + (isApp ? btn('go', 'printer', 'طباعة حرارية — USB', "prevPrint('thermal-usb')") : '') + btn('', 'file-text', 'ملف PDF (حفظ ومشاركة)', 'prevPdf()')
-        : btn('go', 'printer', 'طباعة بالطابعة العادية', "prevPrint('normal')") + btn('', 'file-text', 'ملف PDF (حفظ ومشاركة)', 'prevPdf()');
+    const cx = !!bill.cancelled, pdfB = btn('', 'file-text', 'ملف PDF (حفظ ومشاركة)', 'prevPdf()');
+    const acts = cx ? pdfB   // الفاتورة الملغاة: لا طباعة (PDF للأرشفة فقط)
+        : th ? btn('go', 'printer', 'طباعة حرارية — بلوتوث', "prevPrint('thermal')") + (isApp ? btn('go', 'printer', 'طباعة حرارية — USB', "prevPrint('thermal-usb')") : '') + pdfB
+        : btn('go', 'printer', 'طباعة بالطابعة العادية', "prevPrint('normal')") + pdfB;
     host.innerHTML = `<div class="pvt-bar"><div class="pvt-no"><b dir="ltr">${esc(bill.no || '')}</b>${bill.issued ? '<em class="tg ok">صادرة</em>' : '<em class="tg warn">مسودة</em>'}${bill.cancelled ? '<em class="tg bad">ملغاة</em>' : ''}</div>
         <button type="button" class="bill-tb-btn pvt-scan" onclick="billScanInvoice()" aria-label="مسح باركود فاتورة">${prevIc('scan-barcode')}<span>مسح باركود</span></button></div>
         ${seg('data-m', [{ k: 'a4', t: 'فاتورة A4' }, { k: 'th', t: 'فاتورة حرارية' }], PREV.mode)}
-        ${th ? seg('data-w', [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], w) + seg('data-s', RC_STYLES, rcStyle()) : ''}
+        ${th ? `<div class="pvt-opts">${seg('data-w', [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], w)}${seg('data-s', RC_STYLES, rcStyle())}</div>` : ''}
         <div class="pvt-pages">${pages}</div>
         <div class="pvt-acts">${acts}${bill.issued && !bill.cancelled && bill.id ? btn('', 'pencil', 'تعديل الفاتورة', `billListEdit('${bill.id}','items')`) : ''}</div>`;
     host.querySelectorAll('[data-m]').forEach(b => b.onclick = () => prevMode(b.dataset.m));
@@ -66,7 +70,7 @@ function invFindByNo(code) {
 function invOpenByCode(code) {
     const b = invFindByNo(code);
     if (b) { billOpenSaved(b.id); return true; }
-    Swal.fire({ icon: 'info', title: 'لم تُعثر على فاتورة بهذا الرقم', text: String(code || ''), toast: true, position: 'bottom', showConfirmButton: false, timer: 2600 });
+    Swal.fire({ icon: 'info', title: 'لم يُعثر على فاتورة بهذا الرقم', text: String(code || ''), toast: true, position: 'bottom', showConfirmButton: false, timer: 2600 });
     return false;
 }
 function billScanInvoice() { openBarcodeScanner(code => { invOpenByCode(code); }); }
@@ -76,11 +80,14 @@ function billListEnter(ev) {   // قارئ الباركود الخارجي (يك
 }
 // أيقونة زر المسح في «الصادرة»
 (function () { const set = () => { const b = document.getElementById('billListScanBtn'); if (b && !b.firstChild) b.innerHTML = prevIc('scan-barcode'); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', set); else set(); })();
-// زر العين في بطاقة الفاتورة (الصادرة): يفتح المعاينة الحرارية افتراضياً
-function prevOpenFor(id) {
-    const x = billAll.find(v => v.id === id); if (!x) return;
-    bill = JSON.parse(JSON.stringify(x)); lsSet(BILL_LS.draft, JSON.stringify(bill));
-    PREV.mode = 'th'; currentBillTab = 'issued'; billTab('prev'); window.scrollTo(0, 0);
+// زر «معاينة» في بطاقة الفاتورة (الصادرة): يفتح المعاينة الحرارية افتراضياً
+function prevOpenFor(id) { return billOpenSaved(id); }
+// سلة بيع غير مصدرة: تُعلَّق (ضمن الفواتير المعلّقة) قبل فتح فاتورة صادرة بدل أن تُمسح؛ تُرجع false إن رفض المستخدم المتابعة
+async function invStashDraft() {
+    try { if (!(typeof p2HeldOk === 'function' && p2HeldOk())) return true; } catch (e) { return true; }
+    const a = p2HeldGet();
+    if (a.length < P2_HELD_MAX) { a.push(p2HeldSnap()); p2HeldSet(a); Swal.fire({ icon: 'success', title: 'عُلّقت سلة البيع الحالية', toast: true, position: 'bottom', showConfirmButton: false, timer: 1600 }); return true; }
+    return !!(await askSure('سلة بيع غير مصدرة', 'ستُمسح المواد الحالية (' + fmtNum(bill.items.length) + ' مادة) عند فتح الفاتورة، ولا يمكن تعليقها لبلوغ الحد الأقصى للفواتير المعلّقة.', 'متابعة'));
 }
 // ملف PDF للفاتورة (A4) مباشرة: يُحفظ في الجهاز وتُفتح نافذة المشاركة
 async function invPdfNow() {

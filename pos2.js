@@ -375,9 +375,10 @@ async function p2SaveEdit_(print) {
     p2CrSync(); const t = billTotals();
     bill.paid = p2.credit ? String(Math.min(p2.paidEff, t.total)) : '';
     if (print || (p2.credit && !bill.customer)) { if (!(await p2AskInfo(p2.credit && !bill.customer, true, true))) return; }   // قبل الطباعة تظهر نافذة بيانات الزبون دائماً
+    let mode = ''; if (print) { mode = await p2AskMode(); if (!mode) return; }   // طريقة الطباعة (عادية / PDF / حراري بلوتوث / حراري USB) قبل الحفظ
     writeInvoiceFields(); billChanged(); try { qiRemember(); } catch (e) { /* تجاهل */ }
     const ok = await saveInvoiceEdit(false);
-    if (!bill.editing) { p2Close(); if (ok && print) printInvoice(); }   // انتهى التعديل (حُفظ أو حُدّثت الفاتورة من السحابة): نعود لعرض الفاتورة
+    if (!bill.editing) { p2Close(); if (ok && print) p2PrintBy(mode); }   // انتهى التعديل (حُفظ أو حُدّثت الفاتورة من السحابة): نعود لعرض الفاتورة
 }
 // نافذة بيانات الفاتورة قبل الطباعة: تظهر إن كان أحد حقول (الشركة، الزبون، الطبيب) فارغاً. تُرجع false عند الإلغاء.
 async function p2AskInfo(needCu, force, isEdit) {
@@ -536,7 +537,7 @@ function p2Panel() {
         <div class="p2-sumbar" id="p2SumBar"><span class="p2-sb-l">الصافي <small id="p2FSum"></small></span><b><span id="p2NetBar2"></span> <i>د.ع</i></b></div>
         <div class="p2-act"><div class="px-val" id="p2Val" style="display:none" role="alert"></div>
             ${p2Pills(el.length > 0)}<div class="p2-netbar"><span>الصافي</span><b id="p2NetBar">${fmtNum(t.total)}</b><i>د.ع</i></div>
-            <div class="p2-btns">${bill.editing ? '<button type="button" class="pos-big alt" onclick="p2SaveEdit(false)">حفظ التعديل</button><button type="button" class="pos-big go" onclick="p2SaveEdit(true)">حفظ وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelInvoice()">إلغاء الفاتورة</button>' : '<button type="button" class="pos-big alt" onclick="p2Issue(false)">إصدار</button><button type="button" class="pos-big go" onclick="p2Issue(true)">إصدار وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelSale()">إلغاء</button>'}</div></div>`;
+            <div class="p2-btns">${bill.editing ? '<button type="button" class="pos-big alt" onclick="p2SaveEdit(false)">حفظ التعديل</button><button type="button" class="pos-big go" onclick="p2SaveEdit(true)">حفظ وطباعة</button>' + (billEditBase && invCanOwn(billEditBase, 'cancelOwn') ? '<button type="button" class="pos-big cx" onclick="p2CancelInvoice()">إلغاء الفاتورة</button>' : '') + '' : '<button type="button" class="pos-big alt" onclick="p2Issue(false)">إصدار</button><button type="button" class="pos-big go" onclick="p2Issue(true)">إصدار وطباعة</button><button type="button" class="pos-big cx" onclick="p2CancelSale()">إلغاء</button>'}</div></div>`;
 }
 function p2Render() {
     const ov = p2El('p2Ov'); if (!ov || !bill) return;

@@ -355,8 +355,8 @@ async function billClearImages() { if (!(await askSure('إزالة الصورت�
 
 // ---------- فتح الصفحات ----------
 function billTab(name) {
-    if (name === 'prev' && currentBillTab === 'new') { try { readInvoiceFields(); } catch (e) { /* تجاهل */ } }   // احفظ ما كُتب قبل الانتقال للمعاينة
-    if (typeof userRole !== 'undefined' && userRole !== 'owner' && !['new', 'prev', 'issued', 'sync'].includes(name)) name = 'new';
+    if (name === 'new') name = 'issued';   // محرر الفاتورة القديم لم يعد تبويباً: الإصدار والتعديل من شاشة البيع
+    if (typeof userRole !== 'undefined' && userRole !== 'owner' && !['prev', 'issued', 'sync'].includes(name)) name = 'issued';
     currentBillTab = name;
     document.querySelectorAll('#billTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.bill-pane').forEach(p => { p.classList.toggle('active', p.id === 'billPane-' + name); p.classList.remove('print-active'); });
@@ -412,10 +412,10 @@ function initBillSettings() {
     try { const on = !!scCfg().posCount; document.querySelectorAll('.im-pc').forEach(c => { c.checked = on; }); } catch (e) { /* تجاهل */ }
     ['addr', 'phone', 'reg', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = m[k] || ''; }));
 }
-function onShowBill() { billTab(currentBillTab || 'new'); }
+function onShowBill() { billTab(currentBillTab || 'issued'); }
 function newInvoice() {
     const hasData = bill && !bill.issued && (bill.items.length || bill.to || bill.customer || bill.doctor);
-    const go = () => { bill = emptyInvoice(); lsSet(BILL_LS.draft, JSON.stringify(bill)); billTab('new'); };
+    const go = () => { bill = emptyInvoice(); lsSet(BILL_LS.draft, JSON.stringify(bill)); initBillEditor(); };
     if (!hasData) return go();
     Swal.fire({ icon: 'question', title: 'فاتورة جديدة؟', text: 'سيتم مسح الفاتورة الحالية.', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'نعم، جديدة', cancelButtonText: 'إلغاء' })
         .then(r => { if (r.isConfirmed) go(); });
@@ -718,17 +718,23 @@ async function cancelInvoice(target) {
     if (!invCanOwn(b, 'cancelOwn')) { Swal.fire({ icon: 'info', title: 'لا يمكن إلغاء هذه الفاتورة', text: can('cancelOwn') ? 'هذه الفاتورة أصدرها مستخدم آخر. يلغيها صاحبها أو المدير.' : 'لا تملك صلاحية إلغاء الفواتير. راجع المدير.', confirmButtonColor: '#0f1c38' }); return; }
     const r = await Swal.fire({ icon: 'warning', title: 'إلغاء الفاتورة ' + escapeHtml(b.no) + '؟', text: b.deducted ? 'ستُرجَع الكميات المخصومة إلى المخزن.' : 'لم تُخصم كميات بهذه الفاتورة.', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'نعم، ألغِ', cancelButtonText: 'رجوع' });
     if (!r.isConfirmed) return;
+    const h = Prog.start('إلغاء الفاتورة', { text: 'التحقق من الفاتورة...' });
+    let ok = false;
+    try { ok = await cancelInvoiceRun(b); } catch (e) { h.fail('تعذر إلغاء الفاتورة', String(e && e.message || e)); return; }
+    if (ok) h.ok('أُلغيت الفاتورة'); else h.ok('تم');
+}
+async function cancelInvoiceRun(b) {   // تنفيذ الإلغاء بعد التأكيد؛ تُرجع true عند نجاح الإلغاء
     const fr = await invFresh(b);
     if (fr && fr.cancelled) {
         await invAdoptFresh(b, fr);
         if (b === bill) { lsSet(BILL_LS.draft, JSON.stringify(bill)); updateIssuedUI(); }
         if (currentBillTab !== 'new') billTab(currentBillTab);
         Swal.fire({ icon: 'info', title: 'الفاتورة ملغاة مسبقاً', text: 'أُلغيت من جهاز آخر وأُرجعت كمياتها إلى المخزن، فلم تُرجَع مرة ثانية.', confirmButtonColor: '#0f1c38' });
-        return;
+        return false;
     }
     if (fr) { b.deducted = fr.deducted; b.deductedLines = fr.deductedLines; }   // نعتمد أحدث خصم مسجّل
     if (b.deducted && (b.deductedLines || []).length) {
-        if (!writesAllowed()) return;
+        if (!writesAllowed()) return false;
         const touched = new Map();
         (b.deductedLines || []).forEach(l => {
             const p = products.find(x => x.id === l.pid); if (!p) return;
@@ -741,7 +747,7 @@ async function cancelInvoice(target) {
         });
         const _cop = { key: b.id + ':cancel', kind: 'cancel', inv: b.id, no: b.no };
         const ok = await saveProductsDelta([...touched.values()].map(e => ({ p: e.p, dq: (parseInt(e.p.qty) || 0) - e.from.qty, dl: (parseInt(e.p.loose) || 0) - e.from.loose })), _cop);
-        if (!ok) { touched.forEach(e => { e.p.qty = e.from.qty; e.p.loose = e.from.loose; delete e.p._badd; btBack(e.p, e.from.b); }); renderAll(); return; }
+        if (!ok) { touched.forEach(e => { e.p.qty = e.from.qty; e.p.loose = e.from.loose; delete e.p._badd; btBack(e.p, e.from.b); }); renderAll(); return false; }
         if (_cop.already) { touched.forEach(e => { delete e.p._badd; btBack(e.p, e.from.b); }); renderAll(); Swal.fire({ icon: 'info', title: 'أُرجعت كميات هذه الفاتورة مسبقاً', text: 'لن تتكرر الكميات في المخزن.', confirmButtonColor: '#0f1c38' }); }
         else touched.forEach(e => logAction('qty', e.p, [{ f: 'الكمية (إلغاء فاتورة ' + b.no + ')', from: stockTxt(e.p, e.from), to: stockTxt(e.p, { qty: parseInt(e.p.qty) || 0, loose: parseInt(e.p.loose) || 0 }) }]));
         renderAll();
@@ -750,7 +756,7 @@ async function cancelInvoice(target) {
     await saveInvoiceRecord(b);
     if (b === bill) { lsSet(BILL_LS.draft, JSON.stringify(bill)); updateIssuedUI(); }
     if (currentBillTab !== 'new') billTab(currentBillTab);
-    Swal.fire({ icon: 'success', title: 'أُلغيت الفاتورة', toast: true, position: 'bottom', showConfirmButton: false, timer: 2000 });
+    return true;
 }
 
 // حذف نهائي لفاتورة ملغاة فقط (لا يمكن التراجع عنه)؛ الكميات أُرجعت أصلاً عند الإلغاء
@@ -979,7 +985,7 @@ function billListEdit(id, mode) {   // من بطاقة الفاتورة: تعد�
     billReturn = { id, y: window.scrollY, q: ($b('billListSearch') || {}).value || '' };   // نقطة العودة: نفس الفاتورة ونفس مكان التمرير في الصادرة
     bill = JSON.parse(JSON.stringify(b));
     lsSet(BILL_LS.draft, JSON.stringify(bill));
-    billTab('new');
+    initBillEditor();   // يهيّئ المحرر المخفي الذي تقرأ منه شاشة البيع، دون تغيير التبويب الظاهر
     window.scrollTo(0, 0);
     if (mode === 'data') quickEditInvoice(); else { editIssuedInvoice(); if (!bill.editing) billReturnGo(); }
 }
@@ -995,13 +1001,14 @@ function billReturnGo() {   // يعيد إلى تبويب الصادرة على 
     fit(); setTimeout(fit, 120); setTimeout(fit, 400);
     return true;
 }
-function billOpenSaved(id) {
+async function billOpenSaved(id) {
     const b = billAll.find(x => x.id === id); if (!b) return;
+    if (!(await invStashDraft())) return;   // سلة بيع غير مصدرة: تُعلَّق قبل فتح الفاتورة بدل أن تُمسح
     bill = JSON.parse(JSON.stringify(b));
     lsSet(BILL_LS.draft, JSON.stringify(bill));
-    if (typeof PREV !== 'undefined') PREV.mode = 'th';
+    if (typeof PREV !== 'undefined') PREV.mode = 'th';   // الافتراضي: الإيصال الحراري
     currentBillTab = 'issued';   // لا تُقرأ حقول المحرر فوق الفاتورة المفتوحة
-    billTab('prev');   // فتح الفاتورة من الصادرة يدخل على تبويب المعاينة (العرض والطباعة)؛ التعديل من «فاتورة جديدة»
+    billTab('prev');   // فتح الفاتورة من الصادرة يدخل على تبويب المعاينة (العرض والطباعة)؛ التعديل من زر «تعديل» في البطاقة
     window.scrollTo(0, 0);
 }
 function renderDebt() {
