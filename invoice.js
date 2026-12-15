@@ -310,20 +310,20 @@ function billAddByBarcode(code) {
 // ---------- بيانات الصيدلية والصور ----------
 function defaultInvMeta() {
     const w = String(typeof PHARMACY_WHATSAPP !== 'undefined' ? PHARMACY_WHATSAPP : '').replace(/^964/, '0');
-    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', reg: '', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
+    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
 }
-function getInvMeta() { try { return { ...defaultInvMeta(), ...(JSON.parse(lsGet(BILL_LS.meta)) || {}) }; } catch (e) { return defaultInvMeta(); } }
+function getInvMeta() { try { const m = { ...defaultInvMeta(), ...(JSON.parse(lsGet(BILL_LS.meta)) || {}) }; if (!m.lic && m.reg) m.lic = m.reg; delete m.reg; return m; } catch (e) { return defaultInvMeta(); } }   // حقل واحد «رقم التسجيل» (يخزَّن باسم lic)
 const imField = k => document.querySelector('.im-f[data-k="' + k + '"]');
 function billSaveMeta(src) {
     if (src && src.dataset && src.dataset.k) document.querySelectorAll('.im-f[data-k="' + src.dataset.k + '"]').forEach(e => { if (e !== src) e.value = src.value; });   // مزامنة النسختين فوراً
     const v = k => (imField(k) || { value: '' }).value;
-    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), reg: v('reg'), ret: v('ret'), foot: v('foot') }));
+    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), ret: v('ret'), foot: v('foot') }));
     renderInvMeta();
 }
 function renderInvMeta() {
     const m = getInvMeta();
     document.getElementById('billPhLine1').innerText = m.addr || '';
-    document.getElementById('billPhLine2').innerHTML = [m.phone ? 'هاتف: <bdi dir="ltr">' + escapeHtml(m.phone) + '</bdi>' : '', m.reg ? 'رقم التسجيل: <bdi dir="ltr">' + escapeHtml(m.reg) + '</bdi>' : '', escapeHtml(m.lic || '')].filter(Boolean).join('  |  ');
+    document.getElementById('billPhLine2').innerHTML = [m.phone ? 'هاتف: <bdi dir="ltr">' + escapeHtml(m.phone) + '</bdi>' : '', m.lic ? 'رقم التسجيل: <bdi dir="ltr">' + escapeHtml(m.lic) + '</bdi>' : ''].filter(Boolean).join('  |  ');
     document.getElementById('billFootTxt').innerText = m.foot || '';
     document.getElementById('billRetTxt').innerText = m.ret ? 'سياسة الإرجاع: ' + m.ret : '';
 }
@@ -386,8 +386,7 @@ function initBillEditor() {
 const INV_SET_HTML = `<div class="bill-set-title im-main-title">⚙️ بيانات الصيدلية على الفاتورة <small>(تُحفظ على هذا الجهاز)</small></div>
 <label class="bill-field"><span>العنوان</span><input class="im-f" data-k="addr" oninput="billSaveMeta(this)" placeholder="مثال: البصرة - ..."></label>
 <label class="bill-field"><span>الهاتف</span><input class="im-f" data-k="phone" dir="ltr" oninput="billSaveMeta(this)"></label>
-<label class="bill-field"><span>رقم التسجيل</span><input class="im-f" data-k="reg" dir="ltr" oninput="billSaveMeta(this)" placeholder="يظهر بجانب الهاتف"></label>
-<label class="bill-field"><span>الصيدلاني / رقم الإجازة</span><input class="im-f" data-k="lic" oninput="billSaveMeta(this)" placeholder="اختياري"></label>
+<label class="bill-field"><span>رقم التسجيل</span><input class="im-f" data-k="lic" dir="ltr" oninput="billSaveMeta(this)" placeholder="يظهر أسفل الهاتف في الفاتورة"></label>
 <label class="bill-field"><span>سياسة الإرجاع</span><input class="im-f" data-k="ret" oninput="billSaveMeta(this)" placeholder="مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام"></label>
 <label class="bill-field"><span>سطر أسفل الفاتورة</span><input class="im-f" data-k="foot" oninput="billSaveMeta(this)" placeholder="مثال: شكراً لثقتكم"></label>
 <div class="bill-set-imgs">
@@ -410,7 +409,7 @@ function initBillSettings() {
     const m = getInvMeta();
     document.querySelectorAll('.im-bd').forEach(c => { c.checked = billDirectOn(); });
     try { const on = !!scCfg().posCount; document.querySelectorAll('.im-pc').forEach(c => { c.checked = on; }); } catch (e) { /* تجاهل */ }
-    ['addr', 'phone', 'reg', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = m[k] || ''; }));
+    ['addr', 'phone', 'lic', 'ret', 'foot'].forEach(k => document.querySelectorAll('.im-f[data-k="' + k + '"]').forEach(e => { e.value = m[k] || ''; }));
 }
 function onShowBill() { billTab(currentBillTab || 'issued'); }
 function newInvoice() {

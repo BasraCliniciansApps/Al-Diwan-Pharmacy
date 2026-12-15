@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     // الفاتورة الفارغة
     bill = emptyInvoice(); billTab('prev'); await wait(300); o.empty = !!document.querySelector('#billPrevBody .pvt-empty');
     // رقم التسجيل
-    initBillSettings(); await wait(300); imField('addr').value = 'البصرة'; imField('phone').value = '0780 526 1843'; imField('reg').value = 'REG-77'; billSaveMeta(imField('reg'));
+    initBillSettings(); await wait(300); imField('addr').value = 'البصرة'; imField('phone').value = '0780 526 1843'; imField('lic').value = 'REG-77'; billSaveMeta(imField('lic'));
     o.line2 = document.getElementById('billPhLine2').textContent;
     const inv = { id: 'T-1', no: 'INV-T-0001', date: '2026-12-14', to: 'شركة النور', customer: 'أحمد', issued: true, issuedAt: '2026-12-14', issuedTs: '2026-12-14T09:41:00', items: [{ pid: 1, name: 'Larius Syrup', qty: 2, price: 3500 }, { pid: 2, name: 'Brufen', qty: 1, price: 6250 }] };
     const h = rcHtml(576); o.rcReg = h.includes('REG-77'); o.rcOrder = (bill = JSON.parse(JSON.stringify(inv)), rcHtml(576)); o.toBeforeCust = o.rcOrder.indexOf('إلى شركة') > 0 && o.rcOrder.indexOf('إلى شركة') < o.rcOrder.indexOf('الزبون'); delete o.rcOrder;

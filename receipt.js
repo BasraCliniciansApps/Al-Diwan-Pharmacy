@@ -48,7 +48,7 @@ function rcHtml(width, logo) {
     const nItems = b.items.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
     const w = numberToArabicWords(t.total), bc = rcBarcode(b.no || '', W - 64);
     return `<div class="rc${W < 500 ? ' rc-n' : ''}" id="rcRoot" dir="rtl" style="width:${W}px">
-        <div class="rc-hd"><img src="${logo || 'icon.jpg'}" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${(m.phone || m.reg) ? `<div class="rc-sm rc-contact">${m.phone ? `<span>هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></span>` : ''}${m.reg ? `<span>رقم التسجيل: <bdi dir="ltr">${esc(m.reg)}</bdi></span>` : ''}</div>` : ''}${m.lic ? `<div class="rc-sm">${!m.reg && /^[\d\s\-\/]+$/.test(String(m.lic).trim()) ? 'رقم التسجيل: <bdi dir="ltr">' + esc(m.lic) + '</bdi>' : esc(m.lic)}</div>` : ''}</div>
+        <div class="rc-hd"><img src="${logo || 'icon.jpg'}" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${(m.phone || m.lic) ? `<div class="rc-sm rc-contact">${m.phone ? `<span>هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></span>` : ''}${m.lic ? `<span>رقم التسجيل: <bdi dir="ltr">${esc(m.lic)}</bdi></span>` : ''}</div>` : ''}</div>
         <div class="rc-ln"></div><div class="rc-ti">فاتورة بيع</div>${b.cancelled ? '<div class="rc-cx">ملغاة</div>' : ''}<div class="rc-ln"></div>
         ${info.map(x => row(x[0], x[1])).join('')}
         <div class="rc-ln"></div>
