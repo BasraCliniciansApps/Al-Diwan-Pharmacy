@@ -9,6 +9,7 @@
         <button type="button" data-tab="hub" onclick="puTab('hub')" id="puTabHub">السجلات</button>
         <button type="button" data-tab="debt" onclick="puTab('debt')">المستحقات</button>
         <button type="button" data-tab="sup" onclick="puTab('sup')">المذاخر</button>
+        <button type="button" data-tab="pull" onclick="puTab('pull')">مسحوبات المواد</button>
     </div></div>
 
     <div class="bill-scroll">
@@ -85,6 +86,22 @@
         </section>
 
         <!-- ===== سجل الطلبيات (شهري/سنوي) ===== -->
+        <!-- ===== مسحوبات المواد: تقرير للمندوب (قراءة فقط) ===== -->
+        <section class="pu-pane" id="puPane-pull">
+            <div class="bill-panel">
+                <div class="lg-filters no-print">
+                    <label class="pu-mfield"><span>الشركة</span><select id="pullBrand" onchange="pullBrandChange()"></select></label>
+                    <label class="pu-mfield"><span>السنة</span><select id="pullYear" onchange="pullSummary()"></select></label>
+                </div>
+                <div class="pl-box no-print">
+                    <span class="pl-lbl">المواد</span>
+                    <button type="button" class="pl-btn" id="pullItemsBtn" onclick="pullToggleList()"></button>
+                    <div class="pl-list" id="pullItems"></div>
+                </div>
+                <div class="pl-sum" id="pullSum"></div>
+                <div class="bill-actions no-print"><button type="button" class="bill-tb-btn" onclick="pullShow()">عرض التقرير</button></div>
+            </div>
+        </section>
         <section class="pu-pane" id="puPane-month">
             <div class="lg-filters no-print">
                 <label class="pu-mfield"><span>الفترة</span><select id="puPType" onchange="puInitMonth(true)"><option value="month">شهر</option><option value="year">سنة كاملة</option></select></label>

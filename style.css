@@ -6187,3 +6187,14 @@ html.pv-lock, html.pv-lock body { overflow: hidden; }
 .pvt-stick { position: sticky; top: var(--pvt-top, 0px); z-index: var(--ds-z-raised); display: flex; flex-direction: column; gap: var(--ds-sp-2); padding: var(--ds-sp-1) 0 var(--ds-sp-2); background: var(--ds-bg); }
 .no-exp .bill-exp { display: none; }
 body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء مسح باركود من داخل نافذة: تُخفى النافذة مؤقتاً فتظهر الكاميرا */
+
+.pl-box { display: flex; flex-direction: column; gap: var(--ds-sp-1); padding: var(--ds-sp-2) 2px 0; }
+.pl-lbl { font-size: var(--ds-fs-xs); font-weight: var(--ds-fw-bold); color: var(--ds-text-sub); }
+.pl-btn { min-height: var(--ds-field-h); padding: 0 var(--ds-sp-2); border: var(--ds-bw) solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-text); font-family: inherit; font-weight: var(--ds-fw-bold); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-btn:disabled { background: var(--ds-disabled-bg); color: var(--ds-disabled-text); }
+.pl-list { display: none; max-height: 40vh; overflow-y: auto; border: var(--ds-bw) solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); }
+.pl-ops { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ds-sp-1); padding: var(--ds-sp-1); border-bottom: var(--ds-bw) solid var(--ds-border-soft); }
+.pl-ops button { min-height: var(--ds-btn-h-sm); border: var(--ds-bw) solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); color: var(--ds-text); font-family: inherit; font-weight: var(--ds-fw-bold); font-size: var(--ds-fs-xs); }
+.pl-it { display: flex; align-items: center; gap: var(--ds-sp-2); min-height: var(--ds-tap); padding: 0 var(--ds-sp-2); border-bottom: var(--ds-bw) solid var(--ds-border-soft); font-size: var(--ds-fs-sm); }
+.pl-it span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-sum { padding: var(--ds-sp-2) 2px; font-size: var(--ds-fs-sm); color: var(--ds-text-sub); font-weight: var(--ds-fw-bold); }
