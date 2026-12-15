@@ -99,7 +99,12 @@ function ndExtras(p, i) {   // سطر ثانٍ قصير: قيد الطلب، ق�
         if (!ndList.sp) ndList.sp = ndSupPrices(); const sp = ndList.sp.get(p.id), cur = ndSupOf(p);
         if (sp) { const e = Object.entries(sp).sort((a, b) => a[1] - b[1]); if (e.length > 1 && e[0][0] !== cur && (!cur || !sp[cur] || e[0][1] < sp[cur] * 0.97)) t.push('الأرخص: ' + e[0][0]); }
     }
-    return t.length ? `<small class="nd-ex">${ndEsc(t.join(' • '))}</small>` : '';
+    let alt = '';
+    if (!p.custom && typeof spGroupMates === 'function') {   // البديل الذي حدّده الصيدلي يدوياً (سجل البدائل) ويكون متوفراً
+        const a = spGroupMates(p).filter(x => isInStock(x)).slice(0, 2);
+        if (a.length) alt = `<small class="nd-ex nd-alt">بديل متوفر: ${a.map(x => `<bdi dir="ltr">${dispNameHtml(x)}</bdi> (${ndEsc(stockLabel(x))})`).join(' • ')}</small>`;
+    }
+    return (t.length ? `<small class="nd-ex">${ndEsc(t.join(' • '))}</small>` : '') + alt;
 }
 function ndRowsHtml(list) {
     return list.map(({ p, i, qty, manual, out }) => {

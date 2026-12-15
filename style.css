@@ -6078,3 +6078,5 @@ html.is-desktop-app .cn-ptabs { padding-inline: 0; }
 .swal2-popup.swal2-toast.dw-toast.dw-t-long .swal2-title { white-space: normal; overflow: visible; }
 .swal2-popup.swal2-toast.dw-toast .swal2-html-container { margin: 0; padding: 0; font-size: var(--ds-fs-xs); color: var(--ds-text-soft, var(--ds-text)); }
 .swal2-container.dw-cont-toast > .swal2-popup.swal2-toast.dw-toast { justify-self: center; grid-column: 1 / -1 !important; }
+
+.nd-main small.nd-alt { color: var(--ds-navy); font-weight: 800; }
