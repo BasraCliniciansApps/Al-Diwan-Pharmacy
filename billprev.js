@@ -48,10 +48,10 @@ async function prevAsk() {
     window.__p2pm = '';
     const b = (k, ic, t, d) => `<button type="button" class="p2-pm" onclick="window.__p2pm='${k}';Swal.clickConfirm()"><span class="p2-pm-i">${prevIc(ic)}</span><span><b>${t}</b><small>${d}</small></span></button>`;
     const list = th
-        ? b('thermal', 'receipt-text', 'حرارية — بلوتوث', 'طباعة الإيصال على الطابعة الحرارية') + (isApp ? b('thermal-usb', 'receipt-text', 'حرارية — USB', 'طباعة الإيصال بكبل USB') : '') + b('pdf', 'file-text', 'ملف PDF', 'حفظ الإيصال كملف PDF')
-        : b('normal', 'printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة') + b('pdf', 'file-text', 'ملف PDF', 'حفظ الفاتورة كملف PDF');
+        ? b('thermal', 'receipt-text', 'حرارية — بلوتوث', 'طباعة الإيصال على الطابعة الحرارية') + (isApp ? b('thermal-usb', 'receipt-text', 'حرارية — USB', 'طباعة الإيصال بكبل USB') : '') + b('pdf', 'file-text', 'ملف PDF', 'حفظ في الجهاز وفتح نافذة المشاركة')
+        : b('normal', 'printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة') + b('pdf', 'file-text', 'ملف PDF', 'حفظ في الجهاز وفتح نافذة المشاركة');
     const r = await Swal.fire({ title: 'طريقة الطباعة', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'إلغاء', html: `<div class="p2-pms">${list}</div>` });
-    if (r.isConfirmed && window.__p2pm) { if (window.__p2pm === 'pdf') prevPdf('save'); else prevPrint(window.__p2pm); }
+    if (r.isConfirmed && window.__p2pm) { if (window.__p2pm === 'pdf') prevPdf('both'); else prevPrint(window.__p2pm); }
 }
 function prevPrint(mode) {
     if (mode === 'thermal' || mode === 'thermal-usb') { prevSetW(prevW()); try { readInvoiceFields(); } catch (e) { /* تجاهل */ } }
