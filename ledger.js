@@ -214,8 +214,9 @@ function openReport(o) {
 }
 function rvBrandHtml() {   // ترويسة الصيدلية (شعار + اسم + عنوان/هاتف) للتقارير التي تُرسل خارج التطبيق
     let m = {}; try { m = getInvMeta(); } catch (e) { /* تجاهل */ }
-    const sub = [m.addr, m.phone ? 'هاتف: ' + m.phone : '', m.lic ? 'رقم التسجيل: ' + m.lic : ''].filter(Boolean);
-    return '<div class="rv-brand"><img src="icon.jpg" alt=""><div><b>صيدلية الديوان</b>' + sub.map(x => '<small>' + escapeHtml(x) + '</small>').join('') + '</div></div>';
+    const num = v => '<bdi dir="ltr">' + escapeHtml(v) + '</bdi>';   // الأرقام تبقى بترتيبها الصحيح داخل النص العربي
+    const sub = [m.addr ? escapeHtml(m.addr) : '', m.phone ? 'هاتف: ' + num(m.phone) : '', m.lic ? 'رقم التسجيل: ' + num(m.lic) : ''].filter(Boolean);
+    return '<div class="rv-brand"><img src="icon.jpg" alt=""><div><b>صيدلية الديوان</b>' + sub.map(x => '<small>' + x + '</small>').join('') + '</div></div>';
 }
 function closeReport(silent) {
     const d = document.getElementById('reportViewer'); if (d) d.remove();
