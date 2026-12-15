@@ -5810,7 +5810,7 @@ async function startBarcodeCamera() {
         };
         const tick = async (t) => {
             if (!alive()) return;
-            if (t - last > 200 && !document.hidden && !bcDialogOpen() && video.videoWidth) {
+            if (t - last > 200 && !document.hidden && (!bcDialogOpen() || document.body.classList.contains('bc-over')) && video.videoWidth) {
                 last = t; tk++;
                 try {
                     const R = roi(), k = Math.min(1, det.max / R.sw), cwid = Math.round(R.sw * k), chei = Math.round(R.sh * k);
