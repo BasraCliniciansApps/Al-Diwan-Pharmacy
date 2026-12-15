@@ -386,7 +386,7 @@ function initBillEditor() {
 const INV_SET_HTML = `<div class="bill-set-title im-main-title">⚙️ بيانات الصيدلية على الفاتورة <small>(تُحفظ على هذا الجهاز)</small></div>
 <label class="bill-field"><span>العنوان</span><input class="im-f" data-k="addr" oninput="billSaveMeta(this)" placeholder="مثال: البصرة - ..."></label>
 <label class="bill-field"><span>الهاتف</span><input class="im-f" data-k="phone" dir="ltr" oninput="billSaveMeta(this)"></label>
-<label class="bill-field"><span>رقم التسجيل</span><input class="im-f" data-k="lic" dir="ltr" oninput="billSaveMeta(this)" placeholder="يظهر أسفل الهاتف في الفاتورة"></label>
+<label class="bill-field"><span>رقم تسجيل الصيدلاني أو رقم الإجازة</span><input class="im-f" data-k="lic" dir="ltr" oninput="billSaveMeta(this)" placeholder="يظهر أسفل الهاتف في الفاتورة"></label>
 <label class="bill-field"><span>سياسة الإرجاع</span><input class="im-f" data-k="ret" oninput="billSaveMeta(this)" placeholder="مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام"></label>
 <label class="bill-field"><span>سطر أسفل الفاتورة</span><input class="im-f" data-k="foot" oninput="billSaveMeta(this)" placeholder="مثال: شكراً لثقتكم"></label>
 <div class="bill-set-imgs">
