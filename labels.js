@@ -197,13 +197,13 @@ function lblAskHow() {   // طريقة الاتصال: بلوتوث أو USB
     return Swal.fire({ title: 'طريقة الطباعة', text: 'اختر طريقة الاتصال بالطابعة الحرارية.', showDenyButton: true, showCancelButton: true, confirmButtonText: 'بلوتوث', denyButtonText: 'USB', cancelButtonText: 'إلغاء' })
         .then(r => r.isConfirmed ? 'bt' : r.isDenied ? 'usb' : '');
 }
-async function lblPrintThermal(c, items) {
+async function lblPrintThermal(c, items, how) {
     if (!(window.NAT && NAT.is && typeof NAT.printPngs === 'function')) { Swal.fire({ icon: 'info', title: 'الطباعة الحرارية للملصقات تعمل داخل تطبيق الأندرويد فقط', confirmButtonText: 'حسناً' }); return; }
     try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
     const list = []; items.forEach(it => { for (let k = 0; k < Math.max(1, parseInt(c.copies) || 1); k++) list.push(it); });
     const d = lblThDims(c), cvs = lblThCanvases(c, list, true);
     if (typeof pvOn === 'function' && pvOn() && !(await pvThermalCanvases(cvs, 'labels'))) return;   // معاينة اختيارية
-    const how = await lblAskHow(); if (!how) return;
+    how = how || await lblAskHow(); if (!how) return;
     if (!(await NAT.ensurePrinter(how))) return;
     const h = Prog.start('طباعة الملصقات', { text: 'تجهيز الملصقات...' });
     try {
@@ -227,10 +227,36 @@ function lblCan() { return typeof can === 'function' ? can('stockEdit') : true; 
 function lblOpen(arg, opt) {   // arg: مصفوفة مواد/عناصر، أو بلا وسيط لاختيار المصدر من داخل النافذة
     opt = opt || {};
     const picker = !arg;
-    lblSt = { cfg: lblCfg(), items: picker ? [] : (arg[0] && arg[0].id !== undefined && arg[0].bc === undefined ? lblItemsOf(arg) : arg), picker, src: 'nobc', picked: [] };
+    lblSt = { cfg: lblCfg(), items: picker ? [] : (arg[0] && arg[0].id !== undefined && arg[0].bc === undefined ? lblItemsOf(arg) : arg), picker, src: 'nobc', picked: [], opt };
     if (picker) lblPickRecalc();
+    lblShow();
+}
+function lblShow() {   // يعرض النافذة بالحالة الحالية (تُستعمل أيضاً لإعادة فتحها بعد نوافذ الطباعة بحالتها نفسها)
+    const opt = lblSt.opt || {};
     Swal.fire({ title: (typeof pgIc === 'function' ? pgIc('lbl') : '') + 'ملصقات الباركود', html: lblTabsHtml(opt.tab) + '<div id="lbPane1"' + (opt.tab === 2 ? ' hidden' : '') + '>' + lblDlgHtml() + '</div><div id="lbPane2"' + (opt.tab === 2 ? '' : ' hidden') + '></div>', width: 560, showCancelButton: true, confirmButtonText: '🖨️ طباعة', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38', customClass: { popup: 'lbl-pop' },
-        didOpen: () => { lblWire(); lblTabWire(opt.tab === 2 ? 2 : 1); }, preConfirm: () => { lblRead(); const ok = lblSt.items.filter(i => i.bc); if (!ok.length) { Swal.showValidationMessage('لا توجد مواد بباركود للطباعة'); return false; } lblCfgSave(lblSt.cfg); if (lblSt.cfg.target === 'th') lblPrintThermal(lblSt.cfg, ok); else lblPrint(lblSt.cfg, ok); return false; } });
+        didOpen: () => { lblWire(); lblTabWire(opt.tab === 2 ? 2 : 1); }, preConfirm: () => { lblRead(); const ok = lblSt.items.filter(i => i.bc); if (!ok.length) { Swal.showValidationMessage('لا توجد مواد بباركود للطباعة'); return false; } lblCfgSave(lblSt.cfg); lblGo(lblSt.cfg, ok); return false; } });
+}
+// زر «طباعة»: يسأل عن الطريقة (PDF / عادية / حرارية بلوتوث أو USB) كما في الفواتير، ثم تعود النافذة بحالتها
+async function lblGo(c, items) {
+    try {
+        const m = typeof p2AskMode === 'function' ? await p2AskMode() : (c.target === 'th' ? 'thermal' : 'normal');
+        if (!m) return;
+        if (m === 'pdf') await lblPdf(c, items);
+        else if (m === 'normal') await lblPrint(Object.assign({}, c, { target: 'a4' }), items);
+        else await lblPrintThermal(Object.assign({}, c, { target: 'th' }), items, m === 'thermal-usb' ? 'usb' : 'bt');
+    } finally { setTimeout(() => { if (!Swal.isVisible() && lblSt) lblShow(); }, 200); }
+}
+// حفظ الملصقات كملف PDF مباشرة (بالتخطيط المختار في النافذة: صفحات A4 أو رول حراري)
+async function lblPdf(c, items) {
+    let images;
+    if (c.target === 'th') {
+        try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
+        const list = []; items.forEach(it => { for (let k = 0; k < Math.max(1, parseInt(c.copies) || 1); k++) list.push(it); });
+        images = lblThCanvases(c, list, false).map(cv => ({ src: cv.toDataURL('image/png'), wmm: cv.width / 8, hmm: cv.height / 8 }));
+    } else {
+        const r = lblPagesHtml(c, items, false); images = await pvLabelImages(r.html, lblCss());
+    }
+    if (images && images.length) await pvSavePdf({ images, pdfName: 'labels' });
 }
 function lblPickRecalc() {
     const act = products.filter(p => !p.arch);

@@ -101,17 +101,22 @@ async function pvThermalOf(png, width) {
 // معاينة إيصال حراري (صورة PNG مصوَّرة) أو ملصقات حرارية (لوحات canvas)
 async function pvThermalReceipt(png, width, name) { return pvShow({ title: 'معاينة الإيصال', images: [await pvThermalOf(png, width)], pdfName: name || 'receipt' }); }
 function pvThermalCanvases(cvs, name) { return pvShow({ title: 'معاينة الملصقات', images: cvs.map(c => ({ src: c.toDataURL('image/png'), wmm: c.width / 8, hmm: c.height / 8 })), pdfName: name || 'labels' }); }
-// معاينة صفحات ملصقات A4: html الصفحات + css؛ تُصوَّر كل صفحة بقياس 210×297 ملم
-async function pvLabelPages(html, css, name) {
-    const h = Prog.start('تجهيز المعاينة', { text: 'تصوير صفحات الملصقات...' });
+// صفحات ملصقات A4 كصور (210×297 ملم): html الصفحات + css؛ ترجع المصفوفة أو null عند الفشل
+async function pvLabelImages(html, css) {
+    const h = Prog.start('تجهيز صفحات الملصقات', { text: 'تصوير صفحات الملصقات...' });
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-12000px;top:0;direction:ltr';
     host.innerHTML = '<style>' + css + '</style>' + html; document.body.appendChild(host);
     try {
         await pvLoad('vendor/html-to-image.js'); try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
         const pgs = [...host.querySelectorAll('.lpg')], images = [];
         for (let i = 0; i < pgs.length; i++) { h.set(10 + Math.round(80 * i / pgs.length), 'صفحة ' + (i + 1) + ' من ' + pgs.length + '...'); images.push({ src: await htmlToImage.toPng(pgs[i], { pixelRatio: 2, backgroundColor: 'white', cacheBust: true }), wmm: 210, hmm: 297 }); }
-        h.ok('المعاينة جاهزة');
-        return pvShow({ title: 'معاينة الملصقات', images, pdfName: name || 'labels' });
-    } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); return false; }
+        h.ok('الصفحات جاهزة');
+        return images;
+    } catch (e) { h.fail('تعذر تجهيز الصفحات', String(e && e.message || e)); return null; }
     finally { host.remove(); }
+}
+// معاينة صفحات ملصقات A4
+async function pvLabelPages(html, css, name) {
+    const images = await pvLabelImages(html, css); if (!images) return false;
+    return pvShow({ title: 'معاينة الملصقات', images, pdfName: name || 'labels' });
 }
