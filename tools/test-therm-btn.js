@@ -29,6 +29,6 @@ const { chromium } = require('playwright');
   ok('settings toggle row works', r.setRow && r.swOff && r.swOn);
   ok('empty bill keeps usual warning', r.emptyWarn);
   ok('preview opens without print button, with PDF and 58/80 toggle', r.open && r.noPrintBtn && r.hasPdf && r.seg === 2);
-  ok('58 mm = 384 dots, 80 mm = 576 dots', r.imgW === 384 && r.imgW80 === 576);
+  ok('paper image: 57.5 mm (460 dots) / 79.5 mm (636 dots)', r.imgW === 460 && r.imgW80 === 636);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();

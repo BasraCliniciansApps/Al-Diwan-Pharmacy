@@ -65,7 +65,7 @@ async function pvSavePdf(o) {
         const { PDFDocument } = PDFLib, doc = await PDFDocument.create(), MM = 72 / 25.4;
         for (let i = 0; i < o.images.length; i++) {
             h.set(15 + Math.round(70 * i / o.images.length), 'صفحة ' + (i + 1) + ' من ' + o.images.length + '...');
-            const im = o.images[i], img = await doc.embedPng(pvBytes(im.src));
+            const im = o.images[i], img = await doc.embedPng(pvBytes(im.pdf || im.src));
             if (im.flow) {   // ورقة A4 تُقسَّم عند الحاجة (نفس أسلوب مشاركة الفاتورة)
                 const W = 595.28, H = 841.89, M = 24, usable = H - 2 * M; let iw = W - 2 * M, ih = img.height * iw / img.width;
                 if (ih > usable && ih <= usable * 1.3) { iw = iw * usable / ih; ih = usable; }
@@ -114,14 +114,17 @@ async function pvInvoice(onPrint) {
     const go = await pvShow({ title: 'معاينة الفاتورة', images: [{ src: png, flow: true }], pdfName: (typeof bill !== 'undefined' && bill && bill.no ? bill.no : 'invoice') });
     if (go) onPrint();
 }
-// صورة الإيصال كما تراها الطابعة الحرارية: أبيض وأسود بعرض الورق
+// صورة الإيصال كما تراها الطابعة الحرارية: أبيض وأسود بعرض منطقة الطباعة (384 نقطة = 48 ملم على ورق 58، أو 576 = 72 ملم على ورق 80)
+// الصورة المعروضة تُظهر الورقة كاملة (57.5 أو 79.5 ملم) مع هامشي الطباعة الجانبيين اللذين لا تطبع عليهما الطابعة؛ ونسخة PDF بلا شريطي الهامش
 async function pvThermalOf(png, width) {
-    const img = await pvImgOf(png), W = width, H = Math.max(1, Math.round(img.height * W / img.width)), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, W, H); x.drawImage(img, 0, 0, W, H);
-    const d = x.getImageData(0, 0, W, H), p = d.data;
-    for (let i = 0; i < p.length; i += 4) { const v = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114 < 170 ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; }
-    x.putImageData(d, 0, 0);
-    return { src: cv.toDataURL('image/png'), wmm: W / 8, hmm: H / 8 };
+    const img = await pvImgOf(png), W = width, H = Math.max(1, Math.round(img.height * W / img.width)), P = W === 576 ? 636 : 460, m = (P - W) / 2;
+    const mk = band => { const cv = document.createElement('canvas'); cv.width = P; cv.height = H; const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, P, H);
+        if (band) { x.fillStyle = 'rgb(232,234,238)'; x.fillRect(0, 0, m, H); x.fillRect(P - m, 0, m, H); }
+        x.drawImage(img, m, 0, W, H);
+        const d = x.getImageData(m, 0, W, H), p = d.data;
+        for (let i = 0; i < p.length; i += 4) { const v = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114 < 170 ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; }
+        x.putImageData(d, m, 0); return cv.toDataURL('image/png'); };
+    return { src: mk(true), pdf: mk(false), wmm: P / 8, hmm: H / 8, cap: 'الورق ' + (W === 576 ? '80' : '58') + ' ملم · منطقة الطباعة ' + (W / 8) + ' ملم (الهامشان الرماديان لا يُطبع عليهما)' };
 }
 // معاينة إيصال حراري (صورة PNG مصوَّرة) أو ملصقات حرارية (لوحات canvas)
 // مع مفتاح عرض الورق (58 / 80 ملم) لمعرفة شكل الطباعة بكل قياس؛ ترجع 0 عند الرجوع، أو عرض الورق المختار بالنقاط (384 أو 576) عند الطباعة

@@ -46,6 +46,6 @@ const { chromium } = require('playwright');
   ok('preview off = direct print, no overlay', r.directWhenOff);
   ok('invoice preview + print callback', r.invOv && r.invPrinted === 1);
   ok('thermal canvases preview fixed-size, back returns false', r.thFix && r.thBack);
-  ok('receipt preview: 58/80 toggle redraws and print returns chosen width', r.segBtns === 2 && r.w58 === 384 && r.w80 === 576 && r.chosen === 384 && r.backIsZero);
+  ok('receipt preview: 58/80 toggle redraws and print returns chosen width', r.segBtns === 2 && r.w58 === 460 && r.w80 === 636 && r.chosen === 384 && r.backIsZero);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();
