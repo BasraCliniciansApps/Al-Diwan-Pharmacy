@@ -34,11 +34,11 @@ function prevDraw() {
     const pages = PREV.images.map(im => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="معاينة الفاتورة" src="${im.src}">${im.cap ? `<figcaption>${esc(im.cap)}</figcaption>` : ''}</figure>`).join('');
     const btn = (cls, ic, t, fn) => `<button type="button" class="pv-b ${cls}" onclick="${fn}">${prevIc(ic)}<span>${esc(t)}</span></button>`;
     const acts = (cx ? btn('', 'file-text', 'حفظ PDF', "prevPdf('save')") : btn('go', 'printer', 'طباعة', 'prevAsk()')) + btn('', 'message-circle', 'مشاركة واتساب', "prevPdf('share')");
-    host.innerHTML = `<div class="pvt-no"><b dir="ltr">${esc(bill.no || '')}</b>${bill.issued ? '<em class="tg ok">صادرة</em>' : '<em class="tg warn">مسودة</em>'}${cx ? '<em class="tg bad">ملغاة</em>' : ''}</div>
-        ${seg('data-m', [{ k: 'th', t: 'طابعة حرارية' }, { k: 'a4', t: 'طابعة عادية A4' }], PREV.mode)}
-        ${th ? seg('data-w', [{ k: 576, t: 'ورق 80 ملم' }, { k: 384, t: 'ورق 58 ملم' }], w) : ''}
+    host.innerHTML = `<div class="pvt-stick">${seg('data-m', [{ k: 'th', t: 'طابعة حرارية' }, { k: 'a4', t: 'طابعة عادية A4' }], PREV.mode)}
+        ${th ? seg('data-w', [{ k: 576, t: 'ورق 80 ملم' }, { k: 384, t: 'ورق 58 ملم' }], w) : ''}</div>
         <div class="pvt-pages">${pages}</div>
         <div class="pvt-acts">${acts}</div>`;
+    try { const tb = document.querySelector('.bill-tabs'); if (tb) host.style.setProperty('--pvt-top', Math.round((parseFloat(getComputedStyle(tb).top) || 0) + tb.offsetHeight) + 'px'); } catch (e) { /* تجاهل */ }   // يثبت تحت الشريط العلوي والتبويبات
     host.querySelectorAll('[data-m]').forEach(b => b.onclick = () => prevMode(b.dataset.m));
     host.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { prevSetW(+b.dataset.w); prevRender(); });
 }
