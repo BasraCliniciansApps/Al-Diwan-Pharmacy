@@ -2310,8 +2310,8 @@ function onPriceModeChange(initial) {
     if (mkw) mkw.style.display = per ? '' : 'none';
     pr.readOnly = syn || per;
     if (hint) { hint.innerHTML = syn ? syndHintHtml(cost && cost.value) : per ? markupHintHtml(cost && cost.value, mk && mk.value)   : pm.value === 'free' ? 'اكتب سعر البيع.' : 'اكتب السعر المطبوع على ملصق الوزارة.'; hint.style.display = ''; }
-    if (syn && cost && Number(cost.value) > 0) { pr.value = syndPrice(cost.value); if (typeof retailAutoPrice === 'function') retailAutoPrice(); }
-    if (per && cost && Number(cost.value) > 0 && mk && mk.value !== '' && Number(mk.value) >= 0) { pr.value = markupCalc(cost.value, mk.value); if (typeof retailAutoPrice === 'function') retailAutoPrice(); }
+    if (syn && cost && Number(cost.value) > 0) { pr.value = syndPrice(cost.value); if (typeof retailAutoPrice === 'function') retailAutoPrice(true); }
+    if (per && cost && Number(cost.value) > 0 && mk && mk.value !== '' && Number(mk.value) >= 0) { pr.value = markupCalc(cost.value, mk.value); if (typeof retailAutoPrice === 'function') retailAutoPrice(true); }
 }
 let formSnapshot = '';
 function formSerialize() {
@@ -3349,7 +3349,7 @@ async function saveProductsDelta(entries, op) {
     // وقت آخر تعديل (حقل مخفي mt لا يُعرض): كل تعديل بيانات ما عدا البيع وإلغاؤه وتعديله، ولا العمليات الجماعية (أكثر من 25 مادة)
     try { if (!window.__waImporting && (userRole === 'owner' || can('stockEdit')) && entries.length <= 25 && !(op0 && ['sale', 'edit', 'cancel'].includes(op0.kind))) { const _t = Date.now(); entries.forEach(e => { if (e && e.p) e.p.mt = _t; }); } } catch (e) { /* تجاهل */ }
     entries.forEach(e => { if (!e.pubOnly) btPrepare(e); });   // تعديل الحقول العامة وحدها لا يمسّ الدفعات
-    try { entries.forEach(e => partNorm(e.p)); } catch (e) { /* تجاهل */ }
+    try { entries.forEach(e => { partNorm(e.p); subManualNorm(e.p); }); } catch (e) { /* تجاهل */ }
     saveLocal();
     if (window.__waImporting && typeof recvOnly === 'function' && recvOnly()) {
         // الحاسبة (وضع الاستقبال فقط) لا تكتب في السحابة: عند استيراد ملف واتساب تُطبَّق الحركة محلياً فقط،
@@ -6260,11 +6260,30 @@ function manageSubTypes() { openCategoryManager(); setTimeout(() => { if (typeof
 // سعر الجزء التلقائي = سعر العبوة ÷ عدد الأجزاء مقرّباً للأعلى لأقرب 250 دينار
 const SUB_ROUND = 250;
 function subPriceCalc(price, cnt) { price = parseFloat(price) || 0; cnt = parseInt(cnt) || 0; return cnt > 1 && price > 0 ? Math.ceil(price / cnt / SUB_ROUND) * SUB_ROUND : 0; }
-function retailAutoPrice() {
+// علامة «السعر اليدوي للجزء» تحمل سعر العبوة وقت كتابته (رقماً): إن تغيّر سعر العبوة بعدها يعود سعر الجزء للحساب التلقائي.
+// true = علامة قديمة بلا سعر مرجعي (تبقى يدوية). يعيد undefined إن لم تُسجَّل علامة (مواد قديمة: يُحكم بالمقارنة).
+function subManualState(p) {
+    if (!p) return false;
+    const m = p.subManual;
+    if (m === true) return true;
+    if (typeof m === 'number' && m > 0) return m === (parseFloat(p.price) || 0);
+    return m === undefined || m === null ? undefined : false;
+}
+function subManualNorm(p) {   // عند الحفظ: تغيّر سعر العبوة ← سعر الجزء يُحسب من جديد
+    if (!p || typeof p.subManual !== 'number' || !(p.subManual > 0)) return false;
+    if (p.subManual === (parseFloat(p.price) || 0)) return false;
+    p.subManual = false;
+    if (hasRetail(p)) p.subPrice = subPriceCalc(p.price, subCountOf(p));
+    return true;
+}
+function retailAutoPrice(fromPrice) {
     try { partAutoSize(); } catch (e) { /* تجاهل */ }
     const sp = document.getElementById('fSubPrice'), cnt = parseInt(document.getElementById('fSubCount').value) || 0;
-    if (!sp || sp.dataset.manual === '1') return;
+    if (!sp) return;
     const price = parseFloat(document.getElementById('fPrice').value) || 0;
+    if (fromPrice === true && sp.dataset.manual === '1' && price !== (parseFloat(sp.dataset.bp) || 0)) sp.dataset.manual = '';   // تغيّر سعر العبوة: يرجع الحساب التلقائي
+    sp.dataset.bp = String(price);
+    if (sp.dataset.manual === '1') return;
     sp.value = cnt > 1 && price > 0 ? subPriceCalc(price, cnt) : '';
 }
 function fillRetailForm(p) {
@@ -6275,12 +6294,14 @@ function fillRetailForm(p) {
     { const sv = document.getElementById('fSellPri'); if (sv) sv.value = (p && p.sellPri) || 'pack'; }
     const sp = document.getElementById('fSubPrice');
     const auto = p && hasRetail(p) && (Math.round((parseFloat(p.price) || 0) / subCountOf(p)) === (parseFloat(p.subPrice) || 0) || subPriceCalc(p.price, subCountOf(p)) === (parseFloat(p.subPrice) || 0));
-    const man = !!(p && parseFloat(p.subPrice) > 0 && (p.subManual !== undefined ? p.subManual : !auto));   // العلامة المحفوظة تحسم (يدوي ولو ساوى الحساب القديم)
+    const ms = subManualState(p), man = !!(p && parseFloat(p.subPrice) > 0 && (ms !== undefined ? ms : !auto));
+    sp.dataset.bp = String(p ? (parseFloat(p.price) || 0) : 0);   // العلامة المحفوظة تحسم (يدوي ولو ساوى الحساب القديم)
     sp.dataset.manual = man ? '1' : '';
     sp.value = p && parseFloat(p.subPrice) ? p.subPrice : '';
     document.getElementById('fLoose').value = p && p.loose ? p.loose : 0;
     try { partAutoSize(); } catch (e) { /* تجاهل */ }
     if (p && hasRetail(p) && !sp.value) retailAutoPrice();
+    else if (p && hasRetail(p) && typeof p.subManual === 'number' && !man) sp.value = subPriceCalc(p.price, subCountOf(p)) || sp.value;   // تغيّر سعر العبوة بعد كتابة اليدوي
     else if (auto && !man) sp.value = subPriceCalc(p.price, subCountOf(p)) || sp.value;   // قيمة تلقائية قديمة ← تُحدَّث للتقريب الجديد
 }
 function readRetailForm() {
@@ -6293,7 +6314,7 @@ function readRetailForm() {
         subType: document.getElementById('fSubType').value || '',
         sellPri: (document.getElementById('fSellPri') || {}).value || 'pack',
         subPrice: sp > 0 ? sp : subPriceCalc(price, cnt),
-        subManual: sp > 0 && (document.getElementById('fSubPrice').dataset.manual === '1' || sp !== subPriceCalc(price, cnt)),
+        subManual: (sp > 0 && (document.getElementById('fSubPrice').dataset.manual === '1' || sp !== subPriceCalc(price, cnt))) ? (price > 0 ? price : true) : false,
         loose: Math.min(Math.max(parseInt(document.getElementById('fLoose').value) || 0, 0), cnt - 1)
     };
 }

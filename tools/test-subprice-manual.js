@@ -12,8 +12,15 @@ const { chromium } = require('playwright');
     const rd = readRetailForm(); out.read = [rd.subPrice, rd.subManual];
     // إعادة فتح بعد الحفظ
     fillRetailForm(Object.assign({}, base, { subPrice: rd.subPrice, subManual: rd.subManual })); out.reopen = $('fSubPrice').value;
-    // تغيير سعر العلبة لا يمسح اليدوي
-    $('fPrice').value = '15000'; retailAutoPrice(); out.afterPrice = $('fSubPrice').value;
+    // تغيير سعر العلبة بعد كتابة اليدوي ← يرجع تلقائياً (15000/100=150 → 250)
+    $('fPrice').value = '15000'; retailAutoPrice(true); out.afterPrice = $('fSubPrice').value;
+    // ثم يمكن كتابة يدوي جديد يبقى حتى مع retailAutoPrice() بلا تغيير سعر
+    $('fSubPrice').value = '200'; $('fSubPrice').dispatchEvent(new Event('input')); $('fSubPrice').oninput && $('fSubPrice').oninput(); retailAutoPrice(true); out.manual2 = $('fSubPrice').value;
+    // مادة محفوظة بعلامة قديمة (سعر مرجعي مختلف عن الحالي) تُعرض تلقائية
+    fillRetailForm(Object.assign({}, base, { price: 14000, subPrice: 125, subManual: 12500 })); out.stale = [$('fSubPrice').dataset.manual, $('fSubPrice').value];
+    // التطبيع عند الحفظ
+    const q = { price: 14000, subCount: 100, subPrice: 125, subManual: 12500 }; subManualNorm(q); out.norm = [q.subPrice, q.subManual];
+    const q2 = { price: 12500, subCount: 100, subPrice: 125, subManual: 12500 }; subManualNorm(q2); out.norm2 = [q2.subPrice, q2.subManual];
     // مسح الحقل يعيده تلقائياً
     $('fPrice').value = '12500'; fillRetailForm(Object.assign({}, base, { subPrice: '', subManual: false })); out.cleared = $('fSubPrice').value;
     const rd2 = readRetailForm(); out.read2 = [rd2.subPrice, rd2.subManual];
@@ -21,6 +28,6 @@ const { chromium } = require('playwright');
     fillRetailForm(Object.assign({}, base, { subPrice: 250, subManual: false })); out.autoSaved = [$('fSubPrice').value, $('fSubPrice').dataset.manual];
     return out;
   });
-  const exp = { auto: '250', read: [125, true], reopen: '125', afterPrice: '125', cleared: '250', read2: [250, false], autoSaved: ['250', ''] };
+  const exp = { auto: '250', read: [125, 12500], reopen: '125', afterPrice: '250', manual2: '200', stale: ['', '250'], norm: [250, false], norm2: [125, 12500], cleared: '250', read2: [250, false], autoSaved: ['250', ''] };
   for (const k in exp) { const ok = JSON.stringify(r[k]) === JSON.stringify(exp[k]); if (!ok) fail++; console.log((ok ? 'ok ' : 'FAIL ') + k + ' = ' + JSON.stringify(r[k])); }
   console.log('fail=' + fail); await b.close(); process.exit(fail ? 1 : 0); })();

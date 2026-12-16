@@ -343,7 +343,7 @@ function puRenderItems() {
 // ---- التجزئة داخل بطاقة الوارد (قابلة للطي) ----
 function puSubManual(p) {   // سعر الجزء المحفوظ يدوي؟ (العلامة إن وُجدت، وإلا مقارنة بالمحسوب من سعر البيع المخزون)
     if (!p || !hasRetail(p) || !(parseFloat(p.subPrice) > 0)) return false;
-    if (p.subManual !== undefined) return !!p.subManual;
+    { const ms = subManualState(p); if (ms !== undefined) return ms; }
     const sp = parseFloat(p.subPrice) || 0, c = subCountOf(p);
     return !(Math.round((parseFloat(p.price) || 0) / c) === sp || subPriceCalc(p.price, c) === sp);
 }
@@ -604,7 +604,7 @@ async function puSave0() {
         if (ecost > 0) p.costPrice = ecost;
         if (it.rsc != null || it.rst != null || it.rsp != null) {   // تعديل التجزئة من بطاقة الوارد
             const rc = Math.round(puNum(puRC(it)));
-            if (rc > 1) { p.subCount = rc; p.subType = puRT(it); const man = puNum(puRP(it)); p.subManual = man > 0; p.subPrice = man > 0 ? man : subPriceCalc(p.price, rc); }
+            if (rc > 1) { p.subCount = rc; p.subType = puRT(it); const man = puNum(puRP(it)); p.subManual = man > 0 ? (parseFloat(p.price) > 0 ? parseFloat(p.price) : true) : false; p.subPrice = man > 0 ? man : subPriceCalc(p.price, rc); }
             else { p.subCount = ''; p.subPrice = ''; p.subManual = false; p.loose = 0; }
         } else if (hasRetail(p) && !wasMan && subCountOf(p) > 1) p.subPrice = subPriceCalc(p.price, subCountOf(p));   // التجزئة تتبع سعر البيع الجديد
         line.bonusSale = isBc ? 0 : bn * (Number(p.price) || 0);
