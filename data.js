@@ -6275,16 +6275,17 @@ function fillRetailForm(p) {
     { const sv = document.getElementById('fSellPri'); if (sv) sv.value = (p && p.sellPri) || 'pack'; }
     const sp = document.getElementById('fSubPrice');
     const auto = p && hasRetail(p) && (Math.round((parseFloat(p.price) || 0) / subCountOf(p)) === (parseFloat(p.subPrice) || 0) || subPriceCalc(p.price, subCountOf(p)) === (parseFloat(p.subPrice) || 0));
-    sp.dataset.manual = (p && p.subPrice && !auto) ? '1' : '';
+    const man = !!(p && parseFloat(p.subPrice) > 0 && (p.subManual !== undefined ? p.subManual : !auto));   // العلامة المحفوظة تحسم (يدوي ولو ساوى الحساب القديم)
+    sp.dataset.manual = man ? '1' : '';
     sp.value = p && parseFloat(p.subPrice) ? p.subPrice : '';
     document.getElementById('fLoose').value = p && p.loose ? p.loose : 0;
     try { partAutoSize(); } catch (e) { /* تجاهل */ }
     if (p && hasRetail(p) && !sp.value) retailAutoPrice();
-    else if (auto && sp.dataset.manual !== '1') sp.value = subPriceCalc(p.price, subCountOf(p)) || sp.value;   // قيمة تلقائية قديمة ← تُحدَّث للتقريب الجديد
+    else if (auto && !man) sp.value = subPriceCalc(p.price, subCountOf(p)) || sp.value;   // قيمة تلقائية قديمة ← تُحدَّث للتقريب الجديد
 }
 function readRetailForm() {
     const cnt = parseInt(document.getElementById('fSubCount').value) || 0;
-    if (cnt < 2) return { subCount: 0, subType: '', subPrice: 0, loose: 0, sellPri: '' };
+    if (cnt < 2) return { subCount: 0, subType: '', subPrice: 0, subManual: false, loose: 0, sellPri: '' };
     const price = parseFloat(document.getElementById('fPrice').value) || 0;
     const sp = parseFloat(document.getElementById('fSubPrice').value);
     return {
@@ -6292,6 +6293,7 @@ function readRetailForm() {
         subType: document.getElementById('fSubType').value || '',
         sellPri: (document.getElementById('fSellPri') || {}).value || 'pack',
         subPrice: sp > 0 ? sp : subPriceCalc(price, cnt),
+        subManual: sp > 0 && (document.getElementById('fSubPrice').dataset.manual === '1' || sp !== subPriceCalc(price, cnt)),
         loose: Math.min(Math.max(parseInt(document.getElementById('fLoose').value) || 0, 0), cnt - 1)
     };
 }
