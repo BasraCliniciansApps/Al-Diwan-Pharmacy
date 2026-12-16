@@ -1623,6 +1623,7 @@ const SORTS = {
     alphaR: { t: 'أبجدي عكسي (ي - أ)', cmp: (a, b) => String(b.name || '').localeCompare(String(a.name || ''), 'ar') },
     newest: { t: 'الأحدث إضافة', cmp: (a, b) => _sn(b.id) - _sn(a.id) },
     oldest: { t: 'الأقدم إضافة', cmp: (a, b) => _sn(a.id) - _sn(b.id) },
+    modified: { t: 'الأحدث تعديلاً', cmp: (a, b) => _sn(b.mt) - _sn(a.mt) || _sn(b.id) - _sn(a.id) },
     qtyLow: { t: 'الأقل كمية', cmp: (a, b) => _sn(a.qty) - _sn(b.qty) },
     qtyHigh: { t: 'الأكثر كمية', cmp: (a, b) => _sn(b.qty) - _sn(a.qty) },
     priceHigh: { t: 'الأعلى سعراً', cmp: (a, b) => _sn(b.price) - _sn(a.price) },
@@ -1632,7 +1633,7 @@ const SORTS = {
 let stockSort = ''; try { stockSort = localStorage.getItem('diwanStockSort') || ''; if (!SORTS[stockSort]) stockSort = ''; } catch (e) { /* تجاهل */ }
 function sortBtnMark() { const b = document.getElementById('sortBtn'); if (b) b.classList.toggle('on', !!stockSort); }
 function setStockSort(k) { stockSort = SORTS[k] ? k : ''; try { localStorage.setItem('diwanStockSort', stockSort); } catch (e) { /* تجاهل */ } sortBtnMark(); renderAll(); }
-const SORT_GROUPS = [['الاسم', ['alpha', 'alphaR']], ['تاريخ الإضافة', ['newest', 'oldest']], ['الكمية', ['qtyLow', 'qtyHigh']], ['السعر', ['priceHigh', 'priceLow']], ['الصلاحية', ['expiry']]];
+const SORT_GROUPS = [['الاسم', ['alpha', 'alphaR']], ['التاريخ', ['newest', 'oldest', 'modified']], ['الكمية', ['qtyLow', 'qtyHigh']], ['السعر', ['priceHigh', 'priceLow']], ['الصلاحية', ['expiry']]];
 function closeSortSheet() { const e = document.getElementById('sortSheetWrap'); if (!e) return; e.classList.remove('open'); setTimeout(() => e.remove(), 200); }
 function openSortSheet() {
     closeSortSheet();
@@ -2499,6 +2500,7 @@ async function saveFormProduct() {
       
     };
 
+    try { if (userRole === 'owner' || can('stockEdit')) obj.mt = Date.now(); } catch (e) { /* تجاهل */ }   // وقت آخر تعديل (مخفي)
     let wantCounted = null;
     { const cs = typeof cnFormStatus === 'function' ? cnFormStatus() : null; wantCounted = cs; if (cs === true) obj.counted = true; else if (cs === false) obj.counted = false; }
     let oldProduct = null;
@@ -3344,6 +3346,8 @@ async function saveProductsDelta(entries, op) {
     try { if (window.WA && !window.__waImporting) WA.noteCount(entries); } catch (e) { /* تجاهل */ }   // وقت الجرد: لتجاهل مبيعات أقدم منه عند الاستيراد
     try { if (window.WA && WA.tapStock) WA.tapStock(entries, op); } catch (e) { /* تجاهل */ }   // سجل تبادل واتساب الموازي للسحابة
     if (window.LAN && LAN.active() && entries.some(e => e.dq || e.dl || (op0 && op0.key))) return LAN.captureStock(entries, op0);   // المزامنة عبر الحاسوب: تُرسل العملية للحاسوب بدل السحابة
+    // وقت آخر تعديل (حقل مخفي mt لا يُعرض): كل تعديل بيانات ما عدا البيع وإلغاؤه وتعديله، ولا العمليات الجماعية (أكثر من 25 مادة)
+    try { if (!window.__waImporting && (userRole === 'owner' || can('stockEdit')) && entries.length <= 25 && !(op0 && ['sale', 'edit', 'cancel'].includes(op0.kind))) { const _t = Date.now(); entries.forEach(e => { if (e && e.p) e.p.mt = _t; }); } } catch (e) { /* تجاهل */ }
     entries.forEach(e => { if (!e.pubOnly) btPrepare(e); });   // تعديل الحقول العامة وحدها لا يمسّ الدفعات
     try { entries.forEach(e => partNorm(e.p)); } catch (e) { /* تجاهل */ }
     saveLocal();
