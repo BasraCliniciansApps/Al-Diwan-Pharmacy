@@ -25,8 +25,8 @@ function pvLoad(src) {
 // صف الإعداد في صفحة الإعدادات (صندوق «بيانات الفاتورة»)
 function pvRenderSetting() {
     const host = document.getElementById('pvSetRows'); if (!host) return;
-    host.innerHTML = `<h5 class="set-sec">المعاينة</h5><div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div>`;
-    host.insertAdjacentHTML('beforeend', `<div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`);
+    host.innerHTML = bsSecHtml('المعاينة', 'dev', 'prev', `<div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div><div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`);
+    try { if (typeof bsRefresh === 'function') bsRefresh(); } catch (e) { /* تجاهل */ }
     const ok = () => { try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
     const sw = document.getElementById('pvOnSw'); if (sw) sw.onchange = e => { pvSet(e.target.checked); ok(); };
     const sb = document.getElementById('pvBtnSw'); if (sb) sb.onchange = e => { pvBtnSet(e.target.checked); ok(); };

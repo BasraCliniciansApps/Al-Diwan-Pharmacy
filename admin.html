@@ -129,10 +129,10 @@
             <!-- ===== صناديق الإعدادات: كل صندوق له معرّف ثابت data-k، والصفحات تُعرَّف في settings.js بهذه المعرّفات ===== -->
             <div class="cat-manager-box" data-k="invoice" id="invSetBox">
                 <h4>🧾 بيانات الفاتورة</h4>
-                <p class="set-desc"><i class="set-scope">هذا الجهاز</i> ما يظهر على الفاتورة المطبوعة وشاشة البيع.</p>
-                <div class="bill-settings" data-inv-set="1"></div>
+                <p class="set-desc">الشارة بجانب كل قسم تبيّن نطاقه: كل الأجهزة أو هذا الجهاز.</p>
                 <div id="devPrintRows"></div>
                 <div id="pvSetRows"></div>
+                <div class="bill-settings" data-inv-set="1"></div>
             </div>
 
             <div class="cat-manager-box" data-k="alerts">
@@ -943,6 +943,7 @@
             <div class="bill-settings no-print" data-inv-set="1">
                 <!-- يُرسم من invSettingsHtml() في invoice.js: مصدر واحد لنسختي إعدادات الفواتير (هنا وفي الإعدادات) -->
             </div>
+            <button type="button" class="set-nav no-print" onclick="openCategoryManager(); shOpen('invset')"><div><b>إعدادات الطباعة والمعاينة</b><small>الطابعة الحرارية، الطباعة العادية، المعاينة</small></div><i>‹</i></button>
         </section>
     </div>
 </div>

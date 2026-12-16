@@ -415,22 +415,46 @@ function initBillEditor() {
     writeInvoiceFields(); renderInvoiceRows(); renderInvMeta(); renderInvImages();
 }
 // مصدر واحد لإعدادات الفواتير: يُرسم في صفحة الفواتير وفي الإعدادات معاً، فأي حقل يُضاف هنا يظهر في الاثنين ويتزامن تلقائياً (data-k للنصوص، im-pc للخيارات)
-const INV_SET_HTML = `<details class="bs-sec"><summary class="bs-sum"><span>بيانات الصيدلية على الفاتورة</span></summary><div class="bs-body"><label class="bill-field"><span>العنوان</span><input class="im-f" data-k="addr" oninput="billSaveMeta(this)" placeholder="مثال: البصرة - ..."></label>
+// قسم مطوي في صفحات الإعدادات: عنوان + شارة النطاق (كل الأجهزة / هذا الجهاز) + سطر ملخّص يتحدث لحاله + المحتوى
+function bsSecHtml(title, scope, key, body) {
+    const sc = scope === 'all' ? '<i class="set-scope all">كل الأجهزة</i>' : '<i class="set-scope">هذا الجهاز</i>';
+    return `<details class="bs-sec" data-bs="${key}"><summary class="bs-sum"><span class="bs-t">${title}</span>${sc}<small class="bs-s" data-s="${key}"></small></summary><div class="bs-body">${body}</div></details>`;
+}
+function bsRefresh() {   // تحديث أسطر الملخّص من القيم الحالية
+    const set = (k, t) => document.querySelectorAll('.bs-s[data-s="' + k + '"]').forEach(e => { e.textContent = t; });
+    try {
+        const m = getInvMeta(), n = ['addr', 'phone', 'lic', 'ret', 'foot'].filter(k => String(m[k] || '').trim()).length;
+        set('id', 'مُدخل ' + n + ' من 5');
+        set('sig', 'التوقيع: ' + (lsGet(BILL_LS.sig) ? 'موجود' : 'لا') + ' · الختم: ' + (lsGet(BILL_LS.stamp) ? 'موجود' : 'لا'));
+        set('cont', 'تاريخ النفاذ: ' + (m.exp === '0' ? 'مخفي' : 'يظهر'));
+        const ex = (typeof products !== 'undefined' ? products : []).filter(p => p && p.noRound && !p.arch).length, pc = !!scCfg().posCount;
+        set('sale', 'جرد أول بيع: ' + (pc ? 'يعمل' : 'متوقف') + ' · مستثنى: ' + ex);
+    } catch (e) { /* تجاهل */ }
+    try {
+        if (window.NAT && NAT.is) { const c = NAT.cfg(); set('thermal', (c.conn === 'usb' ? 'USB' : 'بلوتوث') + ' · ' + (c.paper === 80 ? '80' : '58') + ' ملم'); set('a4', (c.paperSize || 'A4') + ' · ' + ((c.orient || 'portrait') === 'landscape' ? 'أفقي' : 'عمودي')); }
+        if (typeof pvOn === 'function') set('prev', 'المعاينة قبل الطباعة: ' + (pvOn() ? 'تعمل' : 'متوقفة'));
+    } catch (e) { /* تجاهل */ }
+}
+let _bsT = 0; function bsRefreshSoon() { clearTimeout(_bsT); _bsT = setTimeout(bsRefresh, 150); }
+document.addEventListener('change', e => { if (e.target.closest && e.target.closest('.bs-sec')) bsRefreshSoon(); }, true);
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('.bs-sec')) bsRefreshSoon(); }, true);
+const INV_SET_HTML = `${bsSecHtml('هوية الفاتورة', 'all', 'id', `<label class="bill-field"><span>العنوان</span><input class="im-f" data-k="addr" oninput="billSaveMeta(this)" placeholder="مثال: البصرة - ..."></label>
 <label class="bill-field"><span>الهاتف</span><input class="im-f" data-k="phone" dir="ltr" oninput="billSaveMeta(this)"></label>
 <label class="bill-field"><span>رقم تسجيل الصيدلاني أو رقم الإجازة</span><input class="im-f" data-k="lic" dir="ltr" oninput="billSaveMeta(this)" placeholder="يظهر أسفل الهاتف في الفاتورة"></label>
 <label class="bill-field"><span>سياسة الإرجاع</span><input class="im-f" data-k="ret" oninput="billSaveMeta(this)" placeholder="مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام"></label>
-<label class="bill-field"><span>سطر أسفل الفاتورة</span><input class="im-f" data-k="foot" oninput="billSaveMeta(this)" placeholder="مثال: شكراً لثقتكم"></label></div></details>
-<details class="bs-sec"><summary class="bs-sum"><span>التوقيع والختم</span></summary><div class="bs-body"><div class="bill-set-imgs">
+<label class="bill-field"><span>سطر أسفل الفاتورة</span><input class="im-f" data-k="foot" oninput="billSaveMeta(this)" placeholder="مثال: شكراً لثقتكم"></label>`)}
+${bsSecHtml('التوقيع والختم', 'dev', 'sig', `<div class="bill-set-imgs">
 <label class="bill-tb-btn">🖋️ صورة التوقيع<input type="file" accept="image/*" hidden onchange="billPickImage('sig', this)"></label>
 <label class="bill-tb-btn">🔵 صورة الختم<input type="file" accept="image/*" hidden onchange="billPickImage('stamp', this)"></label>
 <button type="button" class="bill-tb-btn" onclick="billClearImages()">إزالة الصورتين</button>
 </div>
-<div class="bill-set-hint">التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.</div></div></details>
-<details class="bs-sec"><summary class="bs-sum"><span>محتوى الفاتورة</span></summary><div class="bs-body"><div class="qk-row"><div><b>إظهار تاريخ النفاذ</b><small>يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.</small></div><label class="setup-sw"><input type="checkbox" class="im-ex" onchange="billExpSet(this.checked)"><i></i></label></div></div></details>
-<details class="bs-sec"><summary class="bs-sum"><span>تسوية السعر</span></summary><div class="bs-body"><div class="bill-set-hint">المواد المستثناة لا يتغير سعرها عند ضغط «تسوية السعر» في شاشة البيع، كالسرنجة (تبقى بسعرها).</div>
-<div class="rn-box"></div></div></details>
-<details class="bs-sec"><summary class="bs-sum"><span>شاشة البيع الجديدة</span></summary><div class="bs-body"><div class="qk-row"><div><b>طلب جرد المادة عند أول بيع</b><small>للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.</small></div><label class="setup-sw"><input type="checkbox" class="im-pc" onchange="posCountSet(this.checked)"><i></i></label></div></div></details>`;
-function invSettingsRender() { document.querySelectorAll('[data-inv-set]').forEach(c => { if (!c.dataset.r) { c.innerHTML = INV_SET_HTML; c.dataset.r = '1'; } }); try { if (typeof rnRender === 'function') rnRender(); } catch (e) { /* تجاهل */ } }
+<div class="bill-set-hint">التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.</div>`)}
+${bsSecHtml('محتوى الفاتورة', 'all', 'cont', `<div class="qk-row"><div><b>إظهار تاريخ النفاذ</b><small>يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.</small></div><label class="setup-sw"><input type="checkbox" class="im-ex" onchange="billExpSet(this.checked)"><i></i></label></div>`)}
+${bsSecHtml('شاشة البيع', 'dev', 'sale', `<div class="qk-row"><div><b>طلب جرد المادة عند أول بيع</b><small>للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.</small></div><label class="setup-sw"><input type="checkbox" class="im-pc" onchange="posCountSet(this.checked)"><i></i></label></div>
+<div class="bs-sub">المواد المستثناة من تسوية السعر</div>
+<div class="bill-set-hint">المواد المستثناة لا يتغير سعرها عند ضغط «تسوية السعر» في شاشة البيع، كالسرنجة (تبقى بسعرها).</div>
+<div class="rn-box"></div>`)}`;
+function invSettingsRender() { document.querySelectorAll('[data-inv-set]').forEach(c => { if (!c.dataset.r) { c.innerHTML = INV_SET_HTML; c.dataset.r = '1'; } }); try { if (typeof rnRender === 'function') rnRender(); } catch (e) { /* تجاهل */ } bsRefresh(); }
 function initBillSettings() {
     invSettingsRender();
     const m = getInvMeta();

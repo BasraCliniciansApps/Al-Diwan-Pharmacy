@@ -182,6 +182,7 @@
             <div class="bill-settings no-print" data-inv-set="1">
                 <!-- يُرسم من invSettingsHtml() في invoice.js: مصدر واحد لنسختي إعدادات الفواتير (هنا وفي الإعدادات) -->
             </div>
+            <button type="button" class="set-nav no-print" onclick="openCategoryManager(); shOpen('invset')"><div><b>إعدادات الطباعة والمعاينة</b><small>الطابعة الحرارية، الطباعة العادية، المعاينة</small></div><i>‹</i></button>
         </section>
     </div>
 </div>

@@ -6225,10 +6225,12 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 
 /* أقسام إعدادات الفاتورة المطوية */
 .bs-sec { border: 1px solid var(--ds-border-soft); border-radius: var(--ds-r-md); background: var(--ds-surface); margin-bottom: var(--ds-sp-3); overflow: hidden; }
-.bs-sum { display: flex; align-items: center; gap: var(--ds-sp-3); min-height: 52px; padding: var(--ds-sp-3) var(--ds-sp-4); font-weight: 800; font-size: var(--ds-fs-md); color: var(--ds-text); cursor: pointer; list-style: none; }
+.bs-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto var(--ds-sp-4); align-items: center; column-gap: var(--ds-sp-3); row-gap: var(--ds-sp-1); min-height: 56px; padding: var(--ds-sp-3) var(--ds-sp-4); cursor: pointer; list-style: none; }
 .bs-sum::-webkit-details-marker { display: none; }
-.bs-sum > span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bs-sum small { flex: none; font-weight: 600; font-size: var(--ds-fs-sm); color: var(--ds-text-mute); }
-.bs-sum::after { content: ''; flex: none; width: 8px; height: 8px; border-inline-end: 2px solid var(--ds-text-sub); border-bottom: 2px solid var(--ds-text-sub); transform: rotate(45deg); transition: transform .15s; }
+.bs-t { font-weight: 800; font-size: var(--ds-fs-md); color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-sum .set-scope { flex: none; white-space: nowrap; }
+.bs-s { grid-column: 1 / 3; font-weight: 600; font-size: var(--ds-fs-sm); color: var(--ds-text-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1em; }
+.bs-sum::after { content: ''; grid-column: 3; grid-row: 1 / 3; justify-self: center; width: 8px; height: 8px; border-inline-end: 2px solid var(--ds-text-sub); border-bottom: 2px solid var(--ds-text-sub); transform: rotate(45deg); transition: transform .15s; }
 .bs-sec[open] > .bs-sum::after { transform: rotate(-135deg); }
 .bs-body { padding: 0 var(--ds-sp-4) var(--ds-sp-4); }
+.bs-sub { margin: var(--ds-sp-4) 0 var(--ds-sp-2); font-weight: 800; font-size: var(--ds-fs-sm); color: var(--ds-text-sub); }

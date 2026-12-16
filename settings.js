@@ -192,13 +192,14 @@ function shDeviceRows() {
     host.innerHTML = `<h5 class="set-sec">الأمان والتذكيرات</h5>
         ${sw('devBio', c.bio, 'قفل التطبيق بالبصمة', 'يطلب البصمة أو قفل الشاشة عند فتح التطبيق.')}
         ${sw('devRem', c.remind, 'تذكير يومي بالصلاحية', 'إشعار الساعة 9 صباحاً بالمواد المنتهية والقريبة من الانتهاء.')}`;
-    if (ph) ph.innerHTML = `<h5 class="set-sec">الطباعة العادية</h5>
-        ${sel('devPaper', 'حجم الورق الافتراضي', [['A4', 'A4'], ['A5', 'A5'], ['LETTER', 'Letter'], ['LEGAL', 'Legal']], ps)}
-        ${sel('devOri', 'اتجاه الورق', [['portrait', 'عمودي'], ['landscape', 'أفقي']], ori)}
-        <h5 class="set-sec">الطابعة الحرارية</h5>
+    if (ph) ph.innerHTML = bsSecHtml('الطابعة الحرارية', 'dev', 'thermal', `
         ${sel('devConn', 'طريقة الاتصال بالطابعة', [['bt', 'بلوتوث'], ['usb', 'USB (كابل OTG)']], c.conn || 'bt')}
         ${sw('devP80', c.paper === 80, 'عرض الورق 80 ملم', 'الافتراضي 58 ملم.')}
-        <button type="button" class="set-nav" id="devPrn"><div><b>اختيار الطابعة الحرارية</b><small id="devPrnN">${shPrnName(c)}</small></div><i>‹</i></button>`;
+        <button type="button" class="set-nav" id="devPrn"><div><b>اختيار الطابعة الحرارية</b><small id="devPrnN">${shPrnName(c)}</small></div><i>‹</i></button>`)
+        + bsSecHtml('الطباعة العادية (A4)', 'dev', 'a4', `
+        ${sel('devPaper', 'حجم الورق الافتراضي', [['A4', 'A4'], ['A5', 'A5'], ['LETTER', 'Letter'], ['LEGAL', 'Legal']], ps)}
+        ${sel('devOri', 'اتجاه الورق', [['portrait', 'عمودي'], ['landscape', 'أفقي']], ori)}`);
+    try { if (typeof bsRefresh === 'function') bsRefresh(); } catch (e) { /* تجاهل */ }
     const g = id => document.getElementById(id);
     if (g('devBio')) g('devBio').onchange = async e => { const ok = await NAT.setBio(e.target.checked); if (!ok) e.target.checked = !e.target.checked; else shToast('تم الحفظ ✓'); };
     if (g('devRem')) g('devRem').onchange = e => { NAT.setRemind(e.target.checked); shToast('تم الحفظ ✓'); };
