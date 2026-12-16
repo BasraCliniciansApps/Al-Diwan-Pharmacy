@@ -415,25 +415,21 @@ function initBillEditor() {
     writeInvoiceFields(); renderInvoiceRows(); renderInvMeta(); renderInvImages();
 }
 // مصدر واحد لإعدادات الفواتير: يُرسم في صفحة الفواتير وفي الإعدادات معاً، فأي حقل يُضاف هنا يظهر في الاثنين ويتزامن تلقائياً (data-k للنصوص، im-pc للخيارات)
-const INV_SET_HTML = `<div class="bill-set-title im-main-title">⚙️ بيانات الصيدلية على الفاتورة <small>(تُحفظ على هذا الجهاز)</small></div>
-<label class="bill-field"><span>العنوان</span><input class="im-f" data-k="addr" oninput="billSaveMeta(this)" placeholder="مثال: البصرة - ..."></label>
+const INV_SET_HTML = `<details class="bs-sec"><summary class="bs-sum"><span>بيانات الصيدلية على الفاتورة</span></summary><div class="bs-body"><label class="bill-field"><span>العنوان</span><input class="im-f" data-k="addr" oninput="billSaveMeta(this)" placeholder="مثال: البصرة - ..."></label>
 <label class="bill-field"><span>الهاتف</span><input class="im-f" data-k="phone" dir="ltr" oninput="billSaveMeta(this)"></label>
 <label class="bill-field"><span>رقم تسجيل الصيدلاني أو رقم الإجازة</span><input class="im-f" data-k="lic" dir="ltr" oninput="billSaveMeta(this)" placeholder="يظهر أسفل الهاتف في الفاتورة"></label>
 <label class="bill-field"><span>سياسة الإرجاع</span><input class="im-f" data-k="ret" oninput="billSaveMeta(this)" placeholder="مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام"></label>
-<label class="bill-field"><span>سطر أسفل الفاتورة</span><input class="im-f" data-k="foot" oninput="billSaveMeta(this)" placeholder="مثال: شكراً لثقتكم"></label>
-<div class="bill-set-imgs">
+<label class="bill-field"><span>سطر أسفل الفاتورة</span><input class="im-f" data-k="foot" oninput="billSaveMeta(this)" placeholder="مثال: شكراً لثقتكم"></label></div></details>
+<details class="bs-sec"><summary class="bs-sum"><span>التوقيع والختم</span></summary><div class="bs-body"><div class="bill-set-imgs">
 <label class="bill-tb-btn">🖋️ صورة التوقيع<input type="file" accept="image/*" hidden onchange="billPickImage('sig', this)"></label>
 <label class="bill-tb-btn">🔵 صورة الختم<input type="file" accept="image/*" hidden onchange="billPickImage('stamp', this)"></label>
 <button type="button" class="bill-tb-btn" onclick="billClearImages()">إزالة الصورتين</button>
 </div>
-<div class="bill-set-hint">التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.</div>
-<div class="bill-set-title" style="margin-top:18px">🧾 محتوى الفاتورة</div>
-<div class="qk-row"><div><b>إظهار تاريخ النفاذ</b><small>يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.</small></div><label class="setup-sw"><input type="checkbox" class="im-ex" onchange="billExpSet(this.checked)"><i></i></label></div>
-<div class="bill-set-title" style="margin-top:18px">💰 تسوية السعر</div>
-<div class="bill-set-hint">المواد المستثناة لا يتغير سعرها عند ضغط «تسوية السعر» في شاشة البيع، كالسرنجة (تبقى بسعرها).</div>
-<div class="rn-box"></div>
-<div class="bill-set-title" style="margin-top:18px">🧮 شاشة البيع الجديدة</div>
-<div class="qk-row"><div><b>طلب جرد المادة عند أول بيع</b><small>للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.</small></div><label class="setup-sw"><input type="checkbox" class="im-pc" onchange="posCountSet(this.checked)"><i></i></label></div>`;
+<div class="bill-set-hint">التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.</div></div></details>
+<details class="bs-sec"><summary class="bs-sum"><span>محتوى الفاتورة</span></summary><div class="bs-body"><div class="qk-row"><div><b>إظهار تاريخ النفاذ</b><small>يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.</small></div><label class="setup-sw"><input type="checkbox" class="im-ex" onchange="billExpSet(this.checked)"><i></i></label></div></div></details>
+<details class="bs-sec"><summary class="bs-sum"><span>تسوية السعر</span></summary><div class="bs-body"><div class="bill-set-hint">المواد المستثناة لا يتغير سعرها عند ضغط «تسوية السعر» في شاشة البيع، كالسرنجة (تبقى بسعرها).</div>
+<div class="rn-box"></div></div></details>
+<details class="bs-sec"><summary class="bs-sum"><span>شاشة البيع الجديدة</span></summary><div class="bs-body"><div class="qk-row"><div><b>طلب جرد المادة عند أول بيع</b><small>للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.</small></div><label class="setup-sw"><input type="checkbox" class="im-pc" onchange="posCountSet(this.checked)"><i></i></label></div></div></details>`;
 function invSettingsRender() { document.querySelectorAll('[data-inv-set]').forEach(c => { if (!c.dataset.r) { c.innerHTML = INV_SET_HTML; c.dataset.r = '1'; } }); try { if (typeof rnRender === 'function') rnRender(); } catch (e) { /* تجاهل */ } }
 function initBillSettings() {
     invSettingsRender();
