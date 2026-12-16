@@ -16,9 +16,17 @@ const { chromium } = require('playwright');
     await ndOpen(); await w(1800); o.nd0 = !document.getElementById('ndOv').textContent.includes('Zzlive Item');
     const p = products.find(x => x.id === 987654); p.qty = 0; lsSet('diwanTestKey', '1'); await w(1000);
     o.ndLive = document.getElementById('ndOv').textContent.includes('Zzlive Item');
+    ndClose(); await w(200);
+    // الجرد: تعديل سعر مادة عبر حدث الحفظ يظهر في قائمة الجرد المفتوحة
+    const pr = products.find(x => !x.arch && x.id !== 987654); const nm = pr.name;
+    cnLists = [{ id: 'T1', name: 'قائمة اختبار', date: '2026-12-16', groups: [], rows: [{ pid: pr.id, qty: 1, gid: '' }], apply: true }]; cnEnsureDom(); document.getElementById('cnOv').style.display = 'flex'; cnOpenFlag = true; cnCur = cnLists[0]; cnListRender(); await w(1500);
+    o.cn0 = document.getElementById('cnOv').textContent.includes(nm);
+    pr.name = nm + ' ZZEDIT'; document.dispatchEvent(new CustomEvent('diwan:product', { detail: { id: pr.id } })); await w(1000);
+    o.cnLive = document.getElementById('cnOv').textContent.includes('ZZEDIT');
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('customers screen shows data initially', r.cu0); ok('customers screen updates live from invoices', r.cuLive);
   ok('needs screen initially without the item', r.nd0); ok('needs screen updates live when stock changes', r.ndLive);
+  ok('count list shows item', r.cn0); ok('count list updates after product edit', r.cnLive);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();
