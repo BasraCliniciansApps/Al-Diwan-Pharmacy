@@ -6134,8 +6134,9 @@ function subSizeOf(p) { return (p && p.subType) || 'جزء'; }
 function subTypeOf(p) { const v = subSizeOf(p); return /^\d+(\.\d+)?$/.test(String(v).trim()) ? 'جزء' : v; }
 // حجم الجزء التلقائي = عدد حبات العبوة ÷ عدد الأجزاء (يُعاد النص أو '' إن لم يتوفر قسمة صحيحة)
 function partSizeCalc(meta, cnt) {
-    cnt = parseInt(cnt) || 0; if (cnt < 2) return '';
-    const t = String(meta || '').trim();
+    const dg = x => String(x == null ? '' : x).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));   // أرقام عربية/فارسية → لاتينية
+    cnt = parseInt(dg(cnt)) || 0; if (cnt < 2) return '';
+    const t = dg(meta).trim();
     // رقم واحد فقط في العبوة (مثل 16 أو 30 Tablet أو Strip 10 أو x10) وليس تركيزاً أو حجماً (mg, ml, %, /) أو أكثر من رقم
     if (!t || /(?:\d\s*(?:mg|mcg|µg|ml|g|iu|%|cm|mm|l|kg)\b|[\/%+×*])/i.test(t) || /\d\s*x\s*\d/i.test(t)) return '';
     const nums = t.match(/\d+/g); if (!nums || nums.length !== 1) return '';
@@ -6164,7 +6165,8 @@ function partAutoSize() {
     if (!sel.dataset.fx) { sel.dataset.fx = '1'; sel.addEventListener('change', () => { sel.dataset.auto = ''; }); }
     if (!mt.dataset.fxAuto) { mt.dataset.fxAuto = '1'; mt.addEventListener('input', partAutoSize); }
     const v = partSizeCalc(mt.value, sc.value);
-    if (!v || (sel.value && sel.dataset.auto !== '1')) return;
+    if (!v) { if (sel.dataset.auto === '1' && sel.value) { renderSubTypeSelect(''); sel.dataset.auto = ''; } return; }   // لا يبقى حجم قديم محسوب لعدد سابق
+    if (sel.value && sel.dataset.auto !== '1') return;
     renderSubTypeSelect(v); sel.dataset.auto = '1';
 }
 function subPriceOf(p) {
@@ -6265,7 +6267,7 @@ function fillRetailForm(p) {
     const cnt = document.getElementById('fSubCount'); if (!cnt) return;
     cnt.value = p && subCountOf(p) ? subCountOf(p) : '';
     renderSubTypeSelect(p && p.subType);
-    { const st0 = document.getElementById('fSubType'); if (st0) st0.dataset.auto = ''; }
+    { const st0 = document.getElementById('fSubType'); if (st0) st0.dataset.auto = (p && p.subType && partSizeCalc(p.meta, p.subCount) === String(p.subType).trim()) ? '1' : ''; }   // الحجم المحفوظ إن كان هو الحساب التلقائي نفسه يبقى تلقائياً فيتبع تغيير العدد
     { const sv = document.getElementById('fSellPri'); if (sv) sv.value = (p && p.sellPri) || 'pack'; }
     const sp = document.getElementById('fSubPrice');
     const auto = p && hasRetail(p) && (Math.round((parseFloat(p.price) || 0) / subCountOf(p)) === (parseFloat(p.subPrice) || 0) || subPriceCalc(p.price, subCountOf(p)) === (parseFloat(p.subPrice) || 0));
