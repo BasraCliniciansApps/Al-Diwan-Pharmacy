@@ -12,7 +12,8 @@
     const vis = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; };
     const swalOpen = () => { const p = document.querySelector('.swal2-popup:not(.swal2-toast)'); return !!p && p.getClientRects().length > 0; };
     const typing = pane => { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && (!pane || pane.contains(a))); };
-    const covered = () => ['posOv', 'p2Ov', 'pvOv', 'reportViewer', 'barcodeModal'].some(vis);   // شاشة فوق التبويب: لا نرسم خلفها
+    const COVERS = ['posOv', 'p2Ov', 'pvOv', 'reportViewer', 'barcodeModal'], OVS = ['cuOv', 'fuOv', 'exOv', 'ndOv'];   // شاشات تعلو التبويبات
+    const covered = own => COVERS.concat(OVS).some(id => id !== own && vis(id));   // شاشة فوق ما نريد رسمه: لا نرسم خلفها
 
     const billSig = () => (typeof billAll !== 'undefined' && billAll ? billAll : []).map(b => [b.id, b.editedAt || '', b.cancelledAt || '', b.issuedTs || '', b.paid || 0, b.cancelled ? 1 : 0, b.customer || '', b.to || '', (b.items || []).length, b.total || b.amount || ''].join('|')).join(',');
     const puSig = () => ((typeof puAll !== 'undefined' && puAll) || []).map(r => [r.id, r.editedAt || '', r.createdTs || '', r.paid || 0, r.cancelled ? 1 : 0, r.returnAmt || 0, r.supplier || '', r.no || '', (r.items || []).length].join('|')).join(',')
@@ -21,7 +22,19 @@
     const BILL = { issued: () => renderIssuedList(), debt: () => renderDebt(), reports: () => renderReport() };
     const PU_OK = ['log', 'debt', 'month', 'ret', 'unrec', 'pay', 'bonus', 'blink', 'hub', 'sum', 'sup', 'pull'];   // (التبويبات التي هي نماذج إدخال لا تُعاد: new, sel, unify, xfer, exp)
 
-    function current() {   // التبويب المفتوح الآن: {key, pane, sig(), render()} أو null
+    const J = x => { try { return JSON.stringify(x); } catch (e) { return String(Math.random()); } };
+    const prodSig = () => (typeof products !== 'undefined' && products ? products : []).map(p => p.id + '|' + (p.qty || 0) + '|' + (p.parts || 0) + '|' + (p.minQty || p.min || '')).join(',');
+    function overlay() {   // شاشات كاملة فوق الواجهة (زبائن، متابعات، مصاريف/نواقص): تُعاد وهي على القائمة فقط لا أثناء نموذج أو تفصيل
+        try {
+            if (vis('cuOv') && typeof cuScr !== 'undefined') return { key: 'cu:' + cuScr, own: 'cuOv', pane: document.getElementById('cuOv'), sig: billSig, render: () => (cuScr === 'list' ? cuListRender(true) : cuDetailRender()) };
+            if (vis('fuOv') && typeof fuScr !== 'undefined' && fuScr === 'list') return { key: 'fu:list', own: 'fuOv', pane: document.getElementById('fuOv'), sig: () => J(fuAll), render: () => fuListRender() };
+            if (vis('exOv') && typeof exRender === 'function') return { key: 'ex:' + (typeof exTab !== 'undefined' ? exTab : ''), own: 'exOv', pane: document.getElementById('exOv'), sig: () => J(typeof exAll !== 'undefined' ? exAll : []) + '#' + billSig(), render: () => exRender() };
+            if (vis('ndOv') && typeof ndScr !== 'undefined' && ndScr === 'list') return { key: 'nd:list', own: 'ndOv', pane: document.getElementById('ndOv'), sig: prodSig, render: () => ndRender() };
+        } catch (e) { /* تجاهل */ }
+        return null;
+    }
+    function current() {   // الشاشة/التبويب المفتوح الآن: {key, pane, sig(), render()} أو null
+        const ov = overlay(); if (ov) return ov;
         try {
             if (typeof currentView === 'undefined') return null;
             if (currentView === 'bill' && typeof currentBillTab !== 'undefined' && BILL[currentBillTab]) return { key: 'bill:' + currentBillTab, pane: document.getElementById('billPane-' + currentBillTab), sig: billSig, render: BILL[currentBillTab] };
@@ -35,11 +48,12 @@
         let s; try { s = c.sig(); } catch (e) { return; }
         if (base[c.key] === undefined) { base[c.key] = s; return; }   // أول مرة بعد الدخول: التبويب رُسم للتوّ
         if (base[c.key] === s) return;
-        if (swalOpen() || typing(c.pane) || covered()) { if (tries++ < 12) t = setTimeout(run, 500); return; }   // نعيد المحاولة حين تنتهي الكتابة/النافذة
+        if (swalOpen() || typing(c.pane) || covered(c.own)) { if (tries++ < 12) t = setTimeout(run, 500); return; }   // نعيد المحاولة حين تنتهي الكتابة/النافذة
         tries = 0; base[c.key] = s; rendering = true;
-        const y = window.scrollY;
+        const y = window.scrollY, inner = [];   // مواضع تمرير القوائم الداخلية (شاشات كاملة) لاستعادتها بعد الرسم
+        try { c.pane.querySelectorAll('*').forEach(e => { if (e.scrollTop > 0 && e.scrollHeight > e.clientHeight) inner.push([e.id ? '#' + e.id : (e.classList[0] ? '.' + e.classList[0] : ''), e.scrollTop]); }); } catch (e) { /* تجاهل */ }
         try { c.render(); } catch (e) { console.warn('live refresh:', e && e.message); }
-        finally { rendering = false; try { window.scrollTo({ top: y, behavior: 'instant' }); } catch (e) { /* تجاهل */ } }
+        finally { rendering = false; try { window.scrollTo({ top: y, behavior: 'instant' }); inner.forEach(([q, top]) => { if (!q) return; const e = c.pane.querySelector(q); if (e) e.scrollTop = top; }); } catch (e) { /* تجاهل */ } }
     }
     function poke(ms) { if (t) clearTimeout(t); t = setTimeout(run, ms == null ? 160 : ms); }
     function reset() { for (const k in base) delete base[k]; }   // عند تبديل الشاشة/التبويب: التوقيع الجديد يُسجَّل بعد الرسم الأول
@@ -50,6 +64,9 @@
     document.addEventListener('click', () => poke(280), true);
     document.addEventListener('change', () => poke(280), true);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) poke(100); });
-    ['billTab', 'puTab', 'showView'].forEach(n => { const f = window[n]; if (typeof f !== 'function') return; window[n] = function () { reset(); const r = f.apply(this, arguments); try { const c = current(); if (c) base[c.key] = c.sig(); } catch (e) { /* تجاهل */ } poke(900); return r; }; });
+    const wrapNav = () => {
+    ['billTab', 'puTab', 'showView', 'cuOpen', 'fuOpen', 'exOpen', 'ndOpen'].forEach(n => { const f = window[n]; if (typeof f !== 'function' || f.__lv) return; const g = window[n] = function () { reset(); const r = f.apply(this, arguments); try { const c = current(); if (c) base[c.key] = c.sig(); } catch (e) { /* تجاهل */ } poke(900); return r; }; g.__lv = 1; });
+    };
+    wrapNav(); window.addEventListener('load', wrapNav);
     window.__liveRefresh = { poke, reset, base };   // للاختبارات
 })();
