@@ -577,6 +577,7 @@ async function cnApplyRow(r, what) {
     const dates = typeof btDateOnly === 'function' ? btDateOnly(p).sort() : [];
     const entry = { p, priceFields: priceChanged, dq: to.qty - from.qty, dl: to.loose - from.loose, ...(what === 'cnt' ? { mark: true } : {}), ...(dates.length && qtyChanged ? { expAdd: [dates[0]] } : {}) };
     const ok = await saveProductsDelta([entry]);
+    if (ok && entry.btNoDate) { try { Swal.fire({ icon: 'warning', title: 'كمية بلا تاريخ نفاذ', html: '<div style="font-size:.9rem">أُضيفت الكمية إلى دفعة «بدون تاريخ» للمادة <b dir="ltr">' + escapeHtml(p.name || '') + '</b>. حدّد تاريخ النفاذ من بطاقة المادة.</div>', toast: true, position: 'top', showConfirmButton: false, timer: 7000, timerProgressBar: true }); } catch (e2) { /* تجاهل */ } }
     if (!ok) { p.qty = from.qty; p.loose = from.loose; Object.assign(p, pSnap); return; }
     if (what === 'cnt') p.counted = true;
     if (qtyChanged) { try { logAction('qty', p, [{ f: 'الكمية (قائمة جرد: ' + cnCur.name + ')', from: stockTxt(p, from), to: stockTxt(p, to) }]); } catch (e) { /* تجاهل */ } }

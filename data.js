@@ -2645,7 +2645,7 @@ function getBatches(p, o) {
     list.sort((a, b) => (a.e ? 0 : 1) - (b.e ? 0 : 1) || String(a.e).localeCompare(String(b.e)) || (a.pr || 0) - (b.pr || 0));
     let tot = list.reduce((s, b) => s + b.u, 0);
     if (tot > target) { let ex = tot - target; for (const b of list) { const t = Math.min(b.u, ex); b.u -= t; ex -= t; if (!ex) break; } }
-    else if (tot < target) { const sur = target - tot; let b = o.surplusTo ? list.find(x => x.e === o.surplusTo) : null; if (!b) b = list.find(x => !x.e); if (!b) { b = { e: o.surplusTo || '', u: 0 }; list.push(b); list.sort((a, c) => (a.e ? 0 : 1) - (c.e ? 0 : 1) || String(a.e).localeCompare(String(c.e)) || (a.pr || 0) - (c.pr || 0)); } b.u += sur; }
+    else if (tot < target) { const sur = target - tot; let b = o.surplusTo ? list.find(x => x.e === o.surplusTo) : null; if (!b) b = list.find(x => !x.e); if (!b && !o.surplusTo) { const dated = list.filter(x => x.e); if (dated.length === 1) b = dated[0]; }   /* دفعة مؤرّخة وحيدة تأخذ الزيادة */ if (!b) { b = { e: o.surplusTo || '', u: 0 }; list.push(b); list.sort((a, c) => (a.e ? 0 : 1) - (c.e ? 0 : 1) || String(a.e).localeCompare(String(c.e)) || (a.pr || 0) - (c.pr || 0)); } b.u += sur; }
     return list.filter(b => b.u > 0).map(b => ({ e: b.e, q: Math.floor(b.u / sc), l: b.u % sc, ...(b.pr > 0 ? { pr: b.pr } : {}) }));   // pr = سعر بيع العبوة الخاص بهذه الدفعة (تسعيرة وزارة مختلفة)
 }
 // تاريخ بلا عدد يُحفظ كدفعة {q:0,l:0,d:1} (علامة d) حتى لا يضيع؛ وتزول العلامة تلقائياً عندما يدخل للتاريخ عدد
@@ -2662,6 +2662,7 @@ function btFmt(b, p) { const sc = btSc(p); return (b.q ? b.q + ' علبة' : '')
 function btSnapOf(p) { return { bt: p.bt ? JSON.parse(JSON.stringify(p.bt)) : p.bt, ed: Array.isArray(p.expiryDates) ? p.expiryDates.slice() : p.expiryDates, ex: p.expiryDate }; }
 function btBack(p, s) { if (!p || !s) return; if (s.bt === undefined) delete p.bt; else p.bt = s.bt; p.expiryDates = s.ed; p.expiryDate = s.ex; }
 // تجهيز إدخال الحفظ: يحدّث دفعات المادة حسب تغيّر الكمية، ويحمل تلميحات الوارد p._badd = [{e, q, l}] (قد تكون سالبة)
+function noDateUnits(p) { if (!p || !p.bt || typeof p.bt !== 'object') return 0; const sc = btSc(p); let u = 0; Object.keys(p.bt).forEach(k => { if (!btDate(k)) { const b = p.bt[k] || {}; u += (parseInt(b.q) || 0) * sc + (sc > 1 ? (parseInt(b.l) || 0) : 0); } }); return u; }
 function btPrepare(e) {
     const p = e.p, cur = stockMap[String(p.id)] || {};
     const hint = Array.isArray(p._badd) && p._badd.length ? p._badd : null;
@@ -2670,9 +2671,11 @@ function btPrepare(e) {
     if (!p.bt) { const base = getBatches({ qty: cur.qty, loose: cur.loose, subCount: p.subCount, expiryDates: cur.expiryDates, expiryDate: cur.expiryDate }); p.bt = btFromArr(base.concat(base.length ? [] : btDateRows(getProductExpiryDates({ expiryDates: cur.expiryDates, expiryDate: cur.expiryDate })))); }   // تواريخ المادة الصفرية (بلا أعداد) لا تضيع عند أول وارد
     if (hint) { const sc = btSc(p); hint.forEach(h => { const k = btKey(h.e, h.pr), b = p.bt[k] || (p.bt[k] = { q: 0, l: 0, ...(btPr(k) > 0 ? { pr: btPr(k) } : {}) }); const u = Math.max(0, (parseInt(b.q) || 0) * sc + (sc > 1 ? (parseInt(b.l) || 0) : 0) + (parseInt(h.q) || 0) * sc + (sc > 1 ? (parseInt(h.l) || 0) : 0)); b.q = Math.floor(u / sc); b.l = sc > 1 ? u % sc : 0; if (u > 0) delete b.d; }); }
     (e.expRemove || []).forEach(d => { Object.keys(p.bt).forEach(k => { if (btDate(k) === d) delete p.bt[k]; }); });   // حذف تاريخ = كل دفعاته
+    const ndBefore = noDateUnits(p);
     const arr = getBatches(p, { surplusTo: (e.expAdd || [])[0] });
     const keep = btDateRows(btDateOnly(p).concat(e.expAdd || [])).filter(x => !arr.some(a => a.e === x.e));   // التواريخ التي بلا أعداد تبقى كما هي
     btApply(p, arr.concat(keep));
+    if (noDateUnits(p) > ndBefore) e.btNoDate = true;   // الزيادة نزلت في دفعة بلا تاريخ نفاذ ← ينبَّه المستخدم
     e.btOut = true;
 }
 // ---- محرر الدفعات داخل نموذج الصنف: كل صف = تاريخ نفاذ + عدد العلب (+ أجزاء إن كانت المادة تتجزأ) ----
