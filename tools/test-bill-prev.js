@@ -53,7 +53,7 @@ const { chromium } = require('playwright');
   ok('A4 print dialog: normal printer + PDF', r.a4Opts.length === 2 && /عادية/.test(r.a4Opts[0]) && /PDF/.test(r.a4Opts[1]));
   ok('A4 print goes to the normal printer', r.a4Print);
   ok('thermal mode: 80 mm first/default, no design switch, 58→460, 80→636', r.th80First && r.thImg === 460 && r.th80 === 636 && r.intl);
-  ok('thermal print dialog: bluetooth + PDF', /بلوتوث/.test(r.thOpts[0]) && r.hasPdf);
+  ok('thermal print dialog: thermal (Windows/bluetooth) + PDF', /حرارية/.test(r.thOpts[0]) && r.hasPdf);
   ok('thermal print goes to thermal printer', r.thPrint && r.hasPdf);
   ok('scan: find by number (case-insensitive)', r.find);
   ok('keyboard scanner Enter opens the invoice', r.enterOpens);
