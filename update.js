@@ -62,7 +62,7 @@
     navigator.serviceWorker.register('sw.js').then(r => { reg = r; check(); ask(); }).catch(() => { });
     navigator.serviceWorker.ready.then(() => setTimeout(ask, 300)).catch(() => { });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { check(); ask(); } });
-    setInterval(check, 10 * 60 * 1000);
+    setInterval(check, 3 * 60 * 1000);
     window.addEventListener('load', () => setTimeout(verLine, 1500));
     window.__appUpdate = { check, ask, onVer, state: () => ({ cur, nxt }) };   // للاختبارات
 })();
