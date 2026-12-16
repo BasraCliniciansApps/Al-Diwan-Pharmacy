@@ -406,7 +406,7 @@ async function p2AskMode() {
     const b = (k, ic, t, d) => `<button type="button" class="p2-pm" onclick="window.__p2pm='${k}';Swal.clickConfirm()"><span class="p2-pm-i">${p2Ic(ic)}</span><span><b>${t}</b><small>${d}</small></span></button>`;
     const r = await Swal.fire({
         title: 'طريقة الطباعة', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'إلغاء',
-        html: `<div class="p2-pms">${b('pdf', 'file-text', 'ملف PDF', 'حفظ الفاتورة كملف PDF')}${b('normal', 'printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة')}${b('thermal', 'receipt-text', 'طابعة حرارية — بلوتوث', 'طباعة إيصال عبر البلوتوث')}${(window.NAT && NAT.is) ? b('thermal-usb', 'receipt-text', 'طابعة حرارية — USB', 'طباعة إيصال عبر كابل OTG') : ''}</div>`
+        html: `<div class="p2-pms">${b('pdf', 'file-text', 'ملف PDF', 'حفظ الفاتورة كملف PDF')}${b('normal', 'printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة')}${(window.NAT && NAT.is) ? b('thermal', 'receipt-text', 'طابعة حرارية — بلوتوث', 'طباعة إيصال عبر البلوتوث') : b('thermal', 'receipt-text', 'طابعة حرارية (عبر ويندوز)', 'طباعة إيصال عبر نافذة الطباعة')}${(window.NAT && NAT.is) ? b('thermal-usb', 'receipt-text', 'طابعة حرارية — USB', 'طباعة إيصال عبر كابل OTG') : ''}</div>`
     });
     return r.isConfirmed ? window.__p2pm : '';
 }
