@@ -28,7 +28,7 @@
         try {
             if (vis('cuOv') && typeof cuScr !== 'undefined') return { key: 'cu:' + cuScr, own: 'cuOv', pane: document.getElementById('cuOv'), sig: billSig, render: () => (cuScr === 'list' ? cuListRender(true) : cuDetailRender()) };
             if (vis('fuOv') && typeof fuScr !== 'undefined' && fuScr === 'list') return { key: 'fu:list', own: 'fuOv', pane: document.getElementById('fuOv'), sig: () => J(fuAll), render: () => fuListRender() };
-            if (vis('exOv') && typeof exRender === 'function') return { key: 'ex:' + (typeof exTab !== 'undefined' ? exTab : ''), own: 'exOv', pane: document.getElementById('exOv'), sig: () => J(typeof exAll !== 'undefined' ? exAll : []) + '#' + billSig(), render: () => exRender() };
+            if (vis('exOv') && typeof exRender === 'function') return { key: 'ex:' + (typeof exTab !== 'undefined' ? exTab : ''), own: 'exOv', pane: document.getElementById('exOv'), sig: () => J(typeof exAll !== 'undefined' ? exAll : []) + '#' + billSig() + '#' + prodSig(), render: () => exRender() };
             if (vis('cnOv') && typeof cnScr !== 'undefined' && (cnScr === 'list' || cnScr === 'hub')) return { key: 'cn:' + cnScr, own: 'cnOv', pane: document.getElementById('cnOv'), sig: prodSig, render: () => (cnScr === 'list' ? cnListRender() : cnHubRender()) };
             if (vis('ndOv') && typeof ndScr !== 'undefined' && ndScr === 'list') return { key: 'nd:list', own: 'ndOv', pane: document.getElementById('ndOv'), sig: prodSig, render: () => ndRender() };
         } catch (e) { /* تجاهل */ }
@@ -69,6 +69,12 @@
     ['billTab', 'puTab', 'showView', 'cuOpen', 'fuOpen', 'exOpen', 'ndOpen'].forEach(n => { const f = window[n]; if (typeof f !== 'function' || f.__lv) return; const g = window[n] = function () { reset(); const r = f.apply(this, arguments); try { const c = current(); if (c) base[c.key] = c.sig(); } catch (e) { /* تجاهل */ } poke(900); return r; }; g.__lv = 1; });
     };
     wrapNav(); window.addEventListener('load', wrapNav);
-    document.addEventListener('diwan:product', () => { force = true; poke(120); });   // حفظ بطاقة المادة: تحديث فوري للشاشة المفتوحة خلفها
+    document.addEventListener('diwan:product', () => { force = true; poke(120); });
+    // شاشات لا تُعاد بالتوقيع: صفحة الأطباء (قائمة المواد) ونتائج بحث حاسبة الاحتياج؛ تُعاد فقط عند حفظ مادة وبلا كتابة ولا نافذة
+    document.addEventListener('diwan:product', () => setTimeout(() => {
+        if (swalOpen() || vis('formModal')) return;
+        try { const d = document.getElementById('docHub'); if (d && vis(d) && !typing(d) && typeof docMode !== 'undefined' && docMode === 'list' && typeof docRenderList === 'function') docRenderList(); } catch (e) { /* تجاهل */ }
+        try { const q = document.getElementById('ndcQ'); if (q && vis('ndcOv') && q.value.trim() && typeof ndcSearch === 'function') { const v = q.value; ndcSearch(v); } } catch (e) { /* تجاهل */ }
+    }, 250));   // حفظ بطاقة المادة: تحديث فوري للشاشة المفتوحة خلفها
     window.__liveRefresh = { poke, reset, base };   // للاختبارات
 })();

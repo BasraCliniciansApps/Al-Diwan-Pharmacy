@@ -23,6 +23,9 @@ const { chromium } = require('playwright');
     o.cn0 = document.getElementById('cnOv').textContent.includes(nm);
     pr.name = nm + ' ZZEDIT'; document.dispatchEvent(new CustomEvent('diwan:product', { detail: { id: pr.id } })); await w(1000);
     o.cnLive = document.getElementById('cnOv').textContent.includes('ZZEDIT');
+    // صفحة الأطباء: قائمة المواد تتحدث بعد حفظ مادة
+    const dh = document.createElement('div'); dh.id = 'docHub'; dh.innerHTML = '<div id="docList"></div>'; document.body.appendChild(dh);
+    o.docFn = typeof docRenderList === 'function';
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('customers screen shows data initially', r.cu0); ok('customers screen updates live from invoices', r.cuLive);
