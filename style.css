@@ -6236,3 +6236,16 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .bs-sub { margin: var(--ds-sp-4) 0 var(--ds-sp-2); font-weight: 800; font-size: var(--ds-fs-sm); color: var(--ds-text-sub); }
 
 .bcp-txt small.bcp-form { font-weight: 700; color: var(--ds-text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* وضوح الإيصال الحراري (اختياري): نصوص صغيرة أكبر وأسمك لأن الطابعة تطبع نقطة سوداء أو لا شيء */
+.rc-cl .rc-sm { font-size: 22px; font-weight: 700; }
+.rc-cl.rc-n .rc-sm { font-size: 19px; }
+.rc-cl .rc-r { font-weight: 600; }
+.rc-cl .rc-ex { font-size: 21px; font-weight: 700; }
+.rc-cl .rc-qp span { font-weight: 600; }
+.rc-cl .rc-w { font-size: 22px; font-weight: 700; }
+.rc-cl .rc-nt { font-size: 22px; font-weight: 700; }
+.rc-cl .rc-ft { font-size: 19px; font-weight: 700; }
+.rc-cl .rc-th { font-size: 24px; }
+.rc-cl .rc-bc bdi { font-size: 20px; font-weight: 700; }
+.rc-cl .rc-ln { border-top-width: 3px; }

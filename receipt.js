@@ -17,7 +17,23 @@ function rcBarcode(code, maxW) {
     } catch (e) { return ''; }
 }
 // شعار بالأبيض والأسود (تنقيط Floyd-Steinberg) حتى لا يُطبع مربعاً أسود
-let _rcLogo = null;
+let _rcLogo = null, _rcLogoC = null;
+// وضع «الوضوح»: عتبة تلقائية (Otsu) والحبر هو الخط الذهبي على الخلفية الداكنة، فيطبع خطاً أسود على ورق أبيض بدل مربع داكن
+async function rcLogoClear() {
+    if (_rcLogoC) return _rcLogoC;
+    try {
+        const img = await pvImgOf('icon.jpg'), S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S;
+        const x = cv.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, S, S); x.drawImage(img, 0, 0, S, S);
+        const d = x.getImageData(0, 0, S, S), n = S * S, g = new Uint8Array(n), hist = new Array(256).fill(0); let sum = 0;
+        for (let i = 0; i < n; i++) { g[i] = Math.round(d.data[i * 4] * 0.299 + d.data[i * 4 + 1] * 0.587 + d.data[i * 4 + 2] * 0.114); hist[g[i]]++; sum += g[i]; }
+        let wB = 0, sB = 0, best = 0, th = 128;
+        for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; th = t; } }
+        const dark = sum / n < 128;   // أغلب الصورة داكن ← الحبر هو الأفتح
+        for (let i = 0; i < n; i++) { const ink = dark ? g[i] > th : g[i] <= th, v = ink ? 0 : 255; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; }
+        x.putImageData(d, 0, 0); _rcLogoC = cv.toDataURL('image/png');
+    } catch (e) { _rcLogoC = await rcLogo(); }
+    return _rcLogoC;
+}
 async function rcLogo() {
     if (_rcLogo) return _rcLogo;
     try {
@@ -47,7 +63,7 @@ function rcHtml(width, logo) {
     }).join('');
     const nItems = b.items.reduce((s, it) => s + (parseFloat(it.qty) || 0), 0);
     const w = numberToArabicWords(t.total), bc = rcBarcode(b.no || '', W - 64);
-    return `<div class="rc${W < 500 ? ' rc-n' : ''}" id="rcRoot" dir="rtl" style="width:${W}px">
+    return `<div class="rc${W < 500 ? ' rc-n' : ''}${(typeof pvClearOn === 'function' && pvClearOn()) ? ' rc-cl' : ''}" id="rcRoot" dir="rtl" style="width:${W}px">
         <div class="rc-hd"><img src="${logo || 'icon.jpg'}" alt="" class="rc-logo"><div class="rc-shop">صيدلية الديوان</div>${m.addr ? `<div class="rc-sm">${esc(m.addr)}</div>` : ''}${(m.phone || m.lic) ? `<div class="rc-sm rc-contact">${m.phone ? `<span>هاتف: <bdi dir="ltr">${esc(m.phone)}</bdi></span>` : ''}${m.lic ? `<span>رقم التسجيل: <bdi dir="ltr">${esc(m.lic)}</bdi></span>` : ''}</div>` : ''}</div>
         <div class="rc-ln"></div><div class="rc-ti">فاتورة بيع</div>${b.cancelled ? '<div class="rc-cx">ملغاة</div>' : ''}<div class="rc-ln"></div>
         ${info.map(x => row(x[0], x[1])).join('')}
@@ -71,7 +87,7 @@ function rcHtml(width, logo) {
 async function rcCapture(width) {
     await pvLoad('vendor/html-to-image.js'); try { await document.fonts.ready; } catch (e) { /* تجاهل */ }
     try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
-    const host = document.createElement('div'); host.className = 'rc-host no-print'; host.innerHTML = rcHtml(width, await rcLogo()); document.body.appendChild(host);
+    const host = document.createElement('div'); host.className = 'rc-host no-print'; host.innerHTML = rcHtml(width, (typeof pvClearOn === 'function' && pvClearOn()) ? await rcLogoClear() : await rcLogo()); document.body.appendChild(host);
     try {
         await Promise.all([...host.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
         await new Promise(r => setTimeout(r, 80));

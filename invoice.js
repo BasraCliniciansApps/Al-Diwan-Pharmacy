@@ -433,6 +433,7 @@ function bsRefresh() {   // تحديث أسطر الملخّص من القيم �
     try {
         if (window.NAT && NAT.is) { const c = NAT.cfg(); set('thermal', (c.conn === 'usb' ? 'USB' : 'بلوتوث') + ' · ' + (c.paper === 80 ? '80' : '58') + ' ملم'); set('a4', (c.paperSize || 'A4') + ' · ' + ((c.orient || 'portrait') === 'landscape' ? 'أفقي' : 'عمودي')); }
         if (typeof pvOn === 'function') set('prev', 'المعاينة قبل الطباعة: ' + (pvOn() ? 'تعمل' : 'متوقفة'));
+        if (typeof pvClearOn === 'function') set('rcl', 'تحسين الوضوح: ' + (pvClearOn() ? 'مفعّل' : 'متوقف'));
     } catch (e) { /* تجاهل */ }
 }
 let _bsT = 0; function bsRefreshSoon() { clearTimeout(_bsT); _bsT = setTimeout(bsRefresh, 150); }

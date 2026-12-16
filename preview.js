@@ -7,6 +7,9 @@ const PV_LS = 'diwanPreview';
 const pvGet = () => { try { return JSON.parse(localStorage.getItem(PV_LS)) || {}; } catch (e) { return {}; } };
 const pvPut = o => { try { localStorage.setItem(PV_LS, JSON.stringify(Object.assign(pvGet(), o))); } catch (e) { /* تجاهل */ } };
 function pvOn() { return !!pvGet().on; }
+// وضوح الإيصال الحراري (اختياري، متوقف افتراضياً فيبقى التصميم الحالي كما هو): خط أسمك وأكبر للنصوص الصغيرة وشعار بخط أسود
+function pvClearOn() { return !!pvGet().clear; }
+function pvClearSet(on) { pvPut({ clear: !!on }); }
 function pvSet(on) { pvPut({ on: !!on }); }
 // زر «معاينة حرارية» في شريط الفاتورة: ظاهر افتراضياً ويمكن إيقافه من الإعدادات
 function pvBtnOn() { return pvGet().btn !== false; }
@@ -25,10 +28,11 @@ function pvLoad(src) {
 // صف الإعداد في صفحة الإعدادات (صندوق «بيانات الفاتورة»)
 function pvRenderSetting() {
     const host = document.getElementById('pvSetRows'); if (!host) return;
-    host.innerHTML = bsSecHtml('المعاينة', 'dev', 'prev', `<div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div><div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`);
+    host.innerHTML = bsSecHtml('المعاينة', 'dev', 'prev', `<div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div><div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`) + bsSecHtml('وضوح الإيصال الحراري', 'dev', 'rcl', `<div class="qk-row"><div><b>تحسين وضوح الإيصال</b><small>يكبّر النصوص الصغيرة ويسمّكها (العنوان والهاتف وتاريخ الصلاحية ومبلغ الحروف وسياسة الإرجاع) ويطبع الشعار بخط أسود. عند الإيقاف يبقى الإيصال بتصميمه الحالي.</small></div><label class="setup-sw"><input type="checkbox" id="pvClSw" ${pvClearOn() ? 'checked' : ''}><i></i></label></div>`);
     try { if (typeof bsRefresh === 'function') bsRefresh(); } catch (e) { /* تجاهل */ }
     const ok = () => { try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
     const sw = document.getElementById('pvOnSw'); if (sw) sw.onchange = e => { pvSet(e.target.checked); ok(); };
+    const sc = document.getElementById('pvClSw'); if (sc) sc.onchange = e => { pvClearSet(e.target.checked); ok(); };
     const sb = document.getElementById('pvBtnSw'); if (sb) sb.onchange = e => { pvBtnSet(e.target.checked); ok(); };
 }
 // ---------- نافذة المعاينة ----------

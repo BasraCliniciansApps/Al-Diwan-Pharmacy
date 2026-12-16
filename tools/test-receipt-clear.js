@@ -1,0 +1,13 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 1000, height: 900 } }); let fail = 0;
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(4500);
+  const r = await pg.evaluate(async () => { document.getElementById('loginModal').style.display = 'none'; userRole = 'owner';
+    bill = emptyInvoice(); Object.assign(bill, { no: 'INV-T', date: '2026-12-16', items: [{ name: 'X 500mg', qty: 1, price: 1000 }] });
+    const o = {};
+    pvPut({ clear: false }); o.offDefault = pvClearOn() === false; o.htmlOff = !rcHtml(576, 'x').includes('rc-cl');
+    pvPut({ clear: true }); o.htmlOn = rcHtml(576, 'x').includes('rc-cl'); o.logoDiff = (await rcLogoClear()) !== (await rcLogo());
+    pvRenderSetting(); o.sw = !!document.getElementById('pvClSw'); o.sum = (document.querySelector('.bs-s[data-s="rcl"]') || {}).textContent || '';
+    pvPut({ clear: false }); o.back = !rcHtml(576, 'x').includes('rc-cl');
+    return o; });
+  const ok = r.offDefault && r.htmlOff && r.htmlOn && r.logoDiff && r.sw && /تحسين الوضوح/.test(r.sum) && r.back; if (!ok) fail++;
+  console.log((ok ? 'ok ' : 'FAIL ') + JSON.stringify(r)); console.log('fail=' + fail); await b.close(); process.exit(fail ? 1 : 0); })();
