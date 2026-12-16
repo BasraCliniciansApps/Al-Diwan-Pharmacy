@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
     openFormModal(996001); await new Promise(r => setTimeout(r, 300));
     o.hasSt = !!document.getElementById('fCnSt'); o.hasP = !!document.getElementById('fCnP');
     document.getElementById('fCnSt').value = '0'; document.getElementById('fCnSt').dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 400)); { const c = document.querySelector('.swal2-popup .swal2-confirm'); if (c) c.click(); } await new Promise(r => setTimeout(r, 400));   // تأكيد تغيير حالة الجرد
     try { await saveFormProduct(); } catch (e) { o.err = String(e); }
     await new Promise(r => setTimeout(r, 400)); const p = products.find(x => x.id === 996001); o.counted = p && p.counted;
     // تغيير العدد المجرود

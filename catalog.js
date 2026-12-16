@@ -2,10 +2,23 @@
 let catNoCost = false, catSim = false, catPriced = false, catUnpriced = false, catSetupInfo = false, catQ = '', catNoBc = false, catHasBc = false, catFOpen = false, catUncounted = false, catCounted = false, catIncomplete = false, catTodo = false, catArch = false, catSelMode = false;
 const catSel = new Set();
 function catRankMap() { const m = new Map(); products.slice().sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)).forEach((p, i) => m.set(p.id, i + 1)); return m; }
+// تقرير قبل الخروج من وضع التأسيس: ما الذي سيتغير بالضبط
+function setupExitReport() {
+    const live = products.filter(p => !p.arch), unc = live.filter(p => p.counted !== true), uncStock = unc.filter(p => (parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0);
+    const recs = (typeof puAll !== 'undefined' && puAll && puAll.length) ? puAll : (typeof puLocalList === 'function' ? puLocalList() : []);
+    let lines = 0; const pids = new Set();
+    recs.forEach(r => { if (!r || r.cancelled) return; (r.items || []).forEach(l => { if (l.applied === false && !l.covered) { lines++; if (l.pid) pids.add(l.pid); } }); });
+    const names = uncStock.slice(0, 12).map(p => '<li dir="ltr">' + escapeHtml(dispName(p, false)) + '</li>').join('');
+    return '<div style="text-align:right;font-size:.88rem;line-height:1.9">عند الإيقاف: <b>كل المواد</b> (حتى غير المجرودة) تتأثر بالوارد والبيع كالمعتاد.<br>'
+        + '<b>مواد لم تُجرد وفي المخزن كمية لها: ' + fmtNum(uncStock.length) + '</b> (إجمالي غير المجرودة ' + fmtNum(unc.length) + ' من ' + fmtNum(live.length) + '). كمياتها الحالية قد لا تكون صحيحة، فتتحول إلى حركة فعلية.'
+        + (names ? '<ul style="margin:4px 0;padding-inline-start:18px;max-height:120px;overflow:auto">' + names + (uncStock.length > 12 ? '<li>... و' + fmtNum(uncStock.length - 12) + ' أخرى</li>' : '') + '</ul>' : '')
+        + '<b>أسطر وارد مؤجّلة لم تُضف للمخزن: ' + fmtNum(lines) + '</b> (' + fmtNum(pids.size) + ' مادة). لا تُضاف تلقائياً؛ أضفها من «تحديث المخزن» في الوارد بعد المراجعة، وما جُردت تُعدّ «مشمولة بالجرد» فلا تتكرر.<br>'
+        + 'تأكد من انتهاء الجرد وخذ نسخة احتياطية.</div>';
+}
 async function toggleSetupMode(on) {
     if (userRole !== 'owner' || !db || !currentUser) { renderCatalog(); return; }
     const r = await Swal.fire({ icon: 'question', title: on ? 'تشغيل وضع التأسيس؟' : 'إيقاف وضع التأسيس؟', confirmButtonColor: '#0f1c38', showCancelButton: true, confirmButtonText: on ? 'تشغيل' : 'إيقاف', cancelButtonText: 'رجوع', width: 'min(94vw, 460px)',
-        html: on ? '<div style="text-align:right;font-size:.88rem;line-height:1.9">• المواد التي لم تُجرد بعد: الوارد والبيع والمردود <b>لا تغيّر كميتها</b> (تُحفظ القوائم في السجل والمستحقات).<br>• تصبح المادة «مجرودة» عند ضبط عددها (سجل الأدوية، الجرد، تعديل المادة).<br>• خذ نسخة احتياطية قبل أن تبدأ.</div>' : '<div style="text-align:right;font-size:.88rem;line-height:1.9">عند الإيقاف: <b>كل المواد</b> (حتى غير المجرودة) تتأثر بالوارد والبيع كالمعتاد.<br>تأكد من انتهاء الجرد.</div>' });
+        html: on ? '<div style="text-align:right;font-size:.88rem;line-height:1.9">• المواد التي لم تُجرد بعد: الوارد والبيع والمردود <b>لا تغيّر كميتها</b> (تُحفظ القوائم في السجل والمستحقات).<br>• تصبح المادة «مجرودة» عند ضبط عددها (سجل الأدوية، الجرد، تعديل المادة).<br>• خذ نسخة احتياطية قبل أن تبدأ.</div>' : (function () { try { return setupExitReport(); } catch (e) { return '<div style="text-align:right">عند الإيقاف: كل المواد تتأثر بالوارد والبيع. تأكد من انتهاء الجرد.</div>'; } })() });
     if (!r.isConfirmed) { renderCatalog(); return; }
     try { await fsSet(db.collection('pharmacy_stock').doc('_setup'), { on: !!on, at: new Date().toISOString(), by: actorName() }); }   // لا ننتظر السحابة إن كان الإرسال متوقفاً، فيُحفظ في الطابور
     catch (e) { Swal.fire({ icon: 'error', title: 'تعذّر الحفظ', text: e.message, confirmButtonColor: '#0f1c38' }); renderCatalog(); return; }
@@ -32,6 +45,7 @@ function catFOpenToggle(v) { catFOpen = v === undefined ? !catFOpen : v; renderC
 function catToggleUnc() { catUncounted = !catUncounted; renderCatalog(); }
 async function catConfirm(id) {   // اعتماد الرصيد الحالي للمادة كمجرود بدون تغيير العدد
     const p = products.find(x => x.id === id); if (!p || !writesAllowed()) return;
+    if (!(await askSure('اعتماد المادة كمجرودة؟', 'ستُعدّ المادة «' + (p.name || '') + '» مجرودة بكميتها الحالية.', 'نعم، اعتمدها'))) return;   // منع التغيير غير المقصود
     const ok = await saveProductsDelta([{ p, dq: 0, dl: 0, mark: true }]);
     if (ok) { logAction('qty', p, [{ f: 'اعتماد الرصيد كمجرود (وضع التأسيس)', from: stockLabel(p), to: stockLabel(p) }]); renderCatalog(); }
 }

@@ -2499,7 +2499,8 @@ async function saveFormProduct() {
       
     };
 
-    { const cs = typeof cnFormStatus === 'function' ? cnFormStatus() : null; if (cs === true) obj.counted = true; else if (cs === false) obj.counted = false; }
+    let wantCounted = null;
+    { const cs = typeof cnFormStatus === 'function' ? cnFormStatus() : null; wantCounted = cs; if (cs === true) obj.counted = true; else if (cs === false) obj.counted = false; }
     let oldProduct = null;
     if (editId) {
         const idx = products.findIndex(x => x.id === parseInt(editId));
@@ -2519,6 +2520,10 @@ async function saveFormProduct() {
     const success = oldProduct ? await saveFormEdit(obj, oldProduct) : await saveSingleProductToCloud(obj);
     if (typeof onProductSaved === 'function') onProductSaved(obj);
     if (success && typeof altFormApply === 'function') await altFormApply(obj);   // البدائل المحددة بالنموذج
+    if (success && wantCounted !== null) {   // تحقق: العلامة التي اخترتها يجب أن تكون ثابتة على المادة بعد الحفظ
+        const mine = products.find(x => x.id === obj.id);
+        if (!mine || (mine.counted === true) !== (wantCounted === true)) { Swal.fire({ icon: 'warning', title: 'لم تثبت حالة الجرد', text: 'حُفظت المادة لكن حالة «' + (wantCounted ? 'مجرودة' : 'غير مجرودة') + '» لم تثبت. افتح المادة وتأكد منها.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); }
+    }
     if (typeof cnFormApply === 'function') { try { await cnFormApply(obj.id); } catch (e) { /* تجاهل */ } }   // مجموعة المادة وتسلسلها في قائمة الجرد
     if (success) {
         logAction(oldProduct ? 'edit' : 'add', obj, oldProduct ? diffProduct(oldProduct, obj) : []);

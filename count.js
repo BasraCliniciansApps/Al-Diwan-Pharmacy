@@ -613,7 +613,7 @@ function cnFormLoad(p) {
 function cnFormDraw() {
     const box = document.getElementById('fCnBox'), f = cnFm; if (!box || !f) return;
     const l = cnLists.find(x => x.id === f.list), nm = id => { const p = cnP(id); return p ? dispName(p, false) : (id == null ? ((document.getElementById('fName') || {}).value || '').trim() || 'هذه المادة' : '#' + id); };
-    let h = `<label>حالة الجرد<select id="fCnSt" onchange="cnFm.dirty=true;cnFm.counted=this.value==='1'"><option value="1" ${f.counted ? 'selected' : ''}>مجرودة</option><option value="0" ${f.counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
+    let h = `<label>حالة الجرد<select id="fCnSt" onchange="cnFormStChange(this)"><option value="1" ${f.counted ? 'selected' : ''}>مجرودة</option><option value="0" ${f.counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
     if (f.had) h += `<div class="cn-fl"><b>📋 ${cnEsc(l ? l.name : '')}</b></div>`;
     else h += `<label>قائمة الجرد<select id="fCnL" onchange="cnFormPickList(this.value)"><option value="">— غير مضافة لأي قائمة —</option>${cnLists.map(x => `<option value="${x.id}" ${x.id === f.list ? 'selected' : ''}>${cnEsc(x.name)}</option>`).join('')}</select></label>`;
     if (l) {
@@ -635,6 +635,14 @@ function cnFormSumNow() { const f = cnFm, l = f && cnLists.find(x => x.id === f.
 function cnFormSum(t) { const e = document.getElementById('fsSum-cnt'); if (e) e.textContent = t || 'غير محدد'; }
 function cnFormCnt() { const f = cnFm, a = document.getElementById('fCnP'), b = document.getElementById('fCnU'); f.cp = a ? a.value : f.cp; f.cu = b ? b.value : f.cu; f.dirty = true; if (f.cp !== '' || f.cu !== '') f.counted = true; }
 // بحث داخل قائمة «الموضع»: يُخفي غير المطابق دون إعادة رسم (حتى لا يفقد الحقل التركيز)
+// تغيير «حالة الجرد» من البطاقة يطلب تأكيداً (لمنع التغيير غير المقصود)
+async function cnFormStChange(sel) {
+    const f = cnFm; if (!f) return; const want = sel.value === '1';
+    if (want === !!f.counted) return;
+    const ok = await askSure(want ? 'تحويل المادة إلى «مجرودة»؟' : 'تحويل المادة إلى «غير مجرودة»؟', want ? 'ستُعدّ المادة مجرودة، وتتأثر كميتها بحركة الوارد والبيع.' : 'ستعود المادة غير مجرودة، وتتوقف كميتها عن التأثر بالحركة أثناء وضع التأسيس.', want ? 'نعم، مجرودة' : 'نعم، غير مجرودة');
+    if (!ok) { sel.value = f.counted ? '1' : '0'; return; }
+    f.dirty = true; f.counted = want; cnFormSumNow();
+}
 function cnFormQ(v) { const f = cnFm; if (!f) return; f.fq = v; const q = String(v || '').trim().toLowerCase(); document.querySelectorAll('#cnFList .cn-fi').forEach(b => { b.hidden = !!q && !b.classList.contains('on') && !(b.dataset.n || '').includes(q); }); }
 function cnFormOpen() { cnFm.open = !cnFm.open; cnFormDraw(); }
 function cnFormPickList(id) { cnFm.list = id; cnFm.group = ''; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
@@ -654,7 +662,8 @@ async function cnFormApply(newId) {
         let rows = l.rows.filter(r => r.pid === f.pid);
         if (!rows.length) {
             if (l.rows.length >= 5000) return;
-            rows = cnUnits(p).map(u => ({ id: cnId(), gid: to, pid: f.pid, unit: u, cnt: '', price: cnDefPrice(p, u) || '', ts: Date.now() })); l.rows.push(...rows);
+            const cntd = f.counted === true || p.counted === true;   // مجرودة: السطر يبدأ بكمية المخزن الحالية (حتى صفر) فيتبع المخزن ويدخل فيه الوارد تلقائياً
+            rows = cnUnits(p).map(u => ({ id: cnId(), gid: to, pid: f.pid, unit: u, cnt: cntd ? String(u === 'part' ? (parseInt(p.loose) || 0) : (parseInt(p.qty) || 0)) : '', price: cnDefPrice(p, u) || '', ts: Date.now() })); l.rows.push(...rows);
         } else if (rows[0].gid !== to) { const mx = Math.max(0, ...l.rows.filter(r => r.gid === to).map(r => r.ts || 0)); rows.forEach((r, i) => { r.gid = to; r.ts = mx + 1 + i * 0.001; }); }
         // العدد المجرود: يُثبَّت في سطر القائمة (وإن كانت القائمة تعتمد على المخزن يُطبَّق كما لو كُتب فيها)
         [['pack', f.cp, f.cp0], ['part', f.cu, f.cu0]].forEach(([u, v, v0]) => { if (v === '' || v === v0) return; const r = l.rows.find(x => x.pid === f.pid && x.unit === u); if (r) { r.cnt = String(v); toApply.push(r); } });
