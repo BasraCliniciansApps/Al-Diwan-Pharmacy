@@ -422,9 +422,11 @@ async function p2PrintThermalWin() {
     const h = Prog.start('الطباعة الحرارية', { text: 'تجهيز الإيصال...' });
     try {
         try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
-        const png = typeof pvCaptureBill === 'function' ? await pvCaptureBill() : null;
-        if (!png) throw new Error('تعذر تجهيز الإيصال');
-        const mm = (typeof prevW === 'function' && prevW() === 384) ? 58 : 80;
+        // نفس صورة الإيصال التي تراها في المعاينة الحرارية (تصميم الإيصال المختار، أبيض وأسود، بعرض الورق)
+        const W = (typeof prevW === 'function' && prevW() === 384) ? 384 : 576;
+        const im = (typeof pvReceiptPng === 'function' && typeof pvThermalOf === 'function') ? await pvThermalOf(await pvReceiptPng(W, null), W) : null;
+        if (!im || !im.pdf) throw new Error('تعذر تجهيز الإيصال');
+        const png = im.pdf, mm = im.wmm;
         const fr = document.createElement('iframe');
         fr.setAttribute('aria-hidden', 'true');
         fr.style.cssText = 'position:fixed;left:-9999px;top:0;width:' + mm + 'mm;height:100mm;border:0;visibility:hidden';
