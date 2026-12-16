@@ -597,6 +597,11 @@ function cnFormList(pid) {
 function cnFormLoad(p) {
     const box = document.getElementById('fCnBox'); if (!box) return;
     cnFm = null;
+    if (!p && cnAllowed()) {   // مادة جديدة: خيار «مجرودة / غير مجرودة» فقط (المجموعة والعدد يظهران بعد حفظ المادة)
+        cnFm = { pid: null, list: '', group: '', ref: null, below: true, dirty: false, had: false, counted: false, isNew: true, cp: '', cu: '' };
+        const sec = document.getElementById('fs-cnt'); if (sec) sec.classList.add('open');
+        cnFormDraw(); return;
+    }
     if (!p || !cnAllowed()) { box.innerHTML = '<small class="cn-fh">يظهر هذا القسم عند تعديل مادة موجودة.</small>'; cnFormSum(''); return; }
     if (!cnLists.length) cnLists = cnLocal();
     const l = cnFormList(p.id), r0 = l && l.rows.find(r => r.pid === p.id);
@@ -608,6 +613,7 @@ function cnFormDraw() {
     const box = document.getElementById('fCnBox'), f = cnFm; if (!box || !f) return;
     const l = cnLists.find(x => x.id === f.list), nm = id => { const p = cnP(id); return p ? dispName(p, false) : '#' + id; };
     let h = `<label>حالة الجرد<select id="fCnSt" onchange="cnFm.dirty=true;cnFm.counted=this.value==='1'"><option value="1" ${f.counted ? 'selected' : ''}>مجرودة</option><option value="0" ${f.counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
+    if (f.isNew) { box.innerHTML = h + '<small class="cn-fh">اختر «مجرودة» إن كانت كمية المادة المكتوبة أعلاه مجرودة فعلاً. الكمية الواردة تُضاف لاحقاً إن كانت مجرودة.</small>'; cnFormSumNow(); return; }
     if (f.had) h += `<div class="cn-fl"><b>📋 ${cnEsc(l ? l.name : '')}</b></div>`;
     else h += `<label>قائمة الجرد<select id="fCnL" onchange="cnFormPickList(this.value)"><option value="">— غير مضافة لأي قائمة —</option>${cnLists.map(x => `<option value="${x.id}" ${x.id === f.list ? 'selected' : ''}>${cnEsc(x.name)}</option>`).join('')}</select></label>`;
     if (l) {

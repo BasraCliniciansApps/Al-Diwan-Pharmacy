@@ -1,0 +1,19 @@
+// تحديد الرقم عند الضغط، وحذف الصفر الزائد، واستثناء الباركود؛ وخيار «مجرودة» لمادة جديدة
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 390, height: 844 } }), errs = []; pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  await pg.evaluate(() => { document.getElementById('loginModal').style.display = 'none'; userRole = 'owner'; showView('stock'); openFormModal(); });
+  await pg.waitForTimeout(800);
+  await pg.evaluate(() => document.querySelectorAll('#fsSections .fs-sec, #fsSections .fs-sub').forEach(s => s.classList.add('open'))); await pg.waitForTimeout(300);
+  const r = {};
+  await pg.focus('#fQty'); await pg.waitForTimeout(100); await pg.keyboard.type('7'); r.qty = await pg.inputValue('#fQty');
+  await pg.focus('#fMinQty'); await pg.keyboard.type('12'); await pg.focus('#fQty'); await pg.waitForTimeout(100); await pg.keyboard.type('5'); r.qty2 = await pg.inputValue('#fQty');
+  r.zero = await pg.evaluate(() => { const e = document.getElementById('fQty'); e.value = ''; e.focus(); e.value = '02'; e.dispatchEvent(new Event('input', { bubbles: true })); return e.value; });
+  r.bc = await pg.evaluate(() => { const e = document.createElement('input'); e.id = 'fBarcodeX'; e.setAttribute('inputmode', 'numeric'); document.body.appendChild(e); e.value = '0123'; e.dispatchEvent(new Event('input', { bubbles: true })); return e.value; });
+  r.cnSel = await pg.evaluate(() => !!document.getElementById('fCnSt')); 
+  await pg.evaluate(() => { const s = document.getElementById('fCnSt'); if (s) { s.value = '1'; s.dispatchEvent(new Event('change')); } });
+  r.status = await pg.evaluate(() => typeof cnFormStatus === 'function' ? cnFormStatus() : 'nofn');
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('typing replaces old 0 (7 not 07)', r.qty === '7'); ok('re-focus selects all (5 not 75)', r.qty2 === '5'); ok('leading zero stripped', r.zero === '2');
+  ok('barcode-like id keeps zero', r.bc === '0123'); ok('new product shows counted status', r.cnSel); ok('status true after choosing counted', r.status === true);
+  ok('no page errors', errs.length === 0); if (errs.length) console.log(errs); await b.close(); })();
