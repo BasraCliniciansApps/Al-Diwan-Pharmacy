@@ -6209,3 +6209,5 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .upd-bar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upd-bar button { flex: none; border: 0; padding: var(--ds-sp-2) var(--ds-sp-4); border-radius: var(--ds-r-sm); background: var(--ds-gold); color: var(--ds-navy); font-weight: 700; font-size: var(--ds-fs-sm); font-family: inherit; }
 .upd-bar button:disabled { opacity: .6; }
+.cn-fq { width: 100%; min-height: 44px; }
+.cn-fi[hidden] { display: none; }

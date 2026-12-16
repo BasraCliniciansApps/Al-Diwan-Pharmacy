@@ -21,6 +21,12 @@ const { chromium } = require('playwright');
     const sel = document.getElementById('fCnL'); if (sel) { sel.value = 'TL1'; sel.dispatchEvent(new Event('change')); }
     o.groupSel = !!document.getElementById('fCnG');
     const g = document.getElementById('fCnG'); if (g) { g.value = 'g1'; g.dispatchEvent(new Event('change')); }
+    const ps = products.filter(x => !x.arch).slice(0, 10); l.rows = ps.map((x, i) => ({ id: 'R' + i, gid: 'g1', pid: x.id, unit: 'pack', cnt: '', ts: i + 1 }));
+    cnFormPickGroup('g1'); cnFormOpen(); await new Promise(r => setTimeout(r, 200));
+    o.fq = !!document.getElementById('cnFQ'); o.all = document.querySelectorAll('#cnFList .cn-fi').length;
+    const q = ps[3]; const word = String(dispName(q, false)).trim().split(/\s+/)[0].toLowerCase(); cnFormQ(word);
+    o.vis = [...document.querySelectorAll('#cnFList .cn-fi')].filter(b => !b.hidden).length; o.visOk = o.vis >= 1 && o.vis <= o.all;
+    cnFormQ(''); o.back = [...document.querySelectorAll('#cnFList .cn-fi')].filter(b => !b.hidden).length === o.all;
     const np = { id: 777001, name: 'ZZ New Item', qty: 0, price: 0 }; products.push(np);
     await cnFormApply(np.id);
     o.added = (l.rows || []).some(x => x.pid === 777001 && x.gid === 'g1'); return o; });
@@ -28,4 +34,5 @@ const { chromium } = require('playwright');
   ok('typing replaces old 0 (7 not 07)', r.qty === '7'); ok('re-focus selects all (5 not 75)', r.qty2 === '5'); ok('leading zero stripped', r.zero === '2');
   ok('barcode-like id keeps zero', r.bc === '0123'); ok('new product shows counted status', r.cnSel); ok('status true after choosing counted', r.status === true);
   ok('new product: count list picker shown', r.newFlow.listSel); ok('new product: group picker shown', r.newFlow.groupSel); ok('new product added to chosen list+group after save', r.newFlow.added);
+  ok('position picker has search box', r.newFlow.fq); ok('search filters positions', r.newFlow.visOk); ok('clearing search restores list', r.newFlow.back);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs); await b.close(); })();
