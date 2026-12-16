@@ -197,6 +197,9 @@
         setCfg({ usbKey: pick.key, usbName: pick.name });
         return pick.key;
     };
+    // البلوتوث يقبل اتصالاً واحداً فعّالاً: نقطع الاتصال بعد كل طباعة (افتراضياً) فتبقى الطابعة متاحة لجهاز آخر
+    NAT.autoDisc = () => cfg().autoDisc !== false;
+    async function btRelease() { if (cfg().conn === 'usb' || !NAT.autoDisc() || !TP) return; await new Promise(r => setTimeout(r, 700)); try { await TP.disconnect(); } catch (e) { /* قد تكون مقطوعة أصلاً */ } }
     function captureBill() { return window.pvCaptureBill ? pvCaptureBill() : captureBillRaw(); }   // لقطة واحدة موحّدة مع المعاينة (متسلسلة ومخزّنة مؤقتاً)
     async function captureBillRaw() {
         await new Promise((ok, no) => { if (window.htmlToImage) return ok(); const s = document.createElement('script'); s.src = 'vendor/html-to-image.js'; s.onload = ok; s.onerror = () => no(new Error('تعذر تحميل أداة التصوير')); document.head.appendChild(s); });
@@ -245,11 +248,13 @@
         const usb = cfg().conn === 'usb', addr = usb ? cfg().usbKey : cfg().printer, h = o.h;
         if (!addr) throw new Error('لم تُحدَّد طابعة');
         if (!usb) { try { if (!(await TP.isConnected()).state) await TP.connect({ address: addr }); } catch (e) { await TP.connect({ address: addr }); } }
-        for (let i = 0; i < pngs.length; i++) {
-            if (h) h.set(30 + Math.round(60 * i / pngs.length), 'إرسال الدفعة ' + (i + 1) + ' من ' + pngs.length + '...');
-            if (usb) await DU.print({ key: addr, data: await pngToEscPos(pngs[i], o.width, false) });
-            else { await TP.begin(); await TP.limitWidth({ width: o.width }); await TP.align({ alignment: 'center' }); await TP.image({ image: pngs[i] }); await TP.write(); }
-        }
+        try {
+            for (let i = 0; i < pngs.length; i++) {
+                if (h) h.set(30 + Math.round(60 * i / pngs.length), 'إرسال الدفعة ' + (i + 1) + ' من ' + pngs.length + '...');
+                if (usb) await DU.print({ key: addr, data: await pngToEscPos(pngs[i], o.width, false) });
+                else { await TP.begin(); await TP.limitWidth({ width: o.width }); await TP.align({ alignment: 'center' }); await TP.image({ image: pngs[i] }); await TP.write(); }
+            }
+        } finally { await btRelease(); }
     };
     NAT.pngToEscPos = pngToEscPos;
     NAT.printBill = async function (how) {   // how: 'bt' | 'usb' من نافذة طريقة الطباعة؛ بلا قيمة = ما في الإعدادات
@@ -287,8 +292,9 @@
             await TP.image({ image: png });
             await TP.feedCutPaper({ half: false });
             await TP.write();
+            await btRelease();
             h.ok('تمت الطباعة');
-        } catch (e) { h.fail('تعذرت الطباعة', String(e && e.message || e)); }
+        } catch (e) { await btRelease(); h.fail('تعذرت الطباعة', String(e && e.message || e)); }
     };
 
     // ---------- 4) تذكيرات الصلاحية اليومية ----------

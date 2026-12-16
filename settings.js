@@ -195,6 +195,7 @@ function shDeviceRows() {
     if (ph) ph.innerHTML = bsSecHtml('الطابعة الحرارية', 'dev', 'thermal', `
         ${sel('devConn', 'طريقة الاتصال بالطابعة', [['bt', 'بلوتوث'], ['usb', 'USB (كابل OTG)']], c.conn || 'bt')}
         ${sw('devP80', c.paper === 80, 'عرض الورق 80 ملم', 'الافتراضي 58 ملم.')}
+        ${sw('devDisc', c.autoDisc !== false, 'قطع اتصال البلوتوث بعد كل طباعة', 'يُبقي الطابعة متاحة لجهاز آخر (هاتف ثان). يزيد الطباعة نحو ثانيتين لإعادة الاتصال، ولا يؤثر على USB.')}
         <button type="button" class="set-nav" id="devPrn"><div><b>اختيار الطابعة الحرارية</b><small id="devPrnN">${shPrnName(c)}</small></div><i>‹</i></button>`)
         + bsSecHtml('الطباعة العادية (A4)', 'dev', 'a4', `
         ${sel('devPaper', 'حجم الورق الافتراضي', [['A4', 'A4'], ['A5', 'A5'], ['LETTER', 'Letter'], ['LEGAL', 'Legal']], ps)}
@@ -207,6 +208,7 @@ function shDeviceRows() {
     if (g('devOri')) g('devOri').onchange = e => { NAT.setCfg({ orient: e.target.value }); shToast('تم الحفظ ✓'); };
     if (g('devConn')) g('devConn').onchange = e => { NAT.setCfg({ conn: e.target.value }); if (g('devPrnN')) g('devPrnN').textContent = shPrnName(NAT.cfg(), true); shToast('تم الحفظ ✓'); };
     if (g('devP80')) g('devP80').onchange = e => { NAT.setCfg({ paper: e.target.checked ? 80 : 58 }); shToast('تم الحفظ ✓'); };
+    if (g('devDisc')) g('devDisc').onchange = e => { NAT.setCfg({ autoDisc: e.target.checked }); shToast('تم الحفظ ✓'); };
     if (g('devPrn')) g('devPrn').onclick = async () => { await NAT.printerChoose(); g('devPrnN').textContent = shPrnName(NAT.cfg(), true); };
 }
 function shScopeOnce(els) {
