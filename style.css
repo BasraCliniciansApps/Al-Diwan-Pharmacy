@@ -6203,3 +6203,9 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .rv-brand div { display: flex; flex-direction: column; min-width: 0; }
 .rv-brand b { font-size: var(--ds-fs-lg); color: var(--ds-navy); }
 .rv-brand small { font-size: var(--ds-fs-xs); color: var(--ds-text-sub); }
+
+/* شريط التحديث الجديد */
+.upd-bar { position: fixed; inset-inline: var(--ds-sp-3); bottom: var(--ds-sp-3); z-index: var(--ds-z-toast); display: none; align-items: center; justify-content: space-between; gap: var(--ds-sp-3); padding: var(--ds-sp-3) var(--ds-sp-4); background: var(--ds-navy); color: var(--ds-surface); border-radius: var(--ds-r-md); font-size: var(--ds-fs-sm); }
+.upd-bar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upd-bar button { flex: none; border: 0; padding: var(--ds-sp-2) var(--ds-sp-4); border-radius: var(--ds-r-sm); background: var(--ds-gold); color: var(--ds-navy); font-weight: 700; font-size: var(--ds-fs-sm); font-family: inherit; }
+.upd-bar button:disabled { opacity: .6; }
