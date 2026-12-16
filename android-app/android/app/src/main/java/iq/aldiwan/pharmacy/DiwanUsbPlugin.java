@@ -69,7 +69,21 @@ public class DiwanUsbPlugin extends Plugin {
                 o.put("key", keyOf(d)); o.put("name", nameOf(d));
                 arr.put(o);
             }
-            JSObject r = new JSObject(); r.put("devices", arr); call.resolve(r);
+            // كل ما يراه الهاتف على منافذ USB (للتشخيص): يشمل ما ليس فيه نقطة إخراج
+            JSArray all = new JSArray();
+            if (m != null) for (UsbDevice d : m.getDeviceList().values()) {
+                JSObject o = new JSObject();
+                o.put("key", keyOf(d)); o.put("name", nameOf(d));
+                JSArray fs = new JSArray();
+                for (int i = 0; i < d.getInterfaceCount(); i++) {
+                    UsbInterface f = d.getInterface(i);
+                    JSObject x = new JSObject();
+                    x.put("cls", f.getInterfaceClass()); x.put("out", outEndpoint(f) != null);
+                    fs.put(x);
+                }
+                o.put("itf", fs); all.put(o);
+            }
+            JSObject r = new JSObject(); r.put("devices", arr); r.put("all", all); call.resolve(r);
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
 

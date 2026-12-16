@@ -177,9 +177,16 @@
     NAT.usbChoose = async function () {
         if (!DU) { Swal.fire({ icon: 'info', title: 'غير متاح', text: 'دعم USB غير موجود في هذه النسخة. حدّث التطبيق من نسخة APK الجديدة.', confirmButtonText: 'حسناً' }); return; }
         const h = Prog.start('البحث عن الطابعات', { text: 'جاري البحث عن طابعة USB...' });
-        let list = [];
-        try { list = (await DU.list()).devices || []; h.ok('انتهى البحث'); } catch (e) { h.fail('تعذر البحث', String(e && e.message || e)); return; }
-        if (!list.length) { Swal.fire({ icon: 'info', title: 'لم يُعثر على طابعة USB', text: 'وصّل الطابعة بالهاتف بكابل OTG وشغّلها، ثم أعد المحاولة.', confirmButtonText: 'حسناً' }); return; }
+        let list = [], all = null;
+        try { const rs = await DU.list(); list = rs.devices || []; all = Array.isArray(rs.all) ? rs.all : null; h.ok('انتهى البحث'); } catch (e) { h.fail('تعذر البحث', String(e && e.message || e)); return; }
+        if (!list.length) {
+            // تشخيص: ما الذي يراه الهاتف فعلاً على منفذ USB؟ (all غير موجودة في نسخ APK القديمة)
+            const CLS = { 1: 'صوت', 2: 'اتصال', 3: 'إدخال (HID)', 7: 'طابعة', 8: 'تخزين', 9: 'موزّع', 10: 'بيانات', 255: 'خاص بالمصنّع' };
+            let why = 'وصّل الطابعة بالهاتف بمحوّل OTG وشغّلها، ثم أعد المحاولة.';
+            if (all && !all.length) why = 'الهاتف لا يرى أي جهاز على منفذ USB. تحقّق من محوّل OTG والكابل وتشغيل الطابعة، وجرّب فلاشة ذاكرة للتأكد من المحوّل.';
+            else if (all) why = 'الهاتف يرى الأجهزة التالية لكن لا يوجد بينها ما يصلح للطباعة:<br>' + all.map(d => '<b dir="ltr">' + escapeHtml(d.name || d.key) + '</b> (' + escapeHtml(d.key) + ') — ' + (d.itf || []).map(f => escapeHtml(CLS[f.cls] || ('صنف ' + f.cls)) + (f.out ? ' (يقبل الإرسال)' : '')).join('، ')).join('<br>');
+            Swal.fire({ icon: 'info', title: 'لم يُعثر على طابعة USB', html: '<div style="font-size:.9rem;line-height:1.8">' + why + '</div>', confirmButtonText: 'حسناً' }); return;
+        }
         let pick = list[0];
         if (list.length > 1) {
             const opts = {}; list.forEach(d => { opts[d.key] = d.name; });
