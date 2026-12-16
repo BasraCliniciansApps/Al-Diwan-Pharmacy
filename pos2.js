@@ -417,11 +417,34 @@ async function printAsk() {
     const mode = await p2AskMode(); if (!mode) return;
     p2PrintBy(mode);
 }
+// طباعة الإيصال الحراري من الحاسوب أو المتصفح: صورة الإيصال نفسها (كالمعاينة) في إطار مخفي بمقاس الورق، ثم نافذة طباعة النظام (تُختار فيها الطابعة المعرَّفة في ويندوز)
+async function p2PrintThermalWin() {
+    const h = Prog.start('الطباعة الحرارية', { text: 'تجهيز الإيصال...' });
+    try {
+        try { readInvoiceFields(); } catch (e) { /* تجاهل */ }
+        const png = typeof pvCaptureBill === 'function' ? await pvCaptureBill() : null;
+        if (!png) throw new Error('تعذر تجهيز الإيصال');
+        const mm = (typeof prevW === 'function' && prevW() === 384) ? 58 : 80;
+        const fr = document.createElement('iframe');
+        fr.setAttribute('aria-hidden', 'true');
+        fr.style.cssText = 'position:fixed;left:-9999px;top:0;width:' + mm + 'mm;height:100mm;border:0;visibility:hidden';
+        document.body.appendChild(fr);
+        const d = fr.contentWindow.document;
+        d.open();
+        d.write('<!doctype html><html><head><meta charset="utf-8"><style>@page{size:' + mm + 'mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}img{display:block;width:' + mm + 'mm;height:auto}</style></head><body><img id="r" src="' + png + '"></body></html>');
+        d.close();
+        await new Promise(ok => { const im = d.getElementById('r'); if (im.complete) ok(); else { im.onload = ok; im.onerror = ok; } });
+        h.ok('تم التجهيز');
+        fr.contentWindow.focus();
+        fr.contentWindow.print();
+        setTimeout(() => { try { fr.remove(); } catch (e) { /* تجاهل */ } }, 120000);
+    } catch (e) { h.fail('تعذرت الطباعة', String(e && e.message || e)); }
+}
 function p2PrintBy(mode) {
     if (mode === 'pdf') { invPdfNow(); return; }
     if (mode === 'thermal' || mode === 'thermal-usb') {
         if (window.NAT && NAT.is && typeof NAT.printBill === 'function') { try { readInvoiceFields(); } catch (e) { /* */ } NAT.printBill(mode === 'thermal-usb' ? 'usb' : 'bt'); }
-        else Swal.fire({ icon: 'info', title: 'الطباعة الحرارية تعمل داخل تطبيق الأندرويد فقط', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' });
+        else p2PrintThermalWin();   // الحاسوب والمتصفح: نافذة طباعة النظام بمقاس ورق الإيصال
         return;
     }
     printInvoice();
