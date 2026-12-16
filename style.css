@@ -6234,3 +6234,5 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .bs-sec[open] > .bs-sum::after { transform: rotate(-135deg); }
 .bs-body { padding: 0 var(--ds-sp-4) var(--ds-sp-4); }
 .bs-sub { margin: var(--ds-sp-4) 0 var(--ds-sp-2); font-weight: 800; font-size: var(--ds-fs-sm); color: var(--ds-text-sub); }
+
+.bcp-txt small.bcp-form { font-weight: 700; color: var(--ds-text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

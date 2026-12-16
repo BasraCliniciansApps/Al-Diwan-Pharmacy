@@ -5956,7 +5956,7 @@ function bcpRowHtml(p) {
     const meta = [p.brand, fixMetaOrder(p.meta || '')].filter(Boolean).join(' · ');
     return `<button type="button" class="bcp-row" onclick="attachBarcodePick(${p.id})">
         <span class="bcp-img">${img}</span>
-        <span class="bcp-txt"><b dir="ltr">${escapeHtml(p.name)}</b><small dir="ltr">${escapeHtml(meta)}</small>
+        <span class="bcp-txt"><b dir="ltr">${escapeHtml(p.name)}</b>${(typeof dispForm === 'function' && dispForm(p)) ? `<small class="bcp-form" dir="ltr">${escapeHtml(dispForm(p))}</small>` : ''}<small dir="ltr">${escapeHtml(meta)}</small>
             <span class="bcp-tags"><i class="${inS ? 'ok' : 'no'}">${inS ? 'متوفر ' + stockLabel(p) : 'غير متوفر'}</i><i>${n ? '🏷️ ' + n + (n === 1 ? ' باركود' : ' باركودات') : 'بدون باركود'}</i></span></span>
         <span class="bcp-go">ربط</span></button>`;
 }
