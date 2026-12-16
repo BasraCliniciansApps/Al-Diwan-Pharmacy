@@ -2519,7 +2519,7 @@ async function saveFormProduct() {
     const success = oldProduct ? await saveFormEdit(obj, oldProduct) : await saveSingleProductToCloud(obj);
     if (typeof onProductSaved === 'function') onProductSaved(obj);
     if (success && typeof altFormApply === 'function') await altFormApply(obj);   // البدائل المحددة بالنموذج
-    if (typeof cnFormApply === 'function') { try { await cnFormApply(); } catch (e) { /* تجاهل */ } }   // مجموعة المادة وتسلسلها في قائمة الجرد
+    if (typeof cnFormApply === 'function') { try { await cnFormApply(obj.id); } catch (e) { /* تجاهل */ } }   // مجموعة المادة وتسلسلها في قائمة الجرد
     if (success) {
         logAction(oldProduct ? 'edit' : 'add', obj, oldProduct ? diffProduct(oldProduct, obj) : []);
         Swal.fire({

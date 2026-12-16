@@ -598,6 +598,7 @@ function cnFormLoad(p) {
     const box = document.getElementById('fCnBox'); if (!box) return;
     cnFm = null;
     if (!p && cnAllowed()) {   // مادة جديدة: خيار «مجرودة / غير مجرودة» فقط (المجموعة والعدد يظهران بعد حفظ المادة)
+        if (!cnLists.length) cnLists = cnLocal();
         cnFm = { pid: null, list: '', group: '', ref: null, below: true, dirty: false, had: false, counted: false, isNew: true, cp: '', cu: '' };
         const sec = document.getElementById('fs-cnt'); if (sec) sec.classList.add('open');
         cnFormDraw(); return;
@@ -611,9 +612,8 @@ function cnFormLoad(p) {
 }
 function cnFormDraw() {
     const box = document.getElementById('fCnBox'), f = cnFm; if (!box || !f) return;
-    const l = cnLists.find(x => x.id === f.list), nm = id => { const p = cnP(id); return p ? dispName(p, false) : '#' + id; };
+    const l = cnLists.find(x => x.id === f.list), nm = id => { const p = cnP(id); return p ? dispName(p, false) : (id == null ? ((document.getElementById('fName') || {}).value || '').trim() || 'هذه المادة' : '#' + id); };
     let h = `<label>حالة الجرد<select id="fCnSt" onchange="cnFm.dirty=true;cnFm.counted=this.value==='1'"><option value="1" ${f.counted ? 'selected' : ''}>مجرودة</option><option value="0" ${f.counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
-    if (f.isNew) { box.innerHTML = h + '<small class="cn-fh">اختر «مجرودة» إن كانت كمية المادة المكتوبة أعلاه مجرودة فعلاً. الكمية الواردة تُضاف لاحقاً إن كانت مجرودة.</small>'; cnFormSumNow(); return; }
     if (f.had) h += `<div class="cn-fl"><b>📋 ${cnEsc(l ? l.name : '')}</b></div>`;
     else h += `<label>قائمة الجرد<select id="fCnL" onchange="cnFormPickList(this.value)"><option value="">— غير مضافة لأي قائمة —</option>${cnLists.map(x => `<option value="${x.id}" ${x.id === f.list ? 'selected' : ''}>${cnEsc(x.name)}</option>`).join('')}</select></label>`;
     if (l) {
@@ -641,8 +641,9 @@ function cnFormBelow(b) { cnFm.below = b; cnFm.dirty = true; cnFormDraw(); }
 // يعيد true/false لحالة الجرد إن غيّرها المستخدم، وإلا null
 function cnFormStatus() { return cnFm && cnFm.dirty ? cnFm.counted : null; }
 // بعد حفظ المادة: إضافتها لقائمة الجرد (إن اختيرت قائمة) ونقلها للمجموعة والموضع المطلوبين
-async function cnFormApply() {
+async function cnFormApply(newId) {
     const f = cnFm; cnFm = null; if (!f || !f.dirty || !f.list) return;
+    if (f.pid == null) { if (newId == null) return; f.pid = newId; }   // مادة جديدة: تُضاف لقائمة الجرد بعد حفظها (صار لها رقم)
     const l = cnLists.find(x => x.id === f.list), p = cnP(f.pid); if (!l || !p) return;
     const prev = cnCur, toApply = [];
     try {

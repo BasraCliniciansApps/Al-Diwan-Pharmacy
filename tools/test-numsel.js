@@ -13,7 +13,19 @@ const { chromium } = require('playwright');
   r.cnSel = await pg.evaluate(() => !!document.getElementById('fCnSt')); 
   await pg.evaluate(() => { const s = document.getElementById('fCnSt'); if (s) { s.value = '1'; s.dispatchEvent(new Event('change')); } });
   r.status = await pg.evaluate(() => typeof cnFormStatus === 'function' ? cnFormStatus() : 'nofn');
+  // مادة جديدة: اختيار قائمة الجرد والمجموعة ثم الإضافة بعد الحفظ
+  r.newFlow = await pg.evaluate(async () => { const o = {};
+    const l = { id: 'TL1', name: 'قائمة اختبار', date: '2026-12-16', groups: [{ id: 'g1', name: 'رف 1' }], rows: [], apply: false, createdTs: '2026-12-16T00:00:00Z' };
+    cnLists = [l]; closeFormModal(); openFormModal(); await new Promise(r => setTimeout(r, 600));
+    o.listSel = !!document.getElementById('fCnL');
+    const sel = document.getElementById('fCnL'); if (sel) { sel.value = 'TL1'; sel.dispatchEvent(new Event('change')); }
+    o.groupSel = !!document.getElementById('fCnG');
+    const g = document.getElementById('fCnG'); if (g) { g.value = 'g1'; g.dispatchEvent(new Event('change')); }
+    const np = { id: 777001, name: 'ZZ New Item', qty: 0, price: 0 }; products.push(np);
+    await cnFormApply(np.id);
+    o.added = (l.rows || []).some(x => x.pid === 777001 && x.gid === 'g1'); return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('typing replaces old 0 (7 not 07)', r.qty === '7'); ok('re-focus selects all (5 not 75)', r.qty2 === '5'); ok('leading zero stripped', r.zero === '2');
   ok('barcode-like id keeps zero', r.bc === '0123'); ok('new product shows counted status', r.cnSel); ok('status true after choosing counted', r.status === true);
+  ok('new product: count list picker shown', r.newFlow.listSel); ok('new product: group picker shown', r.newFlow.groupSel); ok('new product added to chosen list+group after save', r.newFlow.added);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs); await b.close(); })();
