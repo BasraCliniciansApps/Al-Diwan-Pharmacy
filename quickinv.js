@@ -147,6 +147,7 @@ function qiEligible() {   // مواد غير مسعّرة بملصق الوزا�
         const p = it.pid && products.find(x => x.id === it.pid);
         const qty = parseFloat(it.qty) || 0;
         if (!p || !qty || !['syndicate', 'percent', 'free'].includes(p.pricing)) return;
+        if (p.noRound) return;   // مستثناة من تسوية السعر (من الإعدادات)
         if (!Number.isInteger(250 / qty)) return;
         out.push(i);
     });

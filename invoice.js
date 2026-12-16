@@ -429,9 +429,12 @@ const INV_SET_HTML = `<div class="bill-set-title im-main-title">⚙️ بيان�
 <div class="bill-set-hint">التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.</div>
 <div class="bill-set-title" style="margin-top:18px">🧾 محتوى الفاتورة</div>
 <div class="qk-row"><div><b>إظهار تاريخ النفاذ</b><small>يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.</small></div><label class="setup-sw"><input type="checkbox" class="im-ex" onchange="billExpSet(this.checked)"><i></i></label></div>
+<div class="bill-set-title" style="margin-top:18px">💰 تسوية السعر</div>
+<div class="bill-set-hint">المواد المستثناة لا يتغير سعرها عند ضغط «تسوية السعر» في شاشة البيع، كالسرنجة (تبقى بسعرها).</div>
+<div class="rn-box"></div>
 <div class="bill-set-title" style="margin-top:18px">🧮 شاشة البيع الجديدة</div>
 <div class="qk-row"><div><b>طلب جرد المادة عند أول بيع</b><small>للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.</small></div><label class="setup-sw"><input type="checkbox" class="im-pc" onchange="posCountSet(this.checked)"><i></i></label></div>`;
-function invSettingsRender() { document.querySelectorAll('[data-inv-set]').forEach(c => { if (!c.dataset.r) { c.innerHTML = INV_SET_HTML; c.dataset.r = '1'; } }); }
+function invSettingsRender() { document.querySelectorAll('[data-inv-set]').forEach(c => { if (!c.dataset.r) { c.innerHTML = INV_SET_HTML; c.dataset.r = '1'; } }); try { if (typeof rnRender === 'function') rnRender(); } catch (e) { /* تجاهل */ } }
 function initBillSettings() {
     invSettingsRender();
     const m = getInvMeta();

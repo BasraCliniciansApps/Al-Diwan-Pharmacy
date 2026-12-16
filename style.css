@@ -6211,3 +6211,14 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .upd-bar button:disabled { opacity: .6; }
 .cn-fq { width: 100%; min-height: 44px; }
 .cn-fi[hidden] { display: none; }
+
+/* استثناء المواد من تسوية السعر */
+.rn-q { width: 100%; min-height: 44px; }
+.rn-res { display: flex; flex-direction: column; gap: var(--ds-sp-1); margin-top: var(--ds-sp-2); }
+.rn-r { text-align: start; padding: var(--ds-sp-3); border: 1px solid var(--ds-border-soft); border-radius: var(--ds-r-sm); background: var(--ds-surface); font-family: inherit; font-size: var(--ds-fs-sm); }
+.rn-list { display: flex; flex-direction: column; gap: var(--ds-sp-2); margin-top: var(--ds-sp-3); }
+.rn-it { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-sp-3); padding: var(--ds-sp-3); border: 1px solid var(--ds-border-soft); border-radius: var(--ds-r-sm); font-size: var(--ds-fs-sm); }
+.rn-it span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-x { flex: none; border: 0; background: transparent; color: var(--ds-danger); font-size: var(--ds-fs-md); }
+.rn-empty { color: var(--ds-text-mute); font-size: var(--ds-fs-sm); }
+.rn-res[hidden] { display: none; }
