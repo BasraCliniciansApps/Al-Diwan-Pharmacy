@@ -34,9 +34,13 @@ jobs:
       - name: Build Windows (release)
         working-directory: apps/desktop
         run: flutter build windows --release
-      - name: Golden (V8) vs QuickJS parity + read-only REST check
+      - name: Bundled logic must equal main's files
+        run: node tools/desktop/sync_logic.js --check
+      - name: Golden (V8) vs QuickJS parity + SQLite pipeline + read-only REST check
         run: |
           node tools/desktop/golden.js
+          node tools/desktop/m1_golden.js build/m1
+          $env:SELFTEST_M1_DIR = "$PWD\build\m1"
           $env:DIWAN_SELFTEST = '1'
           $env:SELFTEST_OUT = "$PWD\selftest.json"
           $env:SELFTEST_GOLDEN = "$PWD\apps\desktop\test\golden\finance_golden.json"

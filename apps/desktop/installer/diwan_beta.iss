@@ -1,6 +1,6 @@
 ; Al-Diwan Pharmacy (Flutter desktop) - BETA installer.
 ; Separate AppId and folder from the installed Electron app: it never touches "C:\Program Files\Al-Diwan Pharmacy".
-; User data lives in %APPDATA%\AlDiwanBeta and is never removed by the uninstaller.
+; User data (local database, settings) lives under %APPDATA% and is never removed by the uninstaller.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif

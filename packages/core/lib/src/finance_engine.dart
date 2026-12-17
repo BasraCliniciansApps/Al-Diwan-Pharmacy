@@ -12,7 +12,7 @@ class QuickJsFinanceEngine implements FinanceEngine {
   QuickJsFinanceEngine._(this._js);
   final JavascriptRuntime _js;
 
-  static const logicFiles = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', '_cases.js'];
+  static const logicFiles = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', '_cases.js', '_m1.js'];
 
   /// يحمّل ملفات المنطق من أصول الحزمة كما هي (بلا أي تعديل).
   static Future<QuickJsFinanceEngine> load() async {
@@ -28,6 +28,13 @@ class QuickJsFinanceEngine implements FinanceEngine {
   @override
   String runParityCases() {
     final r = _js.evaluate('__runCases()');
+    if (r.isError) throw StateError('QuickJS: ${r.stringResult}');
+    return r.stringResult;
+  }
+
+  /// يقيّم تعبيراً ويعيد ناتجه نصاً (يرمي عند الخطأ).
+  String eval(String code) {
+    final r = _js.evaluate(code);
     if (r.isError) throw StateError('QuickJS: ${r.stringResult}');
     return r.stringResult;
   }

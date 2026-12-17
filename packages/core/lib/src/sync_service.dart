@@ -1,0 +1,123 @@
+import 'dart:convert';
+
+import 'local_db.dart';
+import 'rest_client.dart';
+
+class SyncReport {
+  SyncReport();
+  bool firstLoad = false;
+  final changed = <String, int>{};
+  final skipped = <String>[];
+  int removed = 0;
+  int readsBefore = 0, readsAfter = 0;
+  int get reads => readsAfter - readsBefore;
+  Map<String, dynamic> toJson() => {'firstLoad': firstLoad, 'changed': changed, 'skipped': skipped, 'removed': removed, 'reads': reads};
+}
+
+String encodeDoc(Map<String, dynamic> m) =>
+    jsonEncode(m, toEncodable: (o) => o is DateTime ? o.toUtc().toIso8601String() : o);
+
+/// مزامنة قراءة فقط: تحميل أول كامل ثم تحديث بالفرق عبر `_su` + سجل المحذوفات `pharmacy_tomb`.
+/// لا تكتب أي شيء على السحابة.
+class SyncService {
+  SyncService(this.rest, this.db);
+  final FirebaseRest rest;
+  final LocalDb db;
+
+  static const overlap = Duration(minutes: 2);
+  static const products = 'pharmacy_products', stock = 'pharmacy_stock', cost = 'pharmacy_cost', tomb = 'pharmacy_tomb';
+
+  Future<SyncReport> sync({bool owner = true, void Function(String)? progress}) async {
+    final rep = SyncReport()..readsBefore = rest.reads;
+    final colls = [products, stock, if (owner) cost];
+    for (final c in colls) {
+      progress?.call(c);
+      try {
+        await _syncColl(c, rep);
+      } on StateError catch (e) {
+        if (c == products) rethrow;
+        if ('$e'.contains('403')) {
+          rep.skipped.add(c);
+        } else {
+          rethrow;
+        }
+      }
+    }
+    try {
+      await _syncTomb(rep);
+    } on StateError catch (e) {
+      if (!'$e'.contains('403')) rethrow;
+      rep.skipped.add(tomb);
+    }
+    rep.readsAfter = rest.reads;
+    return rep;
+  }
+
+  DateTime? _cur(String? s) => s == null ? null : DateTime.tryParse(s);
+
+  Future<void> _syncColl(String coll, SyncReport rep) async {
+    final curKey = 'cur:$coll';
+    var cursor = _cur(await db.getKv(curKey));
+    DateTime? max = cursor;
+    var n = 0;
+    void track(Map<String, dynamic> m) {
+      final su = m['_su'];
+      if (su is DateTime && (max == null || su.isAfter(max!))) max = su;
+    }
+
+    if (cursor == null) {
+      rep.firstLoad = true;
+      String? tok;
+      do {
+        final page = await rest.listPage(coll, pageToken: tok);
+        final batch = <String, String>{};
+        for (final d in page.docs) {
+          final id = d.remove('_id') as String;
+          track(d);
+          batch[id] = encodeDoc(d);
+        }
+        await db.upsertDocs(coll, batch);
+        n += batch.length;
+        tok = page.next;
+      } while (tok != null);
+    } else {
+      var from = cursor.subtract(overlap);
+      while (true) {
+        final docs = await rest.changedSince(coll, from, limit: 300);
+        final batch = <String, String>{};
+        for (final d in docs) {
+          final id = d.remove('_id') as String;
+          track(d);
+          batch[id] = encodeDoc(d);
+        }
+        await db.upsertDocs(coll, batch);
+        n += batch.length;
+        if (docs.length < 300) break;
+        final last = docs.last['_su'];
+        if (last is! DateTime || !last.isAfter(from)) break;
+        from = last;
+      }
+    }
+    if (max != null) await db.setKv(curKey, max!.toUtc().toIso8601String());
+    rep.changed[coll] = n;
+  }
+
+  Future<void> _syncTomb(SyncReport rep) async {
+    final curKey = 'cur:$tomb';
+    final cursor = _cur(await db.getKv(curKey));
+    DateTime? max = cursor;
+    final from = cursor == null ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true) : cursor.subtract(overlap);
+    final docs = await rest.changedSince(tomb, from, limit: 300);
+    for (final d in docs) {
+      final su = d['_su'];
+      if (su is DateTime && (max == null || su.isAfter(max))) max = su;
+      if (d['c'] == 'products' && d['id'] != null) {
+        for (final c in [products, stock, cost]) {
+          await db.deleteDoc(c, '${d['id']}');
+        }
+        rep.removed++;
+      }
+    }
+    if (max != null) await db.setKv(curKey, max.toUtc().toIso8601String());
+  }
+}

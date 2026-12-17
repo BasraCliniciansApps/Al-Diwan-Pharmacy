@@ -8,3 +8,6 @@ export 'src/repositories.dart';
 export 'src/rest_client.dart';
 export 'src/rest_repositories.dart';
 export 'src/finance_engine.dart';
+export 'src/local_db.dart';
+export 'src/sync_service.dart';
+export 'src/catalog_engine.dart';

@@ -95,6 +95,32 @@ class FirebaseRest {
     return decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>? ?? {});
   }
 
+  /// صفحة من وثائق مجموعة كاملة (للتحميل الأول). تُحسب قراءة لكل وثيقة.
+  Future<({List<Map<String, dynamic>> docs, String? next})> listPage(String collection, {String? pageToken, int pageSize = 300}) async {
+    requests++;
+    final u = Uri.parse('$_docs/$collection').replace(queryParameters: {'pageSize': '$pageSize', if (pageToken != null) 'pageToken': pageToken});
+    final r = await _http.get(u, headers: await _headers());
+    if (r.statusCode != 200) throw StateError('Firestore ${r.statusCode}: ${_msg(r.body)}');
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    final out = <Map<String, dynamic>>[];
+    for (final d in (j['documents'] as List? ?? const [])) {
+      reads++;
+      final m = decodeFields((d['fields'] as Map<String, dynamic>?) ?? {});
+      m['_id'] = (d['name'] as String).split('/').last;
+      out.add(m);
+    }
+    return (docs: out, next: j['nextPageToken'] as String?);
+  }
+
+  /// استعادة جلسة محفوظة برمز التحديث (بلا كلمة مرور).
+  Future<RestSession> restore(String refreshToken) async {
+    final r = await _http.post(Uri.parse('https://securetoken.googleapis.com/v1/token?key=$apiKey'),
+        headers: {'content-type': 'application/x-www-form-urlencoded'}, body: {'grant_type': 'refresh_token', 'refresh_token': refreshToken});
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    if (r.statusCode != 200) throw const AuthFailure('انتهت الجلسة. سجّل الدخول من جديد.');
+    return session = RestSession(uid: j['user_id'] as String, email: '', idToken: j['id_token'] as String, refreshToken: j['refresh_token'] as String, expiresAt: DateTime.now().add(Duration(seconds: int.parse(j['expires_in'] as String) - 60)));
+  }
+
   /// عدد وثائق مجموعة باستعلام تجميعي (بلا تحميل الوثائق).
   Future<int> count(String collection) async {
     requests++;

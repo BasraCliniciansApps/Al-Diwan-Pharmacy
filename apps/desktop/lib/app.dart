@@ -1,0 +1,70 @@
+import 'dart:io';
+
+import 'package:diwan_ui/diwan_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'pages/alerts_page.dart';
+import 'pages/compare_page.dart';
+import 'pages/home_page.dart';
+import 'pages/stock_page.dart';
+import 'providers.dart';
+import 'screens/login_screen.dart';
+import 'shell.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final auth = ValueNotifier<int>(0);
+  ref.listen(sessionProvider, (_, _) => auth.value++);
+  ref.onDispose(auth.dispose);
+  return GoRouter(
+    initialLocation: kFixtureDir != null ? (Platform.environment['DIWAN_ROUTE'] ?? '/home') : '/home',
+    refreshListenable: auth,
+    redirect: (context, state) {
+      final s = ref.read(sessionProvider);
+      if (s.isLoading) return '/splash';
+      final loggedIn = s.value != null;
+      if (!loggedIn && state.uri.path != '/login') return '/login';
+      if (loggedIn && (state.uri.path == '/login' || state.uri.path == '/splash')) return '/home';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/splash', builder: (_, _) => const Scaffold(backgroundColor: DiwanColors.navy, body: Center(child: CircularProgressIndicator(color: DiwanColors.gold)))),
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      ShellRoute(
+        builder: (context, state, child) => AppShell(location: state.uri.path, child: child),
+        routes: [
+          GoRoute(path: '/home', builder: (_, _) => const HomePage()),
+          GoRoute(
+            path: '/stock',
+            builder: (_, s) => StockPage(
+              key: ValueKey(s.uri.queryParameters['t'] ?? ''),
+              tab: s.uri.queryParameters['tab'] ?? 'all',
+              query: s.uri.queryParameters['q'] ?? '',
+              openId: int.tryParse(s.uri.queryParameters['id'] ?? ''),
+            ),
+          ),
+          GoRoute(path: '/alerts', builder: (_, s) => AlertsPage(filter: s.uri.queryParameters['f'] ?? 'all')),
+          GoRoute(path: '/compare', builder: (_, _) => const ComparePage()),
+        ],
+      ),
+    ],
+  );
+});
+
+class DiwanDesktopApp extends ConsumerWidget {
+  const DiwanDesktopApp({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
+      title: 'صيدلية الديوان (Beta)',
+      debugShowCheckedModeBanner: false,
+      theme: buildDiwanTheme(Brightness.light),
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: diwanAppBuilder,
+      routerConfig: ref.watch(routerProvider),
+    );
+  }
+}

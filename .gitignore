@@ -7,3 +7,4 @@ apps/desktop/.dart_tool/
 packages/*/.dart_tool/
 packages/*/pubspec.lock
 .flutter-plugins-dependencies
+/build/

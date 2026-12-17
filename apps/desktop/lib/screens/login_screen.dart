@@ -23,7 +23,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _busy = true;
     });
     try {
-      await DiwanBusy.instance.run(() => ref.read(authRepoProvider).signIn(_user.text, _pass.text));
+      await DiwanBusy.instance.run(() => ref.read(sessionProvider.notifier).signIn(_user.text, _pass.text));
       _pass.clear();
     } on AuthFailure catch (e) {
       setState(() => _error = e.message);
