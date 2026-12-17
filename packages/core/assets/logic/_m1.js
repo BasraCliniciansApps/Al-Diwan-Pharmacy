@@ -20,7 +20,8 @@ function __m1All() {
   products.forEach(function (p) {
     var k = alertKinds(p), inS = isInStock(p);
     if (!p.arch && !inS) out++; if (isLowStock(p)) low++; if (k.any) alerts++;
-    rows.push({ id: p.id, name: dispName(p), arch: !!p.arch, inStock: inS, low: !!k.low, days: k.days, date: k.date, expired: !!k.expired, m1: !!k.m1, m3: !!k.m3, m6: !!k.m6, any: !!k.any });
+    var bg = getFormBadge(p);
+    rows.push({ id: p.id, name: dispName(p), brand: String(p.brand || ''), title: String(p.name || ''), btxt: bg.txt, bcls: bg.cls, pack: packLine(p), qs: qtyShort(p), arch: !!p.arch, inStock: inS, low: !!k.low, days: k.days, date: k.date, expired: !!k.expired, m1: !!k.m1, m3: !!k.m3, m6: !!k.m6, any: !!k.any });
   });
   var exp = 0; try { exp = getExpiringProducts().length; } catch (e) { exp = -1; }
   var live = products.filter(function (p) { return !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0); });

@@ -3,13 +3,32 @@ import 'dart:convert';
 import 'finance_engine.dart';
 
 class CatalogRow {
-  CatalogRow(this.id, this.name, this.arch, this.inStock, this.low, this.days, this.date, this.expired, this.m1, this.m3, this.m6, this.any);
+  CatalogRow(this.j)
+      : id = j['id'] as int,
+        name = j['name'] as String,
+        brand = (j['brand'] ?? '') as String,
+        title = (j['title'] ?? '') as String,
+        badgeText = (j['btxt'] ?? '') as String,
+        badgeCls = (j['bcls'] ?? 'badge-other') as String,
+        pack = (j['pack'] ?? '') as String,
+        qtyShort = (j['qs'] ?? '0') as String,
+        arch = j['arch'] == true,
+        inStock = j['inStock'] == true,
+        low = j['low'] == true,
+        days = j['days'] as int?,
+        date = (j['date'] ?? '') as String,
+        expired = j['expired'] == true,
+        m1 = j['m1'] == true,
+        m3 = j['m3'] == true,
+        m6 = j['m6'] == true,
+        any = j['any'] == true;
+  final Map<String, dynamic> j;
   final int id;
-  final String name;
+  /// الاسم الموحّد (dispName) وأجزاؤه كما تعرضها بطاقة الويب.
+  final String name, brand, title, badgeText, badgeCls, pack, qtyShort, date;
   final bool arch, inStock, low, expired, m1, m3, m6, any;
   final int? days;
-  final String date;
-  factory CatalogRow.fromJson(Map<String, dynamic> j) => CatalogRow(j['id'] as int, j['name'] as String, j['arch'] == true, j['inStock'] == true, j['low'] == true, j['days'] as int?, (j['date'] ?? '') as String, j['expired'] == true, j['m1'] == true, j['m3'] == true, j['m6'] == true, j['any'] == true);
+  factory CatalogRow.fromJson(Map<String, dynamic> j) => CatalogRow(j);
 }
 
 class CatalogSummary {

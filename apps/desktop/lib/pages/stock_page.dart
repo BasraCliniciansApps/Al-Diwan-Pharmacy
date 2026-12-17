@@ -132,7 +132,11 @@ class _StockPageState extends ConsumerState<StockPage> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Align(alignment: Alignment.centerRight, child: Text('${fmtNum(_ids.length)} مادة  •  البحث $_searchMs ملي ثانية', style: TextStyle(color: context.cTextSub, fontSize: 12))),
+            child: Row(children: [
+                Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), decoration: BoxDecoration(color: DiwanColors.navy, borderRadius: BorderRadius.circular(14)), child: Text('${fmtNum(_ids.length)} صنف', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13))),
+                const SizedBox(width: 10),
+                Text('كل الأقسام • ${_tab == 1 ? 'غير متوفر' : 'جميع الأصناف'}   (البحث $_searchMs ملي ثانية)', style: TextStyle(color: context.cTextSub, fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ]),
           ),
           const SizedBox(height: 4),
           if (!_cards) _HeaderRow(owner: user?.isOwner ?? false),
@@ -140,14 +144,14 @@ class _StockPageState extends ConsumerState<StockPage> {
             child: _cards
                 ? GridView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 230, mainAxisExtent: 268, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 270, mainAxisExtent: ProductCard.cardHeight, crossAxisSpacing: 14, mainAxisSpacing: 14),
                     itemCount: _ids.length,
                     itemBuilder: (_, i) {
                       final id = _ids[i];
                       final p = st.byId[id];
                       final r = st.rowById[id];
                       if (p == null || r == null) return const SizedBox.shrink();
-                      return ProductCard(p: p, r: r, selected: id == _sel, onTap: () => setState(() => _sel = id));
+                      return ProductCard(p: p, r: r, selected: id == _sel, showStepper: user?.can('stockEdit') ?? false, onTap: () => setState(() => _sel = id));
                     },
                   )
                 : ListView.builder(
