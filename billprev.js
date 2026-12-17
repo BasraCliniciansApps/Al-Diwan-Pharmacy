@@ -1,15 +1,15 @@
 /* =====================================================
    تبويب «معاينة الفاتورة»: عرض وطباعة فقط (التعديل من زر «تعديل» في بطاقة الفاتورة).
-   مفتاح «فاتورة A4 | فاتورة حرارية»؛ A4: طباعة عادية + PDF، والحرارية: بلوتوث + USB + PDF.
+   نوع الطباعة (حرارية | A4) وعرض الورق (80 | 58 ملم) يُختاران من الإعدادات، وعليهما تعتمد المعاينة؛ A4: طباعة عادية + PDF، والحرارية: بلوتوث + USB + PDF.
    ومسح باركود رقم الفاتورة لفتحها مباشرة هنا.
    ===================================================== */
-const PREV = { mode: 'th', w: 576, images: null };   // w: عرض الورق (576 = 80 ملم تلقائياً عند كل فتح للمعاينة)   // الافتراضي: الإيصال الحراري
+const PREV = { images: null };   // النوع والعرض يُقرآن من الإعدادات (pvModeGet / pvWidthGet) عند كل رسم
 let _prevSeq = 0;
 const prevIc = n => (window.AppIcons ? AppIcons.svg(n) : '');
-function prevW() { return PREV.w === 384 ? 384 : 576; }
-function prevSetW(w) { PREV.w = w === 384 ? 384 : 576; pvPut({ pw: w }); try { if (window.NAT && NAT.setCfg) NAT.setCfg({ paper: w === 576 ? 80 : 58 }); } catch (e) { /* تجاهل */ } }
-function prevOpenMode(m) { PREV.w = 576; PREV.mode = m === 'th' ? 'th' : 'a4'; billTab('prev'); }
-function prevMode(m) { if (m === PREV.mode) return; PREV.mode = m; prevRender(); }
+function prevW() { return pvWidthGet(); }
+function prevMode() { return pvModeGet(); }
+function prevSetW(w) { pvWidthSet(w); }   // مزامنة عرض الورق مع الطباعة الحرارية
+function prevOpenMode() { billTab('prev'); }
 async function prevRender() {
     const host = document.getElementById('billPrevBody'); if (!host) return;
     const seq = ++_prevSeq;
@@ -21,7 +21,7 @@ async function prevRender() {
     const h = Prog.start('تجهيز المعاينة', { text: 'رسم الفاتورة...' });
     try {
         let images;
-        if (PREV.mode === 'a4') images = [{ src: await pvCaptureBill(), flow: true }];
+        if (prevMode() === 'a4') images = [{ src: await pvCaptureBill(), flow: true }];
         else { const w = prevW(); images = [await pvThermalOf(await pvReceiptPng(w, null), w)]; }
         if (seq !== _prevSeq) { h.ok('تم'); return; }
         PREV.images = images; prevDraw(); h.ok('المعاينة جاهزة');
@@ -29,22 +29,17 @@ async function prevRender() {
 }
 function prevDraw() {
     const host = document.getElementById('billPrevBody'); if (!host || !PREV.images) return;
-    const th = PREV.mode === 'th', w = prevW(), esc = escapeHtml, cx = !!bill.cancelled;
-    const seg = (attr, list, cur) => `<div class="pv-seg" role="group">${list.map(x => `<button type="button" class="${x.k === cur ? 'on' : ''}" ${attr}="${x.k}">${esc(x.t)}</button>`).join('')}</div>`;
+    const esc = escapeHtml, cx = !!bill.cancelled;
     const pages = PREV.images.map(im => `<figure class="pv-pg ${im.flow ? 'flow' : 'fix'}"><img alt="معاينة الفاتورة" src="${im.src}">${im.cap ? `<figcaption>${esc(im.cap)}</figcaption>` : ''}</figure>`).join('');
     const btn = (cls, ic, t, fn) => `<button type="button" class="pv-b ${cls}" onclick="${fn}">${prevIc(ic)}<span>${esc(t)}</span></button>`;
     const acts = (cx ? btn('', 'file-text', 'حفظ PDF', "prevPdf('save')") : btn('go', 'printer', 'طباعة', 'prevAsk()')) + btn('', 'message-circle', 'مشاركة واتساب', "prevPdf('share')");
-    host.innerHTML = `<div class="pvt-stick">${seg('data-m', [{ k: 'th', t: 'طابعة حرارية' }, { k: 'a4', t: 'طابعة عادية A4' }], PREV.mode)}
-        ${th ? seg('data-w', [{ k: 576, t: 'ورق 80 ملم' }, { k: 384, t: 'ورق 58 ملم' }], w) : ''}</div>
-        <div class="pvt-pages">${pages}</div>
+    host.innerHTML = `<div class="pvt-pages">${pages}</div>
         <div class="pvt-acts">${acts}</div>`;
     try { const tb = document.querySelector('.bill-tabs'); if (tb) host.style.setProperty('--pvt-top', Math.round((parseFloat(getComputedStyle(tb).top) || 0) + tb.offsetHeight) + 'px'); } catch (e) { /* تجاهل */ }   // يثبت تحت الشريط العلوي والتبويبات
-    host.querySelectorAll('[data-m]').forEach(b => b.onclick = () => prevMode(b.dataset.m));
-    host.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { prevSetW(+b.dataset.w); prevRender(); });
 }
 // زر «طباعة»: نافذة اختيار الطريقة حسب نوع المعاينة (حرارية: بلوتوث/USB/PDF — عادية: طابعة/PDF)
 async function prevAsk() {
-    const th = PREV.mode === 'th', isApp = !!(window.NAT && NAT.is);
+    const th = prevMode() === 'th', isApp = !!(window.NAT && NAT.is);
     window.__p2pm = '';
     const b = (k, ic, t, d) => `<button type="button" class="p2-pm" onclick="window.__p2pm='${k}';Swal.clickConfirm()"><span class="p2-pm-i">${prevIc(ic)}</span><span><b>${t}</b><small>${d}</small></span></button>`;
     const list = th

@@ -432,6 +432,7 @@ function bsRefresh() {   // تحديث أسطر الملخّص من القيم �
     } catch (e) { /* تجاهل */ }
     try {
         if (window.NAT && NAT.is) { const c = NAT.cfg(); set('thermal', (c.conn === 'usb' ? 'USB' : 'بلوتوث') + ' · ' + (c.paper === 80 ? '80' : '58') + ' ملم'); set('a4', (c.paperSize || 'A4') + ' · ' + ((c.orient || 'portrait') === 'landscape' ? 'أفقي' : 'عمودي')); }
+        if (typeof pvModeGet === 'function') set('ptype', (pvModeGet() === 'a4' ? 'عادية A4' : 'حرارية') + (pvModeGet() === 'th' ? ' · ' + (pvWidthGet() === 384 ? '58' : '80') + ' ملم' : ''));
         if (typeof pvOn === 'function') set('prev', 'المعاينة قبل الطباعة: ' + (pvOn() ? 'تعمل' : 'متوقفة'));
         if (typeof pvClearOn === 'function') set('rcl', 'تحسين الوضوح: ' + (pvClearOn() ? 'مفعّل' : 'متوقف'));
     } catch (e) { /* تجاهل */ }
@@ -1058,7 +1059,6 @@ async function billOpenSaved(id) {
     if (!(await invStashDraft())) return;   // سلة بيع غير مصدرة: تُعلَّق قبل فتح الفاتورة بدل أن تُمسح
     bill = JSON.parse(JSON.stringify(b));
     lsSet(BILL_LS.draft, JSON.stringify(bill));
-    if (typeof PREV !== 'undefined') { PREV.mode = 'th'; PREV.w = 576; }   // الافتراضي: الإيصال الحراري
     currentBillTab = 'issued';   // لا تُقرأ حقول المحرر فوق الفاتورة المفتوحة
     billTab('prev');   // فتح الفاتورة من الصادرة يدخل على تبويب المعاينة (العرض والطباعة)؛ التعديل من زر «تعديل» في البطاقة
     window.scrollTo(0, 0);

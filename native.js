@@ -357,7 +357,7 @@
                 g('natPaper').onchange = e => setCfg({ paperSize: e.target.value });
                 g('natOri').onchange = e => setCfg({ orient: e.target.value });
                 g('natConn').onchange = e => { setCfg({ conn: e.target.value }); NAT.printSettings(); };
-                g('natP80').onchange = e => setCfg({ paper: e.target.checked ? 80 : 58 });
+                g('natP80').onchange = e => { setCfg({ paper: e.target.checked ? 80 : 58 }); try { pvPut({ pw: e.target.checked ? 576 : 384 }); } catch (x) { /* تجاهل */ } };
                 g('natPrn').onclick = async () => { await NAT.printerChoose(); NAT.printSettings(); };
                 g('natBack').onclick = () => Swal.close();
             }
