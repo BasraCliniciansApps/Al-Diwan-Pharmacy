@@ -65,4 +65,4 @@
 لا تقل إن شيئاً يعمل إلا إذا شغّلته. اذكر دائماً ما لم تختبره.
 
 ## حالة الجلسات (حدّثها)
-- 2026-12-17: فُحص الجهاز، استُنسخ المستودع في `C:\dev\diwan\Al-Diwan-Pharmacy`، أُنشئ الفرع، كُتبت خطة م0 بانتظار موافقة المالك.
+- 2026-12-17: م0 منجزة بانتظار موافقة المالك. QuickJS على ويندوز طابق V8 بايتاً ببايت (124195 بايت)، وقراءة REST (count + فرق _su) تعمل، والمثبّت يُبنى محلياً وعلى Actions. Flutter في C:\dev\flutter، Developer Mode مفعّل. الأوامر: flutter من C:\dev\flutter\bin؛ ISCC من %LOCALAPPDATA%\Programs\Inno Setup 6. الفحص الآلي: DIWAN_SELFTEST=1 + SELFTEST_OUT + SELFTEST_GOLDEN (tools/desktop/golden.js يولّد المرجع). main مدموج حتى v1189 (تعديل الطباعة: pm/pw في diwanPreview).
