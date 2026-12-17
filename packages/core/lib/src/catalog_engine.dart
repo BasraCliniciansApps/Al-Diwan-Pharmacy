@@ -153,6 +153,9 @@ class CatalogEngine {
     return _m3Wait();
   }
 
+  /// المجموع والصافي والمتبقي لكل وارد كما تحسبها قوائم الويب (يشمل المردود المربوط من السجلات).
+  String m3Rows(String ctxJson) => _e.eval('__m3Rows(${jsonEncode(ctxJson)})');
+
   String _m3Wait() {
     for (var i = 0; i < 50; i++) {
       _e.pump();

@@ -99,3 +99,9 @@ function __m3Go(fn, arg, ctxJson) {
   window[fn](arg).then(function () { __m3.done = true; }, function (e) { __m3.done = true; __m3.err = String(e && e.stack || e); });
   return 'started';
 }
+/* per-record totals exactly as the web lists use them (puTotalOf / puNetOf incl. linked returns / puRemaining) */
+function __m3Rows(ctxJson) {
+  var c = JSON.parse(ctxJson || '{}');
+  puAll = c.puAll || []; lgAll = c.ledger || [];
+  return JSON.stringify(puAll.map(function (r) { return { id: r.id, total: puTotalOf(r), net: puNetOf(r), rem: puRemaining(r), bonusOnly: !!puIsBonusOnly(r) }; }));
+}
