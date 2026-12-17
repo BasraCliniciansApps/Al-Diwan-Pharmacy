@@ -16,7 +16,7 @@ class NavItem {
 
 const navItems = <NavItem>[
   NavItem('/home', 'الرئيسية', LucideIcons.house),
-  NavItem('/pos', 'البيع', LucideIcons.shoppingCart, phase: 'م2'),
+  NavItem('/pos', 'البيع', LucideIcons.shoppingCart),
   NavItem('/stock', 'المخزن', LucideIcons.package),
   NavItem('/alerts', 'التنبيهات', LucideIcons.bell),
   NavItem('/purch', 'الوارد', LucideIcons.truck, phase: 'م3'),
@@ -70,6 +70,10 @@ class _AppShellState extends ConsumerState<AppShell> {
       _buf.clear();
       if (!typing && code.length >= 6) {
         final loc = GoRouterState.of(context).uri.path;
+        if (loc.startsWith('/pos')) {
+          context.go('/pos?b=${Uri.encodeQueryComponent(code)}&t=${now.millisecondsSinceEpoch}');
+          return true;
+        }
         final u = '/stock?q=${Uri.encodeQueryComponent(code)}&t=${now.millisecondsSinceEpoch}';
         loc.startsWith('/stock') ? context.go(u) : context.push(u);
         return true;

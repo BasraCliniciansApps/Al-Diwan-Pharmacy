@@ -9,6 +9,7 @@ import 'pages/alerts_page.dart';
 import 'pages/compare_page.dart';
 import 'pages/home_page.dart';
 import 'pages/stock_page.dart';
+import 'pages/pos_page.dart';
 import 'providers.dart';
 import 'screens/login_screen.dart';
 import 'shell.dart';
@@ -44,6 +45,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               openId: int.tryParse(s.uri.queryParameters['id'] ?? ''),
             ),
           ),
+          GoRoute(path: '/pos', builder: (_, s) => PosPage(scan: s.uri.queryParameters['b'], scanT: s.uri.queryParameters['t'])),
           GoRoute(path: '/alerts', builder: (_, s) => AlertsPage(filter: s.uri.queryParameters['f'] ?? 'all')),
           GoRoute(path: '/compare', builder: (_, _) => const ComparePage()),
         ],

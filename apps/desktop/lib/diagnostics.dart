@@ -13,6 +13,7 @@ import 'providers.dart';
 Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, FirebaseRest? rest}) async {
   final res = <String, dynamic>{};
   if (m1Dir != null) res['m1'] = await _m1Parity(m1Dir);
+  if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m2_e2e'] = await _m2E2E(m1Dir);
   if (m1Dir != null && File('$m1Dir/../m2/golden.json').existsSync()) res['m2'] = await _m2Parity(m1Dir, '$m1Dir/../m2');
   // 1) QuickJS: تحميل ملفات المنطق بلا تعديل ثم مقارنة المخرجات بمرجع Node حرفياً
   try {
@@ -59,7 +60,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true);
+  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true);
   return res;
 }
 
@@ -229,6 +230,57 @@ Future<Map<String, dynamic>> _m2Parity(String m1, String dir) async {
     r['eval_worst_ms'] = evalMax;
     r['mismatch'] = bad;
     r['ok'] = bad.isEmpty && n > 0;
+  } catch (e, st) {
+    r['error'] = '$e\n$st';
+    r['ok'] = false;
+  }
+  return r;
+}
+
+/// من البداية للنهاية على محاكي Firestore المحلي (ليس السحابة): فاتورة حقيقية عبر منطق الويب ثم SaleService.
+Future<Map<String, dynamic>> _m2E2E(String m1) async {
+  final r = <String, dynamic>{};
+  try {
+    final fx = jsonDecode(await File('$m1/fixture.json').readAsString()) as Map<String, dynamic>;
+    final db = LocalDb(NativeDatabase.memory());
+    String enc(Object o) => jsonEncode(o);
+    await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
+    await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
+    await db.upsertDocs('pharmacy_cost', {for (final e in (fx['cost'] as Map).entries) e.key as String: enc(e.value as Object)});
+    final eng = await CatalogEngine.load(fixMs: fx['fixMs'] as int);
+    eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: await db.readColl('pharmacy_cost'), owner: true);
+    eng.setMeta(jsonEncode(fx['meta']));
+    final rest = FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+      ..session = RestSession(uid: diwanOwnerUid, email: '', idToken: devJwt(diwanOwnerUid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+    // مواد متوفرة بكمية كافية
+    final prods = eng.products().where((p) => (p['qty'] as num) >= 6 && ((p['subCount'] as num?) ?? 0) < 2).take(3).toList();
+    final items = [for (final p in prods) (jsonDecode(eng.m2ItemJson((p['id'] as num).toInt(), 'pack')) as Map<String, dynamic>)..['qty'] = 2];
+    final billId = 'e2e${DateTime.now().millisecondsSinceEpoch}';
+    final bill = {'id': billId, 'no': 'INV-1E2E-0001', 'items': items, 'discount': '', 'paid': '', 'deduct': true, 'issued': false, 'date': '2026-12-17'};
+    final before = {for (final p in prods) '${p['id']}': (await rest.getDoc('pharmacy_stock/${p['id']}'))!};
+    final issue = jsonDecode(eng.m2IssueJson(jsonEncode(bill))) as Map<String, dynamic>;
+    final svc = SaleService(rest, UserProfile.owner(diwanOwnerUid));
+    final o1 = await svc.issue(issue);
+    final problems = <String>[];
+    for (final e in issue['entries'] as List) {
+      final id = '${e['pid']}';
+      final after = (await rest.getDoc('pharmacy_stock/$id'))!;
+      if (after['qty'] != e['tq']) problems.add('qty $id cloud=${after['qty']} web=${e['tq']}');
+      if ((after['qty'] as num) != (before[id]!['qty'] as num) + (e['dq'] as num)) problems.add('delta $id');
+      if (after['_su'] is! DateTime) problems.add('no _su $id');
+    }
+    if (await rest.getDoc('pharmacy_invoices/$billId') == null) problems.add('no invoice');
+    if (await rest.getDoc('pharmacy_moves/${Uri.encodeComponent('$billId:sale')}') == null) problems.add('no move');
+    final o2 = await svc.issue(issue); // إعادة إرسال
+    for (final e in issue['entries'] as List) {
+      final after = (await rest.getDoc('pharmacy_stock/${e['pid']}'))!;
+      if (after['qty'] != e['tq']) problems.add('double-deduct ${e['pid']}');
+    }
+    r['outcome_first'] = '$o1';
+    r['outcome_replay'] = '$o2';
+    r['lines'] = items.length;
+    r['problems'] = problems;
+    r['ok'] = problems.isEmpty && o1 == SaleOutcome.committed && o2 == SaleOutcome.alreadyDone && items.isNotEmpty;
   } catch (e, st) {
     r['error'] = '$e\n$st';
     r['ok'] = false;

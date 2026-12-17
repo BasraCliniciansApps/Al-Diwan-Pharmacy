@@ -36,6 +36,7 @@ Future<void> clearAll() async {
 }
 
 void main() async {
+  saleServiceTests((await emulatorUp()) ? null : 'no emulator');
   final up = await emulatorUp();
   final skip = up ? null : 'محاكي Firestore لا يعمل (tools/desktop/emulator/start.ps1)';
 
@@ -100,6 +101,62 @@ void main() async {
       final s = client('seller1');
       await s.commit(sale('seller1', 'i1:sale'));
       await expectLater(s.commit([FsWrite.merge('pharmacy_moves/i1:sale', set: {'kind': 'x'})]), throwsA(isA<FirestoreWriteError>()));
+    }, skip: skip);
+  });
+}
+
+// ---- SaleService على المحاكي: نفس سجل الإصدار الذي يخرج من منطق الويب ----
+void saleServiceTests(String? skip) {
+  group('SaleService', () {
+    Map<String, dynamic> issueOf(String id, {int dq = -2, bool bt = true}) => {
+          'bill': {'id': id, 'no': 'INV-1AAA-0001', 'items': [{'pid': 1001, 'qty': 2, 'price': 1000}], 'issued': true, 'discount': ''},
+          'total': 2000,
+          'entries': [
+            {'pid': 1001, 'dq': dq, 'dl': 0, 'tq': 10 + dq, 'tl': 0, if (bt) 'bt': {'2027_05': {'q': 8, 'l': 0, 'd': 0, 'pr': 0}}, if (bt) 'expiryDates': ['2027-05'], if (bt) 'expiryDate': '2027-05'}
+          ]
+        };
+
+    setUp(() async {
+      await clearAll();
+      await client(ownerUid).commit([
+        FsWrite.create('pharmacy_users/seller1', {'active': true, 'perms': {'sell': true}, 'name': 'بائع'}),
+        FsWrite.create('pharmacy_stock/1001', {'id': 1001, 'qty': 10, 'loose': 0, 'bt': {'2027_05': {'q': 10, 'l': 0}}}),
+      ]);
+    });
+
+    test('owner: invoice + move + qty increment + batch map in one commit', () async {
+      final svc = SaleService(client(ownerUid), UserProfile.owner(ownerUid));
+      expect(await svc.issue(issueOf('a1')), SaleOutcome.committed);
+      final o = client(ownerUid);
+      final st = (await o.getDoc('pharmacy_stock/1001'))!;
+      expect(st['qty'], 8);
+      expect((st['bt'] as Map)['2027_05']['q'], 8);
+      expect(await o.getDoc('pharmacy_invoices/a1'), isNotNull);
+      expect(await o.getDoc('pharmacy_moves/a1:sale'), isNotNull);
+    }, skip: skip);
+
+    test('resend of the same sale is detected and does not deduct twice', () async {
+      final svc = SaleService(client(ownerUid), UserProfile.owner(ownerUid));
+      await svc.issue(issueOf('a2'));
+      expect(await svc.issue(issueOf('a2')), SaleOutcome.alreadyDone);
+      expect((await client(ownerUid).getDoc('pharmacy_stock/1001'))!['qty'], 8);
+    }, skip: skip);
+
+    test('seller: only qty increment (no batch map), sale succeeds under real rules', () async {
+      final u = UserProfile.fromDoc('seller1', {'perms': {'sell': true}, 'name': 'بائع'});
+      final svc = SaleService(client('seller1'), u);
+      expect(await svc.issue(issueOf('a3')), SaleOutcome.committed);
+      final st = (await client(ownerUid).getDoc('pharmacy_stock/1001'))!;
+      expect(st['qty'], 8);
+      expect((st['bt'] as Map)['2027_05']['q'], 10, reason: 'seller must not touch batches');
+    }, skip: skip);
+
+    test('missing stock doc: nothing is written (invoice rolled back)', () async {
+      final svc = SaleService(client(ownerUid), UserProfile.owner(ownerUid));
+      final i = issueOf('a4');
+      ((i['entries'] as List).first as Map)['pid'] = 9999;
+      await expectLater(svc.issue(i), throwsA(isA<SaleException>()));
+      expect(await client(ownerUid).getDoc('pharmacy_invoices/a4'), isNull);
     }, skip: skip);
   });
 }

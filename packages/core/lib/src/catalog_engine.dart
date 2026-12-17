@@ -117,6 +117,9 @@ class CatalogEngine {
   /// يطبّق الخطة على المواد داخل المحرك (كالإصدار في الويب) ويرجع سجل الفاتورة وتغيّرات المخزون. أعد setData بعد المزامنة.
   String m2IssueJson(String billJson) => _e.eval('__m2Issue(${jsonEncode(billJson)})');
 
+  /// مبلغ الخصم لنسبة [v] (kind=pct) أو أعلى خصم آمن (max) أو سعر الكلفة (cost) كما في نافذة إتمام البيع.
+  int m2Disc(String billJson, String kind, [num v = 0]) => int.tryParse(_e.eval('__m2Disc(${jsonEncode(billJson)},${jsonEncode(kind)},$v)')) ?? 0;
+
   /// حقول pharmacy/metadata (الأقسام والتصنيفات وحدود التنبيه) كما يطبّقها الويب.
   void setMeta(String json) => _e.eval('__m1Meta(${jsonEncode(json)})');
   String queryJson(StockQuery q) => _e.eval('__m1Query(${jsonEncode(q.toJson())})');

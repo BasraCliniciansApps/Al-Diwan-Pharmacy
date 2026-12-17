@@ -45,3 +45,13 @@ function __m2Issue(billJson) {
   bill.issued = true; bill.deducted = lines.length > 0; bill.deductedLines = lines;
   return JSON.stringify({ bill: bill, total: invTotalOf(bill), entries: ents, hasEntries: ents.length > 0 });
 }
+/* discount helpers exactly as the finish sheet uses them: kind = pct (v = percent) | max | cost */
+function __m2Disc(billJson, kind, v) {
+  bill = JSON.parse(billJson);
+  var S = Math.floor(billTotals().sub);
+  if (!(S > 0)) return '0';
+  if (kind === 'pct') return String(posDiscForPct(S, +v));
+  if (kind === 'max') return String(posDiscForMax(S, posLimits().allow));
+  if (kind === 'cost') return String(posDiscForCost(S));
+  return '0';
+}

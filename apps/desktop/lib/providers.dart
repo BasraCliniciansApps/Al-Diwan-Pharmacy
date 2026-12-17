@@ -9,8 +9,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// وضع التطوير: DIWAN_EMULATOR=1 → الكتابة والقراءة من محاكي Firestore المحلي (127.0.0.1:8085) بجلسة المالك التجريبية، لا السحابة.
+final bool kEmulator = Platform.environment['DIWAN_EMULATOR'] == '1';
+
+String devJwt(String uid) {
+  String b(Map m) => base64Url.encode(utf8.encode(jsonEncode(m))).replaceAll('=', '');
+  return '${b({'alg': 'none', 'typ': 'JWT'})}.${b({'user_id': uid, 'sub': uid, 'aud': 'demo-diwan-test', 'firebase': {'sign_in_provider': 'password'}})}.';
+}
+
 final restProvider = Provider<FirebaseRest>((ref) {
-  final r = FirebaseRest();
+  final r = kEmulator
+      ? (FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+        ..session = RestSession(uid: diwanOwnerUid, email: '', idToken: devJwt(diwanOwnerUid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 30))))
+      : FirebaseRest();
   ref.onDispose(r.close);
   return r;
 });
@@ -138,6 +149,13 @@ class CatalogController extends AsyncNotifier<CatalogState?> {
     final sum = _eng!.summary();
     final by = {for (final p in _eng!.products()) (p['id'] as num).toInt(): p};
     return CatalogState(engine: _eng!, summary: sum, byId: by, syncedAt: at, report: rep, error: err);
+  }
+
+  /// يعيد بناء المحرك من القاعدة المحلية (بعد إصدار فاتورة أو فشلها) دون شبكة.
+  Future<void> reload() async {
+    final u = ref.read(sessionProvider).value;
+    if (u == null || _eng == null) return;
+    state = AsyncData(await _compose(u, state.value?.syncedAt ?? DateTime.now(), rep: state.value?.report));
   }
 
   /// [manual]: ضغطة زر → يظهر الشريط الذهبي؛ المزامنة الخلفية بلا شريط.
