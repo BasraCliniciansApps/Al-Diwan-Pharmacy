@@ -9,7 +9,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../print/print_service.dart';
-import '../print/receipt_render.dart';
 import '../print/win_printer.dart';
 import '../providers.dart';
 import '../ui_bits.dart';
@@ -98,24 +97,16 @@ class _BillsPageState extends ConsumerState<BillsPage> {
     return null;
   }
 
-  Future<void> _reprint(Map<String, dynamic> b) async {
+  Future<void> _reprint(Map<String, dynamic> b, {bool pdf = false}) async {
     final st = ref.read(catalogProvider).value;
     if (st == null) return;
     final s = await PrintSettings.load();
     if (!mounted) return;
     try {
-      if (s.printer == null && WinPrinter.defaultPrinter() == null) {
-        _toast('اختر الطابعة أولاً من شاشة البيع ← إعدادات الطباعة');
-        return;
-      }
       final data = await receiptData(st.engine, ref.read(dbProvider), _plain(b));
       if (!mounted) return;
-      final bmp = await renderReceipt(context, data, width: s.paper, clear: s.clear);
-      if (!mounted) return;
-      if (s.preview && !await showReceiptPreview(context, bmp)) return;
-      if (!mounted) return;
-      await DiwanBusy.instance.run(() async => printReceipt(context, bmp, s));
-      _toast('أُرسل الإيصال إلى الطابعة');
+      final msg = await outputInvoice(context, data, s, forcePdf: pdf);
+      if (msg != null) _toast(msg);
     } on PrinterError catch (e) {
       if (mounted) await showDiwanConfirm(context, title: 'تعذّرت الطباعة', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
     }
@@ -304,6 +295,8 @@ class _BillsPageState extends ConsumerState<BillsPage> {
         const SizedBox(height: 10),
         Row(children: [
           Expanded(child: FilledButton.icon(onPressed: () => _reprint(b), icon: const Icon(LucideIcons.printer, size: 16), label: const Text('إعادة طباعة'))),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(onPressed: () => _reprint(b, pdf: true), icon: const Icon(LucideIcons.fileText, size: 16), label: const Text('PDF')),
           const SizedBox(width: 8),
           OutlinedButton.icon(
             onPressed: cancelled ? null : () => _cancel(b),

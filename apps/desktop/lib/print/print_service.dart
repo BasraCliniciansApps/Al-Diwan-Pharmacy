@@ -6,15 +6,22 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'a4_render.dart';
+import 'a4_view.dart';
 import 'bitmap.dart';
+import 'receipt_render.dart';
+import 'dart:async';
+import 'dart:ui' as ui;
+import 'dart:io';
 import 'escpos.dart';
 import 'receipt_view.dart';
 import 'win_printer.dart';
 
 /// إعدادات الطباعة (محلية على هذا الجهاز).
 class PrintSettings {
-  PrintSettings({this.printer, this.paper = 576, this.cut = true, this.drawer = false, this.preview = false, this.clear = false});
-  String? printer;
+  PrintSettings({this.printer, this.a4Printer, this.mode = 'th', this.paper = 576, this.cut = true, this.drawer = false, this.preview = false, this.clear = false});
+  String? printer, a4Printer;
+  String mode; // th = حرارية، a4 = عادية
   int paper; // 576 = ورق 80 ملم، 384 = ورق 58 ملم
   bool cut, drawer, preview, clear;
 
@@ -22,6 +29,8 @@ class PrintSettings {
     final p = await SharedPreferences.getInstance();
     return PrintSettings(
       printer: p.getString('print.printer'),
+      a4Printer: p.getString('print.a4printer'),
+      mode: p.getString('print.mode') == 'a4' ? 'a4' : 'th',
       paper: p.getInt('print.paper') == 384 ? 384 : 576,
       cut: p.getBool('print.cut') ?? true,
       drawer: p.getBool('print.drawer') ?? false,
@@ -37,6 +46,12 @@ class PrintSettings {
     } else {
       await p.setString('print.printer', printer!);
     }
+    if (a4Printer == null) {
+      await p.remove('print.a4printer');
+    } else {
+      await p.setString('print.a4printer', a4Printer!);
+    }
+    await p.setString('print.mode', mode);
     await p.setInt('print.paper', paper);
     await p.setBool('print.cut', cut);
     await p.setBool('print.drawer', drawer);
@@ -119,6 +134,7 @@ Future<void> showPrintSettings(BuildContext context, {Future<void> Function(Prin
   final s = await PrintSettings.load();
   final printers = WinPrinter.list();
   s.printer ??= WinPrinter.defaultPrinter();
+  s.a4Printer ??= WinPrinter.defaultPrinter();
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -133,19 +149,29 @@ Future<void> showPrintSettings(BuildContext context, {Future<void> Function(Prin
           content: SizedBox(
             width: 440,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('الطابعة', style: TextStyle(fontSize: 12, color: ctx.cTextSub)),
+              Text('نوع الطباعة', style: TextStyle(fontSize: 12, color: ctx.cTextSub)),
+              const SizedBox(height: 4),
+              Row(children: [
+                for (final (m, t) in [('th', 'طابعة حرارية'), ('a4', 'طابعة عادية A4')]) ...[
+                  ChoiceChip(label: Text(t), selected: s.mode == m, onSelected: (_) => setS(() => s.mode = m)),
+                  const SizedBox(width: 8),
+                ],
+              ]),
+              const SizedBox(height: 12),
+              Text(s.mode == 'a4' ? 'طابعة A4' : 'الطابعة الحرارية', style: TextStyle(fontSize: 12, color: ctx.cTextSub)),
               const SizedBox(height: 4),
               if (printers.isEmpty)
                 Text('لا توجد طابعات مثبّتة في ويندوز.', style: TextStyle(color: ctx.cTextSub))
               else
                 DropdownButtonFormField<String>(
-                  initialValue: printers.contains(s.printer) ? s.printer : null,
+                  initialValue: printers.contains(s.mode == 'a4' ? s.a4Printer : s.printer) ? (s.mode == 'a4' ? s.a4Printer : s.printer) : null,
                   isExpanded: true,
                   decoration: const InputDecoration(isDense: true),
                   items: [for (final p in printers) DropdownMenuItem(value: p, child: Directionality(textDirection: TextDirection.ltr, child: Text(p, overflow: TextOverflow.ellipsis)))],
-                  onChanged: (v) => setS(() => s.printer = v),
+                  onChanged: (v) => setS(() { if (s.mode == 'a4') { s.a4Printer = v; } else { s.printer = v; } }),
                 ),
               const SizedBox(height: 12),
+              if (s.mode == 'th') ...[
               Text('عرض الورق', style: TextStyle(fontSize: 12, color: ctx.cTextSub)),
               const SizedBox(height: 4),
               Row(children: [
@@ -159,6 +185,8 @@ Future<void> showPrintSettings(BuildContext context, {Future<void> Function(Prin
               sw('فتح درج النقود بعد الطباعة', s.drawer, (v) => s.drawer = v),
               sw('معاينة الإيصال قبل الطباعة', s.preview, (v) => s.preview = v),
               sw('تحسين وضوح الإيصال (خط أسمك ونصوص أكبر)', s.clear, (v) => s.clear = v),
+              ],
+              if (s.mode == 'a4') sw('معاينة الفاتورة قبل الطباعة', s.preview, (v) => s.preview = v),
             ]),
           ),
           actions: [
@@ -188,4 +216,117 @@ Future<void> showPrintSettings(BuildContext context, {Future<void> Function(Prin
       }),
     ),
   );
+}
+
+/// مجلد ملفات PDF: المستندات\صيدلية الديوان\PDF
+Directory pdfDir() {
+  final home = Platform.environment['USERPROFILE'] ?? '.';
+  return Directory('$home\\Documents\\صيدلية الديوان\\PDF');
+}
+
+String _safeName(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+
+/// يحفظ الفاتورة PDF ويفتحها بالبرنامج الافتراضي. يرجع مسار الملف.
+Future<String> savePdf(BuildContext context, ReceiptData data) async {
+  final pages = await renderA4(context, data);
+  final dir = pdfDir();
+  await dir.create(recursive: true);
+  final no = data.s('no').isEmpty ? 'invoice' : data.s('no');
+  final f = File('${dir.path}\\${_safeName(no)}.pdf');
+  await f.writeAsBytes(buildPdf(pages));
+  await Process.run('cmd', ['/c', 'start', '', f.path]);
+  return f.path;
+}
+
+/// معاينة فاتورة A4. ترجع 'print' أو 'pdf' أو null.
+Future<String?> showA4Preview(BuildContext context, List<A4Page> pages) async {
+  final imgs = <ui.Image>[];
+  for (final p in pages) {
+    final c = Completer<ui.Image>();
+    ui.decodeImageFromPixels(p.rgba, p.w, p.h, ui.PixelFormat.rgba8888, c.complete);
+    imgs.add(await c.future);
+  }
+  if (!context.mounted) return null;
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: ctx.cSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760, maxHeight: 860),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('معاينة الفاتورة (A4)', style: ruqaa(size: 20, color: ctx.cTitle)),
+              const SizedBox(height: 4),
+              Text('${pages.length} صفحة · 210×297 ملم', style: TextStyle(fontSize: 12, color: ctx.cTextSub)),
+              const SizedBox(height: 10),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(color: const Color(0xFFE8EAEE), borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.all(10),
+                  child: ListView.separated(
+                    itemCount: imgs.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => Center(child: SizedBox(width: 560, child: AspectRatio(aspectRatio: 210 / 297, child: RawImage(image: imgs[i], fit: BoxFit.fill, filterQuality: FilterQuality.medium)))),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(children: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: Text('إغلاق', style: TextStyle(color: ctx.cTextSub))),
+                const Spacer(),
+                OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'pdf'), icon: const Icon(LucideIcons.fileText, size: 18), label: const Text('حفظ PDF')),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(120, 44), backgroundColor: DiwanColors.navy, foregroundColor: DiwanColors.gold),
+                  onPressed: () => Navigator.pop(ctx, 'print'),
+                  icon: const Icon(LucideIcons.printer, size: 18),
+                  label: const Text('طباعة'),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// المسار الموحّد لإخراج فاتورة: حسب النوع (حرارية صامتة | A4 عبر برنامج تشغيل الطابعة) أو PDF. يرجع رسالة نجاح (أو null إن أُلغي).
+/// [forcePdf] يحفظ PDF دائماً. يرمي PrinterError برسالة عربية.
+Future<String?> outputInvoice(BuildContext context, ReceiptData data, PrintSettings s, {bool forcePdf = false}) async {
+  if (forcePdf) {
+    final p = await DiwanBusy.instance.run(() => savePdf(context, data));
+    return 'حُفظ الملف: $p';
+  }
+  if (s.mode == 'a4') {
+    final name = s.a4Printer ?? WinPrinter.defaultPrinter();
+    if (name == null) throw PrinterError('لم تُحدَّد طابعة A4. افتح إعدادات الطباعة واخترها.');
+    final pages = await DiwanBusy.instance.run(() => renderA4(context, data));
+    if (!context.mounted) return null;
+    var act = 'print';
+    if (s.preview) {
+      final r = await showA4Preview(context, pages);
+      if (r == null) return null;
+      act = r;
+    }
+    if (act == 'pdf') {
+      if (!context.mounted) return null;
+      final p = await DiwanBusy.instance.run(() => savePdf(context, data));
+      return 'حُفظ الملف: $p';
+    }
+    await DiwanBusy.instance.run(() async => WinPrinter.printPages(name, [for (final p in pages) (w: p.w, h: p.h, rgba: p.rgba)], docName: data.s('no')));
+    return 'أُرسلت الفاتورة إلى الطابعة';
+  }
+  final name = s.printer ?? WinPrinter.defaultPrinter();
+  if (name == null) throw PrinterError('لم تُحدَّد طابعة. افتح إعدادات الطباعة واخترها.');
+  final bmp = await renderReceipt(context, data, width: s.paper, clear: s.clear);
+  if (!context.mounted) return null;
+  if (s.preview && !await showReceiptPreview(context, bmp)) return null;
+  if (!context.mounted) return null;
+  await DiwanBusy.instance.run(() async => printReceipt(context, bmp, s));
+  return 'أُرسل الإيصال إلى الطابعة';
 }

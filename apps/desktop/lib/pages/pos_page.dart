@@ -13,6 +13,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../providers.dart';
 import '../ui_bits.dart';
+import '../print/a4_render.dart';
+import '../print/a4_view.dart';
 import '../print/print_service.dart';
 import '../print/receipt_render.dart';
 import '../print/win_printer.dart';
@@ -62,6 +64,30 @@ class _PosPageState extends ConsumerState<PosPage> {
       c.add(id);
     }
     c.step(0, 1);
+    if (Platform.environment['DIWAN_POSDEMO'] == 'a4') {
+      c.setCredit(true, '10000');
+      c.setDiscount('1500');
+      final bill = {...c.billMap(id: 'demo', no: 'INV-1ABC-0042'), 'customer': 'أحمد علي', 'doctor': 'د. سعد', 'issuedTs': DateTime.now().toUtc().toIso8601String(), 'notes': 'ملاحظة تجريبية'};
+      final data = await receiptData(st.engine, ref.read(dbProvider), bill);
+      if (!mounted) return;
+      final pages = await renderA4(context, data);
+      final dir = Platform.environment['DIWAN_A4_OUT'] ?? '';
+      if (dir.isNotEmpty) {
+        final png = await (await _toImg(pages.first)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$dir\\a4.png').writeAsBytes(png!.buffer.asUint8List());
+        await File('$dir\\a4.pdf').writeAsBytes(buildPdf(pages));
+        final pr = Platform.environment['DIWAN_A4_PRINTER'];
+        if (pr != null && pr.isNotEmpty) {
+          try {
+            WinPrinter.printPages(pr, [for (final p in pages) (w: p.w, h: p.h, rgba: p.rgba)], outputFile: '$dir\\a4_printed.pdf');
+            await File('$dir\\a4_print.ok').writeAsString('ok');
+          } catch (e) {
+            await File('$dir\\a4_print.err').writeAsString('$e');
+          }
+        }
+      }
+      return;
+    }
     if (Platform.environment['DIWAN_POSDEMO'] == 'receipt') {
       c.setCredit(true, '10000');
       c.setDiscount('1500');
@@ -82,6 +108,12 @@ class _PosPageState extends ConsumerState<PosPage> {
     final q = 'pan';
     _q.text = q;
     _search();
+  }
+
+  Future<ui.Image> _toImg(A4Page p) {
+    final c = Completer<ui.Image>();
+    ui.decodeImageFromPixels(p.rgba, p.w, p.h, ui.PixelFormat.rgba8888, c.complete);
+    return c.future;
   }
 
   @override
@@ -259,6 +291,7 @@ class _InvoicePanel extends ConsumerWidget {
           if (pos.lastNo != null && pos.items.isEmpty) ...[
             Text('آخر فاتورة: ${pos.lastNo}', style: TextStyle(fontSize: 12, color: DiwanColors.success)),
             if (pos.lastBill != null) TextButton.icon(onPressed: () => _printBill(context, ref, pos.lastBill!, force: true), icon: const Icon(LucideIcons.printer, size: 15), label: const Text('إعادة طباعة')),
+            if (pos.lastBill != null) TextButton.icon(onPressed: () => _printBill(context, ref, pos.lastBill!, pdf: true), icon: const Icon(LucideIcons.fileText, size: 15), label: const Text('PDF')),
           ],
           IconButton(tooltip: 'إعدادات الطباعة', visualDensity: VisualDensity.compact, icon: Icon(LucideIcons.settings, size: 17, color: context.cTextSub), onPressed: () => _printSettings(context, ref)),
           if (pos.items.isNotEmpty) ...[
@@ -625,28 +658,22 @@ class _InvoicePanel extends ConsumerWidget {
         };
         final data = await receiptData(st.engine, ref.read(dbProvider), bill);
         if (!context.mounted) return;
-        final bmp = await renderReceipt(context, data, width: s.paper, clear: s.clear);
-        if (!context.mounted) return;
-        await printReceipt(context, bmp, s);
+        await outputInvoice(context, data, s);
       });
 
-  /// طباعة إيصال فاتورة: معاينة إن كانت مفعّلة، وإلا طباعة صامتة. فشل الطباعة لا يلغي الفاتورة.
-  Future<void> _printBill(BuildContext context, WidgetRef ref, Map<String, dynamic> bill, {bool force = false}) async {
+  /// إخراج فاتورة: طباعة (حرارية صامتة أو A4 حسب الإعدادات) أو PDF. فشل الطباعة لا يلغي الفاتورة.
+  Future<void> _printBill(BuildContext context, WidgetRef ref, Map<String, dynamic> bill, {bool force = false, bool pdf = false}) async {
     final s = await PrintSettings.load();
     if (!context.mounted) return;
     try {
-      if (s.printer == null && WinPrinter.defaultPrinter() == null) {
+      if (!pdf && (s.mode == 'a4' ? s.a4Printer : s.printer) == null && WinPrinter.defaultPrinter() == null) {
         await _printSettings(context, ref);
         return;
       }
       final data = await receiptData(st.engine, ref.read(dbProvider), bill);
       if (!context.mounted) return;
-      final bmp = await renderReceipt(context, data, width: s.paper, clear: s.clear);
-      if (!context.mounted) return;
-      if (s.preview && !await showReceiptPreview(context, bmp)) return;
-      if (!context.mounted) return;
-      await DiwanBusy.instance.run(() async => printReceipt(context, bmp, s));
-      onToast('أُرسل الإيصال إلى الطابعة');
+      final msg = await outputInvoice(context, data, s, forcePdf: pdf);
+      if (msg != null) onToast(msg);
     } on PrinterError catch (e) {
       if (context.mounted) await showDiwanConfirm(context, title: 'تعذّرت الطباعة', message: '${e.message}\nالفاتورة محفوظة. يمكنك إعادة الطباعة من زر «إعادة طباعة».', confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
     }
