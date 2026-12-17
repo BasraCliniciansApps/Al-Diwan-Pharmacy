@@ -15,6 +15,7 @@ import '../providers.dart';
 import '../ui_bits.dart';
 import '../print/a4_render.dart';
 import '../print/a4_view.dart';
+import '../print/escpos.dart';
 import '../print/print_service.dart';
 import '../print/receipt_render.dart';
 import '../print/win_printer.dart';
@@ -293,6 +294,7 @@ class _InvoicePanel extends ConsumerWidget {
             if (pos.lastBill != null) TextButton.icon(onPressed: () => _printBill(context, ref, pos.lastBill!, force: true), icon: const Icon(LucideIcons.printer, size: 15), label: const Text('إعادة طباعة')),
             if (pos.lastBill != null) TextButton.icon(onPressed: () => _printBill(context, ref, pos.lastBill!, pdf: true), icon: const Icon(LucideIcons.fileText, size: 15), label: const Text('PDF')),
           ],
+          IconButton(tooltip: 'فتح درج النقود', visualDensity: VisualDensity.compact, icon: Icon(LucideIcons.vault, size: 17, color: context.cTextSub), onPressed: () => _openDrawer(context)),
           IconButton(tooltip: 'إعدادات الطباعة', visualDensity: VisualDensity.compact, icon: Icon(LucideIcons.settings, size: 17, color: context.cTextSub), onPressed: () => _printSettings(context, ref)),
           if (pos.items.isNotEmpty) ...[
             Text('${pos.items.length} مادة', style: TextStyle(fontSize: 12, color: context.cTextSub)),
@@ -647,6 +649,19 @@ class _InvoicePanel extends ConsumerWidget {
       if (context.mounted) await showDiwanConfirm(context, title: 'لم تصدر الفاتورة', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
     } finally {
       ctl.setBusy(false);
+    }
+  }
+
+  /// نبضة فتح الدرج إلى الطابعة الحرارية (الدرج موصول بها).
+  Future<void> _openDrawer(BuildContext context) async {
+    final s = await PrintSettings.load();
+    final name = s.printer ?? WinPrinter.defaultPrinter();
+    try {
+      if (name == null) throw PrinterError('لم تُحدَّد طابعة. افتح إعدادات الطباعة واخترها.');
+      WinPrinter.sendRaw(name, EscPos.drawerPulse(), docName: 'Drawer');
+      onToast('أُرسلت إشارة فتح الدرج');
+    } on PrinterError catch (e) {
+      if (context.mounted) await showDiwanConfirm(context, title: 'تعذّر فتح الدرج', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
     }
   }
 

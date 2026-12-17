@@ -307,6 +307,29 @@ Future<Map<String, dynamic>> _m2E2E(String m1) async {
       if (after['qty'] != before['${p['id']}']!['qty']) problems.add('cancel double ${p['id']}');
     }
     r['cancel'] = '$c1/$c2';
+    // موظف (بيع فقط): يصدر فاتورة ثم يلغيها بقواعد Firestore الحقيقية
+    try {
+      await rest.commit([FsWrite.merge('pharmacy_users/seller1', set: {'active': true, 'perms': {'sell': true, 'cancelOwn': true}, 'name': 'بائع'}, mustExist: false)]);
+      final srest = FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+        ..session = RestSession(uid: 'seller1', email: '', idToken: devJwt('seller1'), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+      final su = UserProfile.fromDoc('seller1', {'perms': {'sell': true, 'cancelOwn': true}, 'name': 'بائع'});
+      final ssvc = SaleService(srest, su);
+      final sid = 'e2es${DateTime.now().millisecondsSinceEpoch}';
+      final sBill = {...bill, 'id': sid, 'no': 'INV-XAB-0001'};
+      final sBefore = {for (final p in prods) '${p['id']}': (await rest.getDoc('pharmacy_stock/${p['id']}'))!['qty']};
+      final sIssue = jsonDecode(eng.m2IssueJson(jsonEncode(sBill))) as Map<String, dynamic>;
+      final so1 = await ssvc.issue(sIssue);
+      final sCancel = jsonDecode(eng.m2CancelJson(jsonEncode(sIssue['bill']))) as Map<String, dynamic>;
+      final so2 = await ssvc.cancel(Map<String, dynamic>.from(sIssue['bill'] as Map), sCancel);
+      for (final p in prods) {
+        final after = (await rest.getDoc('pharmacy_stock/${p['id']}'))!['qty'];
+        if (after != sBefore['${p['id']}']) problems.add('seller cancel qty ${p['id']}');
+      }
+      if ((await rest.getDoc('pharmacy_invoices/$sid'))?['cancelled'] != true) problems.add('seller invoice not cancelled');
+      r['seller'] = '$so1/$so2';
+    } catch (e) {
+      problems.add('seller flow: $e');
+    }
     if (c1 != SaleOutcome.committed || c2 != SaleOutcome.alreadyDone) problems.add('cancel outcomes');
     r['outcome_first'] = '$o1';
     r['outcome_replay'] = '$o2';
