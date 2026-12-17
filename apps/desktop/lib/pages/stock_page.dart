@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:diwan_core/diwan_core.dart';
 import 'package:diwan_ui/diwan_ui.dart';
@@ -6,6 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'stock_views.dart';
 
 import '../providers.dart';
 import '../ui_bits.dart';
@@ -35,11 +39,15 @@ class _StockPageState extends ConsumerState<StockPage> {
   int? _sel;
   int _searchMs = 0;
   CatalogState? _lastSt;
+  bool _cards = false;
 
   @override
   void initState() {
     super.initState();
     _sel = widget.openId;
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _cards = kFixtureDir != null ? Platform.environment['DIWAN_CARDS'] == '1' : (p.getBool('stock.cards') ?? false));
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _search());
   }
 
@@ -59,6 +67,11 @@ class _StockPageState extends ConsumerState<StockPage> {
     _q.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  Future<void> _setCards(bool v) async {
+    setState(() => _cards = v);
+    (await SharedPreferences.getInstance()).setBool('stock.cards', v);
   }
 
   void _search() {
@@ -109,6 +122,8 @@ class _StockPageState extends ConsumerState<StockPage> {
                   ),
                 ),
               ),
+              const SizedBox(width: 10),
+              ViewToggle(cards: _cards, onChanged: _setCards),
             ]),
           ),
           SizedBox(
@@ -120,9 +135,22 @@ class _StockPageState extends ConsumerState<StockPage> {
             child: Align(alignment: Alignment.centerRight, child: Text('${fmtNum(_ids.length)} مادة  •  البحث $_searchMs ملي ثانية', style: TextStyle(color: context.cTextSub, fontSize: 12))),
           ),
           const SizedBox(height: 4),
-          _HeaderRow(owner: user?.isOwner ?? false),
+          if (!_cards) _HeaderRow(owner: user?.isOwner ?? false),
           Expanded(
-            child: ListView.builder(
+            child: _cards
+                ? GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 230, mainAxisExtent: 268, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                    itemCount: _ids.length,
+                    itemBuilder: (_, i) {
+                      final id = _ids[i];
+                      final p = st.byId[id];
+                      final r = st.rowById[id];
+                      if (p == null || r == null) return const SizedBox.shrink();
+                      return ProductCard(p: p, r: r, selected: id == _sel, onTap: () => setState(() => _sel = id));
+                    },
+                  )
+                : ListView.builder(
               itemExtent: 46,
               itemCount: _ids.length,
               itemBuilder: (_, i) {
@@ -141,7 +169,7 @@ class _StockPageState extends ConsumerState<StockPage> {
         if (wide) {
           return Row(children: [
             Expanded(child: list),
-            if (panel != null) SizedBox(width: 400, child: panel) else SizedBox(width: 400, child: Center(child: Text('اختر مادة لعرض تفاصيلها', style: TextStyle(color: context.cTextSub)))),
+            if (panel != null) SizedBox(width: 400, child: panel) else if (!_cards) SizedBox(width: 400, child: Center(child: Text('اختر مادة لعرض تفاصيلها', style: TextStyle(color: context.cTextSub)))),
           ]);
         }
         return Stack(children: [
