@@ -21,6 +21,7 @@ class PosState {
     this.busy = false,
     this.lastNo,
     this.lastBill,
+    this.editBase,
   });
 
   final List<Map<String, dynamic>> items;
@@ -39,6 +40,9 @@ class PosState {
 
   /// آخر فاتورة صدرت (سجلها الكامل) لإعادة الطباعة.
   final Map<String, dynamic>? lastBill;
+
+  /// الفاتورة الصادرة قيد التعديل (null = فاتورة جديدة).
+  final Map<String, dynamic>? editBase;
 
   Map<String, dynamic> get totals => (ev?['totals'] as Map?)?.cast<String, dynamic>() ?? const {};
   num get sub => (totals['sub'] as num?) ?? 0;
@@ -60,6 +64,7 @@ class PosState {
     bool? busy,
     String? lastNo,
     Map<String, dynamic>? lastBill,
+    Object? editBase = _keep,
   }) =>
       PosState(
         items: items ?? this.items,
@@ -73,6 +78,7 @@ class PosState {
         busy: busy ?? this.busy,
         lastNo: lastNo ?? this.lastNo,
         lastBill: lastBill ?? this.lastBill,
+        editBase: identical(editBase, _keep) ? this.editBase : editBase as Map<String, dynamic>?,
       );
   static const _keep = Object();
 }
@@ -92,18 +98,20 @@ class PosController extends Notifier<PosState> {
   Map<String, dynamic> billMap({String? id, String? no, bool? credit}) {
     final s = state;
     final cr = credit ?? s.credit;
+    final base = s.editBase;
     return {
+      ...?base,
       'id': id ?? s.pendingId ?? '',
       'no': no ?? '',
       'to': '',
-      'date': todayIso(),
+      'date': base?['date'] ?? todayIso(),
       'items': s.items,
       'discount': s.discount,
       'paid': cr ? s.paid : '',
       'customer': s.customer,
       'doctor': '',
       'notes': s.notes,
-      'issued': false,
+      'issued': base != null,
       'cancelled': false,
       'deduct': true,
       'dateAuto': true,
@@ -119,14 +127,39 @@ class PosController extends Notifier<PosState> {
   /// المسودة تُحفظ محلياً عند كل تغيير (وتشمل معرّف المحاولة ليبقى إعادة الإصدار بعد انقطاع آمناً).
   void _save() {
     final s = state;
+    if (s.editBase != null) return; // لا تُحفظ مسودة أثناء تعديل فاتورة صادرة
     final db = ref.read(dbProvider);
     final v = s.items.isEmpty ? '' : jsonEncode({'items': s.items, 'discount': s.discount, 'credit': s.credit, 'paid': s.paid, 'customer': s.customer, 'notes': s.notes, 'pendingId': s.pendingId});
     unawaited(db.setKv('posDraft', v));
   }
 
+  /// يفتح فاتورة صادرة للتعديل في شاشة البيع.
+  void loadForEdit(Map<String, dynamic> bill) {
+    final paid = '${bill['paid'] ?? ''}';
+    state = PosState(
+      items: [for (final i in (bill['items'] as List)) Map<String, dynamic>.from(jsonDecode(jsonEncode(i)) as Map)],
+      discount: '${bill['discount'] ?? ''}',
+      credit: paid.isNotEmpty,
+      paid: paid,
+      customer: '${bill['customer'] ?? ''}',
+      notes: '${bill['notes'] ?? ''}',
+      pendingId: bill['id'] as String?,
+      editBase: bill,
+      lastBill: state.lastBill,
+    );
+    _recompute();
+  }
+
+  /// ينهي وضع التعديل ويعيد المسودة المحفوظة (إن وُجدت).
+  Future<void> endEdit({String? lastNo, Map<String, dynamic>? lastBill}) async {
+    state = PosState(lastNo: lastNo ?? state.lastNo, lastBill: lastBill ?? state.lastBill);
+    _recompute();
+    await restoreDraft();
+  }
+
   /// استرجاع مسودة محفوظة (عند فتح شاشة البيع والفاتورة فارغة).
   Future<void> restoreDraft() async {
-    if (state.items.isNotEmpty) return;
+    if (state.items.isNotEmpty || state.editBase != null) return;
     final raw = await ref.read(dbProvider).getKv('posDraft');
     if (raw == null || raw.isEmpty || state.items.isNotEmpty) return;
     try {

@@ -238,12 +238,20 @@ class FirestoreWriteError implements Exception {
 /// عملية كتابة واحدة ضمن commit. القيم تُمرَّر كقيم Dart عادية وتُنمَّط هنا.
 class FsWrite {
   /// إنشاء مستند جديد فقط (يفشل بـ ALREADY_EXISTS إن وُجد): يستعمله سجل الحركات لضمان عدم التكرار.
-  FsWrite.create(this.path, this.fields)
+  FsWrite.create(this.path, this.fields, {this.serverTime = const []})
       : mask = null,
         increments = const {},
-        serverTime = const [],
         precondition = _Pre.notExists,
         delete = false;
+
+  /// حذف مستند (يفشل إن لم يوجد).
+  FsWrite.remove(this.path)
+      : fields = const {},
+        mask = null,
+        increments = const {},
+        serverTime = const [],
+        precondition = _Pre.exists,
+        delete = true;
 
   /// تعديل حقول مختارة فقط (updateMask) مع زيادات نسبية وختم زمن الخادم؛ [mustExist] يمنع إنشاء مستند ناقص.
   FsWrite.merge(this.path, {Map<String, dynamic> set = const {}, this.increments = const {}, this.serverTime = const [], bool mustExist = true})

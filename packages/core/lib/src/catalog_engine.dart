@@ -120,6 +120,9 @@ class CatalogEngine {
   /// فهارس المواد التي يجوز تعديل سعرها لتسوية المجموع إلى ألف كاملة (qiEligible).
   List<int> m2Eligible(String billJson) => [for (final v in jsonDecode(_e.eval('__m2Eligible(${jsonEncode(billJson)})')) as List) (v as num).toInt()];
 
+  /// تعديل فاتورة صادرة (يغيّر المحرك محلياً: أعد التحميل بعده).
+  String m2EditJson(String oldBillJson, String newBillJson) => _e.eval('__m2Edit(${jsonEncode(oldBillJson)},${jsonEncode(newBillJson)})');
+
   /// إلغاء فاتورة صادرة: إرجاع السطور المخصومة للمخزن (مع الدفعات) كما يفعل cancelInvoiceRun. يغيّر المحرك محلياً.
   String m2CancelJson(String billJson) => _e.eval('__m2Cancel(${jsonEncode(billJson)})');
 

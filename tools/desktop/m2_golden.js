@@ -40,8 +40,15 @@ const res = cases.map(c => {
   fresh.__k = JSON.stringify(JSON.parse(iss).bill);
   const can = vm.runInContext('__m2Cancel(__k)', fresh);
   const elig = vm.runInContext('__m2Eligible(__j)', fresh);
+  // edit: issue, then change first line qty +1 and clear discount
+  const f3 = mk(c.owner); f3.__j = ctx.__j;
+  const iss3 = JSON.parse(vm.runInContext('__m2Issue(__j)', f3));
+  const nb = JSON.parse(JSON.stringify(iss3.bill)); nb.items[0].qty = (parseFloat(nb.items[0].qty) || 0) + 1; nb.discount = '';
+  f3.__old = JSON.stringify(iss3.bill); f3.__new = JSON.stringify(nb);
+  const ed = JSON.parse(vm.runInContext('__m2Edit(__old,__new)', f3)); delete ed.bill.editedAt;
+  const edit = JSON.stringify(ed); const editNew = JSON.stringify(nb);
   const rc = vm.runInContext('__m2Receipt(__j)', ctx);
-  return { eval: ev, issue: iss, bill: ctx.__j, raws: ctx.__raws, rc, can, elig };
+  return { eval: ev, issue: iss, bill: ctx.__j, raws: ctx.__raws, rc, can, elig, edit, editNew };
 });
 fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify(cases));
 fs.writeFileSync(path.join(out, 'golden.json'), JSON.stringify(res));

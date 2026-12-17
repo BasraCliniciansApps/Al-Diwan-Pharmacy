@@ -108,3 +108,29 @@ function __m2Eligible(billJson) {
   });
   return JSON.stringify(out);
 }
+/* Edit an issued invoice exactly as the web's save-edit does: give back what the old bill deducted (restoreDeducted), plan the new bill,
+   keep old cost snapshots, and return the net per-product deltas + the updated record. */
+function __m2Edit(oldJson, newJson) {
+  var old = JSON.parse(oldJson), snaps = new Map();
+  var snap = function (p) { if (!snaps.has(p.id)) snaps.set(p.id, { p: p, qty: parseInt(p.qty) || 0, loose: parseInt(p.loose) || 0 }); };
+  bill = JSON.parse(newJson);
+  var plan = [], lines = [], hadDeduct = !!old.deducted;
+  if (hadDeduct) {
+    restoreDeducted(old.deductedLines, snap);
+    plan = billPlan();
+    plan.forEach(function (e) { snap(e.p); });
+    plan.forEach(function (e) { e.p.qty = e.to.qty; e.p.loose = e.to.loose; e.lines.forEach(function (l) { lines.push(l); }); e.p._badd = (e.p._badd || []).concat(e.hints); });
+  }
+  billSnapCosts(old.items);
+  var ents = [];
+  snaps.forEach(function (s) {
+    var ent = { p: s.p, dq: (parseInt(s.p.qty) || 0) - s.qty, dl: (parseInt(s.p.loose) || 0) - s.loose };
+    btPrepare(ent);
+    var bt = null;
+    if (ent.btOut) { bt = {}; Object.keys(s.p.bt || {}).forEach(function (k) { var x = s.p.bt[k]; bt[k] = { q: x.q, l: x.l, d: x.d ? 1 : 0, pr: x.pr > 0 ? x.pr : 0 }; }); }
+    var dts = ent.btOut ? getProductExpiryDates(s.p) : null;
+    ents.push({ pid: s.p.id, dq: ent.dq, dl: ent.dl, tq: s.p.qty, tl: s.p.loose, bt: bt, expiryDates: dts, expiryDate: dts ? (dts[0] || '') : null });
+  });
+  bill.deducted = lines.length > 0; bill.deductedLines = lines; bill.editing = false; bill.editedAt = new Date().toISOString();
+  return JSON.stringify({ bill: bill, total: invTotalOf(bill), entries: ents, short: plan.filter(function (e) { return e.short; }).map(function (e) { return e.p.name; }) });
+}

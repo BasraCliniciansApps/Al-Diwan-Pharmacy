@@ -287,7 +287,13 @@ class _InvoicePanel extends ConsumerWidget {
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Text('فاتورة جديدة', style: ruqaa(size: 20, color: context.cTitle)),
+          Text(pos.editBase != null ? 'تعديل الفاتورة ${pos.editBase!['no'] ?? ''}' : 'فاتورة جديدة', style: ruqaa(size: 20, color: pos.editBase != null ? DiwanColors.gold : context.cTitle)),
+          if (pos.editBase != null)
+            TextButton.icon(
+              onPressed: pos.busy ? null : () => _abortEdit(context, ref),
+              icon: const Icon(LucideIcons.undo2, size: 15),
+              label: const Text('تراجع عن التعديل'),
+            ),
           const Spacer(),
           if (pos.lastNo != null && pos.items.isEmpty) ...[
             Text('آخر فاتورة: ${pos.lastNo}', style: TextStyle(fontSize: 12, color: DiwanColors.success)),
@@ -362,7 +368,7 @@ class _InvoicePanel extends ConsumerWidget {
                 style: FilledButton.styleFrom(backgroundColor: DiwanColors.gold, foregroundColor: DiwanColors.navy),
                 onPressed: pos.items.isEmpty || pos.busy ? null : () => _issue(context, ref, user, printAfter: true),
                 icon: const Icon(LucideIcons.printer, size: 18),
-                label: const Text('إصدار وطباعة', style: TextStyle(fontWeight: FontWeight.w700)),
+                label: Text(pos.editBase != null ? 'حفظ التعديل وطباعة' : 'إصدار وطباعة', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ),
@@ -373,7 +379,7 @@ class _InvoicePanel extends ConsumerWidget {
               child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: DiwanColors.navy, foregroundColor: DiwanColors.gold),
                 onPressed: pos.items.isEmpty || pos.busy ? null : () => _issue(context, ref, user, printAfter: false),
-                child: pos.busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: DiwanColors.gold)) : const Text('إصدار فقط', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: pos.busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: DiwanColors.gold)) : Text(pos.editBase != null ? 'حفظ التعديل' : 'إصدار فقط', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ),
@@ -616,6 +622,7 @@ class _InvoicePanel extends ConsumerWidget {
           danger: true);
       if (!ok || !context.mounted) return;
     }
+    if (cur.editBase != null) return _saveEdit(context, ref, user, printAfter: printAfter);
     final short = cur.plan.where((p) => p['short'] == true).toList();
     final ok = await showDiwanConfirm(context,
         title: 'إصدار الفاتورة',
@@ -662,6 +669,83 @@ class _InvoicePanel extends ConsumerWidget {
       onToast('أُرسلت إشارة فتح الدرج');
     } on PrinterError catch (e) {
       if (context.mounted) await showDiwanConfirm(context, title: 'تعذّر فتح الدرج', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+    }
+  }
+
+  Future<void> _abortEdit(BuildContext context, WidgetRef ref) async {
+    final ok = await showDiwanConfirm(context, title: 'التراجع عن التعديل؟', message: 'ستُهمل التغييرات وتبقى الفاتورة كما كانت.', confirmLabel: 'تراجع عن التعديل', cancelLabel: 'متابعة التعديل', danger: true);
+    if (ok) await ref.read(posProvider.notifier).endEdit();
+  }
+
+  static dynamic _canon(dynamic v) {
+    if (v is Map) return {for (final k in (v.keys.map((e) => '$e').toList()..sort())) k: _canon(v[k])};
+    if (v is List) return [for (final e in v) _canon(e)];
+    return v;
+  }
+
+  /// حفظ تعديل فاتورة صادرة: يتحقق من آخر نسخة في السحابة ثم commit واحد (فرق المخزون + حركة edit + السجل).
+  Future<void> _saveEdit(BuildContext context, WidgetRef ref, UserProfile? user, {required bool printAfter}) async {
+    final ctl = ref.read(posProvider.notifier);
+    final cat = ref.read(catalogProvider.notifier);
+    if (user == null) return;
+    final cur = ref.read(posProvider);
+    final base = cur.editBase!;
+    final ok = await showDiwanConfirm(context, title: 'حفظ تعديل الفاتورة ${base['no']}؟', message: 'المبلغ الكلي: ${_n(cur.total)} د.ع\nسيُصحَّح المخزن بالفرق عن الفاتورة السابقة.', confirmLabel: 'حفظ التعديل');
+    if (!ok || !context.mounted) return;
+    ctl.setBusy(true);
+    try {
+      Map<String, dynamic> plain(Object? o) => jsonDecode(jsonEncode(o, toEncodable: (x) => x is DateTime ? x.toUtc().toIso8601String() : '$x')) as Map<String, dynamic>;
+      late Map<String, dynamic> res;
+      var stopped = '';
+      await DiwanBusy.instance.run(() async {
+        final fresh = await ref.read(restProvider).getDoc('pharmacy_invoices/${base['id']}');
+        if (fresh == null) {
+          stopped = 'الفاتورة غير موجودة في السحابة.';
+          return;
+        }
+        final f = plain(fresh);
+        if (f['cancelled'] == true) {
+          stopped = 'الفاتورة ملغاة. لم يُحفظ تعديلك حتى لا تتكرر حركة المخزون.';
+          return;
+        }
+        if (jsonEncode(_canon(f['deductedLines'] ?? const [])) != jsonEncode(_canon(base['deductedLines'] ?? const []))) {
+          stopped = 'الفاتورة معدَّلة من جهاز آخر. لم يُحفظ تعديلك حتى لا تتكرر حركة المخزون؛ افتحها من جديد وأعد التعديل.';
+          return;
+        }
+        await cat.sync();
+        final eng = ref.read(catalogProvider).value!.engine;
+        final nb = {...ctl.billMap(), 'deducted': f['deducted'], 'deductedLines': f['deductedLines']};
+        res = jsonDecode(eng.m2EditJson(jsonEncode(f), jsonEncode(nb))) as Map<String, dynamic>;
+        final short = (res['short'] as List? ?? const []);
+        if (short.isNotEmpty && context.mounted) {
+          final go = await showDiwanConfirm(context, title: 'كميات غير كافية', message: 'كميات غير كافية في المخزن:\n${short.join('\n')}\nستصبح الكمية صفراً.', confirmLabel: 'متابعة');
+          if (!go) {
+            stopped = '-';
+            return;
+          }
+        }
+        await SaleService(ref.read(restProvider), user).edit(res);
+      });
+      await cat.reload(); // المحرك طُبّق محلياً: أعده لحالة القاعدة ثم زامن
+      if (stopped.isNotEmpty) {
+        ctl.refresh();
+        if (stopped != '-') {
+          await ctl.endEdit();
+          if (context.mounted) await showDiwanConfirm(context, title: 'لم يُحفظ التعديل', message: stopped, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+        }
+        return;
+      }
+      if (kFixtureDir == null || kEmulator) unawaited(cat.sync());
+      final saved = Map<String, dynamic>.from(res['bill'] as Map);
+      await ctl.endEdit(lastNo: '${saved['no']}', lastBill: saved);
+      onToast('حُفظ تعديل الفاتورة ${saved['no']}');
+      if (printAfter && context.mounted) await _printBill(context, ref, saved);
+    } on SaleException catch (e) {
+      await cat.reload();
+      ctl.refresh();
+      if (context.mounted) await showDiwanConfirm(context, title: 'لم يُحفظ التعديل', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+    } finally {
+      ctl.setBusy(false);
     }
   }
 

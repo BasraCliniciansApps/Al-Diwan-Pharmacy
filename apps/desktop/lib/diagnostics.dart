@@ -233,6 +233,13 @@ Future<Map<String, dynamic>> _m2Parity(String m1, String dir) async {
       if (ij != m['issue']) bad.add('issue#$n');
       if (jsonEncode(e2.m2Eligible(m['bill'] as String)) != m['elig']) bad.add('elig#$n');
       if (e2.m2CancelJson(jsonEncode((jsonDecode(ij) as Map)['bill'])) != m['can']) bad.add('cancel#$n');
+      {
+        final e3 = await fresh(owner);
+        final i3 = jsonDecode(e3.m2IssueJson(m['bill'] as String)) as Map<String, dynamic>;
+        final res = jsonDecode(e3.m2EditJson(jsonEncode(i3['bill']), m['editNew'] as String)) as Map<String, dynamic>;
+        (res['bill'] as Map).remove('editedAt');
+        if (jsonEncode(res) != m['edit']) bad.add('edit#$n');
+      }
       n++;
     }
     r['cases'] = n;
@@ -307,6 +314,43 @@ Future<Map<String, dynamic>> _m2E2E(String m1) async {
       if (after['qty'] != before['${p['id']}']!['qty']) problems.add('cancel double ${p['id']}');
     }
     r['cancel'] = '$c1/$c2';
+    // تعديل ثم إلغاء ثم حذف نهائي (فاتورة جديدة)
+    try {
+      final eid = 'e2ee${DateTime.now().millisecondsSinceEpoch}';
+      final eBill = {...bill, 'id': eid, 'no': 'INV-1E2E-0002'};
+      final eBefore = {for (final p in prods) '${p['id']}': (await rest.getDoc('pharmacy_stock/${p['id']}'))!['qty']};
+      final eIssue = jsonDecode(eng.m2IssueJson(jsonEncode(eBill))) as Map<String, dynamic>;
+      await svc.issue(eIssue);
+      final inv1 = (await rest.getDoc('pharmacy_invoices/$eid'))!;
+      if (inv1['_su'] is! DateTime || inv1['_u'] is! String) problems.add('invoice missing _su/_u');
+      final nb = Map<String, dynamic>.from(jsonDecode(jsonEncode(eIssue['bill'])) as Map);
+      final its = [for (final i in nb['items'] as List) Map<String, dynamic>.from(i as Map)];
+      its[0]['qty'] = ((its[0]['qty'] as num?) ?? 0) + 1;
+      nb['items'] = its;
+      nb['discount'] = '';
+      final ed = jsonDecode(eng.m2EditJson(jsonEncode(eIssue['bill']), jsonEncode(nb))) as Map<String, dynamic>;
+      await svc.edit(ed);
+      for (final e in ed['entries'] as List) {
+        final after = (await rest.getDoc('pharmacy_stock/${e['pid']}'))!['qty'];
+        if (after != e['tq']) problems.add('edit qty ${e['pid']} cloud=$after web=${e['tq']}');
+      }
+      final inv2 = (await rest.getDoc('pharmacy_invoices/$eid'))!;
+      if (((inv2['items'] as List)[0] as Map)['qty'] != its[0]['qty']) problems.add('edit items not saved');
+      if (inv2['editedAt'] == null) problems.add('no editedAt');
+      final ec = jsonDecode(eng.m2CancelJson(jsonEncode(ed['bill']))) as Map<String, dynamic>;
+      await svc.cancel(Map<String, dynamic>.from(ed['bill'] as Map), ec);
+      for (final p in prods) {
+        final after = (await rest.getDoc('pharmacy_stock/${p['id']}'))!['qty'];
+        if (after != eBefore['${p['id']}']) problems.add('edit+cancel qty ${p['id']}');
+      }
+      final cInv = (await rest.getDoc('pharmacy_invoices/$eid'))!;
+      await svc.deleteCancelled(cInv);
+      if (await rest.getDoc('pharmacy_invoices/$eid') != null) problems.add('not deleted');
+      if (await rest.getDoc('pharmacy_trash/invoice_$eid') == null) problems.add('no trash copy');
+      r['edit_delete'] = 'ok';
+    } catch (e) {
+      problems.add('edit flow: $e');
+    }
     // موظف (بيع فقط): يصدر فاتورة ثم يلغيها بقواعد Firestore الحقيقية
     try {
       await rest.commit([FsWrite.merge('pharmacy_users/seller1', set: {'active': true, 'perms': {'sell': true, 'cancelOwn': true}, 'name': 'بائع'}, mustExist: false)]);

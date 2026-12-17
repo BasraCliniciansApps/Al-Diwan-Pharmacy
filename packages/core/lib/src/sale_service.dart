@@ -43,8 +43,9 @@ class SaleService {
     final rec = Map<String, dynamic>.from(bill)
       ..['total'] = issue['total']
       ..['byUid'] = user.uid
-      ..['by'] = user.displayName;
-    final writes = <FsWrite>[FsWrite.create('pharmacy_invoices/$id', rec)];
+      ..['by'] = user.displayName
+      ..['_u'] = ts; // ختم المزامنة بالفرق (الأجهزة الأخرى تلتقطه عبر _su)
+    final writes = <FsWrite>[FsWrite.create('pharmacy_invoices/$id', rec, serverTime: const ['_su'])];
 
     final chunks = (entries.length / 15).ceil();
     for (var c = 0; c < chunks; c++) {
@@ -140,7 +141,7 @@ class SaleService {
       }
       if (entries.isEmpty) break;
     }
-    writes.add(FsWrite.merge('pharmacy_invoices/$id', set: {'cancelled': true, 'cancelledAt': _today(now)}));
+    writes.add(FsWrite.merge('pharmacy_invoices/$id', set: {'cancelled': true, 'cancelledAt': _today(now), '_u': ts}, serverTime: const ['_su']));
     if (writes.length > 450) throw SaleException('الفاتورة كبيرة جداً للإلغاء دفعة واحدة.');
     try {
       await rest.commit(writes);
@@ -149,7 +150,7 @@ class SaleService {
       if ((e.alreadyExists || e.permissionDenied) && await _moveExists(key)) {
         // الكميات أُرجعت سابقاً: نكمل وسم الفاتورة فقط
         try {
-          await rest.commit([FsWrite.merge('pharmacy_invoices/$id', set: {'cancelled': true, 'cancelledAt': _today(now)})]);
+          await rest.commit([FsWrite.merge('pharmacy_invoices/$id', set: {'cancelled': true, 'cancelledAt': _today(now), '_u': ts}, serverTime: const ['_su'])]);
         } catch (_) {}
         return SaleOutcome.alreadyDone;
       }
@@ -162,6 +163,62 @@ class SaleService {
         if (await _moveExists(key)) return SaleOutcome.alreadyDone;
       } catch (_) {}
       throw SaleException('تعذّر الاتصال بالخادم. لم يُلغَ شيء، أعد المحاولة.', offline: true);
+    }
+  }
+
+  /// تعديل فاتورة صادرة: commit واحد = تصحيح المخزون بالفرق (زيادات نسبية) + حركة `<id>:edit:<ms>` + تحديث سجل الفاتورة.
+  /// [editIssue] ناتج `__m2Edit` (bill, total, entries).
+  Future<SaleOutcome> edit(Map<String, dynamic> editIssue, {DateTime? now}) async {
+    final bill = Map<String, dynamic>.from(editIssue['bill'] as Map);
+    final id = bill['id'] as String;
+    final t = (now ?? DateTime.now()).toUtc();
+    final ts = t.toIso8601String();
+    final key = '$id:edit:${t.millisecondsSinceEpoch}';
+    final entries = [for (final e in editIssue['entries'] as List) e as Map<String, dynamic>];
+    final writes = <FsWrite>[];
+    final chunks = (entries.length / 15).ceil();
+    for (var c = 0; c < chunks; c++) {
+      final slice = entries.sublist(c * 15, (c + 1) * 15 > entries.length ? entries.length : (c + 1) * 15);
+      for (final e in slice) {
+        final w = _stockWrite(e);
+        if (w.increments.isEmpty && w.fields.length <= 1) continue;
+        writes.add(w);
+      }
+      writes.add(FsWrite.create('pharmacy_moves/$key${chunks > 1 ? '#$c' : ''}', {
+        'key': key, 'kind': 'edit', 'inv': id, 'no': bill['no'] ?? '', 'by': user.displayName, 'uid': user.uid, 'ts': ts,
+        'lines': [for (final e in slice) {'p': e['pid'], 'dq': e['dq'] ?? 0, 'dl': e['dl'] ?? 0, 'q': e['tq'] ?? 0, 'l': e['tl'] ?? 0}],
+      }));
+    }
+    const keys = ['items', 'discount', 'paid', 'customer', 'doctor', 'notes', 'to', 'date', 'deducted', 'deductedLines', 'editedAt'];
+    writes.add(FsWrite.merge('pharmacy_invoices/$id', set: {for (final k in keys) if (bill.containsKey(k)) k: bill[k], 'total': editIssue['total'], '_u': ts}, serverTime: const ['_su']));
+    if (writes.length > 450) throw SaleException('الفاتورة كبيرة جداً للتعديل دفعة واحدة.');
+    try {
+      await rest.commit(writes);
+      return SaleOutcome.committed;
+    } on FirestoreWriteError catch (e) {
+      if (e.permissionDenied) throw SaleException('لا تملك صلاحية تعديل هذه الفاتورة.', permission: true);
+      if (e.notFound) throw SaleException('الفاتورة أو إحدى موادها غير موجودة في السحابة.');
+      throw SaleException('تعذّر حفظ التعديل: ${e.status} ${e.message}');
+    } catch (e) {
+      if (e is SaleException) rethrow;
+      throw SaleException('تعذّر الاتصال بالخادم. لم يُحفظ التعديل، أعد المحاولة.', offline: true);
+    }
+  }
+
+  /// حذف نهائي لفاتورة ملغاة فقط: نسخة في pharmacy_trash (إن سُمح) ثم حذف المستند. لا يمس المخزون.
+  Future<void> deleteCancelled(Map<String, dynamic> bill, {DateTime? now}) async {
+    if (bill['cancelled'] != true) throw SaleException('الحذف النهائي للفواتير الملغاة فقط.');
+    final id = bill['id'] as String;
+    try {
+      await rest.commit([
+        FsWrite.create('pharmacy_trash/invoice_$id', {'id': 'invoice_$id', 'kind': 'invoice', 'data': bill, 'deletedAt': (now ?? DateTime.now()).toUtc().toIso8601String(), 'deletedBy': user.displayName}),
+      ]);
+    } catch (_) {/* غير المالك لا يملك سلة المحذوفات: يستمر الحذف كالويب */}
+    try {
+      await rest.commit([FsWrite.remove('pharmacy_invoices/$id')]);
+    } on FirestoreWriteError catch (e) {
+      if (e.permissionDenied) throw SaleException('لا تملك صلاحية حذف هذه الفاتورة.', permission: true);
+      throw SaleException('تعذّر الحذف: ${e.status} ${e.message}');
     }
   }
 

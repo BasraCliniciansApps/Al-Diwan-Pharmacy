@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:diwan_core/diwan_core.dart';
 import 'package:diwan_ui/diwan_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'pos_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,12 +70,24 @@ class _BillsPageState extends ConsumerState<BillsPage> {
             ? await ref.read(restProvider).queryDocs('pharmacy_invoices', orderByDesc: 'date', limit: 300)
             : await ref.read(restProvider).queryDocs('pharmacy_invoices', whereField: 'byUid', whereEq: user.uid, limit: 300);
         docs.sort((a, b) => _ts(b).compareTo(_ts(a)));
+        if (user.isOwner) await _stampMissing(docs);
         _all = docs;
       });
     } catch (e) {
       _error = 'تعذّر تحميل الفواتير. تحقق من الاتصال بالإنترنت وأعد المحاولة.';
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  /// فواتير بلا ختم المزامنة _su (كتبها إصدار قديم من البرنامج) لا تلتقطها الأجهزة الأخرى: نختمها كما تفعل شبكة الأمان في الويب.
+  Future<void> _stampMissing(List<Map<String, dynamic>> docs) async {
+    final miss = [for (final d in docs) if (d['_su'] == null) d['_id'] as String].take(20).toList();
+    if (miss.isEmpty) return;
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      await ref.read(restProvider).commit([for (final id in miss) FsWrite.merge('pharmacy_invoices/$id', set: {'_u': now}, serverTime: const ['_su'])]);
+      _toast('حُدّثت ${miss.length} فاتورة لتظهر حالتها على الأجهزة الأخرى');
+    } catch (_) {/* غير حرج */}
   }
 
   List<Map<String, dynamic>> get _rows {
@@ -97,10 +111,11 @@ class _BillsPageState extends ConsumerState<BillsPage> {
     return null;
   }
 
-  Future<void> _reprint(Map<String, dynamic> b, {bool pdf = false}) async {
+  Future<void> _reprint(Map<String, dynamic> b, {bool pdf = false, bool preview = false}) async {
     final st = ref.read(catalogProvider).value;
     if (st == null) return;
     final s = await PrintSettings.load();
+    if (preview) s.preview = true;
     if (!mounted) return;
     try {
       final data = await receiptData(st.engine, ref.read(dbProvider), _plain(b));
@@ -154,6 +169,51 @@ class _BillsPageState extends ConsumerState<BillsPage> {
     } on SaleException catch (e) {
       await ref.read(catalogProvider.notifier).reload();
       if (mounted) await showDiwanConfirm(context, title: 'لم تُلغَ الفاتورة', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+    }
+  }
+
+  bool _mine(Map<String, dynamic> b) => b['byUid'] == ref.read(sessionProvider).value?.uid;
+
+  /// فتح الفاتورة للتعديل في شاشة البيع (المدير: كل الفواتير، غيره: فواتيره فقط).
+  Future<void> _edit(Map<String, dynamic> b) async {
+    final user = ref.read(sessionProvider).value;
+    if (user == null) return;
+    if (!user.isOwner && !_mine(b)) {
+      await showDiwanConfirm(context, title: 'لا يمكن تعديل هذه الفاتورة', message: 'هذه الفاتورة أصدرها مستخدم آخر. يعدّلها صاحبها أو المدير.', confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+      return;
+    }
+    ref.read(posProvider.notifier).loadForEdit(_plain(b));
+    if (mounted) context.go('/pos');
+  }
+
+  /// حذف نهائي لفاتورة ملغاة فقط؛ لا يمس المخزن (أُرجع عند الإلغاء).
+  Future<void> _delete(Map<String, dynamic> b) async {
+    final user = ref.read(sessionProvider).value;
+    if (user == null) return;
+    if (!user.isOwner && !(user.can('deleteOwn') && _mine(b))) {
+      await showDiwanConfirm(context, title: 'لا يمكن حذف هذه الفاتورة', message: user.can('deleteOwn') ? 'هذه الفاتورة أصدرها مستخدم آخر.' : 'لا تملك صلاحية حذف الفواتير. راجع المدير.', confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+      return;
+    }
+    if (b['cancelled'] != true) {
+      await showDiwanConfirm(context, title: 'الحذف النهائي للفواتير الملغاة فقط', message: 'ألغِ الفاتورة أولاً ثم احذفها.', confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+      return;
+    }
+    final ok = await showDiwanConfirm(context,
+        title: 'حذف الفاتورة ${b['no'] ?? ''} نهائياً؟',
+        message: 'ستُحذف من السحابة ولا يمكن استرجاعها (تُحفظ نسخة في سلة المحذوفات للمدير).\nلا يتأثر المخزن ولا حسابات المبيعات (فهي ملغاة أصلاً).',
+        confirmLabel: 'حذف نهائياً',
+        cancelLabel: 'تراجع',
+        danger: true);
+    if (!ok || !mounted) return;
+    try {
+      await DiwanBusy.instance.run(() => SaleService(ref.read(restProvider), user).deleteCancelled(_plain(b)));
+      setState(() {
+        _all = [for (final x in _all) if (x['id'] != b['id']) x];
+        _sel = null;
+      });
+      _toast('حُذفت الفاتورة نهائياً');
+    } on SaleException catch (e) {
+      if (mounted) await showDiwanConfirm(context, title: 'تعذّر الحذف', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
     }
   }
 
@@ -293,17 +353,25 @@ class _BillsPageState extends ConsumerState<BillsPage> {
         if (_num(b['paid'] ?? 0) > 0) kv('المدفوع', _n(_num(b['paid']))),
         if (_num(b['remaining'] ?? 0) > 0) kv('المتبقي (آجل)', _n(_num(b['remaining']))),
         const SizedBox(height: 10),
-        Row(children: [
-          Expanded(child: FilledButton.icon(onPressed: () => _reprint(b), icon: const Icon(LucideIcons.printer, size: 16), label: const Text('إعادة طباعة'))),
-          const SizedBox(width: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(onPressed: () => _reprint(b), icon: const Icon(LucideIcons.printer, size: 16), label: const Text('إعادة طباعة')),
+          OutlinedButton.icon(onPressed: () => _reprint(b, preview: true), icon: const Icon(LucideIcons.eye, size: 16), label: const Text('معاينة')),
           OutlinedButton.icon(onPressed: () => _reprint(b, pdf: true), icon: const Icon(LucideIcons.fileText, size: 16), label: const Text('PDF')),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: cancelled ? null : () => _cancel(b),
-            style: OutlinedButton.styleFrom(foregroundColor: DiwanColors.danger),
-            icon: const Icon(LucideIcons.ban, size: 16),
-            label: const Text('إلغاء الفاتورة'),
-          ),
+          if (!cancelled) OutlinedButton.icon(onPressed: () => _edit(b), icon: const Icon(LucideIcons.pencil, size: 16), label: const Text('تعديل')),
+          if (!cancelled)
+            OutlinedButton.icon(
+              onPressed: () => _cancel(b),
+              style: OutlinedButton.styleFrom(foregroundColor: DiwanColors.danger),
+              icon: const Icon(LucideIcons.ban, size: 16),
+              label: const Text('إلغاء الفاتورة'),
+            ),
+          if (cancelled)
+            OutlinedButton.icon(
+              onPressed: () => _delete(b),
+              style: OutlinedButton.styleFrom(foregroundColor: DiwanColors.danger),
+              icon: const Icon(LucideIcons.trash2, size: 16),
+              label: const Text('حذف نهائي'),
+            ),
         ]),
       ]),
     );
