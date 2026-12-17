@@ -13,10 +13,10 @@ import 'win_printer.dart';
 
 /// إعدادات الطباعة (محلية على هذا الجهاز).
 class PrintSettings {
-  PrintSettings({this.printer, this.paper = 576, this.cut = true, this.drawer = false, this.preview = false});
+  PrintSettings({this.printer, this.paper = 576, this.cut = true, this.drawer = false, this.preview = false, this.clear = false});
   String? printer;
   int paper; // 576 = ورق 80 ملم، 384 = ورق 58 ملم
-  bool cut, drawer, preview;
+  bool cut, drawer, preview, clear;
 
   static Future<PrintSettings> load() async {
     final p = await SharedPreferences.getInstance();
@@ -26,6 +26,7 @@ class PrintSettings {
       cut: p.getBool('print.cut') ?? true,
       drawer: p.getBool('print.drawer') ?? false,
       preview: p.getBool('print.preview') ?? false,
+      clear: p.getBool('print.clear') ?? false,
     );
   }
 
@@ -40,6 +41,7 @@ class PrintSettings {
     await p.setBool('print.cut', cut);
     await p.setBool('print.drawer', drawer);
     await p.setBool('print.preview', preview);
+    await p.setBool('print.clear', clear);
   }
 }
 
@@ -156,6 +158,7 @@ Future<void> showPrintSettings(BuildContext context, {Future<void> Function(Prin
               sw('قص الورق بعد الطباعة', s.cut, (v) => s.cut = v),
               sw('فتح درج النقود بعد الطباعة', s.drawer, (v) => s.drawer = v),
               sw('معاينة الإيصال قبل الطباعة', s.preview, (v) => s.preview = v),
+              sw('تحسين وضوح الإيصال (خط أسمك ونصوص أكبر)', s.clear, (v) => s.clear = v),
             ]),
           ),
           actions: [

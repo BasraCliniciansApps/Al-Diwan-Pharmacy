@@ -64,7 +64,7 @@ class _PosPageState extends ConsumerState<PosPage> {
       final bill = {...c.billMap(id: 'demo', no: 'INV-1ABC-0042'), 'issuedTs': DateTime.now().toUtc().toIso8601String(), 'notes': 'ملاحظة تجريبية'};
       final data = await receiptData(st.engine, ref.read(dbProvider), bill);
       if (!mounted) return;
-      final bmp = await renderReceipt(context, data, width: 576);
+      final bmp = await renderReceipt(context, data, width: 576, clear: Platform.environment['DIWAN_CLEAR'] == '1');
       if (!mounted) return;
       final out = Platform.environment['DIWAN_RECEIPT_PNG'];
       if (out != null && out.isNotEmpty) {
@@ -577,7 +577,7 @@ class _InvoicePanel extends ConsumerWidget {
         };
         final data = await receiptData(st.engine, ref.read(dbProvider), bill);
         if (!context.mounted) return;
-        final bmp = await renderReceipt(context, data, width: s.paper);
+        final bmp = await renderReceipt(context, data, width: s.paper, clear: s.clear);
         if (!context.mounted) return;
         await printReceipt(context, bmp, s);
       });
@@ -593,7 +593,7 @@ class _InvoicePanel extends ConsumerWidget {
       }
       final data = await receiptData(st.engine, ref.read(dbProvider), bill);
       if (!context.mounted) return;
-      final bmp = await renderReceipt(context, data, width: s.paper);
+      final bmp = await renderReceipt(context, data, width: s.paper, clear: s.clear);
       if (!context.mounted) return;
       if (s.preview && !await showReceiptPreview(context, bmp)) return;
       if (!context.mounted) return;

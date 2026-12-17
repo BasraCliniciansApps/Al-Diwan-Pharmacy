@@ -19,22 +19,25 @@ const _black = Color(0xFF000000);
 
 /// الإيصال الحراري «العالمي» (receipt.js) بعرض منطقة الطباعة بالنقاط (576 أو 384): عمود واحد، ترويسة وسطية، مادتان بسطرين، المبلغ الكلي بخط كبير، باركود رقم الفاتورة.
 class ReceiptView extends StatelessWidget {
-  const ReceiptView({super.key, required this.data, required this.width, this.logo});
+  const ReceiptView({super.key, required this.data, required this.width, this.logo, this.clear = false});
   final ReceiptData data;
   final double width;
   final ui.Image? logo;
+
+  /// «تحسين الوضوح» (rc-cl في الويب): نصوص صغيرة أكبر وأسمك وخطوط فاصلة أثخن.
+  final bool clear;
 
   bool get narrow => width < 500;
 
   TextStyle _t(double size, {FontWeight w = FontWeight.w400, double? ls}) =>
       TextStyle(fontFamily: kTajawal, package: kUiPackage, fontSize: size, fontWeight: w, color: _black, height: 1.35, letterSpacing: ls);
 
-  Widget _line() => const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: SizedBox(height: 2, width: double.infinity, child: CustomPaint(painter: _Dash(2, 8, 5))));
+  Widget _line() => Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: SizedBox(height: clear ? 3 : 2, width: double.infinity, child: CustomPaint(painter: _Dash(clear ? 3 : 2, 8, 5))));
 
   Widget _ltr(String v, TextStyle st) => Directionality(textDirection: TextDirection.ltr, child: Text(v, style: st));
 
   Widget _row(String l, Widget v, {bool bold = false}) => Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(l, style: _t(22, w: bold ? FontWeight.w800 : FontWeight.w400)),
+        Text(l, style: _t(22, w: bold ? FontWeight.w800 : (clear ? FontWeight.w600 : FontWeight.w400))),
         const SizedBox(width: 12),
         v,
       ]);
@@ -53,7 +56,7 @@ class ReceiptView extends StatelessWidget {
     ];
     final items = d.items;
     final bc = code128B(d.s('no'));
-    final sm = _t(narrow ? 17 : 20);
+    final sm = clear ? _t(narrow ? 19 : 22, w: FontWeight.w700) : _t(narrow ? 17 : 20);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
@@ -98,21 +101,21 @@ class ReceiptView extends StatelessWidget {
             _row('المدفوع', Text(d.s('paid'), style: _t(22, w: FontWeight.w700))),
             _row('المتبقي (آجل)', Text(d.s('rem'), style: _t(22, w: FontWeight.w800)), bold: true),
           ],
-          if (d.s('words').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Center(child: Text('${d.s('words')} دينار عراقي فقط لا غير', textAlign: TextAlign.center, style: _t(19)))),
+          if (d.s('words').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Center(child: Text('${d.s('words')} دينار عراقي فقط لا غير', textAlign: TextAlign.center, style: clear ? _t(22, w: FontWeight.w700) : _t(19)))),
           if (d.s('notes').isNotEmpty) ...[
             _line(),
-            Text.rich(TextSpan(children: [TextSpan(text: 'ملاحظات: ', style: _t(20, w: FontWeight.w700)), TextSpan(text: d.s('notes'), style: _t(20))])),
+            Text.rich(TextSpan(children: [TextSpan(text: 'ملاحظات: ', style: _t(clear ? 22 : 20, w: FontWeight.w700)), TextSpan(text: d.s('notes'), style: clear ? _t(22, w: FontWeight.w700) : _t(20))])),
           ],
           _line(),
-          if (m['ret'].toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Center(child: Text('سياسة الإرجاع: ${m['ret']}', textAlign: TextAlign.center, style: _t(19)))),
-          if (m['foot'].toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Center(child: Text(m['foot'].toString(), textAlign: TextAlign.center, style: _t(22, w: FontWeight.w700)))),
+          if (m['ret'].toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Center(child: Text('سياسة الإرجاع: ${m['ret']}', textAlign: TextAlign.center, style: clear ? _t(19, w: FontWeight.w700) : _t(19)))),
+          if (m['foot'].toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Center(child: Text(m['foot'].toString(), textAlign: TextAlign.center, style: _t(clear ? 24 : 22, w: FontWeight.w700)))),
           if (d.s('no').isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Column(children: [
                 SizedBox(height: 64, width: width - 64, child: CustomPaint(painter: _Bars(bc.bits, bc.quiet))),
                 const SizedBox(height: 2),
-                _ltr(d.s('no'), _t(18, ls: 2)),
+                _ltr(d.s('no'), clear ? _t(20, w: FontWeight.w700, ls: 2) : _t(18, ls: 2)),
               ]),
             ),
           const SizedBox(height: 40),
@@ -132,11 +135,11 @@ class ReceiptView extends StatelessWidget {
           Expanded(child: Text('${it['name']}', style: _t(23, w: FontWeight.w700))),
         ]),
         if (showExp && '${it['exp']}'.isNotEmpty)
-          Padding(padding: const EdgeInsetsDirectional.only(start: 40), child: Row(children: [Text('الصلاحية: ', style: _t(18)), _ltr('${it['exp']}', _t(18))])),
+          Padding(padding: const EdgeInsetsDirectional.only(start: 40), child: Row(children: [Text('الصلاحية: ', style: clear ? _t(21, w: FontWeight.w700) : _t(18)), _ltr('${it['exp']}', clear ? _t(21, w: FontWeight.w700) : _t(18))])),
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 40),
           child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            _ltr('${it['ql']} × ${it['p']}', _t(22)),
+            _ltr('${it['ql']} × ${it['p']}', _t(22, w: clear ? FontWeight.w600 : FontWeight.w400)),
             Text('${it['sum']}', style: _t(22, w: FontWeight.w800)),
           ]),
         ),
