@@ -12,3 +12,4 @@ export 'src/local_db.dart';
 export 'src/sync_service.dart';
 export 'src/catalog_engine.dart';
 export 'src/sale_service.dart';
+export 'src/purchase_service.dart';

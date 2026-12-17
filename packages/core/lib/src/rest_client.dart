@@ -254,9 +254,9 @@ class FsWrite {
         delete = true;
 
   /// تعديل حقول مختارة فقط (updateMask) مع زيادات نسبية وختم زمن الخادم؛ [mustExist] يمنع إنشاء مستند ناقص.
-  FsWrite.merge(this.path, {Map<String, dynamic> set = const {}, this.increments = const {}, this.serverTime = const [], bool mustExist = true})
+  FsWrite.merge(this.path, {Map<String, dynamic> set = const {}, this.increments = const {}, this.serverTime = const [], bool mustExist = true, List<String> deleteFields = const []})
       : fields = set,
-        mask = set.keys.toList(),
+        mask = [...set.keys, ...deleteFields],
         precondition = mustExist ? _Pre.exists : _Pre.none,
         delete = false;
 

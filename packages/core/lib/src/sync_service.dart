@@ -63,6 +63,53 @@ class SyncService {
     return rep;
   }
 
+  static const purchases = 'pharmacy_purchases', suppliers = 'pharmacy_suppliers', ledger = 'pharmacy_ledger';
+  static const fullEvery = Duration(hours: 24);
+
+  /// مزامنة الوارد والمذاخر والسجلات: بالفرق عبر _su، وكل 24 ساعة قراءة كاملة (لأن الحذف النهائي لا يُنشر بالفرق، كالويب).
+  Future<SyncReport> syncPurchasing({bool force = false}) async {
+    final rep = SyncReport()..readsBefore = rest.reads;
+    for (final c in [purchases, suppliers, ledger]) {
+      final full = _cur(await db.getKv('full:$c'));
+      final stale = full == null || DateTime.now().toUtc().difference(full) > fullEvery;
+      if (force || stale || _cur(await db.getKv('cur:$c')) == null) {
+        await _fullReplace(c, rep);
+      } else {
+        await _syncColl(c, rep);
+      }
+    }
+    rep.readsAfter = rest.reads;
+    return rep;
+  }
+
+  Future<void> _fullReplace(String coll, SyncReport rep) async {
+    rep.firstLoad = true;
+    final seen = <String>{};
+    DateTime? max;
+    String? tok;
+    var n = 0;
+    do {
+      final page = await rest.listPage(coll, pageToken: tok);
+      final batch = <String, String>{};
+      for (final d in page.docs) {
+        final id = d.remove('_id') as String;
+        final su = d['_su'];
+        if (su is DateTime && (max == null || su.isAfter(max))) max = su;
+        seen.add(id);
+        batch[id] = encodeDoc(d);
+      }
+      await db.upsertDocs(coll, batch);
+      n += batch.length;
+      tok = page.next;
+    } while (tok != null);
+    for (final id in (await db.readColl(coll)).keys) {
+      if (!seen.contains(id)) await db.deleteDoc(coll, id);
+    }
+    if (max != null) await db.setKv('cur:$coll', max.toUtc().toIso8601String());
+    await db.setKv('full:$coll', DateTime.now().toUtc().toIso8601String());
+    rep.changed[coll] = n;
+  }
+
   DateTime? _cur(String? s) => s == null ? null : DateTime.tryParse(s);
 
   Future<void> _syncColl(String coll, SyncReport rep) async {

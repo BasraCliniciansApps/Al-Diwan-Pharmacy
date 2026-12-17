@@ -132,6 +132,36 @@ class CatalogEngine {
   /// مبلغ الخصم لنسبة [v] (kind=pct) أو أعلى خصم آمن (max) أو سعر الكلفة (cost) كما في نافذة إتمام البيع.
   int m2Disc(String billJson, String kind, [num v = 0]) => int.tryParse(_e.eval('__m2Disc(${jsonEncode(billJson)},${jsonEncode(kind)},$v)')) ?? 0;
 
+  // ---- M3: الوارد (جسر _m3.js: puSave0/puCancel/puPay الحقيقية بحواف I/O معترضة) ----
+  String m3NewItem(int pid, bool gift) => _e.eval('__m3NewItem($pid,$gift)');
+
+  /// أرقام النموذج الحية (المجموع، الصافي، الكلفة الفعلية، سعر البيع) كما يحسبها puRecalc.
+  String m3Calc(String draftJson) => _e.eval('__m3Calc(${jsonEncode(draftJson)})');
+
+  /// مواد يتغير سعرها وبقي منها مخزون قديم (ما يسأل عنه puPriceReview).
+  String m3Cand(String draftJson) => _e.eval('__m3Cand(${jsonEncode(draftJson)})');
+
+  /// يحفظ وارداً (جديداً أو تعديلاً) في المحرك ويعيد ما كانت الويب ستكتبه (JSON): entries/rec/sup/op/asks/warn.
+  String m3Save(String draftJson, String ctxJson) {
+    _e.eval('__m3Start(${jsonEncode(draftJson)},${jsonEncode(ctxJson)})');
+    return _m3Wait();
+  }
+
+  /// fn: puCancel | puPay | puPaySupplier
+  String m3Go(String fn, String arg, String ctxJson) {
+    _e.eval('__m3Go(${jsonEncode(fn)},${jsonEncode(arg)},${jsonEncode(ctxJson)})');
+    return _m3Wait();
+  }
+
+  String _m3Wait() {
+    for (var i = 0; i < 50; i++) {
+      _e.pump();
+      final r = _e.eval('__m3Result()');
+      if (r.contains('"done":true')) return r;
+    }
+    return _e.eval('__m3Result()');
+  }
+
   /// حقول pharmacy/metadata (الأقسام والتصنيفات وحدود التنبيه) كما يطبّقها الويب.
   void setMeta(String json) => _e.eval('__m1Meta(${jsonEncode(json)})');
   String queryJson(StockQuery q) => _e.eval('__m1Query(${jsonEncode(q.toJson())})');

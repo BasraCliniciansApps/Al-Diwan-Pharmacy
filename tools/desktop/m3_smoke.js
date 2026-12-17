@@ -1,0 +1,15 @@
+const fs=require('fs'),vm=require('vm'),path=require('path');
+const L=path.join(__dirname,'../../packages/core/assets/logic/');
+const fx=JSON.parse(fs.readFileSync(path.join(__dirname,'../../build/m1/fixture.json'),'utf8'));
+const ctx={console,Promise,JSON,Math,Date};vm.createContext(ctx);
+for(const f of ['_shim.js','seed.js','data.js','invoice.js','sellpop.js','pos.js','purchase.js','admin.js','expenses.js','ledger.js','ledger2.js','ledger3.js','ledger4.js','ledger5.js','_m1.js','_m2.js','_m3.js'])vm.runInContext(fs.readFileSync(L+f,'utf8'),ctx,{filename:f});
+vm.runInContext(`__m1FixDate(${fx.fixMs})`,ctx);
+ctx.__a=JSON.stringify(fx.pub);ctx.__b=JSON.stringify(fx.stock);ctx.__c=JSON.stringify(fx.cost);ctx.__m=JSON.stringify(fx.meta);
+vm.runInContext('__m1Set(__a,__b,__c,true)',ctx);vm.runInContext('__m1Meta(__m)',ctx);
+const p=fx.pub[0];ctx.__p=p.id;
+const it=JSON.parse(vm.runInContext('__m3NewItem(__p,false)',ctx));it.qty=5;it.bonus=1;it.cost=1000;it.expiry='2028-06';it.batch='B1';
+const d={supplier:'مذخر تجريبي',no:'T-1',date:'2026-12-17',items:[it],returnAmt:'',paid:'2000',notes:'',stmt:false,useEntry:false,cash:false,updStock:true,uid:'utest'};
+ctx.__d=JSON.stringify(d);ctx.__x='{}';
+console.log(vm.runInContext('__m3Calc(__d)',ctx));console.log(vm.runInContext('__m3Cand(__d)',ctx));
+vm.runInContext('__m3Start(__d,__x)',ctx);
+setTimeout(()=>{console.log(vm.runInContext('__m3Result()',ctx).slice(0,2500));},50);

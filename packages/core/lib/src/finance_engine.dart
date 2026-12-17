@@ -12,7 +12,7 @@ class QuickJsFinanceEngine implements FinanceEngine {
   QuickJsFinanceEngine._(this._js);
   final JavascriptRuntime _js;
 
-  static const logicFiles = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', '_cases.js', '_m1.js', '_m2.js'];
+  static const logicFiles = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', 'ledger.js', 'ledger2.js', 'ledger3.js', 'ledger4.js', 'ledger5.js', '_cases.js', '_m1.js', '_m2.js', '_m3.js'];
 
   /// يحمّل ملفات المنطق من أصول الحزمة كما هي (بلا أي تعديل).
   static Future<QuickJsFinanceEngine> load() async {
@@ -37,6 +37,14 @@ class QuickJsFinanceEngine implements FinanceEngine {
     final r = _js.evaluate(code);
     if (r.isError) throw StateError('QuickJS: ${r.stringResult}');
     return r.stringResult;
+  }
+
+  /// ينفّذ مهام الوعود المعلّقة (async/await داخل منطق الويب) حتى تفرغ.
+  void pump() {
+    for (var i = 0; i < 200; i++) {
+      final r = _js.executePendingJob();
+      if (r == 0 || r == null) break;
+    }
   }
 
   @override
