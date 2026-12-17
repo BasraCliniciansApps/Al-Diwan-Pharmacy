@@ -38,6 +38,7 @@ const specs = [
 ];
 res.queries = specs.map(s => { ctx.__s = JSON.stringify(s); return { spec: s, ids: vm.runInContext('__m1Query(__s)', ctx) }; });
 res.facets = specs.slice(0, 5).map(s => { ctx.__s = JSON.stringify(s); return { spec: s, f: vm.runInContext('__m1Facets(__s)', ctx) }; });
+res.sheets = {}; pub.slice(0, 60).forEach(p => { ctx.__i = p.id; res.sheets[p.id] = vm.runInContext('__m1Sheet(__i)', ctx); });
 fs.writeFileSync(path.join(out, 'fixture.json'), JSON.stringify({ pub, stock, cost, fixMs: FIX_MS, meta }));
 fs.writeFileSync(path.join(out, 'golden.json'), JSON.stringify(res));
 const a = JSON.parse(res.all); console.log('products', a.n, 'out', a.out, 'low', a.low, 'exp', a.exp, 'alerts', a.alerts, 'value', a.valueSale, a.valueCost);

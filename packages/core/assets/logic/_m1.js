@@ -21,7 +21,7 @@ function __m1All() {
     var k = alertKinds(p), inS = isInStock(p);
     if (!p.arch && !inS) out++; if (isLowStock(p)) low++; if (k.any) alerts++;
     var bg = getFormBadge(p);
-    rows.push({ id: p.id, name: dispName(p), brand: String(p.brand || ''), title: String(p.name || ''), btxt: bg.txt, bcls: bg.cls, pack: packLine(p), qs: qtyShort(p), arch: !!p.arch, inStock: inS, low: !!k.low, days: k.days, date: k.date, expired: !!k.expired, m1: !!k.m1, m3: !!k.m3, m6: !!k.m6, any: !!k.any });
+    rows.push({ id: p.id, ql: stockLabel(p), name: dispName(p), brand: String(p.brand || ''), title: String(p.name || ''), btxt: bg.txt, bcls: bg.cls, pack: packLine(p), qs: qtyShort(p), arch: !!p.arch, inStock: inS, low: !!k.low, days: k.days, date: k.date, expired: !!k.expired, m1: !!k.m1, m3: !!k.m3, m6: !!k.m6, any: !!k.any });
   });
   var exp = 0; try { exp = getExpiringProducts().length; } catch (e) { exp = -1; }
   var live = products.filter(function (p) { return !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0); });
@@ -59,11 +59,62 @@ function __m1Facets(sj) {
   tree.forEach(function (d) { d.count = c('d', d.k); d.cats.forEach(function (x) { x.count = c('c', x.k); }); });
   return JSON.stringify({ depts: dl, activeDept: activeDept, forms: Array.from(cnt(formOf)).sort(function (a, b) { return b[1] - a[1]; }), brands: Array.from(cnt(brandOf)).sort(function (a, b) { return a[0].localeCompare(b[0]); }), tree: tree, sorts: Object.keys(SORTS).map(function (k) { return [k, SORTS[k].t]; }), sortGroups: SORT_GROUPS });
 }
+/* item sheet data = what openSheet() / pricingInfoHtml() / lastPurchaseHtml() / buildAlternativesHtml() compute, as plain data */
+function __m1Sheet(id) {
+  var p = products.find(function (x) { return String(x.id) === String(id); });
+  if (!p) return 'null';
+  var badge = getFormBadge(p), owner = userRole === 'owner', price = Number(p.price) || 0, cost = Number(p.costPrice) || 0;
+  var btList = p.bt ? getBatches(p).filter(function (b) { return b.e; }) : null;
+  var expDates = btList ? Array.from(new Set(btList.map(function (b) { return b.e; }).concat(btDateOnly(p)))).sort() : getProductExpiryDates(p);
+  var btCnt = {}; (btList || []).forEach(function (b) { (btCnt[b.e] = btCnt[b.e] || []).push(btFmt(b, p) + (b.pr ? ' (' + fmtNum(b.pr) + ' د.ع)' : '')); });
+  var expiry = expDates.map(function (dt) { var st = getExpiryStatus(dt); return { d: dt, bg: st ? st.bg : '#f1f5f9', fg: st ? st.color : '#334155', n: btCnt[dt] ? btCnt[dt].join(' + ') : '' }; });
+  var mode = p.pricing === 'syndicate' ? 'كتاب النقابة' : p.pricing === 'percent' ? 'نسبة إضافة' : p.pricing === 'free' ? 'يدوي' : 'تسعيرة وزارة الصحة (الملصق)';
+  var shortMode = p.pricing === 'syndicate' ? 'النقابة' : p.pricing === 'percent' ? 'نسبة' : p.pricing === 'free' ? 'يدوي' : 'وزارة الصحة';
+  var formula = '';
+  if (p.pricing === 'syndicate') { var r = syndCalc(p.costPrice); if (r) formula = 'سعر المذخر ' + fmtNum(p.costPrice) + ' + ' + r.pct + '٪ = ' + fmtNum(p.price); }
+  else if (p.pricing === 'percent') formula = 'سعر الشراء ' + fmtNum(p.costPrice) + ' + ' + (Number(p.markupPct) || 0) + '٪ = ' + fmtNum(p.price);
+  var prRows = [['طريقة التسعير', mode, '']];
+  prRows.push(['سعر البيع', price > 0 ? fmtNum(price) + ' د.ع' : 'غير مسعّر', price > 0 ? '' : 'bad']);
+  if (owner) {
+    prRows.push(['سعر الشراء', cost > 0 ? fmtNum(cost) + ' د.ع' : 'غير مسجّل', '']);
+    if (price > 0 && cost > 0) { var pf = price - cost, pc = pf / price * 100; prRows.push(['الربح', fmtNum(pf) + ' د.ع (' + pc.toFixed(1) + '٪)', pf < 0 ? 'bad' : 'good']); }
+  }
+  if (hasRetail(p)) { var sp = Number(p.subPrice) || (typeof subPriceCalc === 'function' ? subPriceCalc(price, subCountOf(p)) : 0); prRows.push(['البيع بالتجزئة', fmtNum(subCountOf(p)) + ' ' + (subTypeOf(p) || 'جزء') + ' بالعبوة · سعر الجزء ' + (sp > 0 ? fmtNum(sp) : '—'), '']); }
+  var btRows = []; try { var L = p.bt ? getBatches(p).filter(function (b) { return b.e || b.pr; }) : []; if (L.some(function (b) { return b.pr; })) btRows = L.map(function (b) { return [(b.e || 'بدون تاريخ') + ' · ' + btFmt(b, p), b.pr ? fmtNum(b.pr) + ' د.ع' : 'سعر المادة', b.pr ? 'good' : '']; }); } catch (e) { btRows = []; }
+  var lp = p.lastPurchase && typeof p.lastPurchase === 'object' ? { supplier: String(p.lastPurchase.supplier || ''), date: p.lastPurchase.date ? fmtDateDMY(p.lastPurchase.date) : '', qty: fmtNum(p.lastPurchase.qty), cost: p.lastPurchase.cost ? fmtNum(p.lastPurchase.cost) : '' } : null;
+  var alts = getAlternatives(p).map(function (a) { return { id: a.id, name: String(a.name || ''), brand: String(a.brand || ''), price: a.price ? fmtNum(a.price) : '', inStock: !!isInStock(a), meta: fixMetaOrder(a.meta) }; });
+  return JSON.stringify({
+    id: p.id, name: String(p.name || ''), brand: String(p.brand || ''), price: price > 0 ? fmtNum(price) : '0', priceNum: price,
+    inStock: !!isInStock(p), qtyLabel: stockLabel(p), qtyBadge: (parseInt(p.loose) || 0) > 0 && hasRetail(p) ? (parseInt(p.qty) || 0) + ' + ' + (parseInt(p.loose) || 0) : String(p.qty || 0),
+    badge: badge.txt, badgeCls: badge.cls, pack: packLine(p), active: String(p.activeIngredient || ''), details: String(p.details || ''),
+    low: !!isLowStock(p), retail: hasRetail(p), subType: hasRetail(p) ? subTypeOf(p) : '', subPrice: hasRetail(p) ? fmtMoney(subPriceOf(p)) : '', subCount: hasRetail(p) ? subCountOf(p) : 0,
+    expiry: expiry, pricingShort: shortMode, formula: formula, pricing: prRows, batchPrices: btRows,
+    curCost: p.costPrice ? fmtNum(p.costPrice) : '', lastPurchase: lp, alts: alts, img: String(p.img || ''), min: p.minQty == null ? '' : String(p.minQty), counted: !!p.counted, barcode: (Array.isArray(p.barcodes) && p.barcodes.length ? p.barcodes.join('  ') : String(p.barcode || '')), dept: String(p.department || ''), cat: String(p.category || '')
+  });
+}
 function __m1Products() { return JSON.stringify(products); }
 function __m1Search(q, tab) {
   __m1q = q || ''; mainTab = tab || 'all'; activeDept = ALL_DEPTS;
   return JSON.stringify(getFiltered(true).map(function (p) { return p.id; }));
 }
+
+/* QuickJS has no ICU: toLocaleString('en-US', {maximumFractionDigits: 2}) (the web's fmtNum) would print "14750" instead of "14,750".
+   Installed only when the engine does not group digits; parity vs V8 is checked on random values. */
+(function () {
+  if ((1234).toLocaleString('en-US') === '1,234') return;
+  Number.prototype.toLocaleString = function () {
+    var n = Number(this);
+    if (!isFinite(n)) return isNaN(n) ? 'NaN' : (n < 0 ? '-∞' : '∞');
+    var neg = n < 0 || (n === 0 && 1 / n < 0); if (neg) n = -n;
+    var r = Number(Math.round(Number(n + 'e2')) + 'e-2');
+    if (!isFinite(r) || /e/.test(String(r))) r = Math.round(n * 100) / 100;
+    var s = String(r), parts = s.split('.'), ip = parts[0], fp = parts[1] || '';
+    if (/e/.test(s)) { s = r.toFixed(2); parts = s.split('.'); ip = parts[0]; fp = (parts[1] || '').replace(/0+$/, ''); }
+    ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var out = ip + (fp ? '.' + fp : '');
+    return (neg && Number(out.replace(/,/g, '')) !== 0 ? '-' : (neg ? '-' : '')) + out;
+  };
+})();
 
 /* QuickJS has no ICU: its localeCompare is a plain code-point compare, so the web's alphabetical sorts would differ from V8.
    Installed only when the engine's own localeCompare is not ICU-like. Mirrors CLDR 'ar' order (space/punctuation < digits < Arabic < Latin;

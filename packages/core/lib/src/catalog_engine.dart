@@ -12,6 +12,7 @@ class CatalogRow {
         badgeCls = (j['bcls'] ?? 'badge-other') as String,
         pack = (j['pack'] ?? '') as String,
         qtyShort = (j['qs'] ?? '0') as String,
+        qtyLabel = (j['ql'] ?? '0') as String,
         arch = j['arch'] == true,
         inStock = j['inStock'] == true,
         low = j['low'] == true,
@@ -25,7 +26,7 @@ class CatalogRow {
   final Map<String, dynamic> j;
   final int id;
   /// الاسم الموحّد (dispName) وأجزاؤه كما تعرضها بطاقة الويب.
-  final String name, brand, title, badgeText, badgeCls, pack, qtyShort, date;
+  final String name, brand, title, badgeText, badgeCls, pack, qtyShort, qtyLabel, date;
   final bool arch, inStock, low, expired, m1, m3, m6, any;
   final int? days;
   factory CatalogRow.fromJson(Map<String, dynamic> j) => CatalogRow(j);
@@ -114,6 +115,10 @@ class CatalogEngine {
   List<int> query(StockQuery q) => [for (final i in jsonDecode(queryJson(q)) as List) i as int];
   String facetsJson(StockQuery q) => _e.eval('__m1Facets(${jsonEncode(q.toJson())})');
   StockFacets facets(StockQuery q) => StockFacets(jsonDecode(facetsJson(q)) as Map<String, dynamic>);
+
+  /// بيانات ورقة المادة كما تحسبها دوال الويب (openSheet وما تستدعيه).
+  String sheetJson(int id) => _e.eval('__m1Sheet($id)');
+  Map<String, dynamic>? sheet(int id) => jsonDecode(sheetJson(id)) as Map<String, dynamic>?;
 
   String summaryJson() => _e.eval('__m1All()');
   CatalogSummary summary() => CatalogSummary(jsonDecode(summaryJson()) as Map<String, dynamic>);

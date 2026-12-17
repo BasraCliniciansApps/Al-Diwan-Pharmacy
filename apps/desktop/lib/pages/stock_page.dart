@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'inspector.dart';
 import 'stock_filters.dart';
 import 'stock_views.dart';
 
@@ -205,11 +206,11 @@ class _StockPageState extends ConsumerState<StockPage> {
         ]);
         final panel = detail == null
             ? null
-            : Inspector(key: ValueKey(_sel), p: detail, row: st.rowById[_sel!], engine: st.engine, owner: user?.isOwner ?? false, onClose: () => setState(() => _sel = null));
+            : Inspector(key: ValueKey(_sel), s: st.engine.sheet(_sel!) ?? const {}, canEdit: user?.can('stockEdit') ?? false, onClose: () => setState(() => _sel = null), onOpen: (id) => setState(() => _sel = id));
         if (wide) {
           return Row(children: [
             Expanded(child: list),
-            if (panel != null) SizedBox(width: 400, child: panel) else if (!_cards) SizedBox(width: 400, child: Center(child: Text('اختر مادة لعرض تفاصيلها', style: TextStyle(color: context.cTextSub)))),
+            if (panel != null) SizedBox(width: 440, child: panel) else if (!_cards) SizedBox(width: 440, child: Center(child: Text('اختر مادة لعرض تفاصيلها', style: TextStyle(color: context.cTextSub)))),
           ]);
         }
         return Stack(children: [
@@ -234,7 +235,7 @@ class _HeaderRow extends StatelessWidget {
       decoration: BoxDecoration(color: context.cSurface, border: Border(bottom: BorderSide(color: context.cBorder))),
       child: Row(children: [
         Expanded(flex: 5, child: Text('المادة', style: t)),
-        Expanded(flex: 2, child: Text('الكمية', style: t)),
+        Expanded(flex: 3, child: Text('الكمية', style: t)),
         Expanded(flex: 2, child: Text('السعر', style: t)),
         Expanded(flex: 2, child: Text('أقرب انتهاء', style: t)),
         SizedBox(width: 78, child: Text('الحالة', style: t)),
@@ -261,105 +262,10 @@ class _Row extends StatelessWidget {
         decoration: BoxDecoration(color: selected ? DiwanColors.goldSoft.withValues(alpha: context.isDark ? 0.15 : 1) : context.cSurface, border: Border(bottom: BorderSide(color: context.cBorder.withValues(alpha: 0.6)))),
         child: Row(children: [
           Expanded(flex: 5, child: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
-          Expanded(flex: 2, child: Directionality(textDirection: TextDirection.ltr, child: Align(alignment: Alignment.centerRight, child: Text(qtyText(p))))),
+          Expanded(flex: 3, child: Text(r.qtyLabel, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis)),
           Expanded(flex: 2, child: Directionality(textDirection: TextDirection.ltr, child: Align(alignment: Alignment.centerRight, child: Text(fmtNum(_i(p['price'])))))),
           Expanded(flex: 2, child: Directionality(textDirection: TextDirection.ltr, child: Align(alignment: Alignment.centerRight, child: Text(r.date.isEmpty ? '—' : r.date)))),
           SizedBox(width: 78, child: Align(alignment: Alignment.centerRight, child: status)),
-        ]),
-      ),
-    );
-  }
-}
-
-/// فاحص المادة: تفاصيل كاملة للقراءة، والكلفة للمالك فقط (التخطيط ثابت).
-class Inspector extends StatelessWidget {
-  const Inspector({super.key, required this.p, required this.row, required this.engine, required this.owner, required this.onClose});
-  final Map<String, dynamic> p;
-  final CatalogRow? row;
-  final CatalogEngine engine;
-  final bool owner;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final id = _i(p['id']);
-    final batches = engine.batches(id);
-    String s(String k) => (p[k] ?? '').toString();
-    Widget kv(String k, String v, {bool ltr = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 110, child: Text(k, style: TextStyle(color: context.cTextSub, fontSize: 13))),
-            Expanded(child: ltr ? Directionality(textDirection: TextDirection.ltr, child: Align(alignment: Alignment.centerRight, child: SelectableText(v.isEmpty ? '—' : v))) : SelectableText(v.isEmpty ? '—' : v)),
-          ]),
-        );
-    final sub = _i(p['subCount']);
-    final bcs = (p['barcodes'] is List ? (p['barcodes'] as List).join('  ') : s('barcode'));
-    final img = s('img');
-    return Container(
-      margin: const EdgeInsets.fromLTRB(0, 14, 16, 16),
-      decoration: BoxDecoration(color: context.cSurface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.cBorder)),
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 4),
-          child: Row(children: [
-            Expanded(child: Text('فاحص المادة', style: ruqaa(size: 18, color: context.cTitle))),
-            IconButton(onPressed: onClose, icon: const Icon(LucideIcons.x, size: 18)),
-          ]),
-        ),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), children: [
-            if (img.startsWith('http'))
-              Center(child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(img, height: 120, errorBuilder: (_, _, _) => const SizedBox.shrink()))),
-            const SizedBox(height: 8),
-            Text(row?.name ?? s('name'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const Divider(height: 18),
-            kv('السعر', fmtNum(_i(p['price'])), ltr: true),
-            if (sub > 1) kv('سعر الجزء', '${fmtNum(_i(p['subPrice']))}  (العبوة = $sub ${s('subType')})', ltr: true),
-            kv('الكمية', qtyText(p), ltr: true),
-            kv('الحد الأدنى', s('minQty'), ltr: true),
-            kv('الجرد', p['counted'] == true ? 'مجرودة' : 'غير مجرودة'),
-            if (owner) ...[
-              const Divider(height: 18),
-              kv('سعر الشراء', fmtNum(_i(p['costPrice'])), ltr: true),
-              kv('آخر وارد', s('lastPurchase'), ltr: true),
-            ],
-            const Divider(height: 18),
-            Text('الدفعات وتواريخ الانتهاء', style: TextStyle(color: context.cTextSub, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            if (batches.isEmpty) Text('لا توجد دفعات مسجّلة', style: TextStyle(color: context.cTextSub)) else for (final b in batches) _BatchRow(b: b, subType: s('subType')),
-            const Divider(height: 18),
-            kv('الباركود', bcs, ltr: true),
-            kv('الشركة', s('brand')),
-            kv('المادة الفعالة', s('activeIngredient'), ltr: true),
-            kv('القسم', s('department')),
-            kv('التصنيف', s('category')),
-            kv('الشكل الدوائي', s('form')),
-            kv('الوصف', s('details')),
-          ]),
-        ),
-      ]),
-    );
-  }
-}
-
-class _BatchRow extends StatelessWidget {
-  const _BatchRow({required this.b, required this.subType});
-  final Map<String, dynamic> b;
-  final String subType;
-  @override
-  Widget build(BuildContext context) {
-    final e = (b['e'] ?? '').toString();
-    final q = _i(b['q']), l = _i(b['l']), pr = _i(b['pr']);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(color: DiwanColors.bg.withValues(alpha: context.isDark ? 0.1 : 1), borderRadius: BorderRadius.circular(10), border: Border.all(color: context.cBorder)),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Row(children: [
-          Expanded(child: Text(e.isEmpty ? 'بلا تاريخ' : e, style: const TextStyle(fontWeight: FontWeight.w700))),
-          Text(l > 0 ? '$q + $l ${subType.isEmpty ? 'جزء' : subType}' : '$q'),
-          if (pr > 0) ...[const SizedBox(width: 14), Text(fmtNum(pr), style: TextStyle(color: context.cTextSub))],
         ]),
       ),
     );

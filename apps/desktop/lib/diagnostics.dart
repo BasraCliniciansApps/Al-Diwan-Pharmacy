@@ -145,6 +145,21 @@ Future<Map<String, dynamic>> _m1Parity(String dir) async {
       if (eng.queryJson(q) != e['ids']) qbad.add(qi);
       qi++;
     }
+    final sbad = <String>[];
+    (gold['sheets'] as Map).forEach((k, v) {
+      final got = eng.sheetJson(int.parse(k as String));
+      if (got != v) {
+        sbad.add(k);
+        if (sbad.length == 1) {
+          var i = 0;
+          while (i < got.length && i < (v as String).length && got[i] == v[i]) {
+            i++;
+          }
+          r['sheet_diff'] = {'at': i, 'got': got.substring(i > 30 ? i - 30 : 0, (i + 60).clamp(0, got.length)), 'want': v.substring(i > 30 ? i - 30 : 0, (i + 60).clamp(0, v.length))};
+        }
+      }
+    });
+    r['sheet_mismatch'] = sbad;
     r['query_mismatch'] = qbad;
     final fbad = <int>[];
     var fi = 0;
@@ -160,7 +175,7 @@ Future<Map<String, dynamic>> _m1Parity(String dir) async {
     r['search_ms'] = times;
     eng.dispose();
     await db.close();
-    r['ok'] = r['summary_identical'] == true && r['products_identical'] == true && bad.isEmpty && qbad.isEmpty && fbad.isEmpty;
+    r['ok'] = r['summary_identical'] == true && r['products_identical'] == true && bad.isEmpty && qbad.isEmpty && fbad.isEmpty && sbad.isEmpty;
   } catch (e, st) {
     r['error'] = '$e';
     r['stack'] = '$st'.split('\n').take(4).toList();
