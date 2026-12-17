@@ -1,2 +1,9 @@
 desktop/node_modules/
 desktop/dist/
+
+# Flutter / desktop-app
+apps/desktop/build/
+apps/desktop/.dart_tool/
+packages/*/.dart_tool/
+packages/*/pubspec.lock
+.flutter-plugins-dependencies

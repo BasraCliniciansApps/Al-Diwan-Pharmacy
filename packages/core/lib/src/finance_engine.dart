@@ -1,0 +1,37 @@
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_js/flutter_js.dart';
+
+/// واجهة المنطق المالي. اليوم: ملفات الويب نفسها داخل QuickJS. لاحقاً: تنفيذ Dart بنفس الواجهة.
+abstract class FinanceEngine {
+  /// يشغّل ملف الحالات المرجعية ويعيد JSON نصياً.
+  String runParityCases();
+  void dispose();
+}
+
+class QuickJsFinanceEngine implements FinanceEngine {
+  QuickJsFinanceEngine._(this._js);
+  final JavascriptRuntime _js;
+
+  static const logicFiles = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', '_cases.js'];
+
+  /// يحمّل ملفات المنطق من أصول الحزمة كما هي (بلا أي تعديل).
+  static Future<QuickJsFinanceEngine> load() async {
+    final js = getJavascriptRuntime(forceJavascriptCoreOnAndroid: false);
+    for (final f in logicFiles) {
+      final src = await rootBundle.loadString('packages/diwan_core/assets/logic/$f');
+      final r = js.evaluate(src, sourceUrl: f);
+      if (r.isError) throw StateError('QuickJS: $f → ${r.stringResult}');
+    }
+    return QuickJsFinanceEngine._(js);
+  }
+
+  @override
+  String runParityCases() {
+    final r = _js.evaluate('__runCases()');
+    if (r.isError) throw StateError('QuickJS: ${r.stringResult}');
+    return r.stringResult;
+  }
+
+  @override
+  void dispose() => _js.dispose();
+}

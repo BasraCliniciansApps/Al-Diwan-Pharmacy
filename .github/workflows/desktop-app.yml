@@ -1,0 +1,63 @@
+name: Desktop app (Flutter, Beta)
+
+# Builds the Flutter Windows app + Inno Setup installer. Only runs for the desktop-app branch / manual runs.
+on:
+  push:
+    branches: [desktop-app]
+    paths:
+      - 'apps/desktop/**'
+      - 'packages/**'
+      - 'tools/desktop/**'
+      - '.github/workflows/desktop-app.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Flutter version
+        run: flutter --version
+      - name: Dependencies
+        working-directory: apps/desktop
+        run: flutter pub get
+      - name: Analyze
+        working-directory: apps/desktop
+        run: flutter analyze
+      - name: Build Windows (release)
+        working-directory: apps/desktop
+        run: flutter build windows --release
+      - name: Golden (V8) vs QuickJS parity + read-only REST check
+        run: |
+          node tools/desktop/golden.js
+          $env:DIWAN_SELFTEST = '1'
+          $env:SELFTEST_OUT = "$PWD\selftest.json"
+          $env:SELFTEST_GOLDEN = "$PWD\apps\desktop\test\golden\finance_golden.json"
+          $p = Start-Process -FilePath "apps\desktop\build\windows\x64\runner\Release\diwan_desktop.exe" -PassThru -Wait
+          Get-Content selftest.json
+          if ($p.ExitCode -ne 0) { throw "selftest failed ($($p.ExitCode))" }
+      - name: Version
+        id: ver
+        run: |
+          $v = (Select-String -Path apps/desktop/pubspec.yaml -Pattern '^version:\s*([\d\.]+)').Matches[0].Groups[1].Value
+          "v=$v" >> $env:GITHUB_OUTPUT
+      - name: Installer (Inno Setup)
+        working-directory: apps/desktop
+        run: |
+          choco install innosetup -y --no-progress | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.v }}" installer\diwan_beta.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlDiwanPharmacyBeta-Setup
+          path: apps/desktop/build/installer/*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selftest
+          path: selftest.json

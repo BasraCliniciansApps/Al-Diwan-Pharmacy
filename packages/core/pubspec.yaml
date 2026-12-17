@@ -1,0 +1,23 @@
+name: diwan_core
+description: "نواة صيدلية الديوان: النماذج والمستودعات (REST) ومحرك المنطق المالي."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=1.17.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  flutter_js: ^0.8.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  assets:
+    - assets/logic/
