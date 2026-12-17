@@ -9,12 +9,14 @@ import '../providers.dart';
 import '../ui_bits.dart';
 import 'ledger_actions.dart';
 import 'ledger_forms.dart';
+import 'ledger_forms3.dart';
 import 'purch_actions.dart' show todayIso;
 import 'purch_data.dart';
 import 'purch_log.dart' show dmy;
+import 'purch_records3.dart';
 
-class _Chip extends StatelessWidget {
-  const _Chip(this.text, this.color);
+class RChip extends StatelessWidget {
+  const RChip(this.text, this.color);
   final String text;
   final Color color;
   @override
@@ -31,7 +33,7 @@ Widget _num(BuildContext c, num v, {bool bold = false, Color? color}) => Directi
       child: Text(v == 0 ? '' : fmtNum(v), style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w500, color: color)),
     );
 
-Widget _sumCard(BuildContext c, String label, String value, {String? sub, Color? color}) => DCard(
+Widget sumCard(BuildContext c, String label, String value, {String? sub, Color? color}) => DCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text(label, style: TextStyle(color: c.cTextSub, fontSize: 12)),
         const SizedBox(height: 2),
@@ -51,9 +53,35 @@ class PurchRecordsTab extends ConsumerStatefulWidget {
 class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
   late String _sec = widget.initial;
 
+  @override
+  void initState() {
+    super.initState();
+    final dlg = Platform.environment['DIWAN_B3DLG'];
+    if (dlg != null && dlg.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await Future.delayed(const Duration(seconds: 3));
+        final d = ref.read(purchProvider).value;
+        final cat = ref.read(catalogProvider).value;
+        if (!mounted || d == null || cat == null) return;
+        final act = LedgerActions(ref, context);
+        if (dlg == 'bonus') {
+          await showDialog<bool>(context: context, builder: (_) => BonusDialog(act: act, data: d, cat: cat));
+        } else if (dlg == 'xfer') {
+          final phs = [for (final p in (act.xfers({'type': 'all'})?['pharmacies'] as List? ?? const [])) '$p'];
+          await showDialog<bool>(context: context, builder: (_) => XferDialog(act: act, cat: cat, pharmacies: phs));
+        } else if (dlg == 'blink') {
+          final row = (act.blink({'st': 'all'})?['rows'] as List? ?? const []).first as Map<String, dynamic>;
+          await showDialog<bool>(context: context, builder: (_) => BlinkDialog(act: act, row: row, reps: const ['أحمد', 'سعد']));
+        }
+      });
+    }
+  }
+
   static const _groups = [
     ('الطلبيات والمردود', [('month', 'سجل الطلبيات'), ('ret', 'مردود المذاخر'), ('unrec', 'المردود غير المقطوع')]),
     ('الحسابات', [('pay', 'التسديد والوصولات'), ('bal', 'أرصدة المذاخر')]),
+    ('البونص والتوحيد', [('bonus', 'سجل البونص'), ('blink', 'ربط البونص'), ('unify', 'توحيد الوارد')]),
+    ('المناقلة', [('xfer', 'بين الصيدليات')]),
   ];
 
   @override
@@ -68,9 +96,9 @@ class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
           width: 190,
           child: DCard(
             padding: const EdgeInsets.all(10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
               for (final g in _groups) ...[
-                Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 4), child: Text(g.$1, style: TextStyle(color: context.cTextSub, fontSize: 12))),
+                Padding(padding: const EdgeInsets.fromLTRB(6, 4, 6, 2), child: Text(g.$1, style: TextStyle(color: context.cTextSub, fontSize: 12))),
                 for (final it in g.$2)
                   Material(
                     color: _sec == it.$1 ? DiwanColors.navy : Colors.transparent,
@@ -78,13 +106,13 @@ class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () => setState(() => _sec = it.$1),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), child: Text(it.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _sec == it.$1 ? DiwanColors.gold : context.cText))),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Text(it.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _sec == it.$1 ? DiwanColors.gold : context.cText))),
                     ),
                   ),
               ],
               const SizedBox(height: 10),
-              Padding(padding: const EdgeInsets.all(6), child: Text('البونص والتوحيد والمناقلة والخسائر والملخص المالي: الدفعتان القادمتان.', style: TextStyle(color: context.cTextSub, fontSize: 11))),
-            ]),
+              Padding(padding: const EdgeInsets.all(6), child: Text('المنتهي والتالف والملخص المالي: الدفعة القادمة.', style: TextStyle(color: context.cTextSub, fontSize: 11))),
+            ])),
           ),
         ),
         const SizedBox(width: 12),
@@ -94,6 +122,10 @@ class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
             'ret' => const _RetSec(kind: 'ret'),
             'unrec' => const _RetSec(kind: 'unrec'),
             'pay' => const _PaySec(),
+            'bonus' => const BonusSec(),
+            'blink' => const BlinkSec(),
+            'unify' => const UnifySec(),
+            'xfer' => const XferSec(),
             _ => const _BalSec(),
           },
         ),
@@ -247,7 +279,7 @@ class _MonthSecState extends ConsumerState<_MonthSec> {
           cell(_num(c, numOf(m['total'])), 3),
           cell(_num(c, numOf(m['ret'])), 3),
           cell(_num(c, numOf(m['net']), bold: true), 3),
-          cell(m['closed'] == true ? const Align(alignment: AlignmentDirectional.centerStart, child: _Chip('مُغلق', DiwanColors.goldDark)) : const SizedBox.shrink(), 2),
+          cell(m['closed'] == true ? const Align(alignment: AlignmentDirectional.centerStart, child: RChip('مُغلق', DiwanColors.goldDark)) : const SizedBox.shrink(), 2),
         ]),
       if (by.isNotEmpty) ...[
         const SizedBox(height: 14),
@@ -370,7 +402,7 @@ class _RetSecState extends ConsumerState<_RetSec> {
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Expanded(child: _sumCard(context, ret ? 'مجموع المردود' : 'مجموع المردود غير المقطوع', '${fmtNum(numOf(res?['total']))} د.ع', sub: ret ? '${items.length} مردود • بانتظار فاتورة: ${res?['pending']}${numOf(res?['late']) > 0 ? ' • متأخر: ${res?['late']}' : ''}' : 'متراكم: ${fmtNum(numOf(res?['openAmt']))} • مُحدَّد اقتطاعه: ${fmtNum(numOf(res?['dedAmt']))}')),
+        Expanded(child: sumCard(context, ret ? 'مجموع المردود' : 'مجموع المردود غير المقطوع', '${fmtNum(numOf(res?['total']))} د.ع', sub: ret ? '${items.length} مردود • بانتظار فاتورة: ${res?['pending']}${numOf(res?['late']) > 0 ? ' • متأخر: ${res?['late']}' : ''}' : 'متراكم: ${fmtNum(numOf(res?['openAmt']))} • مُحدَّد اقتطاعه: ${fmtNum(numOf(res?['dedAmt']))}')),
       ]),
       const SizedBox(height: 10),
       DCard(
@@ -451,9 +483,9 @@ class _RetSecState extends ConsumerState<_RetSec> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text('${e['supplier']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-              if (done) _Chip('فاتورة مردود ${e['cnNo']}', DiwanColors.success) else _Chip('بانتظار فاتورة المردود • ${it['age']} يوم', late ? DiwanColors.danger : DiwanColors.goldDark),
-              if (e['mode'] == 'unrec') _Chip('${'${e['deductMonth'] ?? ''}'.isEmpty ? 'غير مقطوع' : 'سيُقتطع في ${monthLabel('${e['deductMonth']}')}'}', DiwanColors.goldDark),
-              if (e['stmt'] == true) const _Chip('استُلم الكشف', DiwanColors.success),
+              if (done) RChip('فاتورة مردود ${e['cnNo']}', DiwanColors.success) else RChip('بانتظار فاتورة المردود • ${it['age']} يوم', late ? DiwanColors.danger : DiwanColors.goldDark),
+              if (e['mode'] == 'unrec') RChip('${'${e['deductMonth'] ?? ''}'.isEmpty ? 'غير مقطوع' : 'سيُقتطع في ${monthLabel('${e['deductMonth']}')}'}', DiwanColors.goldDark),
+              if (e['stmt'] == true) const RChip('استُلم الكشف', DiwanColors.success),
             ]),
             const SizedBox(height: 3),
             Text('${dmy(e['date'])} • ${'${e['listNo'] ?? ''}'.isEmpty ? 'مردود عام' : 'قائمة ${e['listNo']}'}${'${e['reason'] ?? ''}'.isEmpty ? '' : ' • ${e['reason']}'}${n > 0 ? ' • $n مادة' : ''}', style: TextStyle(color: c.cTextSub, fontSize: 12)),
@@ -575,8 +607,8 @@ class _PaySecState extends ConsumerState<_PaySec> {
       Row(children: [
         Expanded(
           child: recv
-              ? _sumCard(context, 'المقبوض — ${res?['label'] ?? ''}', '${fmtNum(numOf(res?['total']))} د.ع', sub: '${items.length} وصل')
-              : _sumCard(context, 'مسدَّد للمذاخر — ${res?['label'] ?? ''}', '${fmtNum(numOf(res?['gross']))} د.ع', sub: 'الخصم (ربحك): ${fmtNum(numOf(res?['disc']))} • الصافي المدفوع: ${fmtNum(numOf(res?['net']))} • ${items.length} تسديد'),
+              ? sumCard(context, 'المقبوض — ${res?['label'] ?? ''}', '${fmtNum(numOf(res?['total']))} د.ع', sub: '${items.length} وصل')
+              : sumCard(context, 'مسدَّد للمذاخر — ${res?['label'] ?? ''}', '${fmtNum(numOf(res?['gross']))} د.ع', sub: 'الخصم (ربحك): ${fmtNum(numOf(res?['disc']))} • الصافي المدفوع: ${fmtNum(numOf(res?['net']))} • ${items.length} تسديد'),
         ),
       ]),
       const SizedBox(height: 10),
@@ -644,9 +676,9 @@ class _PaySecState extends ConsumerState<_PaySec> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Text(recv ? 'وصل ${'${e['no'] ?? ''}'.isEmpty ? '—' : e['no']}' : '${e['supplier']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                if (!recv) _Chip(e['by'] == 'me' ? 'أنا' : 'الحسابات', DiwanColors.goldDark),
-                if (!recv && numOf(e['disc']) > 0) _Chip('خصم ${fmtNum(numOf(e['disc']))}', DiwanColors.success),
-                if (e['stmt'] == true) const _Chip('استُلم الكشف', DiwanColors.success),
+                if (!recv) RChip(e['by'] == 'me' ? 'أنا' : 'الحسابات', DiwanColors.goldDark),
+                if (!recv && numOf(e['disc']) > 0) RChip('خصم ${fmtNum(numOf(e['disc']))}', DiwanColors.success),
+                if (e['stmt'] == true) const RChip('استُلم الكشف', DiwanColors.success),
               ]),
               const SizedBox(height: 3),
               Text('${dmy(e['date'])}${!recv && '${e['no'] ?? ''}'.isNotEmpty ? ' • وصل/قيد ${e['no']}' : ''}${'${e['note'] ?? ''}'.isNotEmpty ? ' • ${e['note']}' : ''}', style: TextStyle(color: c.cTextSub, fontSize: 12)),
@@ -696,7 +728,7 @@ class _BalSec extends ConsumerWidget {
     final arr = LedgerActions(ref, context).balances();
     final total = arr.fold<num>(0, (s, x) => s + numOf(x['bal']));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _sumCard(context, 'المتبقي على المذاخر (تقديري)', '${fmtNum(total)} د.ع', sub: 'يعتمد على التسديدات التي سجّلتها؛ سجّل التسديدات ليصبح الرصيد أدق.'),
+      sumCard(context, 'المتبقي على المذاخر (تقديري)', '${fmtNum(total)} د.ع', sub: 'يعتمد على التسديدات التي سجّلتها؛ سجّل التسديدات ليصبح الرصيد أدق.'),
       const SizedBox(height: 10),
       Expanded(
         child: arr.isEmpty
@@ -711,7 +743,7 @@ class _BalSec extends ConsumerWidget {
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [Text('${x['name']}', style: const TextStyle(fontWeight: FontWeight.w800)), if (numOf(x['disc']) > 0) _Chip('خصم ${fmtNum(numOf(x['disc']))}', DiwanColors.success)]),
+                          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [Text('${x['name']}', style: const TextStyle(fontWeight: FontWeight.w800)), if (numOf(x['disc']) > 0) RChip('خصم ${fmtNum(numOf(x['disc']))}', DiwanColors.success)]),
                           const SizedBox(height: 3),
                           Text('مشتريات ${fmtNum(numOf(x['buy']))} − مردود ${fmtNum(numOf(x['ret']))} − مسدَّد ${fmtNum(numOf(x['paid']))}', style: TextStyle(color: context.cTextSub, fontSize: 12)),
                         ]),

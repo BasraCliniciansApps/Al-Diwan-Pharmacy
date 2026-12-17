@@ -16,6 +16,9 @@ class LedgerActions {
   final WidgetRef ref;
   final BuildContext context;
 
+  /// آخر ناتج جسر (للقراءة بعد _run: info مثلاً).
+  Map<String, dynamic>? lastRes;
+
   UserProfile? get _user => ref.read(sessionProvider).value;
   PurchData? get _data => ref.read(purchProvider).value;
   CatalogEngine? get _eng => ref.read(catalogProvider).value?.engine;
@@ -70,7 +73,12 @@ class LedgerActions {
     final svc = PurchaseService(ref.read(restProvider), user);
     final stockIds = await _stockIds();
     try {
-      await DiwanBusy.instance.run(() => svc.apply(res, oldRec: oldRec, stockIds: stockIds));
+      await DiwanBusy.instance.run(() async {
+        for (final p in (res['pre'] as List? ?? const [])) {
+          await svc.apply({'entries': (p as Map)['entries'], 'op': p['op']}, stockIds: stockIds);
+        }
+        await svc.apply(res, oldRec: oldRec, stockIds: stockIds);
+      });
     } on PurchaseException catch (e) {
       await ref.read(catalogProvider.notifier).reload();
       if (context.mounted) await _alert('تعذّر الحفظ', e.message);
@@ -84,7 +92,7 @@ class LedgerActions {
     final recs = [for (final r in (res['recs'] as List? ?? const [])) {...Map<String, dynamic>.from(r as Map), '_u': u}];
     final evs = [for (final e in (res['evs'] as List? ?? const [])) {...Map<String, dynamic>.from(e as Map), '_u': u}];
     await ref.read(purchProvider.notifier).putLocal(recs: recs, evs: evs, supplier: res['sup'] is Map ? Map<String, dynamic>.from(res['sup'] as Map) : null);
-    if ((res['entries'] as List? ?? const []).isNotEmpty) unawaited(ref.read(catalogProvider.notifier).sync());
+    if ((res['entries'] as List? ?? const []).isNotEmpty || (res['pre'] as List? ?? const []).isNotEmpty) unawaited(ref.read(catalogProvider.notifier).sync());
     return true;
   }
 
@@ -114,6 +122,7 @@ class LedgerActions {
         answers[t] = true;
       }
     }
+    lastRes = res;
     final hasWork = ((res['evs'] as List?) ?? const []).isNotEmpty || ((res['recs'] as List?) ?? const []).isNotEmpty;
     if (!hasWork) {
       final w = '${res['warn']}';
@@ -169,4 +178,63 @@ class LedgerActions {
         'swPNote': note,
         'swPSt': {'checked': stmt},
       }));
+
+  // ================= الدفعة 3: البونص، ربط البونص، توحيد الوارد، المناقلة بين الصيدليات =================
+  Map<String, dynamic>? bonus(Map<String, dynamic> q) => _query('__m5Bonus', q);
+  Map<String, dynamic>? xfers(Map<String, dynamic> q) => _query('__m5Xfer', q);
+  Map<String, dynamic>? blink(Map<String, dynamic> q) => _query('__m5Blink', q);
+  Map<String, dynamic>? unifyRows(Map<String, dynamic> q) => _query('__m5UnRows', q);
+
+  List<Map<String, dynamic>> blinkCandidates(String id) {
+    if (_eng == null || _data == null) return const [];
+    return [for (final r in jsonDecode(_eng!.m4Call('__m5BlCands', [id, _ctx()])) as List) Map<String, dynamic>.from(r as Map)];
+  }
+
+  Future<String> _m5(String fn, List<String> args, Map<String, bool> answers, {Map<String, dynamic> dom = const {}, Object? input}) async =>
+      _eng!.m4Call(fn, [...args, _ctx(answers: answers, dom: dom, input: input)], wait: true);
+
+  /// مناقلة جديدة بين الصيدليات (إرسال/استلام) مع تعديل المخزن اختيارياً.
+  Future<bool> saveTransfer(Map<String, dynamic> draft) {
+    final stock = draft['stock'] != false;
+    return _run((a) async => _eng!.m4Call('__m5Xsave', [jsonEncode(draft), _ctx(answers: a)], wait: true), syncFirst: stock);
+  }
+
+  Future<bool> addPharmacy(String name) => _run((a) => _m5('__m5AddPharm', [name], a));
+
+  Future<bool> savePharmPayment({required String pharmacy, required String dir, required String amount, required String date, required String note}) =>
+      _run((a) => _go('lgXpayForm', [], a, dom: {'lgxfSel': pharmacy, 'swXP': pharmacy, 'swXD': dir, 'swXA': amount, 'swXT': date, 'swXN': note}));
+
+  /// حذف مناقلة/دفعة بين الصيدليات؛ [restoreStock] يعكس أثرها على المخزن إن كانت قد عدّلته.
+  Future<bool> deleteLedgerEvent(String id, {required bool restoreStock}) =>
+      _run((a) => _go('lgDelEvent', [id], a, input: restoreStock ? 1 : 0), syncFirst: restoreStock, preAnswers: const {'حذف هذا السجل؟': true});
+
+  /// بونص مستلم جديد/معدّل (هدية مندوب/عرض). v: name, company, qty, expiry, supplier, listNo, date, rep, sale, stockAdd.
+  Future<bool> saveBonusRequest(String? id, Map<String, dynamic> v) => _run(
+      (a) => _go('lgBreqAdd', [id], a, dom: {
+            'swQN': v['name'],
+            'swQC': v['company'] ?? '',
+            'swQQ': '${v['qty']}',
+            'swQX': v['expiry'] ?? '',
+            'swQS': v['supplier'] ?? '',
+            'swQL': v['listNo'] ?? '',
+            'swQD': v['date'],
+            'swQR': v['rep'] ?? '',
+            'swQV': v['sale'] ?? '',
+            'swQK': {'checked': v['stockAdd'] == true},
+          }),
+      syncFirst: true);
+
+  Future<bool> deleteBonusRequest(String id) => _run((a) => _go('lgBreqDel', [id], a), syncFirst: true, preAnswers: const {'حذف هذا البونص؟': true});
+  Future<bool> editBonusLine(String rid, int li, String sale) => _run((a) => _go('lgBonusLine', [rid, li], a, dom: {'swBP': sale}));
+  Future<bool> deleteBonusLine(String rid, int li) => _run((a) => _go('lgBonusLine', [rid, li], a, deny: true), preAnswers: const {'حذف هذا السطر؟': true});
+
+  Future<bool> blinkSet(String id, {String rid = '', String rep = ''}) => _run((a) => _m5('__m5BlSet', [id, rid, rep], a));
+  Future<bool> blinkUnlink(String id) => _run((a) => _m5('__m5BlUnlink', [id], a));
+  Future<bool> blinkDelete(String id) => _run((a) => _go('blDel', [id], a), preAnswers: const {'حذف هذا البونص؟': true});
+
+  /// توحيد الصفوف المحددة على مادة من المخزن. يرجع ملخّص ما طُبّق (أو null عند الفشل).
+  Future<Map<String, dynamic>?> unifyApply(List<String> keys, String pid) async {
+    final ok = await _run((a) async => _eng!.m4Call('__m5UnApply', [jsonEncode(keys), pid, _ctx(answers: a)], wait: true));
+    return ok ? (lastRes?['info'] as Map?)?.cast<String, dynamic>() : null;
+  }
 }
