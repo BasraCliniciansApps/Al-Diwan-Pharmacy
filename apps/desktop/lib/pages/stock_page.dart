@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'stock_filters.dart';
 import 'stock_views.dart';
 
 import '../providers.dart';
@@ -40,15 +41,32 @@ class _StockPageState extends ConsumerState<StockPage> {
   int _searchMs = 0;
   CatalogState? _lastSt;
   bool _cards = false;
+  StockQuery _qy = const StockQuery();
+  StockFacets? _fac;
 
   @override
   void initState() {
     super.initState();
     _sel = widget.openId;
     SharedPreferences.getInstance().then((p) {
+      if (mounted) _qy = _qy.copyWith(sort: p.getString('stock.sort') ?? '');
+      if (mounted) _search();
       if (mounted) setState(() => _cards = kFixtureDir != null ? Platform.environment['DIWAN_CARDS'] == '1' : (p.getBool('stock.cards') ?? false));
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _search());
+    if (kFixtureDir != null && Platform.environment['DIWAN_DIALOG'] != null) {
+      // وضع التطوير فقط: فتح النافذة تلقائياً لالتقاط لقطة
+      Future.delayed(const Duration(seconds: 2), () {
+        final st = ref.read(catalogProvider).value;
+        if (!mounted || st == null) return;
+        final f = Platform.environment['DIWAN_DIALOG'] == 'sort';
+        if (f) {
+          showSortDialog(context, f: st.engine.facets(const StockQuery()), current: 'alpha', onPick: (_) {});
+        } else {
+          showFilterDialog(context, engine: st.engine, initial: _qy.copyWith(brands: {'GSK'}), owner: true, onChanged: (_) {});
+        }
+      });
+    }
   }
 
   @override
@@ -74,11 +92,19 @@ class _StockPageState extends ConsumerState<StockPage> {
     (await SharedPreferences.getInstance()).setBool('stock.cards', v);
   }
 
+  Future<void> _setSort(String k) async {
+    setState(() => _qy = _qy.copyWith(sort: k));
+    _search();
+    (await SharedPreferences.getInstance()).setString('stock.sort', k);
+  }
+
   void _search() {
     final st = ref.read(catalogProvider).value;
     if (st == null) return;
     final sw = Stopwatch()..start();
-    final ids = st.engine.search(_q.text, tab: _tab == 1 ? 'out' : 'all');
+    final qy = _qy.copyWith(q: _q.text, tab: _tab == 1 ? 'out' : 'all');
+    final ids = st.engine.query(qy);
+    _fac ??= st.engine.facets(const StockQuery());
     setState(() {
       _ids = ids;
       _searchMs = sw.elapsedMilliseconds;
@@ -93,6 +119,7 @@ class _StockPageState extends ConsumerState<StockPage> {
     if (st == null) return const Center(child: CircularProgressIndicator(color: DiwanColors.gold));
     if (!identical(st, _lastSt)) {
       _lastSt = st;
+      _fac = null;
       WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _search() : null);
     }
     final user = ref.watch(sessionProvider).value;
@@ -123,19 +150,25 @@ class _StockPageState extends ConsumerState<StockPage> {
                 ),
               ),
               const SizedBox(width: 10),
+              IconSquare(icon: LucideIcons.arrowUpDown, tip: 'ترتيب المواد', on: _qy.sort.isNotEmpty, accent: true, onTap: () => showSortDialog(context, f: _fac ?? st.engine.facets(const StockQuery()), current: _qy.sort, onPick: _setSort)),
+              const SizedBox(width: 8),
+              IconSquare(icon: LucideIcons.listFilter, tip: 'تصفية الأصناف', on: _qy.filterCount > 0, badge: _qy.filterCount, onTap: () => showFilterDialog(context, engine: st.engine, initial: _qy.copyWith(q: _q.text, tab: _tab == 1 ? 'out' : 'all'), owner: user?.isOwner ?? false, onChanged: (n) { setState(() => _qy = n); _search(); })),
+              const SizedBox(width: 10),
               ViewToggle(cards: _cards, onChanged: _setCards),
             ]),
           ),
+          if (_fac != null) Padding(padding: const EdgeInsets.only(top: 6, bottom: 6), child: DeptBar(depts: _fac!.depts, active: _qy.dept, onSelect: (d) { setState(() => _qy = _qy.copyWith(dept: d, cats: {}, depts: {}, brands: {}, forms: {}, inStock: false, noCost: false)); _search(); })),
+          ActiveFilters(q: _qy, onChanged: (n) { setState(() => _qy = n); _search(); }),
           SizedBox(
             width: 340,
-            child: DiwanTabs(labels: const ['الكل', 'غير متوفر'], index: _tab, onChanged: (i) { setState(() => _tab = i); _search(); }),
+            child: DiwanTabs(labels: const ['الكل', 'غير متوفر'], index: _tab, onChanged: (i) { setState(() { _tab = i; _qy = _qy.copyWith(cats: {}, depts: {}, brands: {}, forms: {}, inStock: false, noCost: false); }); _search(); }),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Row(children: [
                 Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), decoration: BoxDecoration(color: DiwanColors.navy, borderRadius: BorderRadius.circular(14)), child: Text('${fmtNum(_ids.length)} صنف', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13))),
                 const SizedBox(width: 10),
-                Text('كل الأقسام • ${_tab == 1 ? 'غير متوفر' : 'جميع الأصناف'}   (البحث $_searchMs ملي ثانية)', style: TextStyle(color: context.cTextSub, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                Text('${_qy.dept ?? 'كل الأقسام'} • ${_tab == 1 ? 'غير متوفر' : 'جميع الأصناف'}   (البحث $_searchMs ملي ثانية)', style: TextStyle(color: context.cTextSub, fontSize: 12.5, fontWeight: FontWeight.w700)),
               ]),
           ),
           const SizedBox(height: 4),

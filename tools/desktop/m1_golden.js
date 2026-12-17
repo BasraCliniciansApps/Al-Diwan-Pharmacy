@@ -23,10 +23,23 @@ const ctx = { console, Promise, JSON, Math, Date }; vm.createContext(ctx);
 for (const f of ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', '_m1.js']) vm.runInContext(fs.readFileSync(L + f, 'utf8'), ctx, { filename: f });
 vm.runInContext(`__m1FixDate(${FIX_MS})`, ctx);
 ctx.__a = JSON.stringify(pub); ctx.__b = JSON.stringify(stock); ctx.__c = JSON.stringify(cost);
+const meta = { departments: ['الجلدية', 'الباطنية'], subCategories: ['مسكنات', 'مضادات حيوية', 'فيتامينات'], deptSubs: { 'الجلدية': ['مسكنات'], 'الباطنية': ['مضادات حيوية', 'فيتامينات'] }, taxLegacy: { d: [], c: [] }, lowStockThreshold: 3 };
+ctx.__m = JSON.stringify(meta);
 vm.runInContext('__m1Set(__a, __b, __c, true)', ctx);
+vm.runInContext('__m1Meta(__m)', ctx);
 const res = { all: vm.runInContext('__m1All()', ctx), products: vm.runInContext('__m1Products()', ctx), searches: {} };
 for (const q of ['', 'para', 'باراسيتامول', 'ديكلوفيناك', 'panadol 50', '6000000000037', 'ام', 'zin']) for (const t of ['all', 'out']) { ctx.__q = q; ctx.__t = t; res.searches[q + '|' + t] = vm.runInContext('__m1Search(__q, __t)', ctx); }
-fs.writeFileSync(path.join(out, 'fixture.json'), JSON.stringify({ pub, stock, cost, fixMs: FIX_MS }));
+const specs = [
+  {}, { tab: 'out' }, { dept: 'الجلدية' }, { dept: 'الباطنية', tab: 'out' }, { inStock: true }, { noCost: true }, { forms: ['Tablet'] }, { brands: ['GSK', 'Pfizer'] },
+  { cats: ['مسكنات'] }, { depts: ['الباطنية'], brands: ['Hikma'] }, { dept: 'الجلدية', cats: ['مسكنات'], inStock: true },
+  { q: 'para', brands: ['GSK'] }, { q: 'panadol', dept: 'الجلدية' },
+  ...['alpha', 'alphaR', 'newest', 'oldest', 'modified', 'qtyLow', 'qtyHigh', 'priceHigh', 'priceLow', 'expiry'].map(sort => ({ sort })),
+  { sort: 'priceHigh', dept: 'الباطنية', inStock: true }, { sort: 'alpha', q: 'para' }
+];
+res.queries = specs.map(s => { ctx.__s = JSON.stringify(s); return { spec: s, ids: vm.runInContext('__m1Query(__s)', ctx) }; });
+res.facets = specs.slice(0, 5).map(s => { ctx.__s = JSON.stringify(s); return { spec: s, f: vm.runInContext('__m1Facets(__s)', ctx) }; });
+fs.writeFileSync(path.join(out, 'fixture.json'), JSON.stringify({ pub, stock, cost, fixMs: FIX_MS, meta }));
 fs.writeFileSync(path.join(out, 'golden.json'), JSON.stringify(res));
 const a = JSON.parse(res.all); console.log('products', a.n, 'out', a.out, 'low', a.low, 'exp', a.exp, 'alerts', a.alerts, 'value', a.valueSale, a.valueCost);
+console.log('query sizes', res.queries.map(q => JSON.parse(q.ids).length).join(' '));
 console.log('search sizes', Object.entries(res.searches).map(([k, v]) => k + ':' + JSON.parse(v).length).join(' '));

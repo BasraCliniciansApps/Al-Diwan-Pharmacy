@@ -47,6 +47,49 @@ class CatalogSummary {
   final List<CatalogRow> rows;
 }
 
+/// شروط صفحة المخزن (القسم والتبويب والفلاتر والبحث والفرز) كما يفهمها getFiltered في الويب.
+class StockQuery {
+  const StockQuery({this.q = '', this.tab = 'all', this.dept, this.cats = const {}, this.depts = const {}, this.brands = const {}, this.forms = const {}, this.inStock = false, this.noCost = false, this.sort = ''});
+  final String q, tab, sort;
+  final String? dept;
+  final Set<String> cats, depts, brands, forms;
+  final bool inStock, noCost;
+  int get filterCount => cats.length + depts.length + brands.length + forms.length + (inStock ? 1 : 0) + (noCost ? 1 : 0);
+  StockQuery copyWith({String? q, String? tab, Object? dept = _keep, Set<String>? cats, Set<String>? depts, Set<String>? brands, Set<String>? forms, bool? inStock, bool? noCost, String? sort}) => StockQuery(
+        q: q ?? this.q, tab: tab ?? this.tab, dept: identical(dept, _keep) ? this.dept : dept as String?, cats: cats ?? this.cats, depts: depts ?? this.depts, brands: brands ?? this.brands, forms: forms ?? this.forms, inStock: inStock ?? this.inStock, noCost: noCost ?? this.noCost, sort: sort ?? this.sort);
+  static const _keep = Object();
+  String toJson() => jsonEncode({'q': q, 'tab': tab, 'dept': dept, 'cats': cats.toList(), 'depts': depts.toList(), 'brands': brands.toList(), 'forms': forms.toList(), 'inStock': inStock, 'noCost': noCost, 'sort': sort});
+}
+
+class TreeCat {
+  TreeCat(this.k, this.n, this.count);
+  final String k, n;
+  final int count;
+}
+
+class TreeDept {
+  TreeDept(this.k, this.n, this.count, this.cats);
+  final String k, n;
+  final int count;
+  final List<TreeCat> cats;
+}
+
+/// قوائم شريط الأقسام ونافذة التصفية (من مصادر الويب نفسها).
+class StockFacets {
+  StockFacets(Map<String, dynamic> j)
+      : depts = [for (final d in j['depts'] as List) d as String],
+        forms = [for (final f in j['forms'] as List) ((f as List)[0] as String, (f[1] as num).toInt())],
+        brands = [for (final f in j['brands'] as List) ((f as List)[0] as String, (f[1] as num).toInt())],
+        tree = [for (final d in j['tree'] as List) TreeDept((d as Map)['k'] as String, d['n'] as String, (d['count'] as num?)?.toInt() ?? 0, [for (final c in d['cats'] as List) TreeCat((c as Map)['k'] as String, c['n'] as String, (c['count'] as num?)?.toInt() ?? 0)])],
+        sorts = {for (final s in j['sorts'] as List) (s as List)[0] as String: s[1] as String},
+        sortGroups = [for (final g in j['sortGroups'] as List) ((g as List)[0] as String, [for (final k in g[1] as List) k as String])];
+  final List<String> depts;
+  final List<(String, int)> forms, brands;
+  final List<TreeDept> tree;
+  final Map<String, String> sorts;
+  final List<(String, List<String>)> sortGroups;
+}
+
 /// واجهة القراءة فقط فوق منطق الويب (QuickJS): الدمج والتنبيهات والبحث بدوال الويب نفسها.
 class CatalogEngine {
   CatalogEngine._(this._e);
@@ -64,6 +107,13 @@ class CatalogEngine {
     String mapOf(Map<String, String> m) => '{${m.entries.map((e) => '${jsonEncode(e.key)}:${e.value}').join(',')}}';
     _e.eval('__m1Set(${jsonEncode(pubArr)},${jsonEncode(mapOf(stock))},${jsonEncode(mapOf(cost))},$owner)');
   }
+
+  /// حقول pharmacy/metadata (الأقسام والتصنيفات وحدود التنبيه) كما يطبّقها الويب.
+  void setMeta(String json) => _e.eval('__m1Meta(${jsonEncode(json)})');
+  String queryJson(StockQuery q) => _e.eval('__m1Query(${jsonEncode(q.toJson())})');
+  List<int> query(StockQuery q) => [for (final i in jsonDecode(queryJson(q)) as List) i as int];
+  String facetsJson(StockQuery q) => _e.eval('__m1Facets(${jsonEncode(q.toJson())})');
+  StockFacets facets(StockQuery q) => StockFacets(jsonDecode(facetsJson(q)) as Map<String, dynamic>);
 
   String summaryJson() => _e.eval('__m1All()');
   CatalogSummary summary() => CatalogSummary(jsonDecode(summaryJson()) as Map<String, dynamic>);

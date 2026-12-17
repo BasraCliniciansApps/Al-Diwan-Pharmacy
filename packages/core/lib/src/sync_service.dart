@@ -44,6 +44,16 @@ class SyncService {
       }
     }
     try {
+      // pharmacy/metadata: الأقسام والتصنيفات وحدود التنبيه (وثيقة واحدة، قراءة واحدة)
+      final md = await rest.getDoc('pharmacy/metadata');
+      if (md != null) {
+        const keys = ['departments', 'subCategories', 'deptSubs', 'taxLegacy', 'lowStockThreshold', 'alertMonths'];
+        await db.setKv('meta', encodeDoc({for (final k in keys) if (md[k] != null) k: md[k]}));
+      }
+    } on StateError catch (e) {
+      if (!'$e'.contains('403')) rethrow;
+    }
+    try {
       await _syncTomb(rep);
     } on StateError catch (e) {
       if (!'$e'.contains('403')) rethrow;

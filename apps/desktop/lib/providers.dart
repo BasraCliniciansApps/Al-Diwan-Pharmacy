@@ -112,6 +112,7 @@ class CatalogController extends AsyncNotifier<CatalogState?> {
       await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': jsonEncode(p)});
       await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: jsonEncode(e.value)});
       await db.upsertDocs('pharmacy_cost', {for (final e in (fx['cost'] as Map).entries) e.key as String: jsonEncode(e.value)});
+      if (fx['meta'] != null) await db.setKv('meta', jsonEncode(fx['meta']));
       return _compose(u, DateTime.now());
     }
     _eng ??= await CatalogEngine.load();
@@ -132,6 +133,8 @@ class CatalogController extends AsyncNotifier<CatalogState?> {
       cost: await db.readColl(SyncService.cost),
       owner: u.isOwner,
     );
+    final meta = await db.getKv('meta');
+    if (meta != null) _eng!.setMeta(meta);
     final sum = _eng!.summary();
     final by = {for (final p in _eng!.products()) (p['id'] as num).toInt(): p};
     return CatalogState(engine: _eng!, summary: sum, byId: by, syncedAt: at, report: rep, error: err);

@@ -112,9 +112,12 @@ Future<Map<String, dynamic>> _m1Parity(String dir) async {
     await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
     await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
     await db.upsertDocs('pharmacy_cost', {for (final e in (fx['cost'] as Map).entries) e.key as String: enc(e.value as Object)});
+    if (fx['meta'] != null) await db.setKv('meta', jsonEncode(fx['meta']));
     final sw = Stopwatch()..start();
     final eng = await CatalogEngine.load(fixMs: fx['fixMs'] as int);
     eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: await db.readColl('pharmacy_cost'), owner: true);
+    final mt = await db.getKv('meta');
+    if (mt != null) eng.setMeta(mt);
     r['load_ms'] = sw.elapsedMilliseconds;
     r['summary_identical'] = eng.summaryJson() == gold['all'];
     r['products_identical'] = eng.productsJson() == gold['products'];
@@ -132,12 +135,32 @@ Future<Map<String, dynamic>> _m1Parity(String dir) async {
       if (sw.elapsedMilliseconds > worst) worst = sw.elapsedMilliseconds;
       if (got != v) bad.add(k);
     });
+    // الأقسام والفلاتر والفرز (getFiltered بكامل الشروط) والقوائم المساندة
+    final qbad = <int>[];
+    var qi = 0;
+    for (final e in gold['queries'] as List) {
+      final s = (e as Map)['spec'] as Map<String, dynamic>;
+      List<String> l(String k) => [for (final x in (s[k] as List? ?? const [])) x as String];
+      final q = StockQuery(q: (s['q'] ?? '') as String, tab: (s['tab'] ?? 'all') as String, dept: s['dept'] as String?, cats: l('cats').toSet(), depts: l('depts').toSet(), brands: l('brands').toSet(), forms: l('forms').toSet(), inStock: s['inStock'] == true, noCost: s['noCost'] == true, sort: (s['sort'] ?? '') as String);
+      if (eng.queryJson(q) != e['ids']) qbad.add(qi);
+      qi++;
+    }
+    r['query_mismatch'] = qbad;
+    final fbad = <int>[];
+    var fi = 0;
+    for (final e in gold['facets'] as List) {
+      final s = (e as Map)['spec'] as Map<String, dynamic>;
+      final q = StockQuery(tab: (s['tab'] ?? 'all') as String, dept: s['dept'] as String?, inStock: s['inStock'] == true, noCost: s['noCost'] == true);
+      if (eng.facetsJson(q) != e['f']) fbad.add(fi);
+      fi++;
+    }
+    r['facets_mismatch'] = fbad;
     r['search_mismatch'] = bad;
     r['search_worst_ms'] = worst;
     r['search_ms'] = times;
     eng.dispose();
     await db.close();
-    r['ok'] = r['summary_identical'] == true && r['products_identical'] == true && bad.isEmpty;
+    r['ok'] = r['summary_identical'] == true && r['products_identical'] == true && bad.isEmpty && qbad.isEmpty && fbad.isEmpty;
   } catch (e, st) {
     r['error'] = '$e';
     r['stack'] = '$st'.split('\n').take(4).toList();
