@@ -45,12 +45,23 @@ class PurchaseService {
     return FsWrite.merge('pharmacy_purchases/${rec['id']}', set: m, deleteFields: del, serverTime: const ['_su'], mustExist: false);
   }
 
+  FsWrite _ledgerWrite(Map ev, String ts) {
+    final m = Map<String, dynamic>.from(ev)..['_u'] = ts;
+    m.remove('_su');
+    return FsWrite.merge('pharmacy_ledger/${ev['id']}', set: m, serverTime: const ['_su'], mustExist: false);
+  }
+
+  /// سجلات الوارد + أحداث السجلات (مردود/تسديد/وصل/إغلاق شهر) التي يعيدها الجسر.
+  List<FsWrite> _docWrites(Map<String, dynamic> result, Map? oldRec, String ts) => [
+        for (final r in (result['recs'] as List? ?? const [])) _recordWrite(r as Map<String, dynamic>, r['id'] == oldRec?['id'] ? oldRec : null, ts),
+        for (final e in (result['evs'] as List? ?? const [])) _ledgerWrite(e as Map, ts),
+      ];
+
   /// يبني شرائح الكتابة. [stockIds]: المواد التي لها مستند مخزون في السحابة (غيرها يُنشأ كاملاً كالويب).
   List<List<FsWrite>> build(Map<String, dynamic> result, {Map<String, dynamic>? oldRec, Set<String> stockIds = const {}, DateTime? now}) {
     final ts = (now ?? DateTime.now()).toUtc().toIso8601String();
     final entries = [for (final e in (result['entries'] as List? ?? const [])) e as Map<String, dynamic>];
     final op = result['op'] as Map?;
-    final recs = [for (final r in (result['recs'] as List? ?? const [])) r as Map<String, dynamic>];
     final slices = <List<FsWrite>>[];
     final chunks = entries.isEmpty ? 0 : (entries.length / 15).ceil();
     for (var c = 0; c < chunks; c++) {
@@ -91,11 +102,7 @@ class PurchaseService {
         if (inc.isEmpty && set.length <= 1) continue;
         w.add(FsWrite.merge('pharmacy_stock/$pid', set: set, increments: inc, serverTime: const ['_su'], mustExist: false));
       }
-      if (c == 0) {
-        for (final r in recs) {
-          w.add(_recordWrite(r, r['id'] == oldRec?['id'] ? oldRec : null, ts));
-        }
-      }
+      if (c == 0) w.addAll(_docWrites(result, oldRec, ts));
       if (op != null && op['key'] != null) {
         w.add(FsWrite.create('pharmacy_moves/${op['key']}${chunks > 1 ? '#$c' : ''}', {
           'key': op['key'],
@@ -113,8 +120,9 @@ class PurchaseService {
       }
       slices.add(w);
     }
-    if (chunks == 0 && recs.isNotEmpty) {
-      slices.add([for (final r in recs) _recordWrite(r, r['id'] == oldRec?['id'] ? oldRec : null, ts)]);
+    if (chunks == 0) {
+      final d = _docWrites(result, oldRec, ts);
+      if (d.isNotEmpty) slices.add(d);
     }
     return slices;
   }
@@ -135,10 +143,10 @@ class PurchaseService {
         if ((e.alreadyExists || e.permissionDenied) && sliceKey != null && await _moveExists(sliceKey)) {
           // الشريحة مسجّلة سابقاً: أثر المخزون موجود. الشريحة الأولى تحمل السجل فنعيد كتابته وحده.
           if (i == 0) {
-            final recs = [for (final r in (result['recs'] as List? ?? const [])) r as Map<String, dynamic>];
             final ts = DateTime.now().toUtc().toIso8601String();
             try {
-              await rest.commit([for (final r in recs) _recordWrite(r, r['id'] == oldRec?['id'] ? oldRec : null, ts)]);
+              final d = _docWrites(result, oldRec, ts);
+              if (d.isNotEmpty) await rest.commit(d);
             } catch (_) {}
           }
           continue;

@@ -116,9 +116,10 @@ class PurchController extends AsyncNotifier<PurchData?> {
   }
 
   /// يحفظ سجلات كُتبت للتو في السحابة بالقاعدة المحلية فتظهر فوراً (الفرق يلتقطها لاحقاً بختمها).
-  Future<void> putLocal({List<Map<String, dynamic>> recs = const [], Map<String, dynamic>? supplier}) async {
+  Future<void> putLocal({List<Map<String, dynamic>> recs = const [], List<Map<String, dynamic>> evs = const [], Map<String, dynamic>? supplier}) async {
     final db = ref.read(dbProvider);
     if (recs.isNotEmpty) await db.upsertDocs(SyncService.purchases, {for (final r in recs) '${r['id']}': encodeDoc(r)});
+    if (evs.isNotEmpty) await db.upsertDocs(SyncService.ledger, {for (final e in evs) '${e['id']}': encodeDoc(e)});
     if (supplier != null) await db.upsertDocs(SyncService.suppliers, {'${supplier['id']}': encodeDoc(supplier)});
     await reload();
   }

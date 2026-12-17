@@ -156,6 +156,21 @@ class CatalogEngine {
   /// المجموع والصافي والمتبقي لكل وارد كما تحسبها قوائم الويب (يشمل المردود المربوط من السجلات).
   String m3Rows(String ctxJson) => _e.eval('__m3Rows(${jsonEncode(ctxJson)})');
 
+  /// جسر السجلات (المردود/التسديد/الأرصدة): fn من _m4.js بوسائط نصية؛ wait للدوال غير المتزامنة (ترجع نتيجة الكتابة).
+  String m4Call(String fn, List<String> args, {bool wait = false}) {
+    final r = _e.eval('$fn(${args.map(jsonEncode).join(',')})');
+    return wait ? _m4Wait() : r;
+  }
+
+  String _m4Wait() {
+    for (var i = 0; i < 50; i++) {
+      _e.pump();
+      final r = _e.eval('__m4Result()');
+      if (r.contains('"done":true')) return r;
+    }
+    return _e.eval('__m4Result()');
+  }
+
   String _m3Wait() {
     for (var i = 0; i < 50; i++) {
       _e.pump();

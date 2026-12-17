@@ -42,6 +42,7 @@ jobs:
           node tools/desktop/m1_golden.js build/m1
           node tools/desktop/m2_golden.js build/m1 build/m2
           node tools/desktop/m3_golden.js build/m1 build/m3
+          node tools/desktop/m4_golden.js build/m1 build/m3 build/m4
           $env:SELFTEST_M1_DIR = "$PWD\build\m1"
           $env:DIWAN_SELFTEST = '1'
           $env:SELFTEST_OUT = "$PWD\selftest.json"

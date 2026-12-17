@@ -116,7 +116,8 @@ class PurchActions {
     }
     final u = DateTime.now().toUtc().toIso8601String();
     final recs = [for (final r in (result['recs'] as List? ?? const [])) {...Map<String, dynamic>.from(r as Map), '_u': u}];
-    await ref.read(purchProvider.notifier).putLocal(recs: recs, supplier: result['sup'] is Map ? Map<String, dynamic>.from(result['sup'] as Map) : null);
+    final evs = [for (final e in (result['evs'] as List? ?? const [])) {...Map<String, dynamic>.from(e as Map), '_u': u}];
+    await ref.read(purchProvider.notifier).putLocal(recs: recs, evs: evs, supplier: result['sup'] is Map ? Map<String, dynamic>.from(result['sup'] as Map) : null);
     unawaited(ref.read(catalogProvider.notifier).sync());
     return true;
   }

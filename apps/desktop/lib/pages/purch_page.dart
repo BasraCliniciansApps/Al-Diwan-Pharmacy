@@ -9,13 +9,15 @@ import 'purch_actions.dart';
 import 'purch_data.dart';
 import 'purch_log.dart';
 import 'purch_new.dart';
+import 'purch_records.dart';
 
 const _tabs = ['وارد جديد', 'الفواتير', 'السجلات', 'المستحقات', 'المذاخر', 'مسحوبات المواد'];
 
 /// قسم الوارد: نفس تبويبات الهاتف بتخطيط حاسوب.
 class PurchPage extends ConsumerStatefulWidget {
-  const PurchPage({super.key, this.tab = 0});
+  const PurchPage({super.key, this.tab = 0, this.records = 'month'});
   final int tab;
+  final String records;
   @override
   ConsumerState<PurchPage> createState() => _PurchPageState();
 }
@@ -35,6 +37,7 @@ class _PurchPageState extends ConsumerState<PurchPage> {
               PurchActions(ref, context).loadForEdit(r);
               setState(() => _tab = 0);
             }),
+          2 => PurchRecordsTab(initial: widget.records),
           3 => const PurchDebtTab(),
           4 => const PurchSuppliersTab(),
           _ => _Soon(label: _tabs[_tab]),

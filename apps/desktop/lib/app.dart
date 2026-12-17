@@ -48,7 +48,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(path: '/bills', builder: (_, _) => const BillsPage()),
-          GoRoute(path: '/purch', builder: (_, s) => PurchPage(tab: int.tryParse(s.uri.queryParameters['tab'] ?? '') ?? 0)),
+          GoRoute(path: '/purch', builder: (_, s) => PurchPage(tab: int.tryParse(s.uri.queryParameters['tab'] ?? '') ?? 0, records: s.uri.queryParameters['sec'] ?? 'month')),
           GoRoute(path: '/pos', builder: (_, s) => PosPage(scan: s.uri.queryParameters['b'], scanT: s.uri.queryParameters['t'])),
           GoRoute(path: '/alerts', builder: (_, s) => AlertsPage(filter: s.uri.queryParameters['f'] ?? 'all')),
           GoRoute(path: '/compare', builder: (_, _) => const ComparePage()),
