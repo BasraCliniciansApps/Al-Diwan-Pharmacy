@@ -303,7 +303,7 @@ function puRenderItems() {
     const _lb = $b('puItems'), _st = _lb.scrollTop, _grew = pu.items.length > (window.__puN || 0) && (window.__puN || 0) > 0;
     window.__puN = pu.items.length;
     _lb.innerHTML = pu.items.map((it, i) => `
-        <div class="pu-item ${it.open ? 'open' : 'closed'}" id="puItem-${i}">
+        <div class="pu-item ${it.open ? 'open' : 'closed'}${puNoExpOf(it, pu.gift) && (puHasX(it) || (parseInt(it.qty) || 0) > 0) && it.expAsk ? ' pu-noexp' : ''}" id="puItem-${i}">
             <div class="pu-bar" onclick="puToggle(${i})">
                 <span class="pu-chev">${it.open ? '▾' : '▸'}</span>
                 <span class="pu-bar-name" dir="ltr">${puNameHtml(it)}</span>
@@ -413,6 +413,7 @@ function puBcSet(i, on) { const it = pu.items[i]; if (!it) return; it.bc = !!on;
 function puItemEdit(i, f, v) {
     const it = pu.items[i]; if (!it) return;
     if (f === 'qty' && puHasX(it)) { it.q0 = v; puSyncQty(it); } else it[f] = v;
+    if (f === 'expiry' && v && it.expAsk) { it.expAsk = false; const el = document.getElementById('puItem-' + i); if (el) el.classList.remove('pu-noexp'); }   // اكتمل التاريخ: يزول التمييز
     puChanged();
 }
 function puXbAdd(i) { const it = pu.items[i]; if (!it) return; if (!puHasX(it)) { it.q0 = it.qty; it.xb = []; } it.xb.push({ q: '', expiry: '', batch: '' }); puSyncQty(it); it.open = true; puRenderItems(); puChanged(); }
@@ -517,6 +518,16 @@ function puExpiryPush(p, e) {   // يُرجع true إذا أُضيف تاريخ 
     dates.push(e); dates.sort(); p.expiryDates = dates; p.expiryDate = dates[0]; return true;
 }
 // قفل الحفظ: ضغطتان متتاليتان لا تسجّلان الوارد مرتين (والمعرّف الثابت للمسودة يمنع التكرار عند إعادة المحاولة)
+// ---- مواد بلا تاريخ نفاذ: تنبيه قبل حفظ الوارد (واستثناء دائم «بلا تاريخ فعلاً» لكل مادة p.noExp) ----
+const puNoExpOf = (it, gift) => { const p = products.find(x => x.id === it.pid); return !!p && !p.noExp && !String(it.expiry || '').trim() && (gift ? (parseInt(it.bonus) || 0) > 0 : ((parseInt(puMainQty(it)) || 0) > 0 || (parseInt(it.bonus) || 0) > 0)); };
+async function puExpAsk(miss) {   // يرجع null للرجوع، أو مصفوفة معرّفات المواد المعلَّمة «بلا تاريخ فعلاً»
+    const esc = escapeHtml, shown = miss.slice(0, 8), more = miss.length - shown.length;
+    const rows = shown.map(it => `<div class="pu-ne-row"><span class="pu-ne-n" dir="ltr">${esc(it.name || '')}</span><label class="pu-ne-sw"><span>بلا تاريخ فعلاً</span><span class="setup-sw"><input type="checkbox" data-ne="${it.pid}"><i></i></span></label></div>`).join('');
+    const r = await Swal.fire({ icon: 'warning', title: 'مواد بلا تاريخ نفاذ', html: `<div class="pu-ne"><p>هذه المواد لا تحمل تاريخ نفاذ. إن كانت فعلاً بلا تاريخ فعّل «بلا تاريخ فعلاً» ولن يُسأل عنها مرة أخرى.</p>${rows}${more > 0 ? `<small>و${more} مواد أخرى.</small>` : ''}</div>`, showDenyButton: true, confirmButtonText: 'حفظ كما هي', denyButtonText: 'رجوع لإكمال التواريخ', allowOutsideClick: false,
+        preConfirm: () => [...document.querySelectorAll('.pu-ne [data-ne]')].filter(x => x.checked).map(x => parseInt(x.dataset.ne)) });
+    if (r.isConfirmed) return r.value || [];
+    return null;
+}
 async function puSave() {
     if (window.__puSaving) return;
     window.__puSaving = true; const sb = $b('puSaveBtn'); if (sb) sb.disabled = true;
@@ -539,6 +550,9 @@ async function puSave0() {
         const r = await Swal.fire({ icon: 'question', title: 'بعض المواد بلا سعر شراء', text: 'لن يُحسب لها ربح ولن يتغير سعر شرائها. متابعة؟', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'متابعة', cancelButtonText: 'رجوع' });
         if (!r.isConfirmed) return;
     }
+    let neFlag = [];
+    { const miss = items.filter(it => puNoExpOf(it, gift));
+      if (miss.length) { const r = await puExpAsk(miss); if (r === null) { miss.forEach(it => { it.open = true; it.expAsk = true; }); try { puRenderItems(); const el = document.getElementById('puItem-' + pu.items.indexOf(miss[0])); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* تجاهل */ } return; } neFlag = r; } }
     if (!puAll.length) await puLoad();   // السجل المحلي كافٍ للفحص؛ لا ننتظر السحابة
     if (!gift && puAll.some(x => x.id !== pu.editId && !x.cancelled && !puIsBonusOnly(x) && puKey(x.supplier) === puKey(supplier) && puKey(x.no) === puKey(no))) {
         const r = await Swal.fire({ icon: 'warning', title: 'رقم الفاتورة مسجّل سابقاً لهذا المذخر', text: 'هل تريد تسجيلها مرة أخرى؟', showCancelButton: true, confirmButtonColor: '#0f1c38', confirmButtonText: 'تسجيل', cancelButtonText: 'رجوع' });
@@ -621,6 +635,10 @@ async function puSave0() {
     const touched = [...snaps.values()].map(s => s.p);
     let ok; window.__fsWait = 200; try { ok = await saveProductsDelta([...snaps.values()].map(s => deltaFromSnap(s.p, s)), { key: 'pu:' + recId + ':' + pu.uid, kind: 'purchase', inv: recId, no }); } finally { window.__fsWait = null; }   // الحفظ محلي فوراً والمزامنة تكمل بالخلفية
     if (!ok) { snaps.forEach(s => { s.p.qty = s.qty; s.p.loose = s.loose; s.p.costPrice = s.costPrice; s.p.expiryDates = s.expiryDates; s.p.expiryDate = s.expiryDate; s.p.lastPurchase = s.lastPurchase; s.p.price = s.price; s.p.pricing = s.pricing; s.p.markupPct = s.markupPct; s.p.subCount = s.subCount; s.p.subType = s.subType; s.p.subPrice = s.subPrice; s.p.subManual = s.subManual; s.p._badd = s.badd; btBack(s.p, s.b); }); renderAll(); return; }
+    try {   // علامة «بلا تاريخ فعلاً»: تُحفظ بالمادة، وتزول تلقائياً عندما يُدخل لها تاريخ نفاذ
+        const chg = []; items.forEach(it => { const p = products.find(x => x.id === it.pid); if (!p) return; if (neFlag.includes(it.pid) && !p.noExp) { p.noExp = true; chg.push(p); } else if (p.noExp && String(it.expiry || '').trim()) { delete p.noExp; chg.push(p); } });
+        if (chg.length) saveProductsPub(chg).catch(() => {});
+    } catch (e) { /* تجاهل */ }
     // تحقق من وصول الكميات للسحابة بالخلفية (لا يوقف العمل)
     setTimeout(async () => {
         try {
