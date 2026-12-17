@@ -19,6 +19,7 @@ import '../print/win_printer.dart';
 import 'pos_state.dart';
 
 int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+num _num(dynamic v) => v is num ? v : num.tryParse('$v') ?? 0;
 String _n(num v) => fmtNum(v, frac: v == v.roundToDouble() ? 0 : 2);
 
 /// شاشة البيع: المواد على اليسار، والفاتورة على اليمين (التصميم المعتمد).
@@ -39,6 +40,9 @@ class _PosPageState extends ConsumerState<PosPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if ((Platform.environment['DIWAN_POSDEMO'] ?? '').isEmpty) {
+        ref.read(posProvider.notifier).restoreDraft();
+      }
       ref.read(posProvider.notifier).refresh();
       if (widget.scan != null) _scan(widget.scan!);
       if ((Platform.environment['DIWAN_POSDEMO'] ?? '').isNotEmpty) _demo();
@@ -369,6 +373,8 @@ class _InvoicePanel extends ConsumerWidget {
     final pct = TextEditingController();
     String billJ() => jsonEncode(ctl.billMap());
     final S = pos.sub.floor();
+    final priceSnap = [for (final it in pos.items) it['price']];
+    var roundIdx = -1;
     await showDialog<void>(
       context: context,
       builder: (ctx) => Directionality(
@@ -383,6 +389,17 @@ class _InvoicePanel extends ConsumerWidget {
             ctl.setDiscount(v > 0 ? '$v' : '');
             if (!fromPct) pct.text = S > 0 && v > 0 ? '${(v / S * 1000).round() / 10}' : '';
             amount.text = v > 0 ? '$v' : '';
+            setS(() {});
+          }
+
+          final elig = eng.m2Eligible(billJ());
+          if (elig.isNotEmpty && !elig.contains(roundIdx)) roundIdx = elig.first;
+          final needRound = elig.isNotEmpty && cur.total.round() % 1000 != 0;
+          void stepPrice(int dv) {
+            final it = ref.read(posProvider).items[roundIdx];
+            final np = (_num(it['price'])) + dv / (_num(it['qty']) == 0 ? 1 : _num(it['qty']));
+            if (np <= 0) return;
+            ctl.setPrice(roundIdx, np);
             setS(() {});
           }
 
@@ -445,12 +462,43 @@ class _InvoicePanel extends ConsumerWidget {
                     Text(over ? (own ? 'خسارة: الخصم أعلى من الحد الآمن' : 'يتجاوز الحد المسموح') : 'خصم آمن', style: TextStyle(color: over ? DiwanColors.danger : DiwanColors.success)),
                   ]),
                 ],
+                if (needRound) ...[
+                  const Divider(height: 22),
+                  Text('تسوية المجموع إلى ألف كاملة', style: TextStyle(fontWeight: FontWeight.w700, color: ctx.cTitle)),
+                  const SizedBox(height: 6),
+                  for (final i in elig)
+                    InkWell(
+                      onTap: () => setS(() => roundIdx = i),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(children: [
+                          Icon(roundIdx == i ? LucideIcons.circleDot : LucideIcons.circle, size: 18, color: roundIdx == i ? DiwanColors.gold : ctx.cTextSub),
+                          const SizedBox(width: 8),
+                          Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Align(alignment: Alignment.centerRight, child: Text('${cur.items[i]['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))))),
+                          Text(_n(_num(cur.items[i]['price'])), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ]),
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    for (final dv in [250, 500, 750]) ...[
+                      Expanded(
+                        child: Column(children: [
+                          OutlinedButton(onPressed: () => stepPrice(dv), child: const Icon(LucideIcons.plus, size: 16)),
+                          Text('$dv', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          OutlinedButton(onPressed: () => stepPrice(-dv), child: const Icon(LucideIcons.minus, size: 16)),
+                        ]),
+                      ),
+                      if (dv != 750) const SizedBox(width: 8),
+                    ],
+                  ]),
+                ],
                 const SizedBox(height: 10),
                 Row(children: [Text('الصافي', style: ruqaa(size: 17, color: ctx.cTitle)), const Spacer(), Text('${_n(cur.total)} د.ع', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))]),
               ]),
             ),
             actions: [
-              TextButton(onPressed: () { ctl.setDiscount(''); Navigator.pop(ctx); }, child: Text('إلغاء الخصم', style: TextStyle(color: ctx.cTextSub))),
+              TextButton(onPressed: () { ctl.setDiscount(''); for (var k = 0; k < priceSnap.length && k < ref.read(posProvider).items.length; k++) { ctl.setPrice(k, _num(priceSnap[k])); } Navigator.pop(ctx); }, child: Text('إلغاء الخصم والتسوية', style: TextStyle(color: ctx.cTextSub))),
               FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(96, 44), backgroundColor: DiwanColors.navy), onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
             ],
           );

@@ -39,8 +39,9 @@ const res = cases.map(c => {
   const iss = vm.runInContext('__m2Issue(__j)', fresh);
   fresh.__k = JSON.stringify(JSON.parse(iss).bill);
   const can = vm.runInContext('__m2Cancel(__k)', fresh);
+  const elig = vm.runInContext('__m2Eligible(__j)', fresh);
   const rc = vm.runInContext('__m2Receipt(__j)', ctx);
-  return { eval: ev, issue: iss, bill: ctx.__j, raws: ctx.__raws, rc, can };
+  return { eval: ev, issue: iss, bill: ctx.__j, raws: ctx.__raws, rc, can, elig };
 });
 fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify(cases));
 fs.writeFileSync(path.join(out, 'golden.json'), JSON.stringify(res));

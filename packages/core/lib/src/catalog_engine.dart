@@ -117,6 +117,9 @@ class CatalogEngine {
   /// يطبّق الخطة على المواد داخل المحرك (كالإصدار في الويب) ويرجع سجل الفاتورة وتغيّرات المخزون. أعد setData بعد المزامنة.
   String m2IssueJson(String billJson) => _e.eval('__m2Issue(${jsonEncode(billJson)})');
 
+  /// فهارس المواد التي يجوز تعديل سعرها لتسوية المجموع إلى ألف كاملة (qiEligible).
+  List<int> m2Eligible(String billJson) => [for (final v in jsonDecode(_e.eval('__m2Eligible(${jsonEncode(billJson)})')) as List) (v as num).toInt()];
+
   /// إلغاء فاتورة صادرة: إرجاع السطور المخصومة للمخزن (مع الدفعات) كما يفعل cancelInvoiceRun. يغيّر المحرك محلياً.
   String m2CancelJson(String billJson) => _e.eval('__m2Cancel(${jsonEncode(billJson)})');
 

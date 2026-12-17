@@ -94,3 +94,17 @@ function __m2Cancel(billJson) {
   });
   return JSON.stringify({ entries: ents });
 }
+/* Same body as qiEligible() in quickinv.js (kept verbatim): items whose price may be adjusted to reach a whole thousand. */
+function __m2Eligible(billJson) {
+  bill = JSON.parse(billJson);
+  var out = [];
+  bill.items.forEach(function (it, i) {
+    var p = it.pid && products.find(function (x) { return x.id === it.pid; });
+    var qty = parseFloat(it.qty) || 0;
+    if (!p || !qty || !['syndicate', 'percent', 'free'].includes(p.pricing)) return;
+    if (p.noRound) return;
+    if (!Number.isInteger(250 / qty)) return;
+    out.push(i);
+  });
+  return JSON.stringify(out);
+}

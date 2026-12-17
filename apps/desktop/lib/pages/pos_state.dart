@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -112,6 +113,35 @@ class PosController extends Notifier<PosState> {
   void _set(PosState n) {
     state = n;
     _recompute();
+    _save();
+  }
+
+  /// المسودة تُحفظ محلياً عند كل تغيير (وتشمل معرّف المحاولة ليبقى إعادة الإصدار بعد انقطاع آمناً).
+  void _save() {
+    final s = state;
+    final db = ref.read(dbProvider);
+    final v = s.items.isEmpty ? '' : jsonEncode({'items': s.items, 'discount': s.discount, 'credit': s.credit, 'paid': s.paid, 'customer': s.customer, 'notes': s.notes, 'pendingId': s.pendingId});
+    unawaited(db.setKv('posDraft', v));
+  }
+
+  /// استرجاع مسودة محفوظة (عند فتح شاشة البيع والفاتورة فارغة).
+  Future<void> restoreDraft() async {
+    if (state.items.isNotEmpty) return;
+    final raw = await ref.read(dbProvider).getKv('posDraft');
+    if (raw == null || raw.isEmpty || state.items.isNotEmpty) return;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      state = state.copyWith(
+        items: [for (final i in m['items'] as List) (i as Map).cast<String, dynamic>()],
+        discount: '${m['discount'] ?? ''}',
+        credit: m['credit'] == true,
+        paid: '${m['paid'] ?? ''}',
+        customer: '${m['customer'] ?? ''}',
+        notes: '${m['notes'] ?? ''}',
+        pendingId: m['pendingId'] as String?,
+      );
+      _recompute();
+    } catch (_) {/* مسودة تالفة: تُهمل */}
   }
 
   void _recompute() {
@@ -204,12 +234,14 @@ class PosController extends Notifier<PosState> {
   void clear({String? lastNo, Map<String, dynamic>? lastBill}) {
     state = PosState(lastNo: lastNo ?? state.lastNo, lastBill: lastBill ?? state.lastBill);
     _recompute();
+    _save();
   }
 
   /// المعرّف الثابت لمحاولات إصدار هذه الفاتورة.
   String ensureId() {
     final id = state.pendingId ?? '${DateTime.now().millisecondsSinceEpoch}${_rand()}';
     state = state.copyWith(pendingId: id);
+    _save();
     return id;
   }
 

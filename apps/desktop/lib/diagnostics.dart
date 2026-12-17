@@ -231,6 +231,7 @@ Future<Map<String, dynamic>> _m2Parity(String m1, String dir) async {
       final e2 = await fresh(owner);
       final ij = e2.m2IssueJson(m['bill'] as String);
       if (ij != m['issue']) bad.add('issue#$n');
+      if (jsonEncode(e2.m2Eligible(m['bill'] as String)) != m['elig']) bad.add('elig#$n');
       if (e2.m2CancelJson(jsonEncode((jsonDecode(ij) as Map)['bill'])) != m['can']) bad.add('cancel#$n');
       n++;
     }
