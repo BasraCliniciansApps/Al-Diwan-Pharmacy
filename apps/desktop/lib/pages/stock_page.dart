@@ -54,7 +54,7 @@ class _StockPageState extends ConsumerState<StockPage> {
       if (mounted) setState(() => _cards = kFixtureDir != null ? Platform.environment['DIWAN_CARDS'] == '1' : (p.getBool('stock.cards') ?? false));
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _search());
-    if (kFixtureDir != null && Platform.environment['DIWAN_DIALOG'] != null) {
+    if (kFixtureDir != null && (Platform.environment['DIWAN_DIALOG'] ?? '').isNotEmpty) {
       // وضع التطوير فقط: فتح النافذة تلقائياً لالتقاط لقطة
       Future.delayed(const Duration(seconds: 2), () {
         final st = ref.read(catalogProvider).value;
@@ -150,6 +150,10 @@ class _StockPageState extends ConsumerState<StockPage> {
                 ),
               ),
               const SizedBox(width: 10),
+              if (_fac != null) ...[
+                DeptDropdown(depts: _fac!.depts, active: _qy.dept, onSelect: (d) { setState(() => _qy = _qy.copyWith(dept: d, cats: {}, depts: {}, brands: {}, forms: {}, inStock: false, noCost: false)); _search(); }),
+                const SizedBox(width: 8),
+              ],
               IconSquare(icon: LucideIcons.arrowUpDown, tip: 'ترتيب المواد', on: _qy.sort.isNotEmpty, accent: true, onTap: () => showSortDialog(context, f: _fac ?? st.engine.facets(const StockQuery()), current: _qy.sort, onPick: _setSort)),
               const SizedBox(width: 8),
               IconSquare(icon: LucideIcons.listFilter, tip: 'تصفية الأصناف', on: _qy.filterCount > 0, badge: _qy.filterCount, onTap: () => showFilterDialog(context, engine: st.engine, initial: _qy.copyWith(q: _q.text, tab: _tab == 1 ? 'out' : 'all'), owner: user?.isOwner ?? false, onChanged: (n) { setState(() => _qy = n); _search(); })),
@@ -157,7 +161,6 @@ class _StockPageState extends ConsumerState<StockPage> {
               ViewToggle(cards: _cards, onChanged: _setCards),
             ]),
           ),
-          if (_fac != null) Padding(padding: const EdgeInsets.only(top: 6, bottom: 6), child: DeptBar(depts: _fac!.depts, active: _qy.dept, onSelect: (d) { setState(() => _qy = _qy.copyWith(dept: d, cats: {}, depts: {}, brands: {}, forms: {}, inStock: false, noCost: false)); _search(); })),
           ActiveFilters(q: _qy, onChanged: (n) { setState(() => _qy = n); _search(); }),
           SizedBox(
             width: 340,

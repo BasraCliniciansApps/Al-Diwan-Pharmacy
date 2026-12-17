@@ -3,37 +3,42 @@ import 'package:diwan_ui/diwan_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// شريط الأقسام (كما في الهاتف): «كل الأقسام» ثم أقسام الصيدلية. القائمة من deptList في الويب.
-class DeptBar extends StatelessWidget {
-  const DeptBar({super.key, required this.depts, required this.active, required this.onSelect});
+/// قائمة منسدلة لاختيار القسم بجانب مربع البحث: «كل الأقسام» ثم أقسام الصيدلية (deptList في الويب).
+class DeptDropdown extends StatelessWidget {
+  const DeptDropdown({super.key, required this.depts, required this.active, required this.onSelect});
   final List<String> depts;
   final String? active; // null = كل الأقسام
   final ValueChanged<String?> onSelect;
   @override
   Widget build(BuildContext context) {
-    Widget chip(String label, bool on, VoidCallback tap) => Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: tap,
-            child: Container(
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: on ? DiwanColors.navy : context.cSurface, borderRadius: BorderRadius.circular(20), border: Border.all(color: on ? DiwanColors.navy : context.cBorder)),
-              child: Text(label, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: on ? DiwanColors.gold : context.cTextSub)),
-            ),
+    final on = active != null;
+    return PopupMenuButton<String>(
+      tooltip: 'اختيار القسم',
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
+      constraints: const BoxConstraints(minWidth: 240, maxWidth: 360),
+      onSelected: (v) => onSelect(v.isEmpty ? null : v),
+      itemBuilder: (_) => [
+        for (final d in ['', ...depts])
+          PopupMenuItem<String>(
+            value: d,
+            child: Row(children: [
+              Expanded(child: Text(d.isEmpty ? 'كل الأقسام' : d, style: TextStyle(fontWeight: (active ?? '') == d ? FontWeight.w800 : FontWeight.w600))),
+              if ((active ?? '') == d) const Icon(LucideIcons.check, size: 16, color: DiwanColors.goldDark),
+            ]),
           ),
-        );
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: [
-          chip('كل الأقسام', active == null, () => onSelect(null)),
-          for (final d in depts) chip(d, active == d, () => onSelect(d)),
-        ],
+      ],
+      child: Container(
+        height: 44,
+        width: 230,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: on ? DiwanColors.navy : context.cSurface, borderRadius: BorderRadius.circular(10), border: Border.all(color: on ? DiwanColors.navy : context.cBorder)),
+        child: Row(children: [
+          Icon(LucideIcons.layers, size: 17, color: on ? DiwanColors.gold : context.cTextSub),
+          const SizedBox(width: 8),
+          Expanded(child: Text(active ?? 'كل الأقسام', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: on ? DiwanColors.gold : context.cTitle))),
+          Icon(LucideIcons.chevronDown, size: 17, color: on ? DiwanColors.gold : context.cTextSub),
+        ]),
       ),
     );
   }
