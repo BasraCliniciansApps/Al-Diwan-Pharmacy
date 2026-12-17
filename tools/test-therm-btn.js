@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
     // الزر ينقل لتبويب «معاينة الفاتورة» بالوضع الحراري (التفاصيل في test-bill-prev.js)
     bill = { no: 'T1', items: [{ pid: 1, name: 'x', qty: 1, price: 1000 }] }; readInvoiceFields = () => {};
     pvCaptureBill = async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 900; const x = c.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0, 0, 600, 900); return c.toDataURL('image/png'); };
-    pvThermalOpen(); await new Promise(r => setTimeout(r, 1500)); o.goes = currentBillTab === 'prev' && PREV.mode === 'th';
+    pvThermalOpen(); await new Promise(r => setTimeout(r, 1500)); o.goes = currentBillTab === 'prev' && prevMode() === 'th';
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('button exists with icon, calls pvThermalOpen', r.exists && r.hasIcon && r.onclick === 'pvThermalOpen()');

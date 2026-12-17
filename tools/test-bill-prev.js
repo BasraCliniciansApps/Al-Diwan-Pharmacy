@@ -17,17 +17,17 @@ const { chromium } = require('playwright');
     // فتح من الصادرة ← تبويب المعاينة
     billOpenSaved('T-1'); await wait(1500);
     o.active = currentBillTab; o.paneOn = document.getElementById('billPane-prev').classList.contains('active');
-    o.defTh = PREV.mode === 'th' && !!document.querySelector('#billPrevBody .pv-pg.fix img') && document.querySelector('#billPrevBody [data-m="th"]').classList.contains('on');
-    document.querySelector('#billPrevBody [data-m="a4"]').click(); await wait(1500);
+    o.defTh = prevMode() === 'th' && !!document.querySelector('#billPrevBody .pv-pg.fix img'); o.noSwitches = !document.querySelector('#billPrevBody [data-m], #billPrevBody [data-w], #billPrevBody .pv-seg');
+    pvModeSet('a4'); await prevRender(); await wait(1500);
     o.a4img = !!document.querySelector('#billPrevBody .pv-pg.flow img'); o.a4btns = [...document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')].map(x => x.textContent.trim()); o.noWidthSeg = !document.querySelector('#billPrevBody [data-w]'); o.noScanInTab = !document.querySelector('#billPrevBody .pvt-scan'); o.modeLbls = [...document.querySelectorAll('#billPrevBody [data-m]')].map(x => x.textContent.trim());
     o.noEditFields = !document.querySelector('#billPrevBody input, #billPrevBody textarea');
     let printed = 0, via = ''; const rp = window.p2PrintBy; p2PrintBy = m => { printed++; via = m; };
     document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')[0].click(); await wait(500); o.a4Opts = [...document.querySelectorAll('.swal2-popup .p2-pm b')].map(x => x.textContent.trim()); document.querySelector('.swal2-popup .p2-pm').click(); await wait(500); o.a4Print = printed === 1 && via === 'normal';
     // الحراري
-    document.querySelector('#billPrevBody [data-m="th"]').click(); await wait(1500);
-    o.thBtns = [...document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')].map(x => x.textContent.trim()); o.th80First = document.querySelector('#billPrevBody [data-w].on').dataset.w === '576' && !document.querySelector('#billPrevBody [data-s]');
+    pvModeSet('th'); await prevRender(); await wait(1500);
+    o.thBtns = [...document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')].map(x => x.textContent.trim()); o.th80First = pvWidthGet() === 576 && !document.querySelector('#billPrevBody [data-s]');
     o.th80 = document.querySelector('#billPrevBody .pv-pg.fix img') ? document.querySelector('#billPrevBody .pv-pg.fix img').naturalWidth : 0;
-    document.querySelector('#billPrevBody [data-w="384"]').click(); await wait(1500); o.thImg = document.querySelector('#billPrevBody .pv-pg img').naturalWidth;
+    pvWidthSet(384); o.natPaper = (window.NAT && NAT.cfg) ? NAT.cfg().paper : 'na'; await prevRender(); await wait(1500); o.thImg = document.querySelector('#billPrevBody .pv-pg img').naturalWidth;
     document.querySelectorAll('#billPrevBody .pvt-acts .pv-b')[0].click(); await wait(500); o.thOpts = [...document.querySelectorAll('.swal2-popup .p2-pm b')].map(x => x.textContent.trim()); document.querySelector('.swal2-popup .p2-pm').click(); await wait(500); o.thPrint = printed === 2 && via === 'thermal';
     o.hasPdf = o.thOpts.some(x => /PDF/.test(x)); o.intl = rcStyle() === 'intl';
     // مسح الباركود
@@ -36,9 +36,14 @@ const { chromium } = require('playwright');
     billTab('issued'); await wait(200); let cb; window.openBarcodeScanner = c => { cb = c; }; billScanInvoice(); cb && cb('INV-T-0001'); await wait(1200); o.scanOpens = currentBillTab === 'prev';
     o.scanBtn = !!document.querySelector('#billListScanBtn svg');
     billTab('issued'); await wait(300); const eye = document.querySelector('#billList [data-bid="T-1"] .bc-b'); o.eye = !!eye && !!eye.querySelector('svg') && !eye.textContent.trim();
-    PREV.mode = 'a4'; eye && eye.click(); await wait(1500); o.eyeGo = currentBillTab === 'prev' && PREV.mode === 'th' && !!document.querySelector('#billPrevBody .pv-pg.fix img');
+    pvModeSet('th'); pvWidthSet(576); eye && eye.click(); await wait(1500); o.eyeGo = currentBillTab === 'prev' && !!document.querySelector('#billPrevBody .pv-pg.fix img');
+    // الإعدادات: نوع الطباعة وعرض الورق
+    pvRenderSetting(); const sm = document.getElementById('pvModeSel'), sx = document.getElementById('pvWidthSel'); o.setRows = !!sm && !!sx && sm.value === 'th' && sx.value === '576';
+    sm.value = 'a4'; sm.dispatchEvent(new Event('change')); sx.value = '384'; sx.dispatchEvent(new Event('change')); o.setSaved = pvModeGet() === 'a4' && pvWidthGet() === 384;
+    billOpenSaved('T-1'); await wait(1500); o.followsA4 = !!document.querySelector('#billPrevBody .pv-pg.flow img');
+    sm.value = 'th'; sm.dispatchEvent(new Event('change')); sx.value = '576'; sx.dispatchEvent(new Event('change')); billTab('issued'); await wait(200); billOpenSaved('T-1'); await wait(1500); o.followsTh = !!document.querySelector('#billPrevBody .pv-pg.fix img') && document.querySelector('#billPrevBody .pv-pg img').naturalWidth === 636;
     // زر المعاينة الحرارية بشريط الفاتورة ينقل للتبويب
-    billTab('new'); await wait(200); pvThermalOpen(); await wait(1500); o.toolbarGo = currentBillTab === 'prev' && PREV.mode === 'th';
+    billTab('new'); await wait(200); pvThermalOpen(); await wait(1500); o.toolbarGo = currentBillTab === 'prev' && prevMode() === 'th';
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('tab «معاينة الفاتورة» is second, after new invoice', /معاينة الفاتورة/.test(r.tab) && r.order === 'new,prev,issued');
@@ -49,7 +54,9 @@ const { chromium } = require('playwright');
   ok('receipt prints «إلى شركة» before the customer', r.toBeforeCust);
   ok('opening an issued invoice lands on the preview tab', r.active === 'prev' && r.paneOn);
   ok('opening from issued defaults to the thermal receipt', r.defTh);
-  ok('A4 mode: image, view-only, print + WhatsApp share, no width switch, no scan in tab', r.a4img && r.noEditFields && r.a4btns.length === 2 && /طباعة/.test(r.a4btns[0]) && /واتساب/.test(r.a4btns[1]) && r.noWidthSeg && r.noScanInTab && r.modeLbls[0] === 'طابعة حرارية');
+  ok('preview has no printer-type or paper-width switches', r.noSwitches);
+  ok('settings: print type + paper width rows, saved, and the preview follows them', r.setRows && r.setSaved && r.followsA4 && r.followsTh);
+  ok('A4 mode: image, view-only, print + WhatsApp share, no width switch, no scan in tab', r.a4img && r.noEditFields && r.a4btns.length === 2 && /طباعة/.test(r.a4btns[0]) && /واتساب/.test(r.a4btns[1]) && r.noWidthSeg && r.noScanInTab);
   ok('A4 print dialog: normal printer + PDF', r.a4Opts.length === 2 && /عادية/.test(r.a4Opts[0]) && /PDF/.test(r.a4Opts[1]));
   ok('A4 print goes to the normal printer', r.a4Print);
   ok('thermal mode: 80 mm first/default, no design switch, 58→460, 80→636', r.th80First && r.thImg === 460 && r.th80 === 636 && r.intl);

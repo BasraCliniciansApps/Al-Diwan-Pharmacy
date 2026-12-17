@@ -7,6 +7,11 @@ const PV_LS = 'diwanPreview';
 const pvGet = () => { try { return JSON.parse(localStorage.getItem(PV_LS)) || {}; } catch (e) { return {}; } };
 const pvPut = o => { try { localStorage.setItem(PV_LS, JSON.stringify(Object.assign(pvGet(), o))); } catch (e) { /* تجاهل */ } };
 function pvOn() { return !!pvGet().on; }
+// نوع الطباعة الافتراضي (حرارية | عادية A4) وعرض الورق الحراري (576 = 80 ملم | 384 = 58 ملم): من الإعدادات، وعليهما تعتمد معاينة الفاتورة
+function pvModeGet() { return pvGet().pm === 'a4' ? 'a4' : 'th'; }
+function pvModeSet(m) { pvPut({ pm: m === 'a4' ? 'a4' : 'th' }); }
+function pvWidthGet() { return pvGet().pw === 384 ? 384 : 576; }
+function pvWidthSet(w) { w = +w === 384 ? 384 : 576; pvPut({ pw: w }); try { if (window.NAT && NAT.setCfg) NAT.setCfg({ paper: w === 576 ? 80 : 58 }); } catch (e) { /* تجاهل */ } }
 // وضوح الإيصال الحراري (اختياري، متوقف افتراضياً فيبقى التصميم الحالي كما هو): خط أسمك وأكبر للنصوص الصغيرة وشعار بخط أسود
 function pvClearOn() { return !!pvGet().clear; }
 function pvClearSet(on) { pvPut({ clear: !!on }); }
@@ -16,7 +21,7 @@ function pvBtnOn() { return pvGet().btn !== false; }
 function pvBtnSet(on) { pvPut({ btn: !!on }); pvBtnSync(); }
 function pvBtnSync() {
     const b = document.getElementById('billThermPvBtn'); if (!b) return;
-    if (!b.dataset.ic) { b.innerHTML = (window.AppIcons ? AppIcons.svg('eye') : '') + '<span>معاينة حرارية</span>'; b.dataset.ic = '1'; }
+    if (!b.dataset.ic) { b.innerHTML = (window.AppIcons ? AppIcons.svg('eye') : '') + '<span>معاينة</span>'; b.dataset.ic = '1'; }
     b.classList.toggle('pv-off', !pvBtnOn());
 }
 function pvLoad(src) {
@@ -28,9 +33,12 @@ function pvLoad(src) {
 // صف الإعداد في صفحة الإعدادات (صندوق «بيانات الفاتورة»)
 function pvRenderSetting() {
     const host = document.getElementById('pvSetRows'); if (!host) return;
-    host.innerHTML = bsSecHtml('المعاينة', 'dev', 'prev', `<div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div><div class="qk-row"><div><b>زر المعاينة الحرارية في الفاتورة</b><small>زر لعرض شكل الإيصال بعرض 58 و80 ملم دون طباعة، مع إمكانية حفظه كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`) + bsSecHtml('وضوح الإيصال الحراري', 'dev', 'rcl', `<div class="qk-row"><div><b>تحسين وضوح الإيصال</b><small>يكبّر النصوص الصغيرة ويسمّكها (العنوان والهاتف وتاريخ الصلاحية ومبلغ الحروف وسياسة الإرجاع) ويطبع الشعار بخط أسود. عند الإيقاف يبقى الإيصال بتصميمه الحالي.</small></div><label class="setup-sw"><input type="checkbox" id="pvClSw" ${pvClearOn() ? 'checked' : ''}><i></i></label></div>`);
+    const sel = (id, t, d, opts, cur) => `<div class="qk-row"><div><b>${t}</b><small>${d}</small></div><select id="${id}" class="dev-sel">${opts.map(o => `<option value="${o[0]}" ${String(cur) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+    host.innerHTML = bsSecHtml('نوع الطباعة وعرض الورق', 'dev', 'ptype', sel('pvModeSel', 'نوع الطباعة', 'تعتمد عليه معاينة الفاتورة وخيارات الطباعة.', [['th', 'طابعة حرارية'], ['a4', 'طابعة عادية A4']], pvModeGet()) + sel('pvWidthSel', 'عرض الورق الحراري', 'يُطبَّق على المعاينة وعلى الطباعة الحرارية.', [['576', 'ورق 80 ملم'], ['384', 'ورق 58 ملم']], pvWidthGet())) + bsSecHtml('المعاينة', 'dev', 'prev', `<div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div><div class="qk-row"><div><b>زر معاينة الفاتورة</b><small>زر لعرض شكل الفاتورة دون طباعة حسب نوع الطباعة وعرض الورق المحددين أعلاه، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`) + bsSecHtml('وضوح الإيصال الحراري', 'dev', 'rcl', `<div class="qk-row"><div><b>تحسين وضوح الإيصال</b><small>يكبّر النصوص الصغيرة ويسمّكها (العنوان والهاتف وتاريخ الصلاحية ومبلغ الحروف وسياسة الإرجاع) ويطبع الشعار بخط أسود. عند الإيقاف يبقى الإيصال بتصميمه الحالي.</small></div><label class="setup-sw"><input type="checkbox" id="pvClSw" ${pvClearOn() ? 'checked' : ''}><i></i></label></div>`);
     try { if (typeof bsRefresh === 'function') bsRefresh(); } catch (e) { /* تجاهل */ }
     const ok = () => { try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
+    const sm = document.getElementById('pvModeSel'); if (sm) sm.onchange = e => { pvModeSet(e.target.value); ok(); };
+    const sx = document.getElementById('pvWidthSel'); if (sx) sx.onchange = e => { pvWidthSet(e.target.value); ok(); };
     const sw = document.getElementById('pvOnSw'); if (sw) sw.onchange = e => { pvSet(e.target.checked); ok(); };
     const sc = document.getElementById('pvClSw'); if (sc) sc.onchange = e => { pvClearSet(e.target.checked); ok(); };
     const sb = document.getElementById('pvBtnSw'); if (sb) sb.onchange = e => { pvBtnSet(e.target.checked); ok(); };
@@ -157,7 +165,7 @@ async function pvThermalReceipt(png, width, name, noPrint) {
     return pvShow({ title: 'معاينة الإيصال', images: await render(width), pdfName: name || 'receipt', width, widths: [{ k: 384, t: 'ورق 58 ملم' }, { k: 576, t: 'ورق 80 ملم' }], render, noPrint: !!noPrint });
 }
 // زر «معاينة حرارية» في شريط الفاتورة: يفتح تبويب «معاينة الفاتورة» على الوضع الحراري
-function pvThermalOpen() { try { readInvoiceFields(); } catch (e) { /* تجاهل */ } prevOpenMode('th'); }
+function pvThermalOpen() { try { readInvoiceFields(); } catch (e) { /* تجاهل */ } prevOpenMode(); }
 // معاينة قياسات مختلفة جنباً إلى جنب (بلا زر طباعة): images بتعليق لكل قياس
 function pvSizes(images, title) { return pvShow({ title: title || 'معاينة القياسات', images, noPrint: true, pdfName: 'sizes' }); }
 function pvThermalCanvases(cvs, name) { return pvShow({ title: 'معاينة الملصقات', images: cvs.map(c => ({ src: c.toDataURL('image/png'), wmm: c.width / 8, hmm: c.height / 8 })), pdfName: name || 'labels' }); }
