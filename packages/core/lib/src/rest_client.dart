@@ -188,6 +188,29 @@ class FirebaseRest {
     }
   }
 
+  /// استعلام عام: [where] (حقل == قيمة نصية) و[orderBy] تنازلي اختياري و[limit]. كل وثيقة مُرجَعة = قراءة.
+  Future<List<Map<String, dynamic>>> queryDocs(String collection, {String? whereField, String? whereEq, String? orderByDesc, int limit = 300}) async {
+    requests++;
+    final q = <String, dynamic>{
+      'from': [{'collectionId': collection}],
+      if (whereField != null) 'where': {'fieldFilter': {'field': {'fieldPath': whereField}, 'op': 'EQUAL', 'value': {'stringValue': whereEq}}},
+      if (orderByDesc != null) 'orderBy': [{'field': {'fieldPath': orderByDesc}, 'direction': 'DESCENDING'}],
+      'limit': limit,
+    };
+    final r = await _http.post(Uri.parse('$_docs:runQuery'), headers: await _headers(), body: jsonEncode({'structuredQuery': q}));
+    if (r.statusCode != 200) throw StateError('Firestore ${r.statusCode}: ${_msg(r.body)}');
+    final out = <Map<String, dynamic>>[];
+    for (final e in jsonDecode(r.body) as List) {
+      final d = e['document'];
+      if (d == null) continue;
+      reads++;
+      final m = decodeFields(d['fields'] as Map<String, dynamic>? ?? {});
+      m['_id'] = (d['name'] as String).split('/').last;
+      out.add(m);
+    }
+    return out;
+  }
+
   static String _msg(String body) {
     try {
       return (jsonDecode(body)['error']['message'] ?? body).toString();

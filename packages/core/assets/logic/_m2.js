@@ -72,3 +72,25 @@ function __m2Receipt(billJson, metaJson) {
     meta: { addr: m.addr || '', phone: m.phone || '', lic: m.lic || '', exp: m.exp, ret: m.ret || '', foot: m.foot || '' }
   });
 }
+/* Cancel: returns the deducted lines to stock exactly as cancelInvoiceRun does (same batch hints), then btPrepare for the batch map. */
+function __m2Cancel(billJson) {
+  bill = JSON.parse(billJson);
+  var touched = new Map();
+  (bill.deductedLines || []).forEach(function (l) {
+    var p = products.find(function (x) { return x.id === l.pid; }); if (!p) return;
+    if (!touched.has(p.id)) touched.set(p.id, { p: p, qty: parseInt(p.qty) || 0, loose: parseInt(p.loose) || 0 });
+    if (l.unit === 'part' && hasRetail(p)) { var tot = totalParts(p) + l.n, sc = subCountOf(p); p.qty = Math.floor(tot / sc); p.loose = tot % sc; }
+    else p.qty = (parseInt(p.qty) || 0) + l.n;
+    if (l.exp !== undefined && !l.over && (p.bt || !getBatches(p).some(function (x) { return x.legacy; }))) p._badd = (p._badd || []).concat([{ e: l.exp, pr: l.pr, q: l.unit === 'part' ? 0 : l.n, l: l.unit === 'part' ? l.n : 0 }]);
+  });
+  var ents = [];
+  touched.forEach(function (t) {
+    var ent = { p: t.p, dq: (parseInt(t.p.qty) || 0) - t.qty, dl: (parseInt(t.p.loose) || 0) - t.loose };
+    btPrepare(ent);
+    var bt = null;
+    if (ent.btOut) { bt = {}; Object.keys(t.p.bt || {}).forEach(function (k) { var x = t.p.bt[k]; bt[k] = { q: x.q, l: x.l, d: x.d ? 1 : 0, pr: x.pr > 0 ? x.pr : 0 }; }); }
+    var dts = ent.btOut ? getProductExpiryDates(t.p) : null;
+    ents.push({ pid: t.p.id, dq: ent.dq, dl: ent.dl, tq: t.p.qty, tl: t.p.loose, bt: bt, expiryDates: dts, expiryDate: dts ? (dts[0] || '') : null });
+  });
+  return JSON.stringify({ entries: ents });
+}

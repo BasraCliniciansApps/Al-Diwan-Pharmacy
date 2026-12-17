@@ -229,7 +229,9 @@ Future<Map<String, dynamic>> _m2Parity(String m1, String dir) async {
       if (ev != m['eval']) bad.add('eval#$n');
       if (e.m2ReceiptJson(m['bill'] as String) != m['rc']) bad.add('receipt#$n');
       final e2 = await fresh(owner);
-      if (e2.m2IssueJson(m['bill'] as String) != m['issue']) bad.add('issue#$n');
+      final ij = e2.m2IssueJson(m['bill'] as String);
+      if (ij != m['issue']) bad.add('issue#$n');
+      if (e2.m2CancelJson(jsonEncode((jsonDecode(ij) as Map)['bill'])) != m['can']) bad.add('cancel#$n');
       n++;
     }
     r['cases'] = n;
@@ -287,6 +289,24 @@ Future<Map<String, dynamic>> _m2E2E(String m1) async {
       final after = (await rest.getDoc('pharmacy_stock/${e['pid']}'))!;
       if (after['qty'] != e['tq']) problems.add('double-deduct ${e['pid']}');
     }
+    // إلغاء الفاتورة: يرجع المخزون لما كان عليه، والتكرار لا يرجّع مرتين
+    final issuedBill = Map<String, dynamic>.from(issue['bill'] as Map);
+    final cj = jsonDecode(eng.m2CancelJson(jsonEncode(issuedBill))) as Map<String, dynamic>;
+    final c1 = await svc.cancel(issuedBill, cj);
+    for (final p in prods) {
+      final id = '${p['id']}';
+      final after = (await rest.getDoc('pharmacy_stock/$id'))!;
+      if (after['qty'] != before[id]!['qty']) problems.add('cancel qty $id cloud=${after['qty']} was=${before[id]!['qty']}');
+    }
+    final invDoc = await rest.getDoc('pharmacy_invoices/$billId');
+    if (invDoc?['cancelled'] != true) problems.add('invoice not cancelled');
+    final c2 = await svc.cancel(issuedBill, cj);
+    for (final p in prods) {
+      final after = (await rest.getDoc('pharmacy_stock/${p['id']}'))!;
+      if (after['qty'] != before['${p['id']}']!['qty']) problems.add('cancel double ${p['id']}');
+    }
+    r['cancel'] = '$c1/$c2';
+    if (c1 != SaleOutcome.committed || c2 != SaleOutcome.alreadyDone) problems.add('cancel outcomes');
     r['outcome_first'] = '$o1';
     r['outcome_replay'] = '$o2';
     r['lines'] = items.length;

@@ -117,6 +117,9 @@ class CatalogEngine {
   /// يطبّق الخطة على المواد داخل المحرك (كالإصدار في الويب) ويرجع سجل الفاتورة وتغيّرات المخزون. أعد setData بعد المزامنة.
   String m2IssueJson(String billJson) => _e.eval('__m2Issue(${jsonEncode(billJson)})');
 
+  /// إلغاء فاتورة صادرة: إرجاع السطور المخصومة للمخزن (مع الدفعات) كما يفعل cancelInvoiceRun. يغيّر المحرك محلياً.
+  String m2CancelJson(String billJson) => _e.eval('__m2Cancel(${jsonEncode(billJson)})');
+
   /// نصوص الإيصال الجاهزة (أرقام بفواصل، تفقيط، بيانات الصيدلية) كما يبنيها rcHtml في الويب. [metaJson]: invMeta من السحابة إن وُجد.
   String m2ReceiptJson(String billJson, [String? metaJson]) => _e.eval('__m2Receipt(${jsonEncode(billJson)},${metaJson == null ? 'null' : jsonEncode(metaJson)})');
 
