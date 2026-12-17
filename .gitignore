@@ -8,3 +8,6 @@ packages/*/.dart_tool/
 packages/*/pubspec.lock
 .flutter-plugins-dependencies
 /build/
+tools/desktop/emulator/firestore.rules
+tools/desktop/emulator/*.log
+tools/desktop/emulator/firebase-debug.log

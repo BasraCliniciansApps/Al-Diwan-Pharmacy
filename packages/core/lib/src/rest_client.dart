@@ -23,8 +23,11 @@ class RestSession {
 }
 
 class FirebaseRest {
-  FirebaseRest({http.Client? client, this.apiKey = diwanApiKey, this.projectId = diwanProjectId})
+  FirebaseRest({http.Client? client, this.apiKey = diwanApiKey, this.projectId = diwanProjectId, this.docsBase})
       : _http = client ?? http.Client();
+
+  /// للاختبار على محاكي Firestore فقط (مثل http://127.0.0.1:8085/v1/projects/demo-x/databases/(default)/documents).
+  final String? docsBase;
 
   final http.Client _http;
   final String apiKey;
@@ -37,8 +40,7 @@ class FirebaseRest {
 
   Uri _auth(String path) =>
       Uri.parse('https://identitytoolkit.googleapis.com/v1/$path?key=$apiKey');
-  String get _docs =>
-      'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
+  String get _docs => docsBase ?? 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
 
   Future<RestSession> signIn(String email, String password) async {
     final r = await _http.post(_auth('accounts:signInWithPassword'),
@@ -170,6 +172,22 @@ class FirebaseRest {
     return out;
   }
 
+  /// كتابة ذرّية (commit) على Firestore: كل العمليات تنجح معاً أو تفشل معاً. تُرمى [FirestoreWriteError] برمز الخطأ.
+  Future<void> commit(List<FsWrite> writes) async {
+    if (writes.isEmpty) return;
+    requests++;
+    final root = _docs;
+    final r = await _http.post(Uri.parse('$root:commit'),
+        headers: await _headers(), body: jsonEncode({'writes': [for (final w in writes) w.toJson(root.replaceFirst(RegExp(r'^https?://[^/]+/v1/'), ''))]}));
+    if (r.statusCode != 200) {
+      String status = '';
+      try {
+        status = (jsonDecode(r.body)['error']['status'] ?? '').toString();
+      } catch (_) {}
+      throw FirestoreWriteError(r.statusCode, status, _msg(r.body));
+    }
+  }
+
   static String _msg(String body) {
     try {
       return (jsonDecode(body)['error']['message'] ?? body).toString();
@@ -179,6 +197,79 @@ class FirebaseRest {
   }
 
   void close() => _http.close();
+}
+
+class FirestoreWriteError implements Exception {
+  FirestoreWriteError(this.http, this.status, this.message);
+  final int http;
+  /// مثل PERMISSION_DENIED أو ALREADY_EXISTS أو NOT_FOUND أو FAILED_PRECONDITION.
+  final String status;
+  final String message;
+  bool get alreadyExists => status == 'ALREADY_EXISTS';
+  bool get permissionDenied => status == 'PERMISSION_DENIED';
+  bool get notFound => status == 'NOT_FOUND';
+  @override
+  String toString() => 'Firestore write $http $status: $message';
+}
+
+/// عملية كتابة واحدة ضمن commit. القيم تُمرَّر كقيم Dart عادية وتُنمَّط هنا.
+class FsWrite {
+  /// إنشاء مستند جديد فقط (يفشل بـ ALREADY_EXISTS إن وُجد): يستعمله سجل الحركات لضمان عدم التكرار.
+  FsWrite.create(this.path, this.fields)
+      : mask = null,
+        increments = const {},
+        serverTime = const [],
+        precondition = _Pre.notExists,
+        delete = false;
+
+  /// تعديل حقول مختارة فقط (updateMask) مع زيادات نسبية وختم زمن الخادم؛ [mustExist] يمنع إنشاء مستند ناقص.
+  FsWrite.merge(this.path, {Map<String, dynamic> set = const {}, this.increments = const {}, this.serverTime = const [], bool mustExist = true})
+      : fields = set,
+        mask = set.keys.toList(),
+        precondition = mustExist ? _Pre.exists : _Pre.none,
+        delete = false;
+
+  final String path;
+  final Map<String, dynamic> fields;
+  final List<String>? mask;
+  /// زيادة نسبية ذرّية (FieldValue.increment في الويب): لا تُكتب كمية مطلقة أبداً.
+  final Map<String, int> increments;
+  /// حقول تُختم بزمن الخادم (مثل _su).
+  final List<String> serverTime;
+  final _Pre precondition;
+  final bool delete;
+
+  Map<String, dynamic> toJson(String root) {
+    final name = '$root/$path';
+    final pre = switch (precondition) { _Pre.exists => {'exists': true}, _Pre.notExists => {'exists': false}, _Pre.none => null };
+    if (delete) return {'delete': name, if (pre != null) 'currentDocument': pre};
+    final transforms = [
+      for (final e in increments.entries) {'fieldPath': e.key, 'increment': {'integerValue': '${e.value}'}},
+      for (final f in serverTime) {'fieldPath': f, 'setToServerValue': 'REQUEST_TIME'},
+    ];
+    return {
+      'update': {'name': name, 'fields': {for (final e in fields.entries) e.key: encodeValue(e.value)}},
+      if (mask != null) 'updateMask': {'fieldPaths': mask},
+      if (transforms.isNotEmpty) 'updateTransforms': transforms,
+      if (pre != null) 'currentDocument': pre,
+    };
+  }
+}
+
+enum _Pre { none, exists, notExists }
+
+/// تنميط قيمة Dart إلى صيغة Firestore REST (عكس decodeValue).
+Map<String, dynamic> encodeValue(dynamic v) {
+  if (v == null) return {'nullValue': null};
+  if (v is bool) return {'booleanValue': v};
+  if (v is int) return {'integerValue': '$v'};
+  if (v is double) return v == v.truncateToDouble() && v.abs() < 9e15 ? {'integerValue': '${v.toInt()}'} : {'doubleValue': v};
+  if (v is num) return {'doubleValue': v.toDouble()};
+  if (v is String) return {'stringValue': v};
+  if (v is DateTime) return {'timestampValue': v.toUtc().toIso8601String()};
+  if (v is List) return {'arrayValue': {'values': [for (final e in v) encodeValue(e)]}};
+  if (v is Map) return {'mapValue': {'fields': {for (final e in v.entries) '${e.key}': encodeValue(e.value)}}};
+  throw ArgumentError('unsupported Firestore value: ${v.runtimeType}');
 }
 
 /// تحويل قيم Firestore المُنمّطة إلى قيم Dart عادية.
