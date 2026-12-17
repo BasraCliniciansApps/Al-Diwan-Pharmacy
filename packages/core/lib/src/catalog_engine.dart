@@ -109,6 +109,14 @@ class CatalogEngine {
     _e.eval('__m1Set(${jsonEncode(pubArr)},${jsonEncode(mapOf(stock))},${jsonEncode(mapOf(cost))},$owner)');
   }
 
+  // ---- M2: البيع (جسر _m2.js فوق دوال الويب) ----
+  String m2ItemJson(int pid, String unit) => _e.eval('__m2Item($pid,${jsonEncode(unit)})');
+  String m2DefUnit(int pid) => _e.eval('__m2DefUnit($pid)');
+  /// مجاميع الفاتورة وحدود الخصم الآمن وخطة الدفعات كما تحسبها الويب (لا تغيّر المخزون).
+  String m2EvalJson(String billJson) => _e.eval('__m2Eval(${jsonEncode(billJson)})');
+  /// يطبّق الخطة على المواد داخل المحرك (كالإصدار في الويب) ويرجع سجل الفاتورة وتغيّرات المخزون. أعد setData بعد المزامنة.
+  String m2IssueJson(String billJson) => _e.eval('__m2Issue(${jsonEncode(billJson)})');
+
   /// حقول pharmacy/metadata (الأقسام والتصنيفات وحدود التنبيه) كما يطبّقها الويب.
   void setMeta(String json) => _e.eval('__m1Meta(${jsonEncode(json)})');
   String queryJson(StockQuery q) => _e.eval('__m1Query(${jsonEncode(q.toJson())})');

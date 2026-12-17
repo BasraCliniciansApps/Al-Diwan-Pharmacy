@@ -20,7 +20,7 @@ for (let i = 1; i <= 1500; i++) {
   cost[id] = { id, costPrice: Math.round(price * (0.6 + rnd() * 0.3) / 250) * 250, lastPurchase: 0, markupPct: 0, _su: '2026-12-10T10:00:00.000Z' };
 }
 const ctx = { console, Promise, JSON, Math, Date }; vm.createContext(ctx);
-for (const f of ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', '_m1.js']) vm.runInContext(fs.readFileSync(L + f, 'utf8'), ctx, { filename: f });
+for (const f of ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', '_m1.js', '_m2.js']) vm.runInContext(fs.readFileSync(L + f, 'utf8'), ctx, { filename: f });
 vm.runInContext(`__m1FixDate(${FIX_MS})`, ctx);
 ctx.__a = JSON.stringify(pub); ctx.__b = JSON.stringify(stock); ctx.__c = JSON.stringify(cost);
 const meta = { departments: ['الجلدية', 'الباطنية'], subCategories: ['مسكنات', 'مضادات حيوية', 'فيتامينات'], deptSubs: { 'الجلدية': ['مسكنات'], 'الباطنية': ['مضادات حيوية', 'فيتامينات'] }, taxLegacy: { d: [], c: [] }, lowStockThreshold: 3 };
