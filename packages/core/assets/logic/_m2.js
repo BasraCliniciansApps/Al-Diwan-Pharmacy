@@ -55,3 +55,20 @@ function __m2Disc(billJson, kind, v) {
   if (kind === 'cost') return String(posDiscForCost(S));
   return '0';
 }
+/* receipt text exactly as rcHtml builds it (numbers, part labels, totals, amount in words). Layout/drawing is Dart. */
+function __m2Receipt(billJson, metaJson) {
+  bill = JSON.parse(billJson);
+  var t = billTotals(), m = getInvMeta();
+  if (metaJson) { try { var o = JSON.parse(metaJson); m = Object.assign({}, defaultInvMeta(), o); delete m.reg; } catch (e) { /* keep defaults */ } }
+  var items = bill.items.map(function (it) {
+    var q = parseFloat(it.qty) || 0, p = parseFloat(it.price) || 0, pl = billPartLbl(it);
+    return { name: it.name || '', exp: it.exp || '', ql: fmtNum(q) + (it.unit === 'part' && pl ? ' ' + pl : ''), p: fmtNum(p), sum: fmtNum(q * p) };
+  });
+  var nItems = bill.items.reduce(function (s, it) { return s + (parseFloat(it.qty) || 0); }, 0);
+  return JSON.stringify({
+    no: bill.no || '', date: fmtDateDMY(bill.date), to: bill.to || '', customer: bill.customer || '', doctor: bill.doctor || '', notes: bill.notes || '', cancelled: !!bill.cancelled,
+    items: items, count: fmtNum(bill.items.length) + ' (' + fmtNum(nItems) + ' قطعة)', sub: fmtNum(t.sub), disc: t.disc ? fmtNum(t.disc) : '', total: fmtNum(t.total),
+    paid: t.paid === null ? '' : fmtNum(t.paid), rem: t.paid === null ? '' : fmtNum(t.rem || 0), words: (t.total > 0 && numberToArabicWords(t.total)) ? numberToArabicWords(t.total) : '',
+    meta: { addr: m.addr || '', phone: m.phone || '', lic: m.lic || '', exp: m.exp, ret: m.ret || '', foot: m.foot || '' }
+  });
+}

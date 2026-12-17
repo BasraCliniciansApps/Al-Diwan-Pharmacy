@@ -47,7 +47,7 @@ class SyncService {
       // pharmacy/metadata: الأقسام والتصنيفات وحدود التنبيه (وثيقة واحدة، قراءة واحدة)
       final md = await rest.getDoc('pharmacy/metadata');
       if (md != null) {
-        const keys = ['departments', 'subCategories', 'deptSubs', 'taxLegacy', 'lowStockThreshold', 'alertMonths'];
+        const keys = ['departments', 'subCategories', 'deptSubs', 'taxLegacy', 'lowStockThreshold', 'alertMonths', 'invMeta'];
         await db.setKv('meta', encodeDoc({for (final k in keys) if (md[k] != null) k: md[k]}));
       }
     } on StateError catch (e) {

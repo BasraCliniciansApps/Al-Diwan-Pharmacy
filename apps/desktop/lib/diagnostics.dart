@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:diwan_core/diwan_core.dart';
 import 'package:drift/native.dart';
@@ -7,11 +8,16 @@ import 'package:diwan_ui/diwan_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'print/bitmap.dart';
+import 'print/code128.dart';
+import 'print/escpos.dart';
+import 'print/win_printer.dart';
 import 'providers.dart';
 
 /// فحوص م0: QuickJS على ويندوز (تكافؤ مع V8) + قراءة REST محسوبة.
 Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, FirebaseRest? rest}) async {
   final res = <String, dynamic>{};
+  res['print'] = _printChecks();
   if (m1Dir != null) res['m1'] = await _m1Parity(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m2_e2e'] = await _m2E2E(m1Dir);
   if (m1Dir != null && File('$m1Dir/../m2/golden.json').existsSync()) res['m2'] = await _m2Parity(m1Dir, '$m1Dir/../m2');
@@ -60,7 +66,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true);
+  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
   return res;
 }
 
@@ -221,6 +227,7 @@ Future<Map<String, dynamic>> _m2Parity(String m1, String dir) async {
       final ev = e.m2EvalJson(m['bill'] as String);
       if (t.elapsedMilliseconds > evalMax) evalMax = t.elapsedMilliseconds;
       if (ev != m['eval']) bad.add('eval#$n');
+      if (e.m2ReceiptJson(m['bill'] as String) != m['rc']) bad.add('receipt#$n');
       final e2 = await fresh(owner);
       if (e2.m2IssueJson(m['bill'] as String) != m['issue']) bad.add('issue#$n');
       n++;
@@ -257,6 +264,10 @@ Future<Map<String, dynamic>> _m2E2E(String m1) async {
     final items = [for (final p in prods) (jsonDecode(eng.m2ItemJson((p['id'] as num).toInt(), 'pack')) as Map<String, dynamic>)..['qty'] = 2];
     final billId = 'e2e${DateTime.now().millisecondsSinceEpoch}';
     final bill = {'id': billId, 'no': 'INV-1E2E-0001', 'items': items, 'discount': '', 'paid': '', 'deduct': true, 'issued': false, 'date': '2026-12-17'};
+    // إعادة المخزون في المحاكي إلى قيم الاختبار (يجعل الفحص قابلاً للتكرار)
+    await rest.commit([
+      for (final p in prods) FsWrite.merge('pharmacy_stock/${p['id']}', set: {'qty': (fx['stock'] as Map)['${p['id']}']['qty'], 'loose': (fx['stock'] as Map)['${p['id']}']['loose'], if ((fx['stock'] as Map)['${p['id']}']['bt'] != null) 'bt': (fx['stock'] as Map)['${p['id']}']['bt']}, mustExist: false)
+    ]);
     final before = {for (final p in prods) '${p['id']}': (await rest.getDoc('pharmacy_stock/${p['id']}'))!};
     final issue = jsonDecode(eng.m2IssueJson(jsonEncode(bill))) as Map<String, dynamic>;
     final svc = SaleService(rest, UserProfile.owner(diwanOwnerUid));
@@ -286,4 +297,39 @@ Future<Map<String, dynamic>> _m2E2E(String m1) async {
     r['ok'] = false;
   }
   return r;
+}
+
+/// فحوص الطباعة التي لا تحتاج طابعة: تسلسل ESC/POS يُفك فيعيد الصورة نفسها، وباركود Code128 وعتبة التحويل.
+Map<String, dynamic> _printChecks() {
+  final r = <String, dynamic>{};
+  final bad = <String>[];
+  for (final (w, h) in [(576, 301), (384, 10), (576, 128), (576, 1)]) {
+    final rb = w >> 3;
+    final bytes = Uint8List(rb * h);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] = (i * 31 + (i >> 3) * 7) & 0xFF;
+    }
+    final b = Bitmap1(w, h, bytes);
+    final out = EscPos.receipt(b, cut: true, drawer: true);
+    final back = EscPos.decodeRaster(out);
+    if (back.width != w || back.height != h || !_same(back.bytes, bytes)) bad.add('raster ${w}x$h');
+    if (out[0] != 0x1B || out[1] != 0x40) bad.add('init');
+    if (!_same(out.sublist(out.length - 4), [0x1D, 0x56, 0x42, 0x00])) bad.add('cut');
+  }
+  final c = code128B('INV-1ABC-0001');
+  if (!c.bits.startsWith('11010010000') || !c.bits.endsWith('1100011101011') || c.quiet != 10) bad.add('code128');
+  final t = Bitmap1.fromRgba(Uint8List.fromList([169, 169, 169, 255, 171, 171, 171, 255]), 2, 1);
+  if (!t.at(0, 0) || t.at(1, 0)) bad.add('threshold');
+  r['mismatch'] = bad;
+  r['printers_found'] = WinPrinter.list().length;
+  r['ok'] = bad.isEmpty;
+  return r;
+}
+
+bool _same(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

@@ -19,6 +19,7 @@ class PosState {
     this.ev,
     this.busy = false,
     this.lastNo,
+    this.lastBill,
   });
 
   final List<Map<String, dynamic>> items;
@@ -34,6 +35,9 @@ class PosState {
   final Map<String, dynamic>? ev;
   final bool busy;
   final String? lastNo;
+
+  /// آخر فاتورة صدرت (سجلها الكامل) لإعادة الطباعة.
+  final Map<String, dynamic>? lastBill;
 
   Map<String, dynamic> get totals => (ev?['totals'] as Map?)?.cast<String, dynamic>() ?? const {};
   num get sub => (totals['sub'] as num?) ?? 0;
@@ -54,6 +58,7 @@ class PosState {
     Map<String, dynamic>? ev,
     bool? busy,
     String? lastNo,
+    Map<String, dynamic>? lastBill,
   }) =>
       PosState(
         items: items ?? this.items,
@@ -66,6 +71,7 @@ class PosState {
         ev: ev ?? this.ev,
         busy: busy ?? this.busy,
         lastNo: lastNo ?? this.lastNo,
+        lastBill: lastBill ?? this.lastBill,
       );
   static const _keep = Object();
 }
@@ -195,8 +201,8 @@ class PosController extends Notifier<PosState> {
   void setNotes(String n, String c) => state = state.copyWith(notes: n, customer: c);
   void setBusy(bool b) => state = state.copyWith(busy: b);
 
-  void clear({String? lastNo}) {
-    state = PosState(lastNo: lastNo ?? state.lastNo);
+  void clear({String? lastNo, Map<String, dynamic>? lastBill}) {
+    state = PosState(lastNo: lastNo ?? state.lastNo, lastBill: lastBill ?? state.lastBill);
     _recompute();
   }
 

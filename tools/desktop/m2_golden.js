@@ -37,7 +37,8 @@ const res = cases.map(c => {
   // issue on a fresh context so stock mutations don't leak between cases
   const fresh = mk(c.owner); fresh.__j = ctx.__j;
   const iss = vm.runInContext('__m2Issue(__j)', fresh);
-  return { eval: ev, issue: iss, bill: ctx.__j, raws: ctx.__raws };
+  const rc = vm.runInContext('__m2Receipt(__j)', ctx);
+  return { eval: ev, issue: iss, bill: ctx.__j, raws: ctx.__raws, rc };
 });
 fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify(cases));
 fs.writeFileSync(path.join(out, 'golden.json'), JSON.stringify(res));

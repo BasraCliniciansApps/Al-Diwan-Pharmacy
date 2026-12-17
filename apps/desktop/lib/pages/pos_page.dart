@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:diwan_core/diwan_core.dart';
 import 'package:diwan_ui/diwan_ui.dart';
@@ -12,6 +13,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../providers.dart';
 import '../ui_bits.dart';
+import '../print/print_service.dart';
+import '../print/receipt_render.dart';
+import '../print/win_printer.dart';
 import 'pos_state.dart';
 
 int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
@@ -42,7 +46,7 @@ class _PosPageState extends ConsumerState<PosPage> {
   }
 
   /// للتطوير فقط: يملأ الفاتورة بمواد تركيبية لالتقاط صورة للشاشة.
-  void _demo() {
+  Future<void> _demo() async {
     final st = ref.read(catalogProvider).value;
     if (st == null) {
       Future.delayed(const Duration(milliseconds: 500), () => mounted ? _demo() : null);
@@ -54,6 +58,23 @@ class _PosPageState extends ConsumerState<PosPage> {
       c.add(id);
     }
     c.step(0, 1);
+    if (Platform.environment['DIWAN_POSDEMO'] == 'receipt') {
+      c.setCredit(true, '10000');
+      c.setDiscount('1500');
+      final bill = {...c.billMap(id: 'demo', no: 'INV-1ABC-0042'), 'issuedTs': DateTime.now().toUtc().toIso8601String(), 'notes': 'ملاحظة تجريبية'};
+      final data = await receiptData(st.engine, ref.read(dbProvider), bill);
+      if (!mounted) return;
+      final bmp = await renderReceipt(context, data, width: 576);
+      if (!mounted) return;
+      final out = Platform.environment['DIWAN_RECEIPT_PNG'];
+      if (out != null && out.isNotEmpty) {
+        final png = await (await bmp.toImage()).toByteData(format: ui.ImageByteFormat.png);
+        await File(out).writeAsBytes(png!.buffer.asUint8List());
+      }
+      if (!mounted) return;
+      unawaited(showReceiptPreview(context, bmp));
+      return;
+    }
     final q = 'pan';
     _q.text = q;
     _search();
@@ -231,7 +252,11 @@ class _InvoicePanel extends ConsumerWidget {
         Row(children: [
           Text('فاتورة جديدة', style: ruqaa(size: 20, color: context.cTitle)),
           const Spacer(),
-          if (pos.lastNo != null && pos.items.isEmpty) Text('آخر فاتورة: ${pos.lastNo}', style: TextStyle(fontSize: 12, color: DiwanColors.success)),
+          if (pos.lastNo != null && pos.items.isEmpty) ...[
+            Text('آخر فاتورة: ${pos.lastNo}', style: TextStyle(fontSize: 12, color: DiwanColors.success)),
+            if (pos.lastBill != null) TextButton.icon(onPressed: () => _printBill(context, ref, pos.lastBill!, force: true), icon: const Icon(LucideIcons.printer, size: 15), label: const Text('إعادة طباعة')),
+          ],
+          IconButton(tooltip: 'إعدادات الطباعة', visualDensity: VisualDensity.compact, icon: Icon(LucideIcons.settings, size: 17, color: context.cTextSub), onPressed: () => _printSettings(context, ref)),
           if (pos.items.isNotEmpty) ...[
             Text('${pos.items.length} مادة', style: TextStyle(fontSize: 12, color: context.cTextSub)),
             const SizedBox(width: 8),
@@ -292,9 +317,14 @@ class _InvoicePanel extends ConsumerWidget {
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
-            child: Tooltip(
-              message: 'الطباعة الحرارية تُضاف في الخطوة التالية من م2',
-              child: SizedBox(height: 46, child: FilledButton.icon(onPressed: null, icon: const Icon(LucideIcons.printer, size: 18), label: const Text('إصدار وطباعة'))),
+            child: SizedBox(
+              height: 46,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: DiwanColors.gold, foregroundColor: DiwanColors.navy),
+                onPressed: pos.items.isEmpty || pos.busy ? null : () => _issue(context, ref, user, printAfter: true),
+                icon: const Icon(LucideIcons.printer, size: 18),
+                label: const Text('إصدار وطباعة', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -303,7 +333,7 @@ class _InvoicePanel extends ConsumerWidget {
               height: 46,
               child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: DiwanColors.navy, foregroundColor: DiwanColors.gold),
-                onPressed: pos.items.isEmpty || pos.busy ? null : () => _issue(context, ref, user),
+                onPressed: pos.items.isEmpty || pos.busy ? null : () => _issue(context, ref, user, printAfter: false),
                 child: pos.busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: DiwanColors.gold)) : const Text('إصدار فقط', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
@@ -480,7 +510,7 @@ class _InvoicePanel extends ConsumerWidget {
   }
 
   // ---------- الإصدار ----------
-  Future<void> _issue(BuildContext context, WidgetRef ref, UserProfile? user) async {
+  Future<void> _issue(BuildContext context, WidgetRef ref, UserProfile? user, {required bool printAfter}) async {
     final ctl = ref.read(posProvider.notifier);
     final cat = ref.read(catalogProvider.notifier);
     if (user == null) return;
@@ -515,7 +545,7 @@ class _InvoicePanel extends ConsumerWidget {
     try {
       final id = ctl.ensureId();
       final no = await _nextNo(db, user);
-      final billJ = jsonEncode(ctl.billMap(id: id, no: no));
+      final billJ = jsonEncode({...ctl.billMap(id: id, no: no), 'issuedAt': todayIso(), 'issuedTs': DateTime.now().toUtc().toIso8601String()});
       late Map<String, dynamic> issue;
       SaleOutcome out = SaleOutcome.committed;
       await DiwanBusy.instance.run(() async {
@@ -523,17 +553,54 @@ class _InvoicePanel extends ConsumerWidget {
         out = await SaleService(ref.read(restProvider), user).issue(issue);
       });
       await _bumpSeq(db, no);
-      ctl.clear(lastNo: no);
+      final issued = Map<String, dynamic>.from(issue['bill'] as Map);
+      ctl.clear(lastNo: no, lastBill: issued);
       if (kFixtureDir == null || kEmulator) {
         unawaited(cat.sync());
       }
       onToast(out == SaleOutcome.alreadyDone ? 'الفاتورة $no مسجّلة سابقاً (لم يُخصم شيء إضافي)' : 'صدرت الفاتورة $no');
+      if (printAfter && context.mounted) await _printBill(context, ref, issued);
     } on SaleException catch (e) {
       await cat.reload(); // المحرك طبّق الخطة محلياً: أعده لحالة القاعدة
       ctl.refresh();
       if (context.mounted) await showDiwanConfirm(context, title: 'لم تصدر الفاتورة', message: e.message, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
     } finally {
       ctl.setBusy(false);
+    }
+  }
+
+  Future<void> _printSettings(BuildContext context, WidgetRef ref) =>
+      showPrintSettings(context, onTest: (s) async {
+        final bill = {
+          'id': 'test', 'no': 'INV-TEST-0000', 'date': todayIso(), 'issuedTs': DateTime.now().toUtc().toIso8601String(),
+          'items': [{'name': 'Test item | 10 tab', 'qty': 2, 'price': 2500, 'unit': 'pack'}], 'discount': '', 'paid': '', 'notes': 'طباعة تجريبية',
+        };
+        final data = await receiptData(st.engine, ref.read(dbProvider), bill);
+        if (!context.mounted) return;
+        final bmp = await renderReceipt(context, data, width: s.paper);
+        if (!context.mounted) return;
+        await printReceipt(context, bmp, s);
+      });
+
+  /// طباعة إيصال فاتورة: معاينة إن كانت مفعّلة، وإلا طباعة صامتة. فشل الطباعة لا يلغي الفاتورة.
+  Future<void> _printBill(BuildContext context, WidgetRef ref, Map<String, dynamic> bill, {bool force = false}) async {
+    final s = await PrintSettings.load();
+    if (!context.mounted) return;
+    try {
+      if (s.printer == null && WinPrinter.defaultPrinter() == null) {
+        await _printSettings(context, ref);
+        return;
+      }
+      final data = await receiptData(st.engine, ref.read(dbProvider), bill);
+      if (!context.mounted) return;
+      final bmp = await renderReceipt(context, data, width: s.paper);
+      if (!context.mounted) return;
+      if (s.preview && !await showReceiptPreview(context, bmp)) return;
+      if (!context.mounted) return;
+      await DiwanBusy.instance.run(() async => printReceipt(context, bmp, s));
+      onToast('أُرسل الإيصال إلى الطابعة');
+    } on PrinterError catch (e) {
+      if (context.mounted) await showDiwanConfirm(context, title: 'تعذّرت الطباعة', message: '${e.message}\nالفاتورة محفوظة. يمكنك إعادة الطباعة من زر «إعادة طباعة».', confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
     }
   }
 
