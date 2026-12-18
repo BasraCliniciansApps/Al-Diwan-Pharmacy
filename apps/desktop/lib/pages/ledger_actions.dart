@@ -237,4 +237,25 @@ class LedgerActions {
     final ok = await _run((a) async => _eng!.m4Call('__m5UnApply', [jsonEncode(keys), pid, _ctx(answers: a)], wait: true));
     return ok ? (lastRes?['info'] as Map?)?.cast<String, dynamic>() : null;
   }
+
+  // ================= الدفعة 4: المنتهي والتالف، الملخص المالي، مسحوبات المواد =================
+  Map<String, dynamic>? expired(Map<String, dynamic> q) => _query('__m6Exp', q);
+  Map<String, dynamic>? summary(Map<String, dynamic> q) => _query('__m6Sum', q);
+
+  /// سجل منتهي/تالف جديد. draft: evId, reason, date, note, stock, lines[{pid,name,qty,cost,expiry,unit}].
+  Future<bool> saveExpired(Map<String, dynamic> draft) {
+    final stock = draft['stock'] != false;
+    return _run((a) async => _eng!.m4Call('__m6Esave', [jsonEncode(draft), _ctx(answers: a)], wait: true), syncFirst: stock);
+  }
+
+  /// حقل إعدادات الملخص المالي (الهامش، الرصيد السابق، الجرد، خيارات الربح).
+  Future<bool> saveFinField(int year, String key, Object? value) => _run((a) => _go('lgFinSaveField', [year, key, value], a));
+
+  Map<String, dynamic> pullInit() => _eng == null || _data == null ? {'brands': [], 'years': []} : jsonDecode(_eng!.m4Call('__m6PullInit', [_ctx()])) as Map<String, dynamic>;
+  List<Map<String, dynamic>> pullItems(String brand) => _eng == null || _data == null
+      ? const []
+      : [for (final r in jsonDecode(_eng!.m4Call('__m6PullItems', [brand, _ctx()])) as List) Map<String, dynamic>.from(r as Map)];
+  List<Map<String, dynamic>> pullRows(String brand, List<Object?> pids, String year) => _eng == null || _data == null
+      ? const []
+      : [for (final r in jsonDecode(_eng!.m4Call('__m6PullRows', [brand, jsonEncode(pids), year, _ctx()])) as List) Map<String, dynamic>.from(r as Map)];
 }

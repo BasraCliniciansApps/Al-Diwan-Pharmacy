@@ -10,6 +10,7 @@ import 'purch_data.dart';
 import 'purch_log.dart';
 import 'purch_new.dart';
 import 'purch_records.dart';
+import 'purch_records3.dart' show PullSec;
 
 const _tabs = ['وارد جديد', 'الفواتير', 'السجلات', 'المستحقات', 'المذاخر', 'مسحوبات المواد'];
 
@@ -40,6 +41,7 @@ class _PurchPageState extends ConsumerState<PurchPage> {
           2 => PurchRecordsTab(initial: widget.records),
           3 => const PurchDebtTab(),
           4 => const PurchSuppliersTab(),
+          5 => const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 16), child: PullSec()),
           _ => _Soon(label: _tabs[_tab]),
         },
       ),

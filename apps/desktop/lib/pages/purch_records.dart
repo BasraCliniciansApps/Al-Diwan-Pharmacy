@@ -69,6 +69,8 @@ class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
         } else if (dlg == 'xfer') {
           final phs = [for (final p in (act.xfers({'type': 'all'})?['pharmacies'] as List? ?? const [])) '$p'];
           await showDialog<bool>(context: context, builder: (_) => XferDialog(act: act, cat: cat, pharmacies: phs));
+        } else if (dlg == 'exp') {
+          await showDialog<bool>(context: context, builder: (_) => ExpDialog(act: act, cat: cat));
         } else if (dlg == 'blink') {
           final row = (act.blink({'st': 'all'})?['rows'] as List? ?? const []).first as Map<String, dynamic>;
           await showDialog<bool>(context: context, builder: (_) => BlinkDialog(act: act, row: row, reps: const ['أحمد', 'سعد']));
@@ -82,6 +84,7 @@ class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
     ('الحسابات', [('pay', 'التسديد والوصولات'), ('bal', 'أرصدة المذاخر')]),
     ('البونص والتوحيد', [('bonus', 'سجل البونص'), ('blink', 'ربط البونص'), ('unify', 'توحيد الوارد')]),
     ('المناقلة', [('xfer', 'بين الصيدليات')]),
+    ('الخسائر والملخص', [('exp', 'المنتهي والتالف'), ('sum', 'الملخص المالي')]),
   ];
 
   @override
@@ -106,12 +109,10 @@ class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () => setState(() => _sec = it.$1),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Text(it.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _sec == it.$1 ? DiwanColors.gold : context.cText))),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: Text(it.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _sec == it.$1 ? DiwanColors.gold : context.cText))),
                     ),
                   ),
               ],
-              const SizedBox(height: 10),
-              Padding(padding: const EdgeInsets.all(6), child: Text('المنتهي والتالف والملخص المالي: الدفعة القادمة.', style: TextStyle(color: context.cTextSub, fontSize: 11))),
             ])),
           ),
         ),
@@ -126,6 +127,8 @@ class _PurchRecordsTabState extends ConsumerState<PurchRecordsTab> {
             'blink' => const BlinkSec(),
             'unify' => const UnifySec(),
             'xfer' => const XferSec(),
+            'exp' => const ExpSec(),
+            'sum' => const SumSec(),
             _ => const _BalSec(),
           },
         ),

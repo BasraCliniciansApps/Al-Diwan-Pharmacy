@@ -23,10 +23,12 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m3_e2e'] = await _m3E2E(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m4_e2e'] = await _m4E2E(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m5_e2e'] = await _m5E2E(m1Dir);
+  if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m6_e2e'] = await _m6E2E(m1Dir);
   if (m1Dir != null && File('$m1Dir/../m2/golden.json').existsSync()) res['m2'] = await _m2Parity(m1Dir, '$m1Dir/../m2');
   if (m1Dir != null && File('$m1Dir/../m3/golden.json').existsSync()) res['m3'] = await _m3Parity(m1Dir, '$m1Dir/../m3');
   if (m1Dir != null && File('$m1Dir/../m4/golden.json').existsSync()) res['m4'] = await _m4Parity(m1Dir, '$m1Dir/../m4');
   if (m1Dir != null && File('$m1Dir/../m5/golden.json').existsSync()) res['m5'] = await _m4Parity(m1Dir, '$m1Dir/../m5');
+  if (m1Dir != null && File('$m1Dir/../m6/golden.json').existsSync()) res['m6'] = await _m4Parity(m1Dir, '$m1Dir/../m6');
   // 1) QuickJS: تحميل ملفات المنطق بلا تعديل ثم مقارنة المخرجات بمرجع Node حرفياً
   try {
     final sw = Stopwatch()..start();
@@ -72,7 +74,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
+  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
   return res;
 }
 
@@ -865,3 +867,94 @@ bool _same(List<int> a, List<int> b) {
 }
 
 num _n5(Object? v) => v is num ? v : (num.tryParse("$v") ?? 0);
+
+Future<Map<String, dynamic>> _m6E2E(String m1) async {
+  final r = <String, dynamic>{};
+  try {
+    final fx = jsonDecode(await File('$m1/fixture.json').readAsString()) as Map<String, dynamic>;
+    final db = LocalDb(NativeDatabase.memory());
+    String enc(Object o) => jsonEncode(o);
+    await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
+    await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
+    await db.upsertDocs('pharmacy_cost', {for (final e in (fx['cost'] as Map).entries) e.key as String: enc(e.value as Object)});
+    final eng = await CatalogEngine.load(fixMs: fx['fixMs'] as int);
+    eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: await db.readColl('pharmacy_cost'), owner: true);
+    eng.setMeta(jsonEncode(fx['meta']));
+    final rest = FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+      ..session = RestSession(uid: diwanOwnerUid, email: '', idToken: devJwt(diwanOwnerUid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+    final svc = PurchaseService(rest, UserProfile.owner(diwanOwnerUid));
+    final stockIds = {for (final k in (fx['stock'] as Map).keys) '$k'};
+    final seenNames = <String>{};
+    final prods = eng.products().where((p) => ((p['subCount'] as num?) ?? 0) < 2 && seenNames.add('${p['name']}'.toLowerCase())).skip(4).take(2).toList();
+    final ids = [for (final p in prods) '${p['id']}'];
+    await rest.commit([
+      for (final id in ids)
+        FsWrite.merge('pharmacy_stock/$id', set: {'qty': (fx['stock'] as Map)[id]['qty'], 'loose': (fx['stock'] as Map)[id]['loose'], if ((fx['stock'] as Map)[id]['bt'] != null) 'bt': (fx['stock'] as Map)[id]['bt']}, serverTime: const ['_su'], mustExist: false),
+    ]);
+    Future<Map<String, num>> qtys() async => {for (final id in ids) id: ((await rest.getDoc('pharmacy_stock/$id'))!['qty'] as num)};
+    final before = await qtys();
+    final problems = <String>[];
+    final ledger = <Map<String, dynamic>>[];
+    Map<String, dynamic> run(String j) => jsonDecode(j) as Map<String, dynamic>;
+    String ctx({Map<String, dynamic> dom = const {}, Map<String, bool> answers = const {}, Object? input}) => jsonEncode({'puAll': [], 'suppliers': [], 'ledger': ledger, 'dom': dom, 'answers': answers, 'input': input, 'days': 30});
+    Future<void> doApply(Map<String, dynamic> res) async {
+      if ('${res['err']}'.isNotEmpty) problems.add('bridge: ${res['err']}');
+      for (final p in (res['pre'] as List? ?? const [])) {
+        await svc.apply({'entries': (p as Map)['entries'], 'op': p['op']}, stockIds: stockIds);
+      }
+      await svc.apply(res, stockIds: stockIds);
+      for (final e in (res['evs'] as List? ?? const [])) {
+        final m = Map<String, dynamic>.from(e as Map);
+        ledger.removeWhere((x) => x['id'] == m['id']);
+        ledger.add(m);
+      }
+    }
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    // 1) منتهي: إنقاص 2 من المادة 0 وإعادة الإرسال لا تضاعف
+    final eId = 'lge$stamp';
+    final ed = {'evId': eId, 'reason': 'تالف', 'date': '2026-12-17', 'note': '', 'stock': true, 'lines': [{'pid': prods[0]['id'], 'name': prods[0]['name'], 'qty': 1, 'cost': 1500, 'expiry': ''}]};
+    final e1 = run(eng.m4Call('__m6Esave', [jsonEncode(ed), ctx(answers: {'الكمية أكبر من الموجود في المخزن': true})], wait: true));
+    await doApply(e1);
+    final q1 = await qtys();
+    final want1 = before[ids[0]]! - 1 < 0 ? 0 : before[ids[0]]! - 1;
+    if (q1[ids[0]] != want1) problems.add('exp qty ${q1[ids[0]]} want $want1');
+    final edoc = await rest.getDoc('pharmacy_ledger/$eId');
+    if (edoc == null || edoc['_su'] is! DateTime || edoc['kind'] != 'exp' || edoc['reason'] != 'تالف') problems.add('exp doc ${edoc?['kind']}');
+    await doApply(e1);
+    if ((await qtys())[ids[0]] != q1[ids[0]]) problems.add('exp replay double');
+    // 2) بلا تعديل مخزن: لا تغيّر بالكمية
+    final e2 = run(eng.m4Call('__m6Esave', [jsonEncode({...ed, 'evId': 'lgf$stamp', 'stock': false, 'lines': [{'pid': prods[1]['id'], 'name': prods[1]['name'], 'qty': 3, 'cost': 700, 'expiry': ''}]}), ctx()], wait: true));
+    await doApply(e2);
+    if ((await qtys())[ids[1]] != before[ids[1]]) problems.add('exp no-stock changed qty');
+    // 3) العرض: مجموع الخسارة
+    final ev = run(eng.m4Call('__m6Exp', [ctx(), jsonEncode({'type': 'month', 'month': '2026-12'})]));
+    if (_n5(ev['total']) != 1500 + 2100 || _n5(ev['count']) != 2) problems.add('exp view ${ev['total']}/${ev['count']}');
+    // 4) الملخص المالي: حفظ حقل ثم القراءة
+    final f1 = run(eng.m4Call('__m4Go', ['lgFinSaveField', jsonEncode([2026, 'margin', 20]), ctx()], wait: true));
+    await doApply(f1);
+    final fdoc = await rest.getDoc('pharmacy_ledger/finset');
+    if (fdoc == null || _n5(fdoc['margin']) != 20 || fdoc['_su'] is! DateTime) problems.add('finset ${fdoc?['margin']}');
+    final sm = run(eng.m4Call('__m6Sum', [ctx(), jsonEncode({'year': 2026, 'bills': []})]));
+    if (_n5((sm['T'] as Map)['exp']) != 3600) problems.add('sum exp ${(sm['T'] as Map)['exp']}');
+    if (_n5(sm['margin']) != 20) problems.add('sum margin ${sm['margin']}');
+    // 5) حذف المنتهي الأول مع إرجاع المخزن ثم تكراره
+    final d1 = run(eng.m4Call('__m4Go', ['lgDelEvent', jsonEncode([eId]), ctx(answers: {'حذف هذا السجل؟': true}, input: 1)], wait: true));
+    await doApply(d1);
+    final q5 = await qtys();
+    if (q5[ids[0]] != before[ids[0]]) problems.add('exp del restore ${q5[ids[0]]} want ${before[ids[0]]}');
+    await doApply(d1);
+    if ((await qtys())[ids[0]] != q5[ids[0]]) problems.add('exp del replay double');
+    final d2 = run(eng.m4Call('__m4Go', ['lgDelEvent', jsonEncode(['lgf$stamp']), ctx(answers: {'حذف هذا السجل؟': true}, input: 0)], wait: true));
+    await doApply(d2);
+    final qf = await qtys();
+    for (final id in ids) {
+      if (qf[id] != before[id]) problems.add('final qty $id cloud=${qf[id]} was=${before[id]}');
+    }
+    r['problems'] = problems;
+    r['ok'] = problems.isEmpty;
+  } catch (e, st) {
+    r['error'] = '$e\n$st';
+    r['ok'] = false;
+  }
+  return r;
+}

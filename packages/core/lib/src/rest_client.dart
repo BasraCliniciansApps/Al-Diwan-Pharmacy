@@ -189,11 +189,12 @@ class FirebaseRest {
   }
 
   /// استعلام عام: [where] (حقل == قيمة نصية) و[orderBy] تنازلي اختياري و[limit]. كل وثيقة مُرجَعة = قراءة.
-  Future<List<Map<String, dynamic>>> queryDocs(String collection, {String? whereField, String? whereEq, String? orderByDesc, int limit = 300}) async {
+  Future<List<Map<String, dynamic>>> queryDocs(String collection, {String? whereField, String? whereEq, String? gteField, String? gteValue, String? orderByDesc, int limit = 300}) async {
     requests++;
     final q = <String, dynamic>{
       'from': [{'collectionId': collection}],
-      if (whereField != null) 'where': {'fieldFilter': {'field': {'fieldPath': whereField}, 'op': 'EQUAL', 'value': {'stringValue': whereEq}}},
+      if (whereField != null) 'where': {'fieldFilter': {'field': {'fieldPath': whereField}, 'op': 'EQUAL', 'value': {'stringValue': whereEq}}}
+      else if (gteField != null) 'where': {'fieldFilter': {'field': {'fieldPath': gteField}, 'op': 'GREATER_THAN_OR_EQUAL', 'value': {'stringValue': gteValue}}},
       if (orderByDesc != null) 'orderBy': [{'field': {'fieldPath': orderByDesc}, 'direction': 'DESCENDING'}],
       'limit': limit,
     };

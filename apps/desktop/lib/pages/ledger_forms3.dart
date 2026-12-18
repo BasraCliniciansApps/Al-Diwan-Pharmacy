@@ -480,3 +480,137 @@ Future<Map<String, dynamic>?> pickStockItem(BuildContext context, CatalogState c
   );
   return picked;
 }
+
+// ---------------------------------------------------------------------------------------------
+// منتهي / تالف: خسارة بسعر الشراء مع إنقاص المخزن اختيارياً
+// ---------------------------------------------------------------------------------------------
+const expReasons = ['منتهي الصلاحية', 'تالف', 'كسر', 'تلف تخزين', 'أخرى'];
+
+class ExpDialog extends StatefulWidget {
+  const ExpDialog({super.key, required this.act, required this.cat});
+  final LedgerActions act;
+  final CatalogState cat;
+  @override
+  State<ExpDialog> createState() => _ExpDialogState();
+}
+
+class _ExpDialogState extends State<ExpDialog> {
+  String _reason = expReasons.first, _err = '';
+  bool _stock = true, _busy = false;
+  final _date = TextEditingController(text: todayIso());
+  final _note = TextEditingController();
+  final List<Map<String, dynamic>> _lines = [];
+  late final String _evId = 'lg${DateTime.now().millisecondsSinceEpoch}${DateTime.now().microsecond % 999}';
+
+  @override
+  void dispose() {
+    _date.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  num get _sum => _lines.fold<num>(0, (s, l) => s + (numOf(l['qty']) > 0 ? numOf(l['qty']) * numOf(l['cost']) : 0));
+
+  Future<void> _save() async {
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(_date.text.trim())) return setState(() => _err = 'اكتب التاريخ بصيغة 2026-12-31');
+    final lines = [for (final l in _lines) if (numOf(l['qty']) > 0) {'pid': l['pid'], 'name': l['name'], 'qty': numOf(l['qty']).toInt(), 'cost': numOf(l['cost']), 'expiry': '${l['expiry'] ?? ''}'.trim()}];
+    if (lines.isEmpty) return setState(() => _err = 'أضف مادة واحدة على الأقل بعدد صحيح');
+    setState(() {
+      _busy = true;
+      _err = '';
+    });
+    final ok = await widget.act.saveExpired({'evId': _evId, 'reason': _reason, 'date': _date.text.trim(), 'note': _note.text.trim(), 'stock': _stock, 'lines': lines});
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _dlg(
+      context,
+      width: 760,
+      title: 'منتهي / تالف',
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: _reason,
+              decoration: const InputDecoration(labelText: 'السبب'),
+              items: [for (final r in expReasons) DropdownMenuItem(value: r, child: Text(r))],
+              onChanged: (v) => setState(() => _reason = v ?? expReasons.first),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: TextField(controller: _date, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'التاريخ'))),
+        ]),
+        const SizedBox(height: 10),
+        for (var i = 0; i < _lines.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              Expanded(flex: 5, child: Directionality(textDirection: TextDirection.ltr, child: Text('${_lines[i]['name']}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)))),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 70,
+                child: TextField(
+                  controller: TextEditingController(text: '${_lines[i]['qty']}'),
+                  keyboardType: TextInputType.number,
+                  textDirection: TextDirection.ltr,
+                  onChanged: (v) => setState(() => _lines[i]['qty'] = int.tryParse(v) ?? 0),
+                  decoration: const InputDecoration(labelText: 'العدد'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  controller: TextEditingController(text: '${numOf(_lines[i]['cost']).round()}'),
+                  keyboardType: TextInputType.number,
+                  textDirection: TextDirection.ltr,
+                  onChanged: (v) => setState(() => _lines[i]['cost'] = double.tryParse(v) ?? 0),
+                  decoration: const InputDecoration(labelText: 'سعر الشراء'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 100,
+                child: TextField(
+                  controller: TextEditingController(text: '${_lines[i]['expiry'] ?? ''}'),
+                  textDirection: TextDirection.ltr,
+                  onChanged: (v) => _lines[i]['expiry'] = v,
+                  decoration: const InputDecoration(labelText: 'النفاذ'),
+                ),
+              ),
+              IconButton(onPressed: () => setState(() => _lines.removeAt(i)), icon: const Icon(LucideIcons.x, size: 18)),
+            ]),
+          ),
+        StockPicker(
+          cat: widget.cat,
+          onPick: (p) => setState(() {
+            final ex = _lines.where((l) => l['pid'] == p['id']);
+            if (ex.isNotEmpty) {
+              ex.first['qty'] = numOf(ex.first['qty']).toInt() + 1;
+            } else {
+              _lines.add({'pid': p['id'], 'name': p['name'], 'qty': 1, 'cost': numOf(p['costPrice']), 'expiry': ''});
+            }
+          }),
+        ),
+        const SizedBox(height: 10),
+        TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظات')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _stock, onChanged: (v) => setState(() => _stock = v), title: const Text('تعديل المخزن (إنقاص الكميات)')),
+        if (_err.isNotEmpty) Text(_err, style: const TextStyle(color: DiwanColors.danger, fontWeight: FontWeight.w700)),
+      ]),
+      actions: [
+        FilledButton.icon(style: _gold(), onPressed: _busy ? null : _save, icon: const Icon(LucideIcons.save, size: 18), label: const Text('حفظ', style: TextStyle(fontWeight: FontWeight.w800))),
+        const SizedBox(width: 8),
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        const Spacer(),
+        Directionality(textDirection: TextDirection.ltr, child: Text('الخسارة: ${fmtNum(_sum)} د.ع', style: const TextStyle(fontWeight: FontWeight.w800))),
+      ],
+    );
+  }
+}

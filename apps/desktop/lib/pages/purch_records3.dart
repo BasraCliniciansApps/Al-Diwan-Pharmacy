@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:diwan_ui/diwan_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../providers.dart';
 import '../ui_bits.dart';
+import 'csv_out.dart';
 import 'ledger_actions.dart';
 import 'ledger_forms.dart';
 import 'ledger_forms3.dart';
@@ -624,6 +627,562 @@ class _XferSecState extends ConsumerState<XferSec> {
                   ),
           ),
         ]),
+      ),
+    ]);
+  }
+}
+
+// =============================================================================================
+// الدفعة 4: المنتهي والتالف
+// =============================================================================================
+Widget _tbl(BuildContext c, List<String> heads, List<List<String>> rows, {List<int>? flex, Set<int> boldRows = const {}}) {
+  final fl = flex ?? [for (final _ in heads) 1];
+  Widget cell(String t, int i, {bool head = false, bool bold = false}) => Expanded(
+        flex: fl[i],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+          child: Text(t, style: TextStyle(fontSize: 13, fontWeight: head || bold ? FontWeight.w800 : FontWeight.w500, color: head ? c.cTextSub : null), overflow: TextOverflow.ellipsis),
+        ),
+      );
+  return Column(children: [
+    Row(children: [for (var i = 0; i < heads.length; i++) cell(heads[i], i, head: true)]),
+    const Divider(height: 1),
+    for (var r = 0; r < rows.length; r++) ...[
+      Row(children: [for (var i = 0; i < heads.length; i++) cell(rows[r][i], i, bold: boldRows.contains(r))]),
+      const Divider(height: 1),
+    ],
+  ]);
+}
+
+class ExpSec extends ConsumerStatefulWidget {
+  const ExpSec({super.key});
+  @override
+  ConsumerState<ExpSec> createState() => _ExpSecState();
+}
+
+class _ExpSecState extends ConsumerState<ExpSec> {
+  String _type = 'month', _why = '', _sel = '';
+  String _month = todayIso().substring(0, 7), _year = todayIso().substring(0, 4);
+
+  Future<void> _delete(LedgerActions act, Map<String, dynamic> e) async {
+    final ok = await showDiwanConfirm(context, title: 'حذف هذا السجل؟', message: '${e['reason'] ?? ''} — ${fmtNum(numOf(e['amount']))} د.ع', confirmLabel: 'حذف', cancelLabel: 'رجوع', danger: true);
+    if (!ok || !mounted) return;
+    var restore = false;
+    if (e['stockApplied'] == true && (e['items'] as List? ?? const []).isNotEmpty) {
+      restore = await showDiwanConfirm(context, title: 'إرجاع الكميات إلى المخزن؟', message: 'أُنقصت كميات هذه المواد من المخزن عند الحفظ. اختر «نعم» لإرجاعها، أو «لا» لحذف السجل فقط.', confirmLabel: 'نعم، أرجِع', cancelLabel: 'لا');
+      if (!mounted) return;
+    }
+    await act.deleteLedgerEvent('${e['id']}', restoreStock: restore);
+    if (mounted) setState(() => _sel = '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = ref.watch(purchProvider).value;
+    final cat = ref.watch(catalogProvider).value;
+    if (d == null || cat == null) return const SizedBox.shrink();
+    final act = LedgerActions(ref, context);
+    final res = _periodOk(_type, _month, _year) ? act.expired({'type': _type, 'month': _month, 'year': _year, 'why': _why}) : null;
+    final rows = [for (final r in (res?['rows'] as List? ?? const [])) r as Map<String, dynamic>];
+    Map<String, dynamic>? cur;
+    for (final e in rows) {
+      if (e['id'] == _sel) cur = e;
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      sumCard(context, 'خسارة المنتهي والتالف — ${res?['label'] ?? ''}', '${fmtNum(numOf(res?['total']))} د.ع',
+          sub: '${fmtNum(numOf(res?['qty']))} عبوة • ${fmtNum(numOf(res?['count']))} سجل (بسعر الشراء)', color: DiwanColors.goldDark),
+      const SizedBox(height: 10),
+      DCard(
+        child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          PeriodBar(
+            type: _type,
+            month: _month,
+            year: _year,
+            onChanged: (t, m, y) => setState(() {
+              _type = t;
+              _month = m;
+              _year = y;
+              _sel = '';
+            }),
+          ),
+          SizedBox(
+            width: 170,
+            child: DropdownButtonFormField<String>(
+              initialValue: _why,
+              decoration: const InputDecoration(labelText: 'السبب', isDense: true),
+              items: [const DropdownMenuItem(value: '', child: Text('كل الأسباب')), for (final r in expReasons) DropdownMenuItem(value: r, child: Text(r))],
+              onChanged: (v) => setState(() {
+                _why = v ?? '';
+                _sel = '';
+              }),
+            ),
+          ),
+          FilledButton.icon(
+            style: _goldBtn(),
+            onPressed: () => showDialog<bool>(context: context, builder: (_) => ExpDialog(act: act, cat: cat)),
+            icon: const Icon(LucideIcons.plus, size: 18),
+            label: const Text('منتهي / تالف', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+          OutlinedButton.icon(
+            style: _out(),
+            onPressed: () => DiwanBusy.instance.run(() async {
+              final out = <List<Object?>>[
+                ['التاريخ', 'المادة', 'السبب', 'العدد', 'النفاذ', 'سعر المفرد', 'المجموع', 'ملاحظات']
+              ];
+              for (final e in rows) {
+                for (final l in (e['items'] as List? ?? const [])) {
+                  final m = l as Map;
+                  out.add([e['date'], '${m['name'] ?? ''}${m['unit'] == 'part' ? ' (أجزاء)' : ''}', e['reason'] ?? '', m['unit'] == 'part' ? '${m['qty']} جزء' : m['qty'], m['expiry'] ?? '', m['cost'], numOf(m['qty']) * numOf(m['cost']), e['note'] ?? '']);
+                }
+              }
+              out.add(['المجموع', '', '', '', '', '', numOf(res?['total']), '']);
+              await saveCsv('expired-${_type == 'month' ? _month : _type == 'year' ? _year : 'all'}', out);
+            }),
+            icon: const Icon(LucideIcons.fileDown, size: 16),
+            label: const Text('CSV'),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Expanded(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            flex: 6,
+            child: rows.isEmpty
+                ? Center(child: Text('لا توجد سجلات في هذه الفترة.', style: TextStyle(color: context.cTextSub)))
+                : ListView(children: [
+                    if ((res?['months'] as List? ?? const []).isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: DCard(
+                          child: _tbl(context, const ['الشهر', 'العدد', 'الخسارة'], [for (final m in res!['months'] as List) [(m as Map)['label'] as String, fmtNum(numOf(m['n'])), fmtNum(numOf(m['amount']))]]),
+                        ),
+                      ),
+                    for (final e in rows)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: DCard(
+                          selected: e['id'] == _sel,
+                          onTap: () => setState(() => _sel = '${e['id']}'),
+                          child: Row(children: [
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Directionality(textDirection: TextDirection.ltr, child: Align(alignment: AlignmentDirectional.centerStart, child: Text((e['names'] as List).take(2).join('، ') + ((e['names'] as List).length > 2 ? ' …' : ''), overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)))),
+                                const SizedBox(height: 3),
+                                Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                                  RChip('${e['reason'] ?? ''}', DiwanColors.goldDark),
+                                  Text('${dmy(e['date'])} • ${(e['items'] as List? ?? const []).length} مادة', style: TextStyle(color: context.cTextSub, fontSize: 12)),
+                                ]),
+                              ]),
+                            ),
+                            Directionality(textDirection: TextDirection.ltr, child: Text(fmtNum(numOf(e['amount'])), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                          ]),
+                        ),
+                      ),
+                  ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 4,
+            child: cur == null
+                ? _emptyDetails(context, 'اختر سجلاً لعرض تفاصيله.')
+                : SingleChildScrollView(
+                    child: DCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                        Text('${cur['reason'] ?? ''}', style: ruqaa(size: 22, color: context.cTitle)),
+                        Text(dmy(cur['date']), style: TextStyle(color: context.cTextSub)),
+                        const Divider(height: 22),
+                        _kv(context, 'الخسارة', '${fmtNum(numOf(cur['amount']))} د.ع'),
+                        for (final l in (cur['items'] as List? ?? const []))
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(children: [
+                              Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Align(alignment: AlignmentDirectional.centerStart, child: Text('${(l as Map)['name']}', overflow: TextOverflow.ellipsis)))),
+                              Text('${fmtNum(numOf(l['qty']))} × ${fmtNum(numOf(l['cost']))}${'${l['expiry'] ?? ''}'.isNotEmpty ? ' • ${l['expiry']}' : ''}', style: TextStyle(color: context.cTextSub, fontSize: 12)),
+                            ]),
+                          ),
+                        if ('${cur['note'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('ملاحظات: ${cur['note']}')),
+                        const Divider(height: 22),
+                        OutlinedButton.icon(style: _danger(), onPressed: () => _delete(act, cur!), icon: const Icon(LucideIcons.trash2, size: 16), label: const Text('حذف')),
+                      ]),
+                    ),
+                  ),
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+// =============================================================================================
+// الدفعة 4: الملخص المالي السنوي (للمالك فقط)
+// =============================================================================================
+final Map<String, List<Map<String, dynamic>>> _billsCache = {};
+
+class SumSec extends ConsumerStatefulWidget {
+  const SumSec({super.key});
+  @override
+  ConsumerState<SumSec> createState() => _SumSecState();
+}
+
+class _SumSecState extends ConsumerState<SumSec> {
+  String _year = todayIso().substring(0, 4);
+  bool _loading = false;
+  String _key = '';
+  Map<String, dynamic>? _res;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensure());
+  }
+
+  /// فواتير السنة كلها لازمة لحساب «الربح الفعلي» (كما في الويب).
+  Future<void> _ensure() async {
+    if (!_yearRe.hasMatch(_year) || _billsCache.containsKey(_year) || _loading) return;
+    final y = _year;
+    setState(() => _loading = true);
+    try {
+      await DiwanBusy.instance.run(() async {
+        final docs = await ref.read(restProvider).queryDocs('pharmacy_invoices', gteField: 'date', gteValue: '$y-01-01', limit: 20000);
+        _billsCache[y] = [
+          for (final b in docs)
+            if ('${b['date']}'.startsWith('$y-'))
+              {
+                'id': b['id'] ?? b['_id'],
+                'issued': b['issued'],
+                'cancelled': b['cancelled'],
+                'date': b['date'],
+                'discount': b['discount'],
+                'items': [for (final it in (b['items'] as List? ?? const [])) {'qty': (it as Map)['qty'], 'price': it['price'], 'cost': it['cost']}],
+              }
+        ];
+      });
+    } catch (_) {
+      if (mounted) {
+        await showDiwanConfirm(context, title: 'تعذّر تحميل فواتير السنة', message: 'الربح الفعلي المعروض قد يكون ناقصاً. تحقق من الاتصال بالإنترنت.', confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
+      }
+      _billsCache[y] = const [];
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _save(LedgerActions act, String k, Object? v) async {
+    await act.saveFinField(int.parse(_year), k, v);
+    _key = '';
+  }
+
+  Widget _field(LedgerActions act, String k, String label, Object? cur, {String hint = '', double w = 170}) => SizedBox(
+        width: w,
+        child: TextField(
+          key: ValueKey('$_year$k$cur'),
+          controller: TextEditingController(text: cur == null ? '' : '$cur'),
+          keyboardType: TextInputType.number,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(labelText: label, hintText: hint, isDense: true),
+          onSubmitted: (v) {
+            final t = v.trim().replaceAll(',', '');
+            if (t.isNotEmpty && double.tryParse(t) == null) return;
+            _save(act, k, t.isEmpty ? '' : double.parse(t));
+          },
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final user = ref.watch(sessionProvider).value;
+    final d = ref.watch(purchProvider).value;
+    final cat = ref.watch(catalogProvider).value;
+    if (d == null || cat == null || user == null) return const SizedBox.shrink();
+    if (!user.isOwner) return Center(child: Text('الملخص المالي متاح للمالك فقط.', style: TextStyle(color: context.cTextSub)));
+    final act = LedgerActions(ref, context);
+    final bills = _billsCache[_year] ?? const <Map<String, dynamic>>[];
+    final k = '${identityHashCode(d)}|${identityHashCode(cat)}|$_year|${bills.length}';
+    if (_key != k && _yearRe.hasMatch(_year)) {
+      _res = act.summary({'year': int.parse(_year), 'bills': bills});
+      _key = k;
+    }
+    final res = _yearRe.hasMatch(_year) ? _res : null;
+    final C = (res?['C'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final y = (C['y'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final T = (res?['T'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final months = [for (final m in (res?['months'] as List? ?? const [])) m as Map<String, dynamic>];
+    final m = numOf(C['m']);
+    final profit = numOf(C['profit']);
+    final growth = numOf(C['growth']);
+    String f(num v) => fmtNum(v.round());
+    Color col(num v) => v > 0 ? DiwanColors.success : (v < 0 ? DiwanColors.danger : context.cTextSub);
+    String arrow(num v) => v > 0 ? '▲' : (v < 0 ? '▼' : '■');
+    return ListView(children: [
+      IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: sumCard(context, 'الطلبيات الصافية', f(numOf(C['P'])))),
+        const SizedBox(width: 10),
+        Expanded(child: sumCard(context, 'المقبوض من الحسابات', f(numOf(C['R'])))),
+        const SizedBox(width: 10),
+        Expanded(child: sumCard(context, 'كلفة البضاعة المباعة', f(numOf(C['cogs'])))),
+        const SizedBox(width: 10),
+        Expanded(child: sumCard(context, 'الربح', '${arrow(profit)} ${f(profit)}', sub: 'النسبة ${(numOf(C['pct']) * 100).toStringAsFixed(2)}٪', color: col(profit))),
+      ])),
+      const SizedBox(height: 10),
+      DCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            SizedBox(
+              width: 110,
+              child: TextField(
+                controller: TextEditingController(text: _year),
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'السنة', isDense: true),
+                onChanged: (v) {
+                  setState(() => _year = v.trim());
+                  _ensure();
+                },
+              ),
+            ),
+            _field(act, 'margin', 'هامش الربح %', res?['margin'], w: 130),
+            _field(act, 'opening', 'الرصيد السابق (بسعر البيع)', y['opening'], hint: f(numOf(C['opening'])), w: 230),
+            _field(act, 'closing', 'مبلغ الجرد الأخير (بسعر البيع)', y['closing'], hint: f(numOf(C['autoClosing'])), w: 250),
+            OutlinedButton.icon(
+              style: _out(),
+              onPressed: res == null
+                  ? null
+                  : () => DiwanBusy.instance.run(() async {
+                        final out = <List<Object?>>[
+                          ['الشهر', 'الطلبيات الصافية', 'المقبوض من الحسابات', 'مردود غير مقطوع', 'مرسل لصيدلية أخرى', 'منتهي/تالف', 'بونص', 'المسدد', 'خصم التسديد']
+                        ];
+                        for (final x in months) {
+                          out.add([x['label'], x['ord'], x['recv'], x['unrec'], x['xfer'], x['exp'], x['bonus'], x['paid'], x['disc']]);
+                        }
+                        out.add(['المجموع', T['ord'], T['recv'], T['unrec'], T['xfer'], T['exp'], T['bonus'], T['paid'], T['disc']]);
+                        out.add([]);
+                        out.add(['نتائج السنة — طريقة الجرد']);
+                        out.add(['الرصيد السابق بسعر البيع', C['opening']]);
+                        out.add(['هامش الربح %', m * 100]);
+                        out.add(['الطلبيات الصافية', C['P']]);
+                        out.add(['مبلغ الجرد الأخير بسعر البيع', C['closing']]);
+                        out.add(['كلفة البضاعة المباعة', C['cogs'] == null ? 0 : numOf(C['cogs']).round()]);
+                        out.add(['المقبوض من الحسابات', C['R']]);
+                        out.add(['الربح', profit.round()]);
+                        out.add(['نسبة الربح %', (numOf(C['pct']) * 100).toStringAsFixed(2)]);
+                        out.add([]);
+                        out.add(['الربح الفعلي من فواتير البيع', numOf(T['profitB']).round()]);
+                        await saveCsv('financial-summary-$_year', out);
+                      }),
+              icon: const Icon(LucideIcons.fileDown, size: 16),
+              label: const Text('CSV'),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(spacing: 18, children: [
+            for (final (key, label) in const [('incUnrec', 'احتساب المردود غير المقطوع'), ('incXfer', 'احتساب المرسل لصيدليات أخرى'), ('incDisc', 'إضافة خصومات التسديد')])
+              SizedBox(
+                width: 290,
+                child: SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, title: Text(label), value: y[key] == true, onChanged: (v) => _save(act, key, v)),
+              ),
+          ]),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      DCard(
+        padding: const EdgeInsets.all(12),
+        child: _tbl(
+          context,
+          const ['الشهر', 'الطلبيات الصافية', 'المقبوض', 'غير مقطوع', 'مرسل', 'تالف', 'بونص'],
+          [
+            for (final x in months) [x['label'] as String, f(numOf(x['ord'])), f(numOf(x['recv'])), f(numOf(x['unrec'])), f(numOf(x['xfer'])), f(numOf(x['exp'])), f(numOf(x['bonus']))],
+            ['المجموع', f(numOf(T['ord'])), f(numOf(T['recv'])), f(numOf(T['unrec'])), f(numOf(T['xfer'])), f(numOf(T['exp'])), f(numOf(T['bonus']))],
+          ],
+          flex: const [2, 3, 3, 2, 2, 2, 2],
+          boldRows: {months.length},
+        ),
+      ),
+      const SizedBox(height: 10),
+      DCard(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('نتائج السنة — طريقة الجرد', style: ruqaa(size: 20, color: context.cTitle)),
+          const SizedBox(height: 6),
+          _kv(context, 'الرصيد السابق (بسعر البيع) ÷ (1 + ${(m * 100).toStringAsFixed(0)}٪) = بالكلفة', f(numOf(C['openCost']))),
+          _kv(context, '+ الطلبيات الصافية (المشتريات)', f(numOf(C['P']))),
+          _kv(context, '− مبلغ الجرد الأخير ÷ (1 + ${(m * 100).toStringAsFixed(0)}٪) = بالكلفة', f(numOf(C['closeCost']))),
+          _kv(context, 'كلفة البضاعة المباعة${y['incUnrec'] == true || y['incXfer'] == true ? ' (بعد التعديلات)' : ''}', f(numOf(C['cogs']))),
+          _kv(context, 'المقبوض من الحسابات (الإيراد)${y['incDisc'] == true ? ' + خصومات التسديد ${f(numOf(C['disc']))}' : ''}', f(numOf(C['R']) + (y['incDisc'] == true ? numOf(C['disc']) : 0))),
+          _kv(context, 'الربح', '${arrow(profit)} ${f(profit)}'),
+          _kv(context, 'مقدار النمو في المخزون (بالكلفة)', '${arrow(growth)} ${f(growth)}'),
+          _kv(context, 'نسبة النمو', '${(numOf(C['growthPct']) * 100).toStringAsFixed(1)}٪'),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      DCard(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('الربح الفعلي من فواتير البيع المسجّلة في البرنامج', style: ruqaa(size: 20, color: context.cTitle)),
+          const SizedBox(height: 6),
+          if (_loading) Text('جارٍ تحميل فواتير السنة…', style: TextStyle(color: context.cTextSub)),
+          _kv(context, 'عدد الفواتير الصادرة', fmtNum(numOf(res?['cnt']))),
+          _kv(context, 'إجمالي المبيعات', f(numOf(res?['revB']))),
+          _kv(context, 'الربح الفعلي', f(numOf(T['profitB']))),
+          if (numOf(res?['miss']) > 0) Text('${fmtNum(numOf(res?['miss']))} سطر بلا سعر شراء محفوظ لم يدخل في الحساب.', style: TextStyle(color: context.cTextSub, fontSize: 12)),
+        ]),
+      ),
+    ]);
+  }
+}
+
+// =============================================================================================
+// الدفعة 4: مسحوبات المواد (تقرير للقراءة فقط من سجل الوارد)
+// =============================================================================================
+class PullSec extends ConsumerStatefulWidget {
+  const PullSec({super.key});
+  @override
+  ConsumerState<PullSec> createState() => _PullSecState();
+}
+
+class _PullSecState extends ConsumerState<PullSec> {
+  String _brand = '', _year = '';
+  Set<Object?> _sel = {};
+  bool _yearInit = false;
+
+  Future<void> _pickItems(List<Map<String, dynamic>> items) async {
+    final cur = {..._sel};
+    final r = await showDialog<Set<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('اختيار المواد'),
+            content: SizedBox(
+              width: 520,
+              height: 420,
+              child: Column(children: [
+                Row(children: [
+                  TextButton(onPressed: () => set(() => cur.addAll([for (final i in items) i['pid']])), child: const Text('تحديد الكل')),
+                  TextButton(onPressed: () => set(cur.clear), child: const Text('إلغاء التحديد')),
+                ]),
+                Expanded(
+                  child: ListView(children: [
+                    for (final i in items)
+                      CheckboxListTile(
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: cur.contains(i['pid']),
+                        onChanged: (v) => set(() => v == true ? cur.add(i['pid']) : cur.remove(i['pid'])),
+                        title: Directionality(textDirection: TextDirection.ltr, child: Align(alignment: AlignmentDirectional.centerStart, child: Text('${i['name']}', overflow: TextOverflow.ellipsis))),
+                      ),
+                  ]),
+                ),
+              ]),
+            ),
+            actions: [
+              FilledButton(style: _navy(), onPressed: () => Navigator.pop(ctx, cur), child: const Text('تم')),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (r != null) setState(() => _sel = r);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = ref.watch(purchProvider).value;
+    final cat = ref.watch(catalogProvider).value;
+    if (d == null || cat == null) return const SizedBox.shrink();
+    final act = LedgerActions(ref, context);
+    final init = act.pullInit();
+    final brands = [for (final b in (init['brands'] as List? ?? const [])) '$b'];
+    final years = [for (final b in (init['years'] as List? ?? const [])) '$b'];
+    if (!_yearInit && years.isNotEmpty) {
+      _yearInit = true;
+      final ty = todayIso().substring(0, 4);
+      _year = years.contains(ty) ? ty : years.first;
+    }
+    if (Platform.environment['DIWAN_PULLDEMO'] == '1' && _brand.isEmpty && brands.isNotEmpty) {
+      _brand = brands.first;
+      _sel = {for (final i in act.pullItems(_brand)) i['pid']};
+    }
+    final items = _brand.isEmpty ? const <Map<String, dynamic>>[] : act.pullItems(_brand);
+    final rows = _brand.isEmpty || _sel.isEmpty ? const <Map<String, dynamic>>[] : act.pullRows(_brand, _sel.toList(), _year);
+    final total = rows.fold<num>(0, (s, r) => s + numOf(r['qty']));
+    final body = <List<String>>[];
+    final bold = <int>{};
+    String? curName;
+    num sub = 0;
+    void flush() {
+      if (curName != null) {
+        bold.add(body.length);
+        body.add(['مجموع $curName', '', '', '', fmtNum(sub)]);
+      }
+    }
+
+    for (final r in rows) {
+      if (curName != null && curName != '${r['name']}') {
+        flush();
+        sub = 0;
+      }
+      curName = '${r['name']}';
+      sub += numOf(r['qty']);
+      body.add(['${r['name']}', '${r['sup']}', dmy(r['date']), '${r['no'] ?? ''}', fmtNum(numOf(r['qty']))]);
+    }
+    flush();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      sumCard(context, 'مسحوبات المواد', _brand.isEmpty ? '—' : fmtNum(total), sub: _brand.isEmpty ? 'اختر الشركة والمواد والسنة.' : (rows.isEmpty ? 'لا توجد مشتريات لهذه المواد في الفترة المحددة.' : '${fmtNum(rows.length)} سطر شراء • إجمالي الكمية ${fmtNum(total)}')),
+      const SizedBox(height: 10),
+      DCard(
+        child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(
+            width: 240,
+            child: DropdownButtonFormField<String>(
+              initialValue: brands.contains(_brand) ? _brand : '',
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'الشركة', isDense: true),
+              items: [const DropdownMenuItem(value: '', child: Text('— اختر الشركة —')), for (final b in brands) DropdownMenuItem(value: b, child: Text(b, overflow: TextOverflow.ellipsis))],
+              onChanged: (v) => setState(() {
+                _brand = v ?? '';
+                _sel = _brand.isEmpty ? {} : {for (final i in act.pullItems(_brand)) i['pid']};
+              }),
+            ),
+          ),
+          OutlinedButton.icon(
+            style: _out(),
+            onPressed: _brand.isEmpty ? null : () => _pickItems(items),
+            icon: const Icon(LucideIcons.listChecks, size: 16),
+            label: Text(_brand.isEmpty ? 'اختر الشركة أولاً' : (_sel.length == items.length ? 'كل المواد (${fmtNum(_sel.length)})' : '${fmtNum(_sel.length)} من ${fmtNum(items.length)} مواد')),
+          ),
+          SizedBox(
+            width: 140,
+            child: DropdownButtonFormField<String>(
+              initialValue: years.contains(_year) ? _year : '',
+              decoration: const InputDecoration(labelText: 'السنة', isDense: true),
+              items: [const DropdownMenuItem(value: '', child: Text('كل المدة')), for (final y in years) DropdownMenuItem(value: y, child: Text(y))],
+              onChanged: (v) => setState(() => _year = v ?? ''),
+            ),
+          ),
+          OutlinedButton.icon(
+            style: _out(),
+            onPressed: rows.isEmpty
+                ? null
+                : () => DiwanBusy.instance.run(() async {
+                      final out = <List<Object?>>[
+                        ['المادة', 'المذخر', 'التاريخ', 'رقم القائمة', 'الكمية'],
+                        for (final r in rows) [r['name'], r['sup'], r['date'], r['no'] ?? '', r['qty']],
+                        ['المجموع', '', '', '', total],
+                      ];
+                      await saveCsv('pull-$_brand-${_year.isEmpty ? 'all' : _year}', out);
+                    }),
+            icon: const Icon(LucideIcons.fileDown, size: 16),
+            label: const Text('CSV'),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Expanded(
+        child: rows.isEmpty
+            ? Center(child: Text(_brand.isEmpty ? 'اختر الشركة والمواد والسنة لعرض التقرير.' : 'لا توجد مشتريات لهذه المواد في الفترة المحددة.', style: TextStyle(color: context.cTextSub)))
+            : SingleChildScrollView(child: DCard(padding: const EdgeInsets.all(12), child: _tbl(context, const ['المادة', 'المذخر', 'التاريخ', 'رقم القائمة', 'الكمية'], body, flex: const [5, 3, 2, 2, 2], boldRows: bold))),
       ),
     ]);
   }
