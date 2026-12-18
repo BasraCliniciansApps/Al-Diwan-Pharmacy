@@ -20,6 +20,7 @@ const navItems = <NavItem>[
   NavItem('/stock', 'المخزن', LucideIcons.package),
   NavItem('/alerts', 'التنبيهات', LucideIcons.bell),
   NavItem('/purch', 'الوارد', LucideIcons.truck),
+  NavItem('/needs', 'النواقص', LucideIcons.shoppingBasket),
   NavItem('/bills', 'الفواتير', LucideIcons.fileText),
   NavItem('/count', 'الجرد', LucideIcons.clipboardCheck, phase: 'م4'),
   NavItem('/compare', 'مقارنة الأرقام', LucideIcons.scale),

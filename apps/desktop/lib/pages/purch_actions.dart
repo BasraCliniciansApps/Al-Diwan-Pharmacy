@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../providers.dart';
 import '../ui_bits.dart';
+import 'needs_actions.dart';
 import 'purch_data.dart';
 
 String todayIso() {
@@ -118,6 +119,12 @@ class PurchActions {
     final recs = [for (final r in (result['recs'] as List? ?? const [])) {...Map<String, dynamic>.from(r as Map), '_u': u}];
     final evs = [for (final e in (result['evs'] as List? ?? const [])) {...Map<String, dynamic>.from(e as Map), '_u': u}];
     await ref.read(purchProvider.notifier).putLocal(recs: recs, evs: evs, supplier: result['sup'] is Map ? Map<String, dynamic>.from(result['sup'] as Map) : null);
+    // طلبات الشراء الصادرة: توزيع الكميات الواصلة على أقدم الطلبات المفتوحة (استلام جزئي/كامل) كالويب
+    if (oldRec == null && context.mounted) {
+      for (final r in recs) {
+        if (r['cancelled'] != true && (r['items'] as List?)?.isNotEmpty == true) await NeedsActions(ref, context).afterPurchase(r);
+      }
+    }
     unawaited(ref.read(catalogProvider.notifier).sync());
     return true;
   }
