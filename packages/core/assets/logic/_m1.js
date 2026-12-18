@@ -139,8 +139,10 @@ function __m1Search(q, tab) {
     }
     return out;
   }
+  var MEMO = new Map();   // المفاتيح تُحسب مرة لكل اسم بدل كل مقارنة (نفس الناتج، أسرع كثيراً في الفرز)
+  function key(s, ar) { var k = (ar ? '1' : '0') + s, v = MEMO.get(k); if (v === undefined) { v = prim(s, ar); if (MEMO.size > 20000) MEMO.clear(); MEMO.set(k, v); } return v; }
   String.prototype.localeCompare = function (other, loc) {
-    var ar = /^ar/i.test(String(loc || '')), a = String(this), b = String(other), pa = prim(a, ar), pb = prim(b, ar), n = Math.min(pa.length, pb.length), i;
+    var ar = /^ar/i.test(String(loc || '')), a = String(this), b = String(other), pa = key(a, ar), pb = key(b, ar), n = Math.min(pa.length, pb.length), i;
     for (i = 0; i < n; i++) if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
     if (pa.length !== pb.length) return pa.length < pb.length ? -1 : 1;
     n = Math.min(a.length, b.length);

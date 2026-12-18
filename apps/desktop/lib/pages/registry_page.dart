@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../providers.dart';
 import '../ui_bits.dart';
+import 'count_actions.dart';
 import 'purch_data.dart';
+import 'labels_dialog.dart';
 import 'registry_actions.dart';
 import 'registry_forms.dart';
 
@@ -13,10 +15,13 @@ num _n(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
 
 /// سجل الأدوية: كل الأصناف بتسلسل الإدخال، مع التصفية والتعديل والضم والباركود والأرشفة (دوال الويب عبر `_m9.js`).
 class RegistryPage extends ConsumerStatefulWidget {
-  const RegistryPage({super.key, this.edit});
+  const RegistryPage({super.key, this.edit, this.labels = false});
 
   /// فتح نموذج مادة عند الدخول (0 = جديدة) عبر /registry?edit=<معرّف>.
   final int? edit;
+
+  /// فتح نافذة الملصقات لأول ست مواد (/registry?labels=1).
+  final bool labels;
   @override
   ConsumerState<RegistryPage> createState() => _RegistryPageState();
 }
@@ -124,7 +129,7 @@ class _RegistryPageState extends ConsumerState<RegistryPage> {
         if (keep == null || !mounted) return;
         final gone = keep == row['id'] ? other : row;
         if (!await showDiwanConfirm(context, title: 'تأكيد الضم', message: 'تُحذف «${gone['name']}» وتنتقل كميتها وسجلاتها إلى المادة الباقية.', confirmLabel: 'ضم', danger: true)) return;
-        await act.act({'kind': 'merge', 'id': gone['id'], 'dst': keep});
+        if (await act.act({'kind': 'merge', 'id': gone['id'], 'dst': keep}) && mounted) await CountActions(ref, context).repoint(gone['id'] as int, keep);
         _sel.clear();
       });
 
@@ -161,6 +166,10 @@ class _RegistryPageState extends ConsumerState<RegistryPage> {
       _opened = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _edit(act, widget.edit == 1 && rows.isNotEmpty ? rows.first['id'] as int : widget.edit!, owner));
     }
+    if (widget.labels && !_opened && rows.isNotEmpty) {
+      _opened = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => showDialog<void>(context: context, builder: (_) => LabelsDialog(ids: [for (final r in rows.take(6)) r['id'] as int])));
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
@@ -192,6 +201,7 @@ class _RegistryPageState extends ConsumerState<RegistryPage> {
           if (_sel.isNotEmpty) ...[
             Text('المحدّد: ${fmtNum(_sel.length)}', style: const TextStyle(fontWeight: FontWeight.w800)),
             TextButton(onPressed: () => _bulk(act, _filters.contains('arch')), child: Text(_filters.contains('arch') ? 'استرجاع' : 'أرشفة')),
+            TextButton(onPressed: () => showDialog<void>(context: context, builder: (_) => LabelsDialog(ids: _sel.toList())).then((_) => mounted ? setState(() {}) : null), child: const Text('ملصقات الباركود')),
             TextButton(onPressed: () => setState(_sel.clear), child: const Text('إلغاء التحديد')),
           ],
         ]),

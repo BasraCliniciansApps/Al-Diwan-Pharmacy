@@ -103,6 +103,13 @@ class PurchaseService {
             w.add(FsWrite.merge('pharmacy_products/$pid', set: ps is Map ? Map<String, dynamic>.from(ps) : const {}, deleteFields: pd, serverTime: const ['_su'], mustExist: false));
           }
         }
+        if (!canPub && user.can('invList') && e['priceFields'] == true && e['pubSet'] is Map) {
+          // موظف الجرد يعدّل حقول السعر وحدها كالويب
+          const keys = ['inStock', 'price', 'pricing', 'markupPct', 'subPrice', 'subManual'];
+          final ps = e['pubSet'] as Map;
+          final set = <String, dynamic>{for (final k in keys) if (ps.containsKey(k)) k: ps[k]};
+          if (set.isNotEmpty) w.add(FsWrite.merge('pharmacy_products/$pid', set: set, serverTime: const ['_su'], mustExist: false));
+        }
         if (user.isOwner && e['cost'] is Map) {
           w.add(FsWrite.merge('pharmacy_cost/$pid', set: Map<String, dynamic>.from(e['cost'] as Map), serverTime: const ['_su'], mustExist: false));
         }

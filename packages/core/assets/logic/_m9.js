@@ -24,7 +24,7 @@ saveProductsDelta = async function (entries, op) {
     if (e.mark) set.counted = true;
     if (e.unmark) set.counted = false;
     if (e.set) Object.keys(e.set).forEach(function (k) { var v = e.set[k]; if (v === undefined || v === null) del.push(k); else set[k] = v; });
-    w.stockSet = set; w.stockDel = del; w.isNew = false;
+    w.stockSet = set; w.stockDel = del; w.isNew = false; w.priceFields = !!e.priceFields;
     if (e.pubOnly) { w.cost = null; w.stock = null; }
     return w;
   });
@@ -75,7 +75,7 @@ Swal.fire = function (o) {
 };
 var __m9Noop = function () {};
 renderCatalog = __m9Noop; renderManagerLists = __m9Noop; closeFormModal = __m9Noop; closeSheet = __m9Noop; openSheet = __m9Noop; setSyncText = __m9Noop; syncStockLocal = __m9Noop; logAction = __m9Noop;
-var onProductSaved = __m9Noop, altFormApply = async function () {}, cnFormApply = async function () {}, cnFormStatus = function () { return null; }, cnRepoint = __m9Noop;
+var onProductSaved = __m9Noop, altFormApply = async function () {}, cnFormApply = async function () {}, cnFormStatus = function () { return null; };
 if (typeof invDbLoad !== 'function') { var invDbLoad = async function () {}; }
 saveInvoiceRecord = async function () {};   // bills are re-pointed through the alias table (lgAliasAdd)
 

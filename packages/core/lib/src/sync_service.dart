@@ -87,6 +87,11 @@ class SyncService {
     return rep;
   }
 
+  static const counts = 'pharmacy_counts';
+
+  /// قوائم الجرد: وثائق قليلة تُقرأ كاملة (الحذف لا يظهر بالفرق).
+  Future<void> syncCounts() => _fullReplace(counts, SyncReport());
+
   /// مزامنة الوارد والمذاخر والسجلات: بالفرق عبر _su، وكل 24 ساعة قراءة كاملة (لأن الحذف النهائي لا يُنشر بالفرق، كالويب).
   Future<SyncReport> syncPurchasing({bool force = false}) async {
     final rep = SyncReport()..readsBefore = rest.reads;

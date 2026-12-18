@@ -8,6 +8,7 @@ import 'package:diwan_ui/diwan_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pages/count_actions.dart';
 import 'print/bitmap.dart';
 import 'print/code128.dart';
 import 'print/escpos.dart';
@@ -34,6 +35,8 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   if (m1Dir != null && File('$m1Dir/../m8/golden.json').existsSync()) res['m8'] = await _m4Parity(m1Dir, '$m1Dir/../m8');
   if (m1Dir != null && File('$m1Dir/../m9/golden.json').existsSync()) res['m9'] = await _m4Parity(m1Dir, '$m1Dir/../m9');
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m9_e2e'] = await _m9E2E(m1Dir);
+  if (m1Dir != null && File('$m1Dir/../m10/golden.json').existsSync()) res['m10'] = await _m4Parity(m1Dir, '$m1Dir/../m10');
+  if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m10_e2e'] = await _m10E2E(m1Dir);
   // 1) QuickJS: تحميل ملفات المنطق بلا تعديل ثم مقارنة المخرجات بمرجع Node حرفياً
   try {
     final sw = Stopwatch()..start();
@@ -79,7 +82,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = (res['m9'] == null || (res['m9'] as Map)['ok'] == true) && (res['m9_e2e'] == null || (res['m9_e2e'] as Map)['ok'] == true) && res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
+  res['ok'] = (res['m10'] == null || (res['m10'] as Map)['ok'] == true) && (res['m10_e2e'] == null || (res['m10_e2e'] as Map)['ok'] == true) && (res['m9'] == null || (res['m9'] as Map)['ok'] == true) && (res['m9_e2e'] == null || (res['m9_e2e'] as Map)['ok'] == true) && res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
   return res;
 }
 
@@ -224,6 +227,8 @@ Future<Map<String, dynamic>> _m3Parity(String m1, String dir) async {
     final bad = <String>[];
     final sw = Stopwatch()..start();
     var worst = 0;
+    var worstCase = '';
+    final slow = <String>[];
     for (var i = 0; i < cases.length; i++) {
       final c = cases[i] as Map<String, dynamic>;
       eng ??= await CatalogEngine.load(fixMs: fx['fixMs'] as int);
@@ -231,7 +236,8 @@ Future<Map<String, dynamic>> _m3Parity(String m1, String dir) async {
       eng.setMeta(meta);
       final t = Stopwatch()..start();
       final out = c['fn'] == 'save' ? eng.m3Save(jsonEncode(c['draft']), jsonEncode(c['ctx'] ?? {})) : eng.m3Go(c['fn'] as String, c['arg'] as String, jsonEncode(c['ctx'] ?? {}));
-      if (t.elapsedMilliseconds > worst) worst = t.elapsedMilliseconds;
+      if (t.elapsedMilliseconds > worst) { worst = t.elapsedMilliseconds; worstCase = '${c['fn']}#$i'; }
+      if (t.elapsedMilliseconds > 1500) slow.add('${c['fn']}#$i=${t.elapsedMilliseconds}');
       final norm = RegExp(r'"sup":\{"id":"s\d+"');
       if (out.replaceAll(norm, '"sup":{"id":"S"') != (gold[i] as String).replaceAll(norm, '"sup":{"id":"S"')) {
         bad.add('${c['fn']}#$i');
@@ -245,7 +251,7 @@ Future<Map<String, dynamic>> _m3Parity(String m1, String dir) async {
     }
     r['cases'] = cases.length;
     r['total_ms'] = sw.elapsedMilliseconds;
-    r['worst_ms'] = worst;
+    r['worst_ms'] = worst; r['worst_case'] = worstCase; r['slow'] = slow;
     r['mismatch'] = bad;
     r['ok'] = bad.isEmpty && cases.isNotEmpty;
   } catch (e, st) {
@@ -364,6 +370,8 @@ Future<Map<String, dynamic>> _m4Parity(String m1, String dir) async {
     final bad = <String>[];
     final sw = Stopwatch()..start();
     var worst = 0;
+    var worstCase = '';
+    final slow = <String>[];
     final norm = RegExp(r'"id":"(lg|s)\d{6,}"|lg\d{12,}|\bf[um][0-9a-z]{10,14}\b|\bc[0-9a-z]{11,15}\b');
     for (var i = 0; i < cases.length; i++) {
       final c = cases[i] as Map<String, dynamic>;
@@ -372,7 +380,8 @@ Future<Map<String, dynamic>> _m4Parity(String m1, String dir) async {
       eng.setMeta(meta);
       final t = Stopwatch()..start();
       final out = eng.m4Call(c['fn'] as String, [for (final a in c['args'] as List) a as String], wait: c['wait'] == true);
-      if (t.elapsedMilliseconds > worst) worst = t.elapsedMilliseconds;
+      if (t.elapsedMilliseconds > worst) { worst = t.elapsedMilliseconds; worstCase = '${c['fn']}#$i'; }
+      if (t.elapsedMilliseconds > 1500) slow.add('${c['fn']}#$i=${t.elapsedMilliseconds}');
       final g = gold[i] as String;
       if (out.replaceAll(norm, '"id":"R"') != g.replaceAll(norm, '"id":"R"')) {
         bad.add('${c['fn']}#$i');
@@ -385,7 +394,7 @@ Future<Map<String, dynamic>> _m4Parity(String m1, String dir) async {
     }
     r['cases'] = cases.length;
     r['total_ms'] = sw.elapsedMilliseconds;
-    r['worst_ms'] = worst;
+    r['worst_ms'] = worst; r['worst_case'] = worstCase; r['slow'] = slow;
     r['mismatch'] = bad;
     r['ok'] = bad.isEmpty && cases.isNotEmpty;
   } catch (e, st) {
@@ -1136,6 +1145,90 @@ Future<Map<String, dynamic>> _m8E2E(String m1) async {
   } catch (e, st) {
     r['error'] = '$e\n$st';
     r['ok'] = false;
+  }
+  return r;
+}
+
+/// فحص الجرد على المحاكي: المالك ثم موظف بصلاحية الجرد فقط، بقواعد Firestore الحقيقية.
+Future<Map<String, dynamic>> _m10E2E(String m1) async {
+  final r = <String, dynamic>{};
+  try {
+    final fx = jsonDecode(await File('$m1/fixture.json').readAsString()) as Map<String, dynamic>;
+    final db = LocalDb(NativeDatabase.memory());
+    String enc(Object o) => jsonEncode(o);
+    await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
+    await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
+    await db.upsertDocs('pharmacy_cost', {for (final e in (fx['cost'] as Map).entries) e.key as String: enc(e.value as Object)});
+    final eng = await CatalogEngine.load();
+    eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: await db.readColl('pharmacy_cost'), owner: true);
+    eng.setMeta(jsonEncode(fx['meta']));
+    FirebaseRest restFor(String uid) => FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+      ..session = RestSession(uid: uid, email: '', idToken: devJwt(uid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+    final owner = restFor(diwanOwnerUid);
+    await owner.commit([FsWrite.merge('pharmacy_users/counter1', set: {'active': true, 'perms': {'invList': true}, 'name': 'جارد'}, mustExist: false)]);
+    final problems = <String>[];
+    var lists = <Map<String, dynamic>>[];
+    final prods = eng.products().where((p) => ((p['subCount'] as num?) ?? 0) < 2 && (fx['stock'] as Map).containsKey('${p['id']}')).skip(5).take(2).toList();
+    Future<Map<String, dynamic>?> stockOf(Object id) => owner.getDoc('pharmacy_stock/$id');
+
+    Future<void> flow(String who, FirebaseRest rest, UserProfile user, Map<String, dynamic> p, int count, int price) async {
+      final svc = PurchaseService(rest, user);
+      String? lid;
+      Future<void> op(Map<String, dynamic> a) async {
+        final ctx = jsonEncode({'m9': 1, 'lists': lists, 'lid': lid, 'role': user.isOwner ? 'owner' : 'staff', 'perms': user.perms, 'uname': user.name, 'puAll': [], 'suppliers': [], 'ledger': [], 'answers': {}});
+        final res = jsonDecode(eng.m4Call('__m10Op', [jsonEncode(a), ctx], wait: true)) as Map<String, dynamic>;
+        if ('${res['err']}'.isNotEmpty) problems.add('$who ${a['kind']}: ${res['err']}');
+        await writeCountMoves(rest, db, user, res);
+        final list = res['list'] as Map?;
+        if (list != null) {
+          await writeCountList(svc, db, list);
+          lid = '${list['id']}';
+          lists = [Map<String, dynamic>.from(list), ...lists.where((x) => x['id'] != lid)];
+        }
+        if (res['delList'] != null) {
+          await svc.apply({'docs': [{'op': 'del', 'coll': SyncService.counts, 'id': res['delList']}]});
+          lists = lists.where((x) => x['id'] != res['delList']).toList();
+        }
+      }
+
+      final id = p['id'] as Object;
+      await op({'kind': 'new', 'name': 'جرد $who'});
+      await op({'kind': 'add', 'pid': id});
+      final row = '${((lists.first['rows'] as List).first as Map)['id']}';
+      await op({'kind': 'cnt', 'row': row, 'value': '$count'});
+      await op({'kind': 'price', 'row': row, 'value': '$price'});
+      final st = await stockOf(id), pub = await owner.getDoc('pharmacy_products/$id'), doc = await owner.getDoc('pharmacy_counts/$lid');
+      if (st?['qty'] != count || st?['counted'] != true) problems.add('$who stock ${st?['qty']} ${st?['counted']} != $count');
+      if (pub?['price'] != price) problems.add('$who price ${pub?['price']} != $price');
+      if (doc == null || (doc['rows'] as List).isEmpty || doc['_su'] is! DateTime) problems.add('$who list doc');
+      // إعادة نفس العدد لا تحرّك المخزون
+      await op({'kind': 'cnt', 'row': row, 'value': '$count'});
+      if ((await stockOf(id))?['qty'] != count) problems.add('$who repeat moved stock');
+      await op({'kind': 'delete'});
+      if (await owner.getDoc('pharmacy_counts/$lid') != null) problems.add('$who list not deleted');
+      if ((await stockOf(id))?['qty'] != count) problems.add('$who delete changed stock');
+    }
+
+    await flow('المالك', owner, UserProfile.owner(diwanOwnerUid), prods[0], 17, 7750);
+    await flow('موظف', restFor('counter1'), UserProfile.fromDoc('counter1', {'perms': {'invList': true}, 'name': 'جارد'}), prods[1], 13, 6250);
+    // توليد باركود داخلي لمادة بلا باركود
+    final bare = eng.products().where((p) => (fx['stock'] as Map).containsKey('${p['id']}')).skip(9).first['id'];
+    final pubs = await db.readColl('pharmacy_products');
+    final stripped = (jsonDecode(pubs['$bare']!) as Map<String, dynamic>)..remove('barcodes')..remove('barcode');
+    await db.upsertDocs('pharmacy_products', {'$bare': enc(stripped)});
+    eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: await db.readColl('pharmacy_cost'), owner: true);
+    final gctx = jsonEncode({'m9': 1, 'lists': [], 'role': 'owner', 'perms': {}, 'uname': 'المدير', 'puAll': [], 'suppliers': [], 'ledger': [], 'answers': {}});
+    final gres = jsonDecode(eng.m4Call('__m10LblGen', [jsonEncode([bare]), gctx], wait: true)) as Map<String, dynamic>;
+    if ('${gres['err']}'.isNotEmpty) problems.add('gen: ${gres['err']}');
+    await writeCountMoves(owner, db, UserProfile.owner(diwanOwnerUid), gres);
+    final made = await owner.getDoc('pharmacy_products/$bare');
+    if (!RegExp(r'^2\d{12}$').hasMatch('${made?['barcode']}')) problems.add('barcode ${made?['barcode']}');
+    r['problems'] = problems;
+    r['ok'] = problems.isEmpty;
+    await db.close();
+  } catch (e, st) {
+    r['ok'] = false;
+    r['error'] = '$e\n$st';
   }
   return r;
 }

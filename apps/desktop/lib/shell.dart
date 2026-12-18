@@ -23,6 +23,7 @@ const navItems = <NavItem>[
   NavItem('/needs', 'النواقص', LucideIcons.shoppingBasket),
   NavItem('/followups', 'المتابعات', LucideIcons.bellRing),
   NavItem('/registry', 'سجل الأدوية', LucideIcons.clipboardList),
+  NavItem('/count', 'الجرد', LucideIcons.listChecks),
   NavItem('/bills', 'الفواتير', LucideIcons.fileText),
   NavItem('/count', 'الجرد', LucideIcons.clipboardCheck, phase: 'م4'),
   NavItem('/compare', 'مقارنة الأرقام', LucideIcons.scale),
