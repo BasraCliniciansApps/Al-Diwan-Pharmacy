@@ -51,10 +51,33 @@ class PurchaseService {
     return FsWrite.merge('pharmacy_ledger/${ev['id']}', set: m, serverTime: const ['_su'], mustExist: false);
   }
 
+  /// مستندات عامة تعيدها جسور المتابعات: set (دمج كامل بختم _u/_su) أو del. آخر عملية لكل مستند هي المعتمدة.
+  List<FsWrite> _genericWrites(Map<String, dynamic> result, String ts) {
+    final last = <String, Map>{};
+    for (final d in (result['docs'] as List? ?? const [])) {
+      d as Map;
+      last['${d['coll']}/${d['id']}'] = d;
+    }
+    final out = <FsWrite>[];
+    for (final e in last.entries) {
+      final d = e.value;
+      if (d['op'] == 'del') {
+        out.add(FsWrite.remove(e.key));
+      } else {
+        final m = Map<String, dynamic>.from(d['data'] as Map)..['_u'] = ts;
+        m.remove('_su');
+        m.remove('sy');
+        out.add(FsWrite.merge(e.key, set: m, deleteFields: [for (final k in (d['gone'] as List? ?? const [])) '$k'], serverTime: const ['_su'], mustExist: false));
+      }
+    }
+    return out;
+  }
+
   /// سجلات الوارد + أحداث السجلات (مردود/تسديد/وصل/إغلاق شهر) التي يعيدها الجسر.
   List<FsWrite> _docWrites(Map<String, dynamic> result, Map? oldRec, String ts) => [
         for (final r in (result['recs'] as List? ?? const [])) _recordWrite(r as Map<String, dynamic>, r['id'] == oldRec?['id'] ? oldRec : null, ts),
         for (final e in (result['evs'] as List? ?? const [])) _ledgerWrite(e as Map, ts),
+        ..._genericWrites(result, ts),
       ];
 
   /// يبني شرائح الكتابة. [stockIds]: المواد التي لها مستند مخزون في السحابة (غيرها يُنشأ كاملاً كالويب).

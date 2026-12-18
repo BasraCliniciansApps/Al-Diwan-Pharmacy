@@ -65,6 +65,27 @@ class SyncService {
 
   static const purchases = 'pharmacy_purchases', suppliers = 'pharmacy_suppliers', ledger = 'pharmacy_ledger';
   static const fullEvery = Duration(hours: 24);
+  static const followups = 'pharmacy_followups', missed = 'pharmacy_missed';
+
+  /// المتابعات والطلبات غير المتوفرة (بالفرق، وقراءة كاملة كل 24 ساعة). فشل مجموعة (صلاحية) لا يوقف الأخرى.
+  Future<SyncReport> syncFollowups({bool force = false}) async {
+    final rep = SyncReport()..readsBefore = rest.reads;
+    for (final c in [followups, missed]) {
+      try {
+        final full = _cur(await db.getKv('full:$c'));
+        final stale = full == null || DateTime.now().toUtc().difference(full) > fullEvery;
+        if (force || stale || _cur(await db.getKv('cur:$c')) == null) {
+          await _fullReplace(c, rep);
+        } else {
+          await _syncColl(c, rep);
+        }
+      } catch (_) {
+        /* لا صلاحية أو القاعدة غير مضافة */
+      }
+    }
+    rep.readsAfter = rest.reads;
+    return rep;
+  }
 
   /// مزامنة الوارد والمذاخر والسجلات: بالفرق عبر _su، وكل 24 ساعة قراءة كاملة (لأن الحذف النهائي لا يُنشر بالفرق، كالويب).
   Future<SyncReport> syncPurchasing({bool force = false}) async {

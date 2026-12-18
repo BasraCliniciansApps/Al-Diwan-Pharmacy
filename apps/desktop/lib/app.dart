@@ -13,6 +13,7 @@ import 'pages/bills_page.dart';
 import 'pages/pos_page.dart';
 import 'pages/purch_page.dart';
 import 'pages/needs_page.dart';
+import 'pages/followups_page.dart';
 import 'providers.dart';
 import 'screens/login_screen.dart';
 import 'shell.dart';
@@ -53,6 +54,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/pos', builder: (_, s) => PosPage(scan: s.uri.queryParameters['b'], scanT: s.uri.queryParameters['t'])),
           GoRoute(path: '/alerts', builder: (_, s) => AlertsPage(filter: s.uri.queryParameters['f'] ?? 'all')),
           GoRoute(path: '/needs', builder: (_, s) => NeedsPage(tab: int.tryParse(s.uri.queryParameters['tab'] ?? '') ?? 0)),
+          GoRoute(path: '/followups', builder: (_, s) => FollowupsPage(tab: int.tryParse(s.uri.queryParameters['tab'] ?? '') ?? 0)),
           GoRoute(path: '/compare', builder: (_, _) => const ComparePage()),
         ],
       ),

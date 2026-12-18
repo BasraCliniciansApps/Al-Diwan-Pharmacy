@@ -24,12 +24,14 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m4_e2e'] = await _m4E2E(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m5_e2e'] = await _m5E2E(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m6_e2e'] = await _m6E2E(m1Dir);
+  if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m8_e2e'] = await _m8E2E(m1Dir);
   if (m1Dir != null && File('$m1Dir/../m2/golden.json').existsSync()) res['m2'] = await _m2Parity(m1Dir, '$m1Dir/../m2');
   if (m1Dir != null && File('$m1Dir/../m3/golden.json').existsSync()) res['m3'] = await _m3Parity(m1Dir, '$m1Dir/../m3');
   if (m1Dir != null && File('$m1Dir/../m4/golden.json').existsSync()) res['m4'] = await _m4Parity(m1Dir, '$m1Dir/../m4');
   if (m1Dir != null && File('$m1Dir/../m5/golden.json').existsSync()) res['m5'] = await _m4Parity(m1Dir, '$m1Dir/../m5');
   if (m1Dir != null && File('$m1Dir/../m6/golden.json').existsSync()) res['m6'] = await _m4Parity(m1Dir, '$m1Dir/../m6');
   if (m1Dir != null && File('$m1Dir/../m7/golden.json').existsSync()) res['m7'] = await _m4Parity(m1Dir, '$m1Dir/../m7');
+  if (m1Dir != null && File('$m1Dir/../m8/golden.json').existsSync()) res['m8'] = await _m4Parity(m1Dir, '$m1Dir/../m8');
   // 1) QuickJS: تحميل ملفات المنطق بلا تعديل ثم مقارنة المخرجات بمرجع Node حرفياً
   try {
     final sw = Stopwatch()..start();
@@ -75,7 +77,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
+  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
   return res;
 }
 
@@ -268,7 +270,7 @@ Future<Map<String, dynamic>> _m4Parity(String m1, String dir) async {
     final bad = <String>[];
     final sw = Stopwatch()..start();
     var worst = 0;
-    final norm = RegExp(r'"id":"(lg|s)\d{6,}"|lg\d{12,}');
+    final norm = RegExp(r'"id":"(lg|s)\d{6,}"|lg\d{12,}|\bf[um][0-9a-z]{10,14}\b');
     for (var i = 0; i < cases.length; i++) {
       final c = cases[i] as Map<String, dynamic>;
       eng ??= await CatalogEngine.load(fixMs: fx['fixMs'] as int);
@@ -951,6 +953,90 @@ Future<Map<String, dynamic>> _m6E2E(String m1) async {
     for (final id in ids) {
       if (qf[id] != before[id]) problems.add('final qty $id cloud=${qf[id]} was=${before[id]}');
     }
+    r['problems'] = problems;
+    r['ok'] = problems.isEmpty;
+  } catch (e, st) {
+    r['error'] = '$e\n$st';
+    r['ok'] = false;
+  }
+  return r;
+}
+
+Future<Map<String, dynamic>> _m8E2E(String m1) async {
+  final r = <String, dynamic>{};
+  try {
+    final fx = jsonDecode(await File('$m1/fixture.json').readAsString()) as Map<String, dynamic>;
+    final db = LocalDb(NativeDatabase.memory());
+    String enc(Object o) => jsonEncode(o);
+    await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
+    await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
+    await db.upsertDocs('pharmacy_cost', {for (final e in (fx['cost'] as Map).entries) e.key as String: enc(e.value as Object)});
+    final eng = await CatalogEngine.load(fixMs: fx['fixMs'] as int);
+    eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: await db.readColl('pharmacy_cost'), owner: true);
+    eng.setMeta(jsonEncode(fx['meta']));
+    final rest = FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+      ..session = RestSession(uid: diwanOwnerUid, email: '', idToken: devJwt(diwanOwnerUid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+    final svc = PurchaseService(rest, UserProfile.owner(diwanOwnerUid));
+    final stockIds = {for (final k in (fx['stock'] as Map).keys) '$k'};
+    final seen = <String>{};
+    final prods = eng.products().where((p) => ((p['subCount'] as num?) ?? 0) < 2 && seen.add('${p['name']}'.toLowerCase())).skip(6).take(1).toList();
+    final pid = '${prods[0]['id']}';
+    await rest.commit([FsWrite.merge('pharmacy_stock/$pid', set: {'qty': 20, 'loose': 0}, serverTime: const ['_su'], mustExist: false)]);
+    Future<num> qty() async => (await rest.getDoc('pharmacy_stock/$pid'))!['qty'] as num;
+    final problems = <String>[];
+    var fu = <Map<String, dynamic>>[], fm = <Map<String, dynamic>>[];
+    Map<String, dynamic> run(String j) => jsonDecode(j) as Map<String, dynamic>;
+    String ctx({Map<String, bool> answers = const {}, Map<String, bool> deny = const {}, Object? input}) =>
+        jsonEncode({'m8': 1, 'role': 'owner', 'uname': 'المدير', 'fu': fu, 'fm': fm, 'per': 30, 'puAll': [], 'suppliers': [], 'ledger': [], 'answers': answers, 'denyAns': deny, 'input': input, 'ls': {}, 'lsx': {}});
+    Future<Map<String, dynamic>> apply(Map<String, dynamic> res) async {
+      if ('${res['err']}'.isNotEmpty) problems.add('bridge: ${res['err']}');
+      final docs = [for (final d in (res['docs'] as List? ?? const [])) Map<String, dynamic>.from(d as Map)];
+      if (docs.isNotEmpty || (res['entries'] as List? ?? const []).isNotEmpty) await svc.apply({'docs': docs, 'entries': res['entries'], 'op': res['op']}, stockIds: stockIds);
+      for (final d in docs) {
+        final list = d['coll'] == 'pharmacy_followups' ? fu : fm;
+        list.removeWhere((x) => x['id'] == d['id']);
+        if (d['op'] == 'set') list.add(Map<String, dynamic>.from(d['data'] as Map));
+      }
+      return res;
+    }
+    final base = await qty();
+    final loan = {'type': 'loan', 'person': 'اختبار', 'rep': '', 'company': '', 'phone': '', 'pid': prods[0]['id'], 'item': prods[0]['name'], 'mode': 'item', 'qty': '3', 'loose': '', 'amount': '', 'date': '2026-12-17', 'note': '', 'deduct': true};
+    final s1 = await apply(run(eng.m4Call('__m8Save', [jsonEncode(loan), '', ctx()], wait: true)));
+    final id = fu.isNotEmpty ? '${fu.last['id']}' : '';
+    if (id.isEmpty) problems.add('loan not saved ${s1['warn']}');
+    if (await qty() != base - 3) problems.add('loan out qty ${await qty()} want ${base - 3}');
+    final d1 = await rest.getDoc('pharmacy_followups/$id');
+    if (d1 == null || d1['_su'] is! DateTime || d1['stockOut'] != true || d1['status'] != 'open') problems.add('loan doc ${d1?['status']}');
+    await apply(s1);
+    if (await qty() != base - 3) problems.add('loan replay double');
+    await apply(run(eng.m4Call('__m8Go', ['fuAct', jsonEncode([id, 'returned']), ctx(answers: {'تأكيد إعادة المادة؟': true})], wait: true)));
+    if (await qty() != base) problems.add('return qty ${await qty()} want $base');
+    final d2 = await rest.getDoc('pharmacy_followups/$id');
+    if (d2 == null || d2['status'] != 'returned') problems.add('returned doc ${d2?['status']}');
+    await apply(run(eng.m4Call('__m8Go', ['fuAct', jsonEncode([id, 'reopen']), ctx(answers: {'إعادة فتح المادة؟': true})], wait: true)));
+    if (await qty() != base - 3) problems.add('reopen qty ${await qty()} want ${base - 3}');
+    final d3 = await rest.getDoc('pharmacy_followups/$id');
+    if (d3 == null || d3['status'] != 'open' || d3.containsKey('doneAt')) problems.add('reopen doc ${d3?['status']} doneAt=${d3?['doneAt']}');
+    await apply(run(eng.m4Call('__m8Go', ['fuAct', jsonEncode([id, 'del']), ctx(answers: {'حذف هذا السجل؟': true})], wait: true)));
+    if (await qty() != base) problems.add('del restore qty ${await qty()} want $base');
+    if (await rest.getDoc('pharmacy_followups/$id') != null) problems.add('loan doc not deleted');
+    // وعد ثم طلب غير متوفر
+    final prom = {'type': 'promise', 'rep': 'مندوب اختبار', 'company': 'شركة', 'phone': '', 'pid': null, 'item': 'مادة اختبار', 'qty': '5', 'supplier': '', 'bonus': '2', 'date': '2026-12-10', 'pulled': false, 'note': ''};
+    await apply(run(eng.m4Call('__m8Save', [jsonEncode(prom), '', ctx()], wait: true)));
+    final pid2 = fu.isNotEmpty ? '${fu.last['id']}' : '';
+    await apply(run(eng.m4Call('__m8Go', ['fuAct', jsonEncode([pid2, 'pulled']), ctx()], wait: true)));
+    final p1 = await rest.getDoc('pharmacy_followups/$pid2');
+    if (p1 == null || p1['status'] != 'wait_bonus') problems.add('promise status ${p1?['status']}');
+    await apply(run(eng.m4Call('__m8Go', ['fuAct', jsonEncode([pid2, 'del']), ctx(answers: {'حذف هذا السجل؟': true})], wait: true)));
+    final mq = {'pid': prods[0]['id'], 'item': '', 'date': '2026-12-16', 'alt': 'none', 'why': '', 'qty': '2', 'rx': false, 'cust': 'زبون', 'phone': '0770000'};
+    await apply(run(eng.m4Call('__m8MissSave', [jsonEncode(mq), ctx()], wait: true)));
+    final mid = fm.isNotEmpty ? '${fm.last['id']}' : '';
+    final m1d = await rest.getDoc('pharmacy_missed/$mid');
+    if (m1d == null || m1d['_su'] is! DateTime || m1d['status'] != 'open') problems.add('missed doc ${m1d?['status']}');
+    await apply(run(eng.m4Call('__m8Go', ['fmCallAct', jsonEncode([mid, 'called']), ctx()], wait: true)));
+    if ((await rest.getDoc('pharmacy_missed/$mid'))?['status'] != 'called') problems.add('missed called');
+    await apply(run(eng.m4Call('__m8Go', ['fmCallAct', jsonEncode([mid, 'del']), ctx(answers: {'حذف هذا الطلب؟': true})], wait: true)));
+    if (await rest.getDoc('pharmacy_missed/$mid') != null) problems.add('missed not deleted');
     r['problems'] = problems;
     r['ok'] = problems.isEmpty;
   } catch (e, st) {

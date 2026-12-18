@@ -12,7 +12,7 @@ class QuickJsFinanceEngine implements FinanceEngine {
   QuickJsFinanceEngine._(this._js);
   final JavascriptRuntime _js;
 
-  static const logicFiles = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', 'ledger.js', 'ledger2.js', 'ledger3.js', 'ledger4.js', 'ledger5.js', 'blink.js', 'unify.js', 'pullrep.js', '_cases.js', '_m1.js', '_m2.js', '_m3.js', 'smartpo.js', 'needs.js', '_m4.js', '_m5.js', '_m6.js', '_m7.js'];
+  static const logicFiles = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', 'ledger.js', 'ledger2.js', 'ledger3.js', 'ledger4.js', 'ledger5.js', 'blink.js', 'unify.js', 'pullrep.js', '_cases.js', '_m1.js', '_m2.js', '_m3.js', 'smartpo.js', 'needs.js', 'followups.js', '_m4.js', '_m5.js', '_m6.js', '_m7.js', '_m8.js'];
 
   /// يحمّل ملفات المنطق من أصول الحزمة كما هي (بلا أي تعديل).
   static Future<QuickJsFinanceEngine> load() async {
