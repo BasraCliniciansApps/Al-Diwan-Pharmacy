@@ -53,6 +53,38 @@ class CountActions {
   Map<String, dynamic>? sections(List<Map<String, dynamic>> lists, String lid, Map<String, dynamic> opt) => !ready ? null : _read('__m10Sections', [jsonEncode(opt), ctx(lists, lid: lid)]) as Map<String, dynamic>?;
   Map<String, dynamic>? pending(List<Map<String, dynamic>> lists, String q, String f) => !ready ? null : _read('__m10Pending', [jsonEncode({'q': q, 'f': f}), ctx(lists)]) as Map<String, dynamic>;
 
+  Map<String, dynamic>? hub(List<Map<String, dynamic>> lists) => !ready ? null : _read('__m10Hub', [ctx(lists)]) as Map<String, dynamic>;
+  Map<String, dynamic>? form(List<Map<String, dynamic>> lists, int pid) => !ready ? null : _read('__m10Form', ['$pid', ctx(lists)]) as Map<String, dynamic>;
+  List? xlsx(List<Map<String, dynamic>> lists, String lid, Map<String, dynamic> opt) => !ready ? null : _read('__m10Xlsx', [jsonEncode(opt), ctx(lists, lid: lid)]) as List?;
+
+  /// رقم أحدث مادة بهذا الاسم (بعد إضافة مادة جديدة).
+  int? newestByName(String name) => !ready ? null : (_read('__m10FindByName', [jsonEncode(name)]) as num?)?.toInt();
+
+  /// وضع التأسيس (للمالك): وثيقة pharmacy_stock/_setup كما يكتبها الويب.
+  Future<bool> setSetup(bool on) async {
+    final u = _user;
+    if (u == null || !u.isOwner) return false;
+    final ok = await showDiwanConfirm(context,
+        title: on ? 'تشغيل وضع التأسيس؟' : 'إيقاف وضع التأسيس؟',
+        message: on ? 'المواد التي لم تُجرد بعد لا يغيّر كميتها الوارد ولا البيع ولا المردود على كل الأجهزة.' : 'تعود كل المواد لتتأثر بالوارد والبيع والمردود، ومنها غير المجرودة. تأكد من انتهاء الجرد وخذ نسخة احتياطية.',
+        confirmLabel: on ? 'تشغيل' : 'إيقاف',
+        cancelLabel: 'رجوع');
+    if (!ok) return false;
+    try {
+      await DiwanBusy.instance.run(() async {
+        final now = DateTime.now().toUtc().toIso8601String();
+        final doc = <String, dynamic>{'on': on, 'at': now, 'by': u.name, '_u': now};
+        await ref.read(restProvider).commit([FsWrite.merge('pharmacy_stock/_setup', set: doc, serverTime: const ['_su'], mustExist: false)]);
+        await ref.read(dbProvider).upsertDocs(SyncService.stock, {'_setup': encodeDoc(doc)});
+        await ref.read(catalogProvider.notifier).reload();
+      });
+      return true;
+    } catch (_) {
+      if (context.mounted) await alert('تعذّر الحفظ', 'تعذّر الاتصال. تحقق من الإنترنت وأعد المحاولة.');
+      return false;
+    }
+  }
+
   Future<void> alert(String t, String m) => showDiwanConfirm(context, title: t, message: m, confirmLabel: 'حسناً', cancelLabel: 'إغلاق');
 
   /// ينفّذ عملية على القائمة [lid]. يعيد (القوائم بعد العملية، معرّف القائمة) أو null إن لم تُنفَّذ.
@@ -71,7 +103,7 @@ class CountActions {
         final answers = <String, bool>{};
         Map<String, dynamic> res = {};
         for (var round = 0;; round++) {
-          res = jsonDecode(_eng!.m4Call('__m10Op', [jsonEncode(a), ctx(lists, lid: lid, answers: answers)], wait: true)) as Map<String, dynamic>;
+          res = jsonDecode(_eng!.m4Call(a['kind'] == 'form' ? '__m10FormSave' : '__m10Op', [jsonEncode(a['kind'] == 'form' ? a['fm'] : a), ctx(lists, lid: lid, answers: answers)], wait: true)) as Map<String, dynamic>;
           if ('${res['err']}'.isNotEmpty) throw PurchaseException('${res['err']}');
           final ask = [for (final q in (res['asks'] as List? ?? const [])) if (answers['${(q as Map)['title']}'] != true) q];
           if (ask.isEmpty || round >= 3) break;

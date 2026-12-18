@@ -9,7 +9,7 @@ const g3 = JSON.parse(fs.readFileSync(path.join(m3, 'golden.json'), 'utf8')).map
 const seen = new Set(), recs = [];
 for (const x of g3) if (x.rec && !x.rec.cancelled && !seen.has(x.rec.id)) { seen.add(x.rec.id); recs.push(x.rec); if (recs.length >= 14) break; }
 let seed = 4242; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-const FILES = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', 'ledger.js', 'ledger2.js', 'ledger3.js', 'ledger4.js', 'ledger5.js', 'blink.js', 'unify.js', '_cases.js', '_m1.js', '_m2.js', '_m3.js', 'catalog.js', 'taxonomy.js', 'count.js', 'labels.js', '_m4.js', 'pullrep.js','_m5.js','smartpo.js','needs.js','followups.js','_m6.js','_m7.js','_m8.js', '_m9.js', '_m10.js'].filter(f => fs.existsSync(L + f));
+const FILES = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', 'ledger.js', 'ledger2.js', 'ledger3.js', 'ledger4.js', 'ledger5.js', 'blink.js', 'unify.js', '_cases.js', '_m1.js', '_m2.js', '_m3.js', 'catalog.js', 'taxonomy.js', 'count.js', 'labels.js', 'purchase-xlsx.js', '_m4.js', 'pullrep.js','_m5.js','smartpo.js','needs.js','followups.js','_m6.js','_m7.js','_m8.js', '_m9.js', '_m10.js'].filter(f => fs.existsSync(L + f));
 const mk = () => {
   const ctx = { console, Promise, JSON, Math, Date }; vm.createContext(ctx);
   for (const f of FILES) vm.runInContext(fs.readFileSync(L + f, 'utf8'), ctx, { filename: f });

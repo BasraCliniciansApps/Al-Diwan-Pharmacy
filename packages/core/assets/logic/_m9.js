@@ -75,7 +75,7 @@ Swal.fire = function (o) {
 };
 var __m9Noop = function () {};
 renderCatalog = __m9Noop; renderManagerLists = __m9Noop; closeFormModal = __m9Noop; closeSheet = __m9Noop; openSheet = __m9Noop; setSyncText = __m9Noop; syncStockLocal = __m9Noop; logAction = __m9Noop;
-var onProductSaved = __m9Noop, altFormApply = async function () {}, cnFormApply = async function () {}, cnFormStatus = function () { return null; };
+var onProductSaved = __m9Noop, altFormApply = async function () {}, cnFormStatus = function () { return __m9.cnSt == null ? null : __m9.cnSt; };
 if (typeof invDbLoad !== 'function') { var invDbLoad = async function () {}; }
 saveInvoiceRecord = async function () {};   // bills are re-pointed through the alias table (lgAliasAdd)
 
@@ -141,6 +141,7 @@ function __m9ByBarcode(code) { var p = findByBarcode(cleanBarcode(code)); return
          qty, loose, minQty, pricing, costPrice, price, markupPct, subCount, subType, subPrice, sellPri, batches:[{e,q,l,pr}], barcodes, img } */
 function __m9Save(draftJson, ctxJson) {
   __m4Setup(ctxJson); var d = JSON.parse(draftJson), old = d.id ? __m9Prod(d.id) : null;
+  __m9.cnSt = d.cnStatus == null ? null : !!d.cnStatus;
   var set = function (id, v) { var e = __m4El(id); e.value = v == null ? '' : String(v); return e; };
   set('editId', old ? old.id : ''); set('fName', d.name); set('fBrand', d.brand); set('fActive', d.activeIngredient); set('fDepartment', d.department); set('fCategory', d.category);
   if (d.form === 'other') { set('fForm', d.formOther ? 'cf:' + d.formOther : 'other'); } else set('fForm', d.form);

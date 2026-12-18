@@ -13,6 +13,7 @@ function __m1Set(pubJson, stockJson, costJson, owner) {
   userRole = owner ? 'owner' : 'staff';
   cloudPub = JSON.parse(pubJson); stockMap = JSON.parse(stockJson); costMap = JSON.parse(costJson);
   costSplitOn = true; stockReady = true;
+  setupMode = !!(stockMap._setup && stockMap._setup.on); delete stockMap._setup;   // وضع التأسيس (pharmacy_stock/_setup) كما يقرأه الويب
   rebuildProducts();
 }
 function __m1All() {

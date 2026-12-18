@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pages/count_actions.dart';
 import 'print/bitmap.dart';
+import 'print/xlsx.dart';
 import 'print/code128.dart';
 import 'print/escpos.dart';
 import 'print/win_printer.dart';
@@ -21,6 +22,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   res['print'] = _printChecks();
   if (m1Dir != null) res['m1'] = await _m1Parity(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m2_e2e'] = await _m2E2E(m1Dir);
+  if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['setup_e2e'] = await _setupE2E(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m3_e2e'] = await _m3E2E(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m4_e2e'] = await _m4E2E(m1Dir);
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m5_e2e'] = await _m5E2E(m1Dir);
@@ -82,7 +84,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = (res['m10'] == null || (res['m10'] as Map)['ok'] == true) && (res['m10_e2e'] == null || (res['m10_e2e'] as Map)['ok'] == true) && (res['m9'] == null || (res['m9'] as Map)['ok'] == true) && (res['m9_e2e'] == null || (res['m9_e2e'] as Map)['ok'] == true) && res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
+  res['ok'] = (res['setup_e2e'] == null || (res['setup_e2e'] as Map)['ok'] == true) && (res['m10'] == null || (res['m10'] as Map)['ok'] == true) && (res['m10_e2e'] == null || (res['m10_e2e'] as Map)['ok'] == true) && (res['m9'] == null || (res['m9'] as Map)['ok'] == true) && (res['m9_e2e'] == null || (res['m9_e2e'] as Map)['ok'] == true) && res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
   return res;
 }
 
@@ -1176,7 +1178,7 @@ Future<Map<String, dynamic>> _m10E2E(String m1) async {
       String? lid;
       Future<void> op(Map<String, dynamic> a) async {
         final ctx = jsonEncode({'m9': 1, 'lists': lists, 'lid': lid, 'role': user.isOwner ? 'owner' : 'staff', 'perms': user.perms, 'uname': user.name, 'puAll': [], 'suppliers': [], 'ledger': [], 'answers': {}});
-        final res = jsonDecode(eng.m4Call('__m10Op', [jsonEncode(a), ctx], wait: true)) as Map<String, dynamic>;
+        final res = jsonDecode(eng.m4Call(a['kind'] == 'form' ? '__m10FormSave' : '__m10Op', [jsonEncode(a['kind'] == 'form' ? a['fm'] : a), ctx], wait: true)) as Map<String, dynamic>;
         if ('${res['err']}'.isNotEmpty) problems.add('$who ${a['kind']}: ${res['err']}');
         await writeCountMoves(rest, db, user, res);
         final list = res['list'] as Map?;
@@ -1204,9 +1206,17 @@ Future<Map<String, dynamic>> _m10E2E(String m1) async {
       // إعادة نفس العدد لا تحرّك المخزون
       await op({'kind': 'cnt', 'row': row, 'value': '$count'});
       if ((await stockOf(id))?['qty'] != count) problems.add('$who repeat moved stock');
+      // ملف Excel: نفس أجزاء الويب مضغوطة هنا
+      final xctx = jsonEncode({'m9': 1, 'lists': lists, 'lid': lid, 'role': user.isOwner ? 'owner' : 'staff', 'perms': user.perms, 'uname': user.name, 'puAll': [], 'suppliers': [], 'ledger': [], 'answers': {}});
+      final parts = jsonDecode(eng.m4Call('__m10Xlsx', [jsonEncode({'mode': 'cur'}), xctx])) as List;
+      await File('${Directory.systemTemp.path}\\diwan-inv-test.xlsx').writeAsBytes(zipStore([for (final x in parts) (name: '${(x as Map)['name']}', data: utf8.encode('${x['data']}'))]));
+      // العدد من قسم «الجرد» في بطاقة المادة
+      final card = count + 1;
+      await op({'kind': 'form', 'fm': {'pid': id, 'list': lid, 'group': '', 'counted': true, 'cp': '$card', 'cp0': '$count'}});
+      if ((await stockOf(id))?['qty'] != card) problems.add('$who card count ${(await stockOf(id))?['qty']} != $card');
       await op({'kind': 'delete'});
       if (await owner.getDoc('pharmacy_counts/$lid') != null) problems.add('$who list not deleted');
-      if ((await stockOf(id))?['qty'] != count) problems.add('$who delete changed stock');
+      if ((await stockOf(id))?['qty'] != card) problems.add('$who delete changed stock');
     }
 
     await flow('المالك', owner, UserProfile.owner(diwanOwnerUid), prods[0], 17, 7750);
@@ -1223,6 +1233,45 @@ Future<Map<String, dynamic>> _m10E2E(String m1) async {
     await writeCountMoves(owner, db, UserProfile.owner(diwanOwnerUid), gres);
     final made = await owner.getDoc('pharmacy_products/$bare');
     if (!RegExp(r'^2\d{12}$').hasMatch('${made?['barcode']}')) problems.add('barcode ${made?['barcode']}');
+    r['problems'] = problems;
+    r['ok'] = problems.isEmpty;
+    await db.close();
+  } catch (e, st) {
+    r['ok'] = false;
+    r['error'] = '$e\n$st';
+  }
+  return r;
+}
+
+/// وضع التأسيس: يصل بالمزامنة من pharmacy_stock/_setup، والمادة غير المجرودة لا يُخصم منها بالبيع.
+Future<Map<String, dynamic>> _setupE2E(String m1) async {
+  final r = <String, dynamic>{};
+  try {
+    final fx = jsonDecode(await File('$m1/fixture.json').readAsString()) as Map<String, dynamic>;
+    final db = LocalDb(NativeDatabase.memory());
+    String enc(Object o) => jsonEncode(o);
+    await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
+    await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
+    final rest = FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+      ..session = RestSession(uid: diwanOwnerUid, email: '', idToken: devJwt(diwanOwnerUid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+    final eng = await CatalogEngine.load(fixMs: fx['fixMs'] as int);
+    Future<int> planned(bool on) async {
+      await rest.commit([FsWrite.merge('pharmacy_stock/_setup', set: {'on': on}, mustExist: false)]);
+      await SyncService(rest, db).sync();
+      eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: const {}, owner: true);
+      eng.setMeta(jsonEncode(fx['meta']));
+      final stock = await db.readColl('pharmacy_stock');
+      final p = eng.products().firstWhere((p) => (p['qty'] as num) >= 3 && ((p['subCount'] as num?) ?? 0) < 2 && (jsonDecode(stock['${p['id']}'] ?? '{}') as Map)['counted'] != true);
+      final item = (jsonDecode(eng.m2ItemJson((p['id'] as num).toInt(), 'pack')) as Map<String, dynamic>)..['qty'] = 1;
+      final issue = jsonDecode(eng.m2IssueJson(jsonEncode({'id': 'setup$on', 'no': 'INV-1E2E-0009', 'items': [item], 'discount': '', 'paid': '', 'deduct': true, 'issued': false, 'date': '2026-12-18'}))) as Map<String, dynamic>;
+      return (issue['entries'] as List).where((e) => ((e as Map)['dq'] as num) != 0).length;
+    }
+
+    final problems = <String>[];
+    final off = await planned(false), on = await planned(true);
+    if (off != 1) problems.add('off: $off stock changes, expected 1');
+    if (on != 0) problems.add('on: $on stock changes, expected 0');
+    await rest.commit([FsWrite.merge('pharmacy_stock/_setup', set: {'on': false}, mustExist: false)]);
     r['problems'] = problems;
     r['ok'] = problems.isEmpty;
     await db.close();

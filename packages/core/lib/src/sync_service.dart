@@ -44,6 +44,17 @@ class SyncService {
       }
     }
     try {
+      // وضع التأسيس وثيقة بلا ضمان ختم المزامنة: تُقرأ مباشرة (قراءة واحدة) كما يفعل الويب.
+      final sm = await rest.getDoc('$stock/_setup');
+      if (sm != null) {
+        await db.upsertDocs(stock, {'_setup': encodeDoc(sm..remove('_id'))});
+      } else {
+        await db.deleteDoc(stock, '_setup');
+      }
+    } on StateError catch (e) {
+      if (!'$e'.contains('403')) rethrow;
+    }
+    try {
       // pharmacy/metadata: الأقسام والتصنيفات وحدود التنبيه (وثيقة واحدة، قراءة واحدة)
       final md = await rest.getDoc('pharmacy/metadata');
       if (md != null) {

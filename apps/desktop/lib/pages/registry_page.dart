@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../providers.dart';
 import '../ui_bits.dart';
-import 'count_actions.dart';
 import 'purch_data.dart';
 import 'labels_dialog.dart';
+import 'product_dialogs.dart';
 import 'registry_actions.dart';
 import 'registry_forms.dart';
 
@@ -57,10 +57,7 @@ class _RegistryPageState extends ConsumerState<RegistryPage> {
   }
 
   Future<void> _edit(RegistryActions act, int id, bool owner) => _guard(() async {
-        final data = act.form(id);
-        if (data == null) return;
-        final draft = await showDialog<Map<String, dynamic>>(context: context, barrierDismissible: false, builder: (_) => ProductFormDialog(act: act, data: data, owner: owner));
-        if (draft != null) await act.save(draft);
+        await editProduct(context, ref, id);
       });
 
   Future<void> _count(RegistryActions act, Map<String, dynamic> row) => _guard(() async {
@@ -68,69 +65,10 @@ class _RegistryPageState extends ConsumerState<RegistryPage> {
         if (v != null) await act.act({'kind': 'qty', 'id': row['id']}, val: v);
       });
 
-  Future<void> _barcode(RegistryActions act, Map<String, dynamic> row) => _guard(() async {
-        final codes = [for (final b in row['bc'] as List) '$b'];
-        final r = await showDialog<String>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('باركودات المادة'),
-            content: SizedBox(
-              width: 380,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('${row['name']}', textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                if (codes.isEmpty) const Text('لا يوجد باركود مربوط.'),
-                for (final b in codes) Text(b, textDirection: TextDirection.ltr),
-              ]),
-            ),
-            actions: [
-              if (codes.isNotEmpty) TextButton(onPressed: () => Navigator.pop(ctx, 'clear'), child: const Text('حذف الباركودات')),
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
-              FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(140, 44)), onPressed: () => Navigator.pop(ctx, 'add'), child: const Text('إضافة باركود')),
-            ],
-          ),
-        );
-        if (!mounted) return;
-        if (r == 'add') {
-          final code = await askTextDialog(context, 'امسح الباركود', label: 'الباركود');
-          if (code != null && code.isNotEmpty) await act.act({'kind': 'addcode', 'id': row['id'], 'code': code});
-        } else if (r == 'clear') {
-          if (await showDiwanConfirm(context, title: 'حذف باركودات المادة؟', message: '${row['name']}', confirmLabel: 'حذف', danger: true)) await act.act({'kind': 'clearcode', 'id': row['id']});
-        }
-      });
+  Future<void> _barcode(RegistryActions act, Map<String, dynamic> row) => _guard(() => barcodeDialog(context, act, row));
 
   Future<void> _merge(RegistryActions act, Map<String, dynamic> row) => _guard(() async {
-        var q = '';
-        final other = await showDialog<Map<String, dynamic>>(
-          context: context,
-          builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
-            final res = q.trim().isEmpty ? const [] : [for (final x in (act.list({'q': q, 'limit': 9})?['rows'] as List? ?? const [])) if ((x as Map)['id'] != row['id']) x];
-            return AlertDialog(
-              title: Text('ضم «${row['name']}» مع مادة أخرى'),
-              content: SizedBox(
-                width: 460,
-                height: 360,
-                child: Column(children: [
-                  TextField(autofocus: true, decoration: const InputDecoration(hintText: 'ابحث عن المادة المطابقة', isDense: true), onChanged: (v) => set(() => q = v)),
-                  Expanded(child: ListView(children: [for (final p in res) ListTile(dense: true, title: Text('${p['name']}', textDirection: TextDirection.ltr), subtitle: Text('المتوفر: ${p['stock']}'), onTap: () => Navigator.pop(ctx, Map<String, dynamic>.from(p as Map)))])),
-                ]),
-              ),
-              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء'))],
-            );
-          }),
-        );
-        if (other == null || !mounted) return;
-        final keep = await showDialog<int>(
-          context: context,
-          builder: (ctx) => SimpleDialog(title: const Text('أي مادة تبقى؟ تُنقل إليها الكمية والباركودات، وتُحذف الأخرى إلى سلة المحذوفات.'), children: [
-            for (final p in [other, row]) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p['id'] as int), child: Text('${p['name']}  •  ${p['stock']}', textDirection: TextDirection.ltr)),
-          ]),
-        );
-        if (keep == null || !mounted) return;
-        final gone = keep == row['id'] ? other : row;
-        if (!await showDiwanConfirm(context, title: 'تأكيد الضم', message: 'تُحذف «${gone['name']}» وتنتقل كميتها وسجلاتها إلى المادة الباقية.', confirmLabel: 'ضم', danger: true)) return;
-        if (await act.act({'kind': 'merge', 'id': gone['id'], 'dst': keep}) && mounted) await CountActions(ref, context).repoint(gone['id'] as int, keep);
-        _sel.clear();
+        if (await mergeDialog(context, ref, act, row)) _sel.clear();
       });
 
   Future<void> _archive(RegistryActions act, Map<String, dynamic> row) => _guard(() async {

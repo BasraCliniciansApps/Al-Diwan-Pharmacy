@@ -76,7 +76,10 @@ class _CountDialogState extends State<CountDialog> {
 
 /// نموذج المادة (جديدة أو تعديل). يعيد المسودة كما ينتظرها `__m9Save` أو null.
 class ProductFormDialog extends StatefulWidget {
-  const ProductFormDialog({super.key, required this.act, required this.data, required this.owner, this.barcode = ''});
+  const ProductFormDialog({super.key, required this.act, required this.data, required this.owner, this.barcode = '', this.count});
+
+  /// قسم «الجرد» (من `__m10Form`)، ويغيب لمن لا يملك صلاحية الجرد.
+  final Map<String, dynamic>? count;
   final RegistryActions act;
   final Map<String, dynamic> data;
   final bool owner;
@@ -105,6 +108,43 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   final Map<String, TextEditingController> _c = {};
   final _code = TextEditingController();
   String _err = '';
+  late bool _counted = widget.count?['counted'] == true;
+  late String _cnList = '${widget.count?['list'] ?? ''}', _cnGroup = '${widget.count?['group'] ?? ''}';
+  late final _cp = TextEditingController(text: '${widget.count?['cp'] ?? ''}'), _cu = TextEditingController(text: '${widget.count?['cu'] ?? ''}');
+
+  /// ما غيّره المستخدم في قسم الجرد ويحتاج تطبيقاً على قائمة (cnFormApply).
+  Map<String, dynamic>? get _cnChange {
+    final k = widget.count;
+    if (k == null || _cnList.isEmpty) return null;
+    if (_cnList == '${k['list']}' && _cnGroup == '${k['group']}' && _cp.text.trim() == '${k['cp']}' && _cu.text.trim() == '${k['cu']}') return null;
+    return {'list': _cnList, 'group': _cnGroup, 'counted': _counted, 'cp': _cp.text.trim(), 'cu': _cu.text.trim(), 'cp0': '${k['cp']}', 'cu0': '${k['cu']}'};
+  }
+
+  Widget _countSection() {
+    final k = widget.count!;
+    final lists = [for (final l in k['lists'] as List) l as Map];
+    final groups = [for (final l in lists) if (l['id'] == _cnList) for (final g in l['groups'] as List) g as Map];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 8),
+      const Text('الجرد', style: TextStyle(fontWeight: FontWeight.w800)),
+      SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, title: const Text('المادة مجرودة'), value: _counted, onChanged: (v) async {
+        if (await showDiwanConfirm(context, title: v ? 'تحويل المادة إلى «مجرودة»؟' : 'تحويل المادة إلى «غير مجرودة»؟', confirmLabel: 'متابعة') && mounted) setState(() => _counted = v);
+      }),
+      _drop('قائمة الجرد', _cnList, {'': 'غير مضافة لأي قائمة', for (final l in lists) '${l['id']}': '${l['name']}'}, (v) {
+        _cnList = v;
+        _cnGroup = '';
+      }),
+      if (_cnList.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        _drop('مجموعة الجرد', _cnGroup, {'': 'بدون مجموعة', for (final g in groups) '${g['id']}': '${g['name']}'}, (v) => _cnGroup = v),
+        const SizedBox(height: 10),
+        _row([
+          TextField(controller: _cp, inputFormatters: _digits, decoration: const InputDecoration(labelText: 'العدد المجرود (علب)', isDense: true)),
+          if (k['retail'] == true) TextField(controller: _cu, inputFormatters: _digits, decoration: InputDecoration(labelText: 'العدد المجرود (${k['sub']})', isDense: true)) else const SizedBox(),
+        ]),
+      ],
+    ]);
+  }
 
   TextEditingController c(String k, [Object? init]) => _c.putIfAbsent(k, () {
         final v = init ?? p[k];
@@ -178,6 +218,8 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       'sellPri': p['sellPri'] ?? 'pack',
       'batches': [for (final b in batches) b.toMap()],
       'barcodes': codes,
+      if (widget.count != null && _counted != (widget.count!['counted'] == true)) 'cnStatus': _counted,
+      if (_cnChange != null) '_cn': _cnChange,
     });
   }
 
@@ -259,6 +301,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
           ]),
         ),
       Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: () => setState(() => batches.add(_Batch('', '', '', 0))), icon: const Icon(LucideIcons.plus, size: 16), label: const Text('إضافة دفعة'))),
+      if (widget.count != null) _countSection(),
     ]);
     return AlertDialog(
       title: Text(p['id'] == null ? 'مادة جديدة' : 'تعديل بيانات المادة'),

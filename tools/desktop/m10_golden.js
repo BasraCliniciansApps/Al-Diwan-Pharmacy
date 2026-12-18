@@ -9,7 +9,7 @@ const g3 = JSON.parse(fs.readFileSync(path.join(m3, 'golden.json'), 'utf8')).map
 const seen = new Set(), recs = [];
 for (const x of g3) if (x.rec && !x.rec.cancelled && !seen.has(x.rec.id)) { seen.add(x.rec.id); recs.push(x.rec); if (recs.length >= 14) break; }
 let seed = 4242; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-const FILES = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', 'ledger.js', 'ledger2.js', 'ledger3.js', 'ledger4.js', 'ledger5.js', 'blink.js', 'unify.js', '_cases.js', '_m1.js', '_m2.js', '_m3.js', 'catalog.js', 'taxonomy.js', 'count.js', 'labels.js', '_m4.js', 'pullrep.js','_m5.js','smartpo.js','needs.js','followups.js','_m6.js','_m7.js','_m8.js', '_m9.js', '_m10.js'].filter(f => fs.existsSync(L + f));
+const FILES = ['_shim.js', 'seed.js', 'data.js', 'invoice.js', 'sellpop.js', 'pos.js', 'purchase.js', 'admin.js', 'expenses.js', 'ledger.js', 'ledger2.js', 'ledger3.js', 'ledger4.js', 'ledger5.js', 'blink.js', 'unify.js', '_cases.js', '_m1.js', '_m2.js', '_m3.js', 'catalog.js', 'taxonomy.js', 'count.js', 'labels.js', 'purchase-xlsx.js', '_m4.js', 'pullrep.js','_m5.js','smartpo.js','needs.js','followups.js','_m6.js','_m7.js','_m8.js', '_m9.js', '_m10.js'].filter(f => fs.existsSync(L + f));
 const mk = () => {
   const ctx = { console, Promise, JSON, Math, Date }; vm.createContext(ctx);
   for (const f of FILES) vm.runInContext(fs.readFileSync(L + f, 'utf8'), ctx, { filename: f });
@@ -54,6 +54,14 @@ const op = async (a, extra) => { const r = JSON.parse(await step('__m10Op', [J(a
   for (const o of [{ mode: 'cur' }, { mode: 'parts' }, { mode: 'prio', hz: true }, { blank: true }]) await step('__m10Sections', [J(o), J(cx())], false);
   await step('__m10Pending', [J({}), J(cx())], false); await step('__m10Pending', [J({ q: 'pan', f: 'unc' }), J(cx())], false);
   await step('__m10Repoint', [String(P(7).id), String(P(9).id), J(cx())], false);
+  await op({ kind: 'up', pid: P(9).id }); await op({ kind: 'down', pid: P(9).id }); await op({ kind: 'to', pid: P(9).id, pos: 1 });
+  await op({ kind: 'moveAll', from: gid, to: '' }); await op({ kind: 'moveAll', from: '', to: gid });
+  await op({ kind: 'settings', name: 'جرد معدّل', date: '2026-12-19', apply: true });
+  await step('__m10Hub', [J(cx())], false);
+  for (const o of [{ mode: 'cur' }, { mode: 'prio', blank: true }]) await step('__m10Xlsx', [J(o), J(cx())], false);
+  for (const id of [0, P(9).id, P(30).id]) await step('__m10Form', [String(id), J(cx())], false);
+  for (const fm of [{ pid: P(30).id, list: lid, group: gid, counted: true, cp: '11' }, { pid: P(9).id, list: lid, group: '', counted: true, cp: '3', cp0: '' }]) { const r = JSON.parse(await step('__m10FormSave', [J(fm), J(cx())], true)); apply(r); console.log('form', r.err || '', r.list ? 'rows' + r.list.rows.length : '-', (r.batches || []).length); }
+  await op({ kind: 'add', pid: P(31).id, seed: true });
   await op({ kind: 'groupDel', gid }, { answers: { 'حذف المجموعة «رف B»؟': true } });
   await op({ kind: 'delete' });
   await step('__m10LblMeta', [], false);
