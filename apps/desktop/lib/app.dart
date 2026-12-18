@@ -14,6 +14,8 @@ import 'pages/pos_page.dart';
 import 'pages/purch_page.dart';
 import 'pages/needs_page.dart';
 import 'pages/count_page.dart';
+import 'pages/customers_page.dart';
+import 'pages/expenses_page.dart';
 import 'pages/followups_page.dart';
 import 'pages/registry_page.dart';
 import 'providers.dart';
@@ -59,6 +61,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/count', builder: (_, s) => CountPage(open: int.tryParse(s.uri.queryParameters['open'] ?? ''))),
           GoRoute(path: '/registry', builder: (_, s) => RegistryPage(edit: int.tryParse(s.uri.queryParameters['edit'] ?? ''), labels: s.uri.queryParameters['labels'] != null)),
           GoRoute(path: '/followups', builder: (_, s) => FollowupsPage(tab: int.tryParse(s.uri.queryParameters['tab'] ?? '') ?? 0)),
+          GoRoute(path: '/expenses', builder: (_, s) => ExpensesPage(open: s.uri.queryParameters['tab'])),
+          GoRoute(path: '/customers', builder: (_, s) => CustomersPage(open: int.tryParse(s.uri.queryParameters['open'] ?? ''))),
           GoRoute(path: '/compare', builder: (_, _) => const ComparePage()),
         ],
       ),

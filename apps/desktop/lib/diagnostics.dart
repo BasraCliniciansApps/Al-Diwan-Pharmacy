@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'pages/count_actions.dart';
+import 'pages/money_actions.dart';
 import 'print/bitmap.dart';
 import 'print/xlsx.dart';
 import 'print/code128.dart';
@@ -39,6 +40,8 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m9_e2e'] = await _m9E2E(m1Dir);
   if (m1Dir != null && File('$m1Dir/../m10/golden.json').existsSync()) res['m10'] = await _m4Parity(m1Dir, '$m1Dir/../m10');
   if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m10_e2e'] = await _m10E2E(m1Dir);
+  if (m1Dir != null && File('$m1Dir/../m11/golden.json').existsSync()) res['m11'] = await _m4Parity(m1Dir, '$m1Dir/../m11');
+  if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m11_e2e'] = await _m11E2E(m1Dir);
   // 1) QuickJS: تحميل ملفات المنطق بلا تعديل ثم مقارنة المخرجات بمرجع Node حرفياً
   try {
     final sw = Stopwatch()..start();
@@ -84,7 +87,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = (res['setup_e2e'] == null || (res['setup_e2e'] as Map)['ok'] == true) && (res['m10'] == null || (res['m10'] as Map)['ok'] == true) && (res['m10_e2e'] == null || (res['m10_e2e'] as Map)['ok'] == true) && (res['m9'] == null || (res['m9'] as Map)['ok'] == true) && (res['m9_e2e'] == null || (res['m9_e2e'] as Map)['ok'] == true) && res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
+  res['ok'] = (res['m11'] == null || (res['m11'] as Map)['ok'] == true) && (res['m11_e2e'] == null || (res['m11_e2e'] as Map)['ok'] == true) && (res['setup_e2e'] == null || (res['setup_e2e'] as Map)['ok'] == true) && (res['m10'] == null || (res['m10'] as Map)['ok'] == true) && (res['m10_e2e'] == null || (res['m10_e2e'] as Map)['ok'] == true) && (res['m9'] == null || (res['m9'] as Map)['ok'] == true) && (res['m9_e2e'] == null || (res['m9_e2e'] as Map)['ok'] == true) && res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
   return res;
 }
 
@@ -374,12 +377,13 @@ Future<Map<String, dynamic>> _m4Parity(String m1, String dir) async {
     var worst = 0;
     var worstCase = '';
     final slow = <String>[];
-    final norm = RegExp(r'"id":"(lg|s)\d{6,}"|lg\d{12,}|\bf[um][0-9a-z]{10,14}\b|\bc[0-9a-z]{11,15}\b');
+    final norm = RegExp(r'"id":"(lg|s)\d{6,}"|lg\d{12,}|\bf[um][0-9a-z]{10,14}\b|\bc[0-9a-z]{11,15}\b|\bex[0-9a-z]{10,16}\b');
     for (var i = 0; i < cases.length; i++) {
       final c = cases[i] as Map<String, dynamic>;
       eng ??= await CatalogEngine.load(fixMs: fx['fixMs'] as int);
       eng.setData(pub: pub, stock: stock, cost: cost, owner: true);
       eng.setMeta(meta);
+      if (File('$dir/data.json').existsSync()) eng.m4Call('__m11Data', [File('$dir/data.json').readAsStringSync()]);
       final t = Stopwatch()..start();
       final out = eng.m4Call(c['fn'] as String, [for (final a in c['args'] as List) a as String], wait: c['wait'] == true);
       if (t.elapsedMilliseconds > worst) { worst = t.elapsedMilliseconds; worstCase = '${c['fn']}#$i'; }
@@ -1278,6 +1282,84 @@ Future<Map<String, dynamic>> _setupE2E(String m1) async {
   } catch (e, st) {
     r['ok'] = false;
     r['error'] = '$e\n$st';
+  }
+  return r;
+}
+
+/// م5أ على المحاكي: مصروف (حفظ، تعديل، حذف ناعم) وتسديد دفعة زبون بالمالك وبموظف «الزبائن» فقط، بقواعد Firestore الحقيقية.
+Future<Map<String, dynamic>> _m11E2E(String m1) async {
+  final r = <String, dynamic>{};
+  try {
+    final fx = jsonDecode(await File('$m1/fixture.json').readAsString()) as Map<String, dynamic>;
+    final db = LocalDb(NativeDatabase.memory());
+    String enc(Object o) => jsonEncode(o);
+    await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
+    await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
+    final eng = await CatalogEngine.load();
+    eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: const {}, owner: true);
+    FirebaseRest restFor(String uid) => FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+      ..session = RestSession(uid: uid, email: '', idToken: devJwt(uid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+    final owner = restFor(diwanOwnerUid);
+    await owner.commit([FsWrite.merge('pharmacy_users/cashier1', set: {'active': true, 'perms': {'customers': true}, 'name': 'محاسب'}, mustExist: false)]);
+    final problems = <String>[];
+    final run = DateTime.now().millisecondsSinceEpoch;
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final boss = UserProfile(uid: diwanOwnerUid, name: 'المالك', role: DiwanRole.owner, perms: const {});
+    final cashier = UserProfile(uid: 'cashier1', name: 'محاسب', role: DiwanRole.staff, perms: const {'customers': true});
+    final customer = 'زبون فحص $run';
+    final bills = <Map<String, dynamic>>[
+      for (var i = 0; i < 2; i++)
+        {'id': 'm11-$run-$i', 'no': 'T-$i', 'date': today, 'issued': true, 'issuedTs': run + i, 'customer': customer, 'items': [{'name': 'x', 'qty': 1, 'price': 1000}], 'discount': 0, 'paid': 0, 'total': 1000, 'byUid': diwanOwnerUid, 'by': 'المالك'},
+    ];
+    for (final b in bills) {
+      await owner.commit([FsWrite.merge('pharmacy_invoices/${b['id']}', set: b, mustExist: false)]);
+    }
+    Map<String, dynamic> op(Map<String, dynamic> q, UserProfile u, List bs, List ex) {
+      eng.m4Call('__m11Data', [jsonEncode({'role': u.isOwner ? 'owner' : 'staff', 'perms': u.perms, 'uname': u.name, 'uid': u.uid, 'bills': bs, 'expenses': ex})]);
+      final res = jsonDecode(eng.m4Call('__m11Op', [jsonEncode(q)], wait: true)) as Map<String, dynamic>;
+      if ('${res['err']}'.isNotEmpty) problems.add('${q['kind']}: ${res['err']}');
+      return res;
+    }
+
+    // مصروف
+    var res = op({'kind': 'save', 'e': {'date': today, 'cat': 'إيجار', 'amount': 5000, 'note': 'فحص', 'type': ''}}, boss, const [], const []);
+    final ex = Map<String, dynamic>.from(((res['docs'] as List).single as Map)['data'] as Map);
+    await PurchaseService(owner, boss).apply({'docs': res['docs']});
+    final path = 'pharmacy_expenses/${ex['id']}';
+    var cloud = await owner.getDoc(path);
+    if (cloud?['amount'] != 5000 || cloud?['_su'] == null) problems.add('expense not saved: $cloud');
+    res = op({'kind': 'save', 'e': {...ex, 'amount': 7000}}, boss, const [], [ex]);
+    await PurchaseService(owner, boss).apply({'docs': res['docs']});
+    cloud = await owner.getDoc(path);
+    if (cloud?['amount'] != 7000) problems.add('expense not edited');
+    res = op({'kind': 'del', 'id': ex['id']}, boss, const [], [{...ex, 'amount': 7000}]);
+    await PurchaseService(owner, boss).apply({'docs': res['docs']});
+    if ((await owner.getDoc(path))?['del'] != true) problems.add('expense not soft-deleted');
+
+    // تسديد دفعة: 1500 توزّع على أقدم فاتورتين (موظف الزبائن يكتب paid وpayments فقط)
+    for (final (who, u, amount, want) in [('owner', boss, 1500, [1000, 500]), ('cashier', cashier, 500, [1000, 1000])]) {
+      final rest = restFor(u.uid);
+      final fresh = <Map<String, dynamic>>[];
+      for (final b in bills) {
+        final d = await rest.getDoc('pharmacy_invoices/${b['id']}');
+        fresh.add(jsonDecode(encodeDoc(d!)) as Map<String, dynamic>);
+      }
+      final p = op({'kind': 'pay', 'key': customer, 'amount': amount}, u, fresh, const []);
+      await rest.commit(paymentWrites(p['docs'] as List));
+      for (var i = 0; i < 2; i++) {
+        final d = await owner.getDoc('pharmacy_invoices/${bills[i]['id']}');
+        if (d?['paid'] != want[i] || d?['total'] != 1000) problems.add('$who pay invoice $i: ${d?['paid']} != ${want[i]}');
+      }
+    }
+    for (final b in bills) {
+      await owner.commit([FsWrite.remove('pharmacy_invoices/${b['id']}')]);
+    }
+    await owner.commit([FsWrite.remove(path)]);
+    r['problems'] = problems;
+    r['ok'] = problems.isEmpty;
+  } catch (e, st) {
+    r['error'] = '$e\n$st';
+    r['ok'] = false;
   }
   return r;
 }

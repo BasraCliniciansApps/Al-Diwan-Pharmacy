@@ -98,6 +98,25 @@ class SyncService {
     return rep;
   }
 
+  static const expenses = 'pharmacy_expenses';
+  static const invoices = 'pharmacy_invoices';
+
+  /// المصروفات (للمالك) والفواتير (للمالك ولصلاحية الزبائن): بالفرق، وقراءة كاملة كل 24 ساعة (الفواتير كل 7 أيام لتقليل القراءات).
+  Future<SyncReport> syncMoney({required bool owner, bool force = false}) async {
+    final rep = SyncReport()..readsBefore = rest.reads;
+    for (final c in [if (owner) expenses, invoices]) {
+      final full = _cur(await db.getKv('full:$c'));
+      final stale = full == null || DateTime.now().toUtc().difference(full) > (c == invoices ? const Duration(days: 7) : fullEvery);
+      if (force || stale || _cur(await db.getKv('cur:$c')) == null) {
+        await _fullReplace(c, rep);
+      } else {
+        await _syncColl(c, rep);
+      }
+    }
+    rep.readsAfter = rest.reads;
+    return rep;
+  }
+
   static const counts = 'pharmacy_counts';
 
   /// قوائم الجرد: وثائق قليلة تُقرأ كاملة (الحذف لا يظهر بالفرق).
