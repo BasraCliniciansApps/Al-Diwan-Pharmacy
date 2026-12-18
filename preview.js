@@ -12,9 +12,20 @@ function pvModeGet() { return pvGet().pm === 'a4' ? 'a4' : 'th'; }
 function pvModeSet(m) { pvPut({ pm: m === 'a4' ? 'a4' : 'th' }); }
 function pvWidthGet() { return pvGet().pw === 384 ? 384 : 576; }
 function pvWidthSet(w) { w = +w === 384 ? 384 : 576; pvPut({ pw: w }); try { if (window.NAT && NAT.setCfg) NAT.setCfg({ paper: w === 576 ? 80 : 58 }); } catch (e) { /* تجاهل */ } }
-// وضوح الإيصال الحراري (اختياري، متوقف افتراضياً فيبقى التصميم الحالي كما هو): خط أسمك وأكبر للنصوص الصغيرة وشعار بخط أسود
-function pvClearOn() { return !!pvGet().clear; }
-function pvClearSet(on) { pvPut({ clear: !!on }); }
+// وضوح الإيصال الحراري (اختياري، متوقف افتراضياً فيبقى التصميم الحالي كما هو): خط أسمك وأكبر للنصوص الصغيرة وشعار بخط أسود.
+// الإعداد مشترك لكل الأجهزة: يحفظه المدير ضمن بيانات الفاتورة (invMeta) في السحابة، فيصل لأجهزة المستخدمين تلقائياً.
+function pvClearOn() {
+    try {
+        const m = typeof getInvMeta === 'function' ? getInvMeta() : {};
+        if (m.cl === '1') return true;
+        if (pvGet().clear === true && typeof userRole !== 'undefined' && userRole === 'owner') { pvClearSet(true); pvPut({ clear: false }); return true; }   // ترحيل الإعداد القديم (كان محلياً لهذا الجهاز)
+    } catch (e) { /* تجاهل */ }
+    return false;
+}
+function pvClearSet(on) {
+    if (typeof userRole !== 'undefined' && userRole !== 'owner') return false;
+    try { const m = { ...getInvMeta(), cl: on ? '1' : '0' }; lsSet(BILL_LS.meta, JSON.stringify(m)); if (typeof invMetaPush === 'function') invMetaPush(); return true; } catch (e) { return false; }
+}
 function pvSet(on) { pvPut({ on: !!on }); }
 // زر «معاينة حرارية» في شريط الفاتورة: ظاهر افتراضياً ويمكن إيقافه من الإعدادات
 function pvBtnOn() { return pvGet().btn !== false; }
@@ -34,7 +45,7 @@ function pvLoad(src) {
 function pvRenderSetting() {
     const host = document.getElementById('pvSetRows'); if (!host) return;
     const sel = (id, t, d, opts, cur) => `<div class="qk-row"><div><b>${t}</b><small>${d}</small></div><select id="${id}" class="dev-sel">${opts.map(o => `<option value="${o[0]}" ${String(cur) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
-    host.innerHTML = bsSecHtml('نوع الطباعة وعرض الورق', 'dev', 'ptype', sel('pvModeSel', 'نوع الطباعة', 'تعتمد عليه معاينة الفاتورة وخيارات الطباعة.', [['th', 'طابعة حرارية'], ['a4', 'طابعة عادية A4']], pvModeGet()) + sel('pvWidthSel', 'عرض الورق الحراري', 'يُطبَّق على المعاينة وعلى الطباعة الحرارية.', [['576', 'ورق 80 ملم'], ['384', 'ورق 58 ملم']], pvWidthGet())) + bsSecHtml('المعاينة', 'dev', 'prev', `<div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div><div class="qk-row"><div><b>زر معاينة الفاتورة</b><small>زر لعرض شكل الفاتورة دون طباعة حسب نوع الطباعة وعرض الورق المحددين أعلاه، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`) + bsSecHtml('وضوح الإيصال الحراري', 'dev', 'rcl', `<div class="qk-row"><div><b>تحسين وضوح الإيصال</b><small>يكبّر النصوص الصغيرة ويسمّكها (العنوان والهاتف وتاريخ الصلاحية ومبلغ الحروف وسياسة الإرجاع) ويطبع الشعار بخط أسود. عند الإيقاف يبقى الإيصال بتصميمه الحالي.</small></div><label class="setup-sw"><input type="checkbox" id="pvClSw" ${pvClearOn() ? 'checked' : ''}><i></i></label></div>`);
+    host.innerHTML = bsSecHtml('نوع الطباعة وعرض الورق', 'dev', 'ptype', sel('pvModeSel', 'نوع الطباعة', 'تعتمد عليه معاينة الفاتورة وخيارات الطباعة.', [['th', 'طابعة حرارية'], ['a4', 'طابعة عادية A4']], pvModeGet()) + sel('pvWidthSel', 'عرض الورق الحراري', 'يُطبَّق على المعاينة وعلى الطباعة الحرارية.', [['576', 'ورق 80 ملم'], ['384', 'ورق 58 ملم']], pvWidthGet())) + bsSecHtml('المعاينة', 'dev', 'prev', `<div class="qk-row"><div><b>معاينة قبل الطباعة</b><small>عرض صورة مطابقة للمطبوع قبل طباعة الفواتير والملصقات، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvOnSw" ${pvOn() ? 'checked' : ''}><i></i></label></div><div class="qk-row"><div><b>زر معاينة الفاتورة</b><small>زر لعرض شكل الفاتورة دون طباعة حسب نوع الطباعة وعرض الورق المحددين أعلاه، مع إمكانية حفظها كملف PDF.</small></div><label class="setup-sw"><input type="checkbox" id="pvBtnSw" ${pvBtnOn() ? 'checked' : ''}><i></i></label></div>`) + bsSecHtml('وضوح الإيصال الحراري', 'all', 'rcl', `<div class="qk-row"><div><b>تحسين وضوح الإيصال</b><small>يكبّر النصوص الصغيرة ويسمّكها (العنوان والهاتف وتاريخ الصلاحية ومبلغ الحروف وسياسة الإرجاع) ويطبع الشعار بخط أسود. عند الإيقاف يبقى الإيصال بتصميمه الحالي.</small></div><label class="setup-sw"><input type="checkbox" id="pvClSw" ${pvClearOn() ? 'checked' : ''} ${(typeof userRole !== 'undefined' && userRole !== 'owner') ? 'disabled' : ''}><i></i></label></div>`);
     try { if (typeof bsRefresh === 'function') bsRefresh(); } catch (e) { /* تجاهل */ }
     const ok = () => { try { shToast('تم الحفظ ✓'); } catch (x) { /* تجاهل */ } };
     const sm = document.getElementById('pvModeSel'); if (sm) sm.onchange = e => { pvModeSet(e.target.value); ok(); };
