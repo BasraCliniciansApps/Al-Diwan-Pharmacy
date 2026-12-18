@@ -32,6 +32,8 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   if (m1Dir != null && File('$m1Dir/../m6/golden.json').existsSync()) res['m6'] = await _m4Parity(m1Dir, '$m1Dir/../m6');
   if (m1Dir != null && File('$m1Dir/../m7/golden.json').existsSync()) res['m7'] = await _m4Parity(m1Dir, '$m1Dir/../m7');
   if (m1Dir != null && File('$m1Dir/../m8/golden.json').existsSync()) res['m8'] = await _m4Parity(m1Dir, '$m1Dir/../m8');
+  if (m1Dir != null && File('$m1Dir/../m9/golden.json').existsSync()) res['m9'] = await _m4Parity(m1Dir, '$m1Dir/../m9');
+  if (m1Dir != null && Platform.environment['SELFTEST_EMU'] == '1') res['m9_e2e'] = await _m9E2E(m1Dir);
   // 1) QuickJS: تحميل ملفات المنطق بلا تعديل ثم مقارنة المخرجات بمرجع Node حرفياً
   try {
     final sw = Stopwatch()..start();
@@ -77,7 +79,7 @@ Future<Map<String, dynamic>> runDiagnostics({String? goldenPath, String? m1Dir, 
   }
   res['reads_charged'] = r.reads;
   res['requests'] = r.requests;
-  res['ok'] = res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
+  res['ok'] = (res['m9'] == null || (res['m9'] as Map)['ok'] == true) && (res['m9_e2e'] == null || (res['m9_e2e'] as Map)['ok'] == true) && res['quickjs_error'] == null && res['rest_error'] == null && res['parity_identical'] != false && (res['m1'] == null || (res['m1'] as Map)['ok'] == true) && (res['m2'] == null || (res['m2'] as Map)['ok'] == true) && (res['m3'] == null || (res['m3'] as Map)['ok'] == true) && (res['m4'] == null || (res['m4'] as Map)['ok'] == true) && (res['m4_e2e'] == null || (res['m4_e2e'] as Map)['ok'] == true) && (res['m5_e2e'] == null || (res['m5_e2e'] as Map)['ok'] == true) && (res['m6'] == null || (res['m6'] as Map)['ok'] == true) && (res['m7'] == null || (res['m7'] as Map)['ok'] == true) && (res['m8'] == null || (res['m8'] as Map)['ok'] == true) && (res['m6_e2e'] == null || (res['m6_e2e'] as Map)['ok'] == true) && (res['m8_e2e'] == null || (res['m8_e2e'] as Map)['ok'] == true) && (res['m3_e2e'] == null || (res['m3_e2e'] as Map)['ok'] == true) && (res['m2_e2e'] == null || (res['m2_e2e'] as Map)['ok'] == true) && (res['print'] as Map)['ok'] == true;
   return res;
 }
 
@@ -253,6 +255,98 @@ Future<Map<String, dynamic>> _m3Parity(String m1, String dir) async {
   return r;
 }
 
+Future<Map<String, dynamic>> _m9E2E(String m1) async {
+  final r = <String, dynamic>{};
+  try {
+    final fx = jsonDecode(await File('$m1/fixture.json').readAsString()) as Map<String, dynamic>;
+    final db = LocalDb(NativeDatabase.memory());
+    String enc(Object o) => jsonEncode(o);
+    await db.upsertDocs('pharmacy_products', {for (final p in fx['pub'] as List) '${(p as Map)['id']}': enc(p)});
+    await db.upsertDocs('pharmacy_stock', {for (final e in (fx['stock'] as Map).entries) e.key as String: enc(e.value as Object)});
+    await db.upsertDocs('pharmacy_cost', {for (final e in (fx['cost'] as Map).entries) e.key as String: enc(e.value as Object)});
+    final eng = await CatalogEngine.load();
+    eng.setData(pub: await db.readColl('pharmacy_products'), stock: await db.readColl('pharmacy_stock'), cost: await db.readColl('pharmacy_cost'), owner: true);
+    eng.setMeta(jsonEncode(fx['meta']));
+    final rest = FirebaseRest(docsBase: 'http://127.0.0.1:8085/v1/projects/demo-diwan-test/databases/(default)/documents')
+      ..session = RestSession(uid: diwanOwnerUid, email: '', idToken: devJwt(diwanOwnerUid), refreshToken: '', expiresAt: DateTime.now().add(const Duration(days: 1)));
+    final svc = PurchaseService(rest, UserProfile.owner(diwanOwnerUid));
+    final stockIds = {for (final k in (fx['stock'] as Map).keys) '$k'};
+    final problems = <String>[];
+    Map<String, dynamic> run(String j) => jsonDecode(j) as Map<String, dynamic>;
+    var answers = <String, bool>{};
+    Object? val;
+    String? name;
+    String ctx() => jsonEncode({'m9': 1, 'role': 'owner', 'uname': 'المدير', 'puAll': [], 'suppliers': [], 'ledger': [], 'answers': answers, 'val': val, 'name': name});
+    final ids = {...stockIds};
+    Future<Map<String, dynamic>> go(String fn, List<String> args) async {
+      final res = run(eng.m4Call(fn, [...args, ctx()], wait: true));
+      if ('${res['err']}'.isNotEmpty) problems.add('$fn: ${res['err']}');
+      final docs = [];
+      for (final b in (res['batches'] as List? ?? const [])) {
+        b as Map;
+        if (b['entries'] != null) {
+          await svc.apply({'entries': b['entries'], 'op': b['op']}, stockIds: ids);
+          for (final e in b['entries'] as List) {
+            ids.add('${(e as Map)['pid']}');
+          }
+        } else {
+          docs.addAll(b['docs'] as List);
+        }
+      }
+      if (docs.isNotEmpty) await svc.apply({'docs': docs}, stockIds: ids);
+      return res;
+    }
+
+    Future<Map<String, dynamic>?> doc(String c, String id) => rest.getDoc('$c/$id');
+    Map<String, dynamic> draft(Map<String, dynamic> x) => {
+          'id': 0, 'name': 'E2E Test Drug', 'brand': 'ACME', 'activeIngredient': '', 'department': (fx['meta'] as Map)['departments'] is List ? ((fx['meta'] as Map)['departments'] as List).first : 'قسم', 'category': '',
+          'extraDepartments': [], 'extraCategories': [], 'form': '', 'formOther': '', 'details': '', 'meta': '', 'keywords': '', 'qty': 6, 'loose': 0, 'minQty': '', 'pricing': 'manual', 'costPrice': 1000, 'price': 1500, 'markupPct': '',
+          'subCount': 0, 'subType': '', 'subPrice': '', 'batches': [], 'barcodes': ['9990001112223'], 'img': '', ...x
+        };
+    await go('__m9Save', [jsonEncode(draft({}))]);
+    final made = (jsonDecode(eng.m4Call('__m9ByBarcode', ['9990001112223'])) as Map?)?['id'];
+    final id = '$made';
+    var pub = await doc('pharmacy_products', id), st = await doc('pharmacy_stock', id), co = await doc('pharmacy_cost', id);
+    if (pub == null || pub['_su'] is! DateTime || pub['price'] != 1500) problems.add('new pub ${pub?['price']}');
+    if (st == null || st['qty'] != 6) problems.add('new stock ${st?['qty']}');
+    if (co == null || co['costPrice'] != 1000) problems.add('new cost ${co?['costPrice']}');
+    await go('__m9Save', [jsonEncode(draft({'id': made, 'price': 2000, 'qty': 9, 'minQty': '4', 'name': 'E2E Test Drug 2'}))]);
+    pub = await doc('pharmacy_products', id);
+    st = await doc('pharmacy_stock', id);
+    if (pub?['price'] != 2000 || pub?['name'] != 'E2E Test Drug 2') problems.add('edit pub ${pub?['price']} ${pub?['name']}');
+    if (st?['qty'] != 9 || st?['minQty'] != 4 || st?['counted'] != true) problems.add('edit stock ${st?['qty']} ${st?['minQty']} ${st?['counted']}');
+    val = {'q': 4, 'l': 0};
+    await go('__m9Act', [jsonEncode({'kind': 'qty', 'id': made})]);
+    if ((await doc('pharmacy_stock', id))?['qty'] != 4) problems.add('count ${(await doc('pharmacy_stock', id))?['qty']}');
+    answers = {'أرشفة المادة؟': true};
+    await go('__m9Act', [jsonEncode({'kind': 'arch', 'id': made})]);
+    if ((await doc('pharmacy_products', id))?['arch'] != true) problems.add('arch');
+    await go('__m9Act', [jsonEncode({'kind': 'unarch', 'id': made})]);
+    await go('__m9Act', [jsonEncode({'kind': 'addcode', 'id': made, 'code': '9990001112230'})]);
+    final codes = (await doc('pharmacy_products', id))?['barcodes'] as List?;
+    if (codes == null || codes.length != 2) problems.add('codes $codes');
+    await go('__m9Save', [jsonEncode(draft({'name': 'E2E Second', 'qty': 2, 'barcodes': ['9990001119999']}))]);
+    final made2 = (jsonDecode(eng.m4Call('__m9ByBarcode', ['9990001119999'])) as Map?)?['id'];
+    await go('__m9Act', [jsonEncode({'kind': 'merge', 'id': made2, 'dst': made})]);
+    if ((await doc('pharmacy_stock', id))?['qty'] != 6) problems.add('merge qty ${(await doc('pharmacy_stock', id))?['qty']}');
+    if (await doc('pharmacy_products', '$made2') != null) problems.add('merged product not deleted');
+    if (await doc('pharmacy_tomb', '$made2') == null) problems.add('no tombstone');
+    if (await doc('pharmacy_trash', '$made2') == null) problems.add('no trash');
+    await go('__m9Act', [jsonEncode({'kind': 'delete', 'id': made})]);
+    if (await doc('pharmacy_products', id) != null || await doc('pharmacy_stock', id) != null) problems.add('delete left docs');
+    final before = await doc('pharmacy', 'metadata');
+    await go('__m9Tax', [jsonEncode({'kind': 'addDept', 'name': 'قسم اختبار'})]);
+    final md = await doc('pharmacy', 'metadata');
+    if (md == null || !(md['departments'] as List).contains('قسم اختبار')) problems.add('dept not saved');
+    if (before != null && md != null && before.keys.any((k) => !md.containsKey(k))) problems.add('metadata fields lost');
+    r['problems'] = problems;
+    r['ok'] = problems.isEmpty;
+  } catch (e, st) {
+    r['error'] = '$e\n$st';
+    r['ok'] = false;
+  }
+  return r;
+}
 Future<Map<String, dynamic>> _m4Parity(String m1, String dir) async {
   final r = <String, dynamic>{};
   try {
@@ -270,7 +364,7 @@ Future<Map<String, dynamic>> _m4Parity(String m1, String dir) async {
     final bad = <String>[];
     final sw = Stopwatch()..start();
     var worst = 0;
-    final norm = RegExp(r'"id":"(lg|s)\d{6,}"|lg\d{12,}|\bf[um][0-9a-z]{10,14}\b');
+    final norm = RegExp(r'"id":"(lg|s)\d{6,}"|lg\d{12,}|\bf[um][0-9a-z]{10,14}\b|\bc[0-9a-z]{11,15}\b');
     for (var i = 0; i < cases.length; i++) {
       final c = cases[i] as Map<String, dynamic>;
       eng ??= await CatalogEngine.load(fixMs: fx['fixMs'] as int);

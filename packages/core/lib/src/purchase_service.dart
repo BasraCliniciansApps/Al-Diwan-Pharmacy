@@ -122,8 +122,16 @@ class PurchaseService {
             set['expiryDate'] = e['expiryDate'] ?? '';
           }
         }
-        if (inc.isEmpty && set.length <= 1) continue;
-        w.add(FsWrite.merge('pharmacy_stock/$pid', set: set, increments: inc, serverTime: const ['_su'], mustExist: false));
+        final stockDel = <String>[];
+        if (privileged) {
+          // حقول عدّلها المستخدم صراحة (مجرودة، الحد الأدنى...) كما يكتبها الويب
+          if (e['stockSet'] is Map) set.addAll(Map<String, dynamic>.from(e['stockSet'] as Map));
+          for (final k in (e['stockDel'] as List? ?? const [])) {
+            stockDel.add('$k');
+          }
+        }
+        if (inc.isEmpty && set.length <= 1 && stockDel.isEmpty) continue;
+        w.add(FsWrite.merge('pharmacy_stock/$pid', set: set, deleteFields: stockDel, increments: inc, serverTime: const ['_su'], mustExist: false));
       }
       if (c == 0) w.addAll(_docWrites(result, oldRec, ts));
       if (op != null && op['key'] != null) {
