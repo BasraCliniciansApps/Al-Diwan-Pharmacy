@@ -310,14 +310,14 @@ function billAddByBarcode(code) {
 // ---------- بيانات الصيدلية والصور ----------
 function defaultInvMeta() {
     const w = String(typeof PHARMACY_WHATSAPP !== 'undefined' ? PHARMACY_WHATSAPP : '').replace(/^964/, '0');
-    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', exp: '1', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
+    return { addr: '', phone: w.length === 11 ? `${w.slice(0, 4)} ${w.slice(4, 7)} ${w.slice(7)}` : w, lic: '', exp: '1', cl: '0', ret: 'الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام', foot: 'شكراً لثقتكم بصيدلية الديوان' };
 }
 function getInvMeta() { try { const m = { ...defaultInvMeta(), ...(JSON.parse(lsGet(BILL_LS.meta)) || {}) }; if (!m.lic && m.reg) m.lic = m.reg; delete m.reg; return m; } catch (e) { return defaultInvMeta(); } }   // حقل واحد «رقم التسجيل» (يخزَّن باسم lic)
 const imField = k => document.querySelector('.im-f[data-k="' + k + '"]');
 function billSaveMeta(src) {
     if (src && src.dataset && src.dataset.k) document.querySelectorAll('.im-f[data-k="' + src.dataset.k + '"]').forEach(e => { if (e !== src) e.value = src.value; });   // مزامنة النسختين فوراً
     const v = k => (imField(k) || { value: '' }).value;
-    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), exp: getInvMeta().exp === '0' ? '0' : '1', ret: v('ret'), foot: v('foot') }));
+    lsSet(BILL_LS.meta, JSON.stringify({ addr: v('addr'), phone: v('phone'), lic: v('lic'), exp: getInvMeta().exp === '0' ? '0' : '1', cl: getInvMeta().cl === '1' ? '1' : '0', ret: v('ret'), foot: v('foot') }));
     renderInvMeta(); invMetaPush();
 }
 // ---- مزامنة بيانات الفاتورة عبر السحابة (pharmacy/metadata.invMeta): المدير يكتب والباقون يقرؤون ----
@@ -330,6 +330,7 @@ function invMetaPush() {
     }, 1500);
 }
 function invMetaImport(o) {   // يصل من السحابة: يُحفظ محلياً ويُحدَّث العرض (لا يُستورد أثناء تعديل غير مرفوع)
+    try { if (typeof pvClearOn === 'function') pvClearOn(); } catch (e) { /* تجاهل */ }   // ترحيل إعداد الوضوح المحلي القديم عند المدير قبل استقبال بيانات السحابة
     if (!o || typeof o !== 'object' || _imPend) return;
     try {
         const cur = getInvMeta(), nw = { ...defaultInvMeta(), ...o }; delete nw.reg;

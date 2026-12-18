@@ -423,8 +423,11 @@ function cnFollow(l) {
             if (r.ov && cnInt(r.cnt) === cur) r.ov = 0;
             if (!r.ov) { if (cnInt(r.cnt) !== cur) { r.cnt = String(cur); out.push(r); } r.sq = cur; return; }
         }
-        if (r.sq === undefined) r.sq = r.applied ? cnInt(r.cnt) : (cnInt(r.cnt) === cur ? cur : undefined);   // سطر معتمد سابقاً: كان المخزن مطابقاً للعدد وقتها
-        if (r.sq === undefined) return;
+        if (r.sq === undefined) {   // سطر معتمد سابقاً: كان المخزن مطابقاً للعدد وقتها. لا يُكتب sq فارغاً (undefined) لأن السحابة ترفض حفظ القائمة كلها
+            const s = r.applied ? cnInt(r.cnt) : (cnInt(r.cnt) === cur ? cur : undefined);
+            if (s === undefined) return;
+            r.sq = s;
+        }
         if (cur === r.sq) return;
         if (cnInt(r.cnt) === r.sq) { r.cnt = String(cur); out.push(r); }
         r.sq = cur;
