@@ -52,12 +52,17 @@
                 <div id="puTable"></div>
             </div>
             <div id="puItems"></div>
-            <div class="pu-card pu-totals pu-nogift">
-                <div class="pu-trow"><span>مجموع الفاتورة</span><b id="puTotal">0</b></div>
-                <label class="pu-trow"><span>مبلغ الاسترجاع</span><input type="number" min="0" inputmode="decimal" id="puReturn" placeholder="0" oninput="puChanged()"></label>
-                <div class="pu-trow pu-net"><span>الصافي بعد الاسترجاع</span><b id="puNet">0</b></div>
-                <label class="pu-trow"><span>المبلغ المدفوع الآن</span><input type="number" min="0" inputmode="decimal" id="puPaid" placeholder="0" oninput="puChanged()"></label>
-                <div class="pu-trow pu-rem"><span>المتبقي للمذخر (دين)</span><b id="puRem">0</b></div>
+            <div class="pu-card pu-totals pu-nogift" id="puTotals">
+                <button type="button" class="pu-thead" onclick="puTotToggle()" aria-expanded="false">
+                    <span class="pu-tcell"><small>مجموع الفاتورة</small><b id="puTotal">0</b></span>
+                    <span class="pu-tcell pu-rem"><small>المتبقي للمذخر (دين)</small><b id="puRem">0</b></span>
+                    <i class="pu-tchev"></i>
+                </button>
+                <div class="pu-tbody">
+                    <label class="pu-trow"><span>مبلغ الاسترجاع</span><input type="number" min="0" inputmode="decimal" id="puReturn" placeholder="0" oninput="puChanged()"></label>
+                    <div class="pu-trow pu-net"><span>الصافي بعد الاسترجاع</span><b id="puNet">0</b></div>
+                    <label class="pu-trow"><span>المبلغ المدفوع الآن</span><input type="number" min="0" inputmode="decimal" id="puPaid" placeholder="0" oninput="puChanged()"></label>
+                </div>
             </div>
             <label class="pu-notes"><span>ملاحظات</span><textarea id="puNotes" rows="2" oninput="puChanged()"></textarea></label>
             <div class="bill-actions">

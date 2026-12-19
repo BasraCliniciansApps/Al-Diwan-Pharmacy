@@ -271,6 +271,12 @@ function puReadFields() {
     if ($b('puUpdStock')) pu.updStock = $b('puUpdStock').checked;
 }
 function puChanged() { puReadFields(); puRecalc(); clearTimeout(puDraftTimer); puDraftTimer = setTimeout(() => lsSet(PU_LS.draft, JSON.stringify(pu)), 300); }
+function puTotToggle(force) {
+    const el = $b('puTotals'); if (!el) return;
+    const on = typeof force === 'boolean' ? force : !el.classList.contains('open');
+    el.classList.toggle('open', on);
+    const h = el.querySelector('.pu-thead'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false');
+}
 function puRecalc() {
     const tot = puTotalOf(pu), net = puNetOf(pu);
     if (pu.cash) { pu.paid = net; const pe = $b('puPaid'); if (pe) { pe.value = net || ''; pe.disabled = true; } } else { const pe = $b('puPaid'); if (pe && pe.disabled) pe.disabled = false; }

@@ -1695,9 +1695,18 @@ body.admin-page[data-view="purch"] #purchView { display: block; }
 .pu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pu-line { margin-top: 6px; font-size: .82rem; color: #475569; text-align: left; } .pu-line b { color: #0f1c38; font-size: .95rem; }
 .pu-totals { display: flex; flex-direction: column; gap: 6px; }
+.pu-thead { font-size: var(--ds-fs-xs); display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; font-family: inherit; cursor: pointer; text-align: right; }
+.pu-tcell { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+.pu-tcell small { font-weight: 700; color: var(--ds-text-mute); overflow: hidden; text-overflow: ellipsis; }
+.pu-tcell b { font-size: 1rem; font-weight: 800; }
+.pu-tchev { width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; margin: 0 4px 4px; flex: none; }
+.pu-totals.open .pu-tchev { transform: rotate(-135deg); margin-bottom: 0; margin-top: 4px; }
+.pu-tbody { display: none; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ds-border-soft); }
+.pu-totals.open .pu-tbody { display: flex; }
+.pu-net { border-top: 0 !important; padding-top: 0 !important; }
 .pu-trow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 800; font-size: .9rem; }
 .pu-trow input { width: 140px; text-align: left; }
-.pu-net { border-top: 1px dashed #cbd5e1; padding-top: 6px; color: #0f1c38; font-size: 1rem; } .pu-rem b { color: #b45309; }
+.pu-net { border-top: 1px dashed #cbd5e1; padding-top: 6px; color: #0f1c38; } .pu-rem b { color: #b45309; }
 .pu-group { margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
 .pu-group-h { display: flex; align-items: center; gap: 10px; background: #0f1c38; color: #fff; padding: 10px 12px; border-radius: 12px; } .pu-group-h b { flex: 1; } .pu-group-h span { font-weight: 900; color: #f4b73f; }
 .pu-mfield { flex: 1; min-width: 130px; }
