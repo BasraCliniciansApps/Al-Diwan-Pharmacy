@@ -178,5 +178,6 @@ async function altFormApply(obj) {   // بعد حفظ المادة: يطبّق �
         }
         if (added.length) { const cur2 = products.find(x => x.id === obj.id); if (cur2 && !(await dhAltLinkIds([obj.id, ...cur], cur2.subGid))) Swal.fire({ icon: 'warning', title: 'تعذر ربط البدائل', confirmButtonText: 'حسناً' }); }
         if (typeof renderAll === 'function') renderAll();
+        if (typeof ndRefresh === 'function') ndRefresh();   // قائمة النواقص المفتوحة تعرض البديل فوراً
     } catch (e) { console.warn('altFormApply:', e && e.message); }
 }

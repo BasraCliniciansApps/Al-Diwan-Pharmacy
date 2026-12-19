@@ -160,6 +160,7 @@ function ndListRender() {
     }
     document.getElementById('ndBox').innerHTML = `<div class="cn-head"><b>🛒 النواقص والطلبية</b><span></span></div><div class="cn-body">${tabs}${body}</div>${bar}`;
 }
+function ndRefresh() { try { if (ndOpenFlag && ndScr === 'list') { ndRowsRedraw(); ndBarRefresh(); } ndBadge(); } catch (e) { /* تجاهل */ } }   // تحديث فوري للقائمة المفتوحة بعد تغيّر البدائل أو البيانات من نافذة فوقها
 function ndRowsRedraw() { const b = document.getElementById('ndRows'); if (b) b.innerHTML = ndRowsHtml(ndFiltered()) || '<div class="cu-none">لا توجد نتائج.</div>'; }
 function ndBarRefresh() {
     const all = new Set(ndList().map(x => x.p.id)), n = [...ndSel].filter(id => all.has(id)).length, b = document.getElementById('ndIssueBtn');
