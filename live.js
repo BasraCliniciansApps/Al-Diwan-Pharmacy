@@ -8,7 +8,7 @@
 (function () {
     'use strict';
     const base = {};   // آخر توقيع رُسم لكل تبويب
-    let t = 0, tries = 0, rendering = false, force = false;
+    let t = 0, tries = 0, rendering = false, force = false, pending = false;
     const vis = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; };
     const swalOpen = () => { const p = document.querySelector('.swal2-popup:not(.swal2-toast)'); return !!p && p.getClientRects().length > 0; };
     const typing = pane => { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && (!pane || pane.contains(a))); };
@@ -23,13 +23,13 @@
     const PU_OK = ['log', 'debt', 'month', 'ret', 'unrec', 'pay', 'bonus', 'blink', 'hub', 'sum', 'sup', 'pull'];   // (التبويبات التي هي نماذج إدخال لا تُعاد: new, sel, unify, xfer, exp)
 
     const J = x => { try { return JSON.stringify(x); } catch (e) { return String(Math.random()); } };
-    const prodSig = () => (typeof products !== 'undefined' && products ? products : []).map(p => [p.id, p.name, p.brand, p.price, p.cost, p.qty, p.loose, p.parts, p.minQty, p.min, p.counted ? 1 : 0, p.arch ? 1 : 0, p.exp, p.barcode].join('|')).join(',');
+    const prodSig = () => (typeof products !== 'undefined' && products ? products : []).map(p => [p.id, p.name, p.brand, p.price, p.cost, p.qty, p.loose, p.parts, p.minQty, p.min, p.counted ? 1 : 0, p.arch ? 1 : 0, p.exp, p.barcode, p.mt, p.subGid, p.subPrice, p.subCount, p.dept, p.department, p.form, p.supplier, p.expiryDate, p.noExp ? 1 : 0].join('|')).join(',');
     function overlay() {   // شاشات كاملة فوق الواجهة (زبائن، متابعات، مصاريف/نواقص): تُعاد وهي على القائمة فقط لا أثناء نموذج أو تفصيل
         try {
             if (vis('cuOv') && typeof cuScr !== 'undefined') return { key: 'cu:' + cuScr, own: 'cuOv', pane: document.getElementById('cuOv'), sig: billSig, render: () => (cuScr === 'list' ? cuListRender(true) : cuDetailRender()) };
             if (vis('fuOv') && typeof fuScr !== 'undefined' && fuScr === 'list') return { key: 'fu:list', own: 'fuOv', pane: document.getElementById('fuOv'), sig: () => J(fuAll), render: () => fuListRender() };
             if (vis('exOv') && typeof exRender === 'function') return { key: 'ex:' + (typeof exTab !== 'undefined' ? exTab : ''), own: 'exOv', pane: document.getElementById('exOv'), sig: () => J(typeof exAll !== 'undefined' ? exAll : []) + '#' + billSig() + '#' + prodSig(), render: () => exRender() };
-            if (vis('cnOv') && typeof cnScr !== 'undefined' && (cnScr === 'list' || cnScr === 'hub')) return { key: 'cn:' + cnScr, own: 'cnOv', pane: document.getElementById('cnOv'), sig: prodSig, render: () => (cnScr === 'list' ? cnListRender() : cnHubRender()) };
+            if (vis('cnOv') && typeof cnScr !== 'undefined') { const pend = typeof cnPendOpen !== 'undefined' && cnPendOpen && !cnCur; if (pend || cnScr === 'list' || cnScr === 'hub' || cnScr === 'index') return { key: 'cn:' + (pend ? 'pend' : cnScr), own: 'cnOv', pane: document.getElementById('cnOv'), sig: prodSig, render: () => (pend ? cnPendRender() : cnScr === 'list' ? cnListRender() : cnScr === 'index' ? cnIndexRender() : cnHubRender()) }; }
             if (vis('ndOv') && typeof ndScr !== 'undefined' && ndScr === 'list') return { key: 'nd:list', own: 'ndOv', pane: document.getElementById('ndOv'), sig: prodSig, render: () => ndRender() };
         } catch (e) { /* تجاهل */ }
         return null;
@@ -49,8 +49,8 @@
         let s; try { s = c.sig(); } catch (e) { return; }
         if (base[c.key] === undefined && !force) { base[c.key] = s; return; }   // أول مرة بعد الدخول: التبويب رُسم للتوّ
         if (base[c.key] === s && !force) return;
-        if (swalOpen() || typing(c.pane) || covered(c.own)) { if (tries++ < 12) t = setTimeout(run, 500); return; }   // نعيد المحاولة حين تنتهي الكتابة/النافذة
-        tries = 0; force = false; base[c.key] = s; rendering = true;
+        if (swalOpen() || typing(c.pane) || covered(c.own)) { pending = true; if (tries++ < 60) t = setTimeout(run, 500); return; }   // نعيد المحاولة حين تنتهي الكتابة/النافذة (حتى 30 ثانية، وعند مغادرة الحقل)
+        tries = 0; pending = false; force = false; base[c.key] = s; rendering = true;
         const y = window.scrollY, inner = [];   // مواضع تمرير القوائم الداخلية (شاشات كاملة) لاستعادتها بعد الرسم
         try { c.pane.querySelectorAll('*').forEach(e => { if (e.scrollTop > 0 && e.scrollHeight > e.clientHeight) inner.push([e.id ? '#' + e.id : (e.classList[0] ? '.' + e.classList[0] : ''), e.scrollTop]); }); } catch (e) { /* تجاهل */ }
         try { c.render(); } catch (e) { console.warn('live refresh:', e && e.message); }
@@ -76,5 +76,28 @@
         try { const d = document.getElementById('docHub'); if (d && vis(d) && !typing(d) && typeof docMode !== 'undefined' && docMode === 'list' && typeof docRenderList === 'function') docRenderList(); } catch (e) { /* تجاهل */ }
         try { const q = document.getElementById('ndcQ'); if (q && vis('ndcOv') && q.value.trim() && typeof ndcSearch === 'function') { const v = q.value; ndcSearch(v); } } catch (e) { /* تجاهل */ }
     }, 250));   // حفظ بطاقة المادة: تحديث فوري للشاشة المفتوحة خلفها
+    // أي مسار يغيّر المواد (حفظ بطاقة، كمية، سعر، وارد، بيع، جرد، ربط...) يُنبّه الشاشة المفتوحة فتتحدث دون خروج ودخول
+    const funnels = () => ['saveProductsDelta', 'saveProductsPub', 'saveProductsBatch', 'saveSingleProductToCloud'].forEach(n => {
+        const f = window[n]; if (typeof f !== 'function' || f.__lvf) return;
+        const g = window[n] = async function () { try { return await f.apply(this, arguments); } finally { poke(250); sheetRefresh(); if (!vis('posOv') && !vis('p2Ov') && typeof window.__liveAll === 'function') window.__liveAll(); } }; g.__lvf = 1;
+    });
+    const wrapLocal = () => { const f = window.saveLocal; if (typeof f !== 'function' || f.__lvf) return; const g = window.saveLocal = function () { const r = f.apply(this, arguments); poke(250); sheetRefresh(); if (!vis('posOv') && !vis('p2Ov') && typeof window.__liveAll === 'function') window.__liveAll(); return r; }; g.__lvf = 1; };
+    funnels(); wrapLocal(); window.addEventListener('load', () => { funnels(); wrapLocal(); });
+    // ورقة المادة المفتوحة: تُرسم من جديد بعد أي تغيير (ما لم يكن هناك نموذج تعديل أو نافذة أو كتابة)
+    let shT = 0, shSig = '';
+    const shOf = p => [p.id, p.name, p.price, p.qty, p.loose, p.subPrice, p.subCount, p.mt, p.subGid, p.expiryDate, p.counted ? 1 : 0, J(p.bt || null), p.minQty].join('|');
+    { const f = window.openSheet; if (typeof f === 'function' && !f.__lvs) { const g = window.openSheet = function (id) { const r = f.apply(this, arguments); try { const p = products.find(x => x.id === id); if (p) shSig = shOf(p); } catch (e) { /* تجاهل */ } return r; }; g.__lvs = 1; } }
+    function sheetRefresh() { clearTimeout(shT); shT = setTimeout(() => {
+        try {
+            const sh = document.getElementById('bottomSheet'); if (!sh || !sh.classList.contains('open') || typeof currentOpenId === 'undefined' || !currentOpenId) return;
+            if (swalOpen() || vis('formModal') || typing(sh)) return;
+            const p = products.find(x => x.id === currentOpenId); if (!p) return;
+            const s = shOf(p); if (s === shSig) return; shSig = s;
+            const y = sh.scrollTop; openSheet(currentOpenId); sh.scrollTop = y;
+        } catch (e) { /* تجاهل */ }
+    }, 300); }
+    document.addEventListener('diwan:product', () => { shSig = ''; sheetRefresh(); });
+    window.addEventListener('load', () => { const f = window.openSheet; if (typeof f === 'function' && !f.__lvs) { const g = window.openSheet = function (id) { const r = f.apply(this, arguments); try { const p = products.find(x => x.id === id); if (p) shSig = shOf(p); } catch (e) { /* تجاهل */ } return r; }; g.__lvs = 1; } });
+    document.addEventListener('focusout', () => { if (pending) poke(300); });   // انتهت الكتابة: نكمل تحديثاً أُجّل
     window.__liveRefresh = { poke, reset, base };   // للاختبارات
 })();

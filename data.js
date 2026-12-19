@@ -2527,6 +2527,7 @@ async function saveFormProduct() {
         if (!mine || (mine.counted === true) !== (wantCounted === true)) { Swal.fire({ icon: 'warning', title: 'لم تثبت حالة الجرد', text: 'حُفظت المادة لكن حالة «' + (wantCounted ? 'مجرودة' : 'غير مجرودة') + '» لم تثبت. افتح المادة وتأكد منها.', confirmButtonColor: '#0f1c38', confirmButtonText: 'حسناً' }); }
     }
     if (typeof cnFormApply === 'function') { try { await cnFormApply(obj.id); } catch (e) { /* تجاهل */ } }   // مجموعة المادة وتسلسلها في قائمة الجرد
+    try { document.dispatchEvent(new CustomEvent('diwan:product', { detail: { id: obj.id, late: true } })); } catch (e) { /* تجاهل */ }   // بعد كل خطوات الحفظ (البدائل/الجرد/السحابة): تحديث الشاشات المفتوحة خلف البطاقة
     if (success) {
         logAction(oldProduct ? 'edit' : 'add', obj, oldProduct ? diffProduct(oldProduct, obj) : []);
         Swal.fire({

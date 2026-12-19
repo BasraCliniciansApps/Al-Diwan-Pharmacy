@@ -93,7 +93,7 @@
     function liveRefresh() {
         raf = 0;
         try { if (shown('catModal')) { renderManagerLists(); const g = document.getElementById('shGrid'); if (g && !g.hidden && typeof shHubHtml === 'function') { const h = document.getElementById('shHub'); if (h && !h.hidden) { const q = document.getElementById('shQ'), v = q ? q.value : ''; h.innerHTML = shHubHtml(); const q2 = document.getElementById('shQ'); if (q2 && v) { q2.value = v; shSearch(v); } } } } } catch (e) { /* تجاهل */ }
-        try { if (shown('dataHub') && typeof dhRender === 'function') dhRender(true); } catch (e) { /* تجاهل */ }
+        try { if (shown('dataHub') && typeof dhRender === 'function') { try { dhIngKeyCache = null; } catch (e) { /* تجاهل */ } dhRender(true); } } catch (e) { /* تجاهل */ }
         try { if (shown('taxRv') && typeof taxRvRender === 'function') taxRvRender(true); } catch (e) { /* تجاهل */ }
         const idle = () => { const a = document.activeElement; return !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
         try { const m = document.getElementById('expiryModal'); if (m && m.style.display && m.style.display !== 'none' && typeof openExpiryModal === 'function') openExpiryModal(); } catch (e) { /* تجاهل */ }
@@ -106,6 +106,7 @@
         try { if (typeof currentView !== 'undefined' && currentView === 'home' && typeof refreshHome === 'function') refreshHome(); } catch (e) { /* تجاهل */ }
     }
     const sched = () => { if (!raf) raf = requestAnimationFrame(liveRefresh); };
+    window.__liveAll = sched;   // يستدعيه live.js بعد أي مسار حفظ للمواد (بيع/جرد/وارد/ربط) لتحديث كل الشاشات المفتوحة
     if (typeof renderAll === 'function') { const _ra = renderAll; renderAll = function () { const r = _ra.apply(this, arguments); sched(); return r; }; }
     document.addEventListener('diwan:product', sched);
 })();
