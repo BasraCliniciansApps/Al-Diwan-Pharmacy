@@ -26,9 +26,11 @@
         return null;
     };
     NAT.plugins = () => ({ DP: !!DP, FS: !!FS, LN: !!LN, BS: !!BS, BIO: !!BIO, TP: !!TP, DU: !!DU, APP: !!APP });
+    NAT.ocrOk = () => !!OCR;
+    NAT.ocr = img => OCR ? OCR.recognize({ image: img }) : Promise.reject(new Error('قارئ النصوص غير متوفر. حدّث التطبيق من نسخة APK الجديدة.'));
     NAT.bs = () => BS;   // قارئ ML Kit الأصلي (يستعمله السكانر إن توفّر)
     const FS = P('Filesystem'), LN = P('LocalNotifications'), BS = P('BarcodeScanner'),
-        BIO = P('BiometricAuthNative'), TP = P('CapacitorThermalPrinter'), DU = P('DiwanUsb'), APP = P('App');
+        BIO = P('BiometricAuthNative'), TP = P('CapacitorThermalPrinter'), DU = P('DiwanUsb'), APP = P('App'), OCR = P('DiwanOcr');
     const KEY = 'diwanNative';
     const cfg = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
     const setCfg = o => { try { localStorage.setItem(KEY, JSON.stringify(Object.assign(cfg(), o))); } catch (e) { /* تجاهل */ } };

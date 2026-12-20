@@ -6267,3 +6267,50 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .pu-ne-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-sp-2); padding: var(--ds-sp-1) 0; border-bottom: var(--ds-bw) solid var(--ds-border-soft); }
 .pu-ne-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ds-fw-bold); }
 .pu-ne-sw { display: flex; align-items: center; gap: var(--ds-sp-2); white-space: nowrap; color: var(--ds-text-mute); font-size: var(--ds-fs-xs); }
+
+/* ===== استيراد فاتورة المذخر (impui.js) ===== */
+.pu-sup-row { display: flex; gap: var(--ds-sp-2); align-items: stretch; }
+.pu-sup-row input { flex: 1 1 auto; min-width: 0; }
+.pu-imp-btn { flex: 0 0 auto; width: var(--ds-tap); min-height: var(--ds-field-h); display: inline-flex; align-items: center; justify-content: center; border: var(--ds-bw) solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); cursor: pointer; padding: 0; }
+.imp-ov { display: none; position: fixed; inset: 0; z-index: var(--ds-z-header); background: var(--ds-overlay); }
+.imp-ov.imp-sheetmode { align-items: flex-end; justify-content: center; }
+.imp-ov.imp-full { background: var(--ds-bg); }
+.imp-sheet { width: 100%; max-width: var(--ds-content-max); background: var(--ds-surface); border-radius: var(--ds-r-lg) var(--ds-r-lg) 0 0; padding: var(--ds-sp-4) var(--ds-sp-4) calc(var(--ds-sp-4) + var(--ds-safe-bottom)); display: flex; flex-direction: column; gap: var(--ds-sp-2); }
+.imp-sh-t { font-weight: var(--ds-fw-black); color: var(--ds-navy); padding-bottom: var(--ds-sp-2); }
+.imp-opt { min-height: var(--ds-btn-h-lg); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); color: var(--ds-text); font-weight: var(--ds-fw-bold); cursor: pointer; text-align: start; padding: 0 var(--ds-sp-4); }
+.imp-opt-x { background: var(--ds-surface); text-align: center; color: var(--ds-text-sub); }
+.imp-page { width: 100%; max-width: var(--ds-content-max); margin: 0 auto; display: flex; flex-direction: column; height: 100dvh; }
+.imp-hd { display: flex; align-items: center; gap: var(--ds-sp-3); padding: var(--ds-sp-3) var(--ds-sp-4); background: var(--ds-surface); border-bottom: var(--ds-bw) solid var(--ds-border-soft); color: var(--ds-navy); }
+.imp-list { flex: 1 1 auto; overflow-y: auto; padding: var(--ds-sp-3); display: flex; flex-direction: column; gap: var(--ds-sp-3); }
+.imp-row { background: var(--ds-surface); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); padding: var(--ds-sp-3); display: flex; flex-direction: column; gap: var(--ds-sp-2); border-inline-start: 5px solid var(--ds-border-control); }
+.imp-row.imp-g { border-inline-start-color: var(--ds-success-solid); }
+.imp-row.imp-y { border-inline-start-color: var(--ds-warning-solid); }
+.imp-row.imp-r { border-inline-start-color: var(--ds-danger-solid); }
+.imp-row.imp-sk { opacity: .55; }
+.imp-top { display: flex; align-items: center; gap: var(--ds-sp-2); }
+.imp-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--ds-border-control); }
+.imp-g .imp-dot { background: var(--ds-success-solid); }
+.imp-y .imp-dot { background: var(--ds-warning-solid); }
+.imp-r .imp-dot { background: var(--ds-danger-solid); }
+.imp-pn { flex: 1 1 auto; min-width: 0; min-height: var(--ds-tap); border: 0; background: transparent; text-align: start; font-weight: var(--ds-fw-bold); color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding: 0; }
+.imp-r .imp-pn { color: var(--ds-danger-solid); }
+.imp-inv { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; text-align: start; }
+.imp-inv-w { margin-bottom: var(--ds-sp-2); }
+.imp-note { color: var(--ds-warning-text); font-size: var(--ds-fs-xs); }
+.imp-act { display: flex; gap: var(--ds-sp-2); flex-wrap: wrap; }
+.imp-act:empty { display: none; }
+.imp-mini { min-height: var(--ds-btn-h-sm); padding: 0 var(--ds-sp-3); border: var(--ds-bw) solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); font-weight: var(--ds-fw-bold); cursor: pointer; white-space: nowrap; }
+.imp-mini.imp-ok { background: var(--ds-navy); color: var(--ds-text-on-dark); border-color: var(--ds-navy); }
+.imp-f { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--ds-sp-2); }
+.imp-f label { display: flex; flex-direction: column; gap: 2px; color: var(--ds-text-sub); font-size: var(--ds-fs-xs); min-width: 0; }
+.imp-f input { min-height: var(--ds-field-h); width: 100%; box-sizing: border-box; padding: 0 var(--ds-sp-2); border: var(--ds-bw) solid var(--ds-border-control); border-radius: var(--ds-r-md); text-align: center; }
+.imp-foot { padding: var(--ds-sp-3) var(--ds-sp-4) calc(var(--ds-sp-3) + var(--ds-safe-bottom)); background: var(--ds-surface); border-top: var(--ds-bw) solid var(--ds-border-soft); display: flex; flex-direction: column; gap: var(--ds-sp-2); }
+.imp-sum { color: var(--ds-text-sub); font-size: var(--ds-fs-sm); }
+.imp-okt { color: var(--ds-success-text); font-size: var(--ds-fs-xs); }
+.imp-bad { color: var(--ds-danger); font-size: var(--ds-fs-xs); }
+.imp-go { min-height: var(--ds-btn-h-lg); border: 0; border-radius: var(--ds-r-md); background: var(--ds-navy); color: var(--ds-text-on-dark); font-weight: var(--ds-fw-black); cursor: pointer; }
+.imp-go:disabled { background: var(--ds-disabled-bg); color: var(--ds-disabled-text); cursor: not-allowed; }
+.imp-q { width: 100%; box-sizing: border-box; min-height: var(--ds-field-h); padding: 0 var(--ds-sp-3); border: var(--ds-bw) solid var(--ds-border-control); border-radius: var(--ds-r-md); margin-bottom: var(--ds-sp-2); }
+.imp-cl { display: flex; flex-direction: column; gap: var(--ds-sp-2); max-height: 50vh; overflow-y: auto; }
+.imp-cand { min-height: var(--ds-tap); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); text-align: start; padding: 0 var(--ds-sp-3); cursor: pointer; color: var(--ds-text); }
+.imp-none { color: var(--ds-text-mute); padding: var(--ds-sp-3); text-align: center; }

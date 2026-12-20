@@ -103,6 +103,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DiwanPrintPlugin.class);
         registerPlugin(DiwanUsbPlugin.class);
+        registerPlugin(DiwanOcrPlugin.class);
         super.onCreate(savedInstanceState);
         sendTarget(targetOf(getIntent()));
         sendFile(getIntent());
