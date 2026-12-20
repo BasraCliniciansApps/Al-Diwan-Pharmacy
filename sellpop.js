@@ -107,7 +107,7 @@ const spKey = (e, pr) => (e || '') + '|' + (pr || 0);
 const spFind = (list, e, pr) => (list || []).find(x => spKey(x.e, x.pr) === spKey(e, pr));
 // سعر السطر: للدفعة سعرها الخاص (تسعيرة وزارة مختلفة) إن وُجد، وإلا السعر المكتوب في النافذة
 function spRowPrice(p, r, unit) {
-    if (r.pr > 0) return unit === 'part' ? (subPriceCalc(r.pr, btSc(p)) || 0) : r.pr;
+    if (r.pr > 0) return unit === 'part' ? (btPartPrice(p, r.pr)) : r.pr;
     return parseFloat(sp.price) || 0;
 }
 // حقل السعر: إذا كانت كل الدفعات المختارة ذات سعر خاص فالمحاسبة بسعر الدفعة، فيُعرض هذا السعر نفسه (للقراءة) بدل سعر المادة

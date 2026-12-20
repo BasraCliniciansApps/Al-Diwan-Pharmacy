@@ -2629,6 +2629,16 @@ function getProductExpiryDates(p) {
 function btKey(e, pr) { const b = e ? String(e).replace(/-/g, '_') : 'none', n = Math.round(Number(pr) || 0); return n > 0 ? b + '~' + n : b; }
 function btDate(k) { const b = String(k).split('~')[0]; return b === 'none' ? '' : b.replace(/_/g, '-'); }
 function btPr(k, ent) { const m = /~(\d+)$/.exec(String(k)); return m ? parseInt(m[1]) : Math.round(Number(ent && ent.pr) || 0); }
+// سعر الجزء لدفعة لها سعر بيع خاص: إن كان للمادة سعر جزء مكتوب يدوياً فهو لكل الدفعات؛ وإلا يُحسب من سعر الدفعة
+function btPartPrice(p, pr) {
+    const sc = btSc(p), sp = parseFloat(p && p.subPrice) || 0;
+    if (!(pr > 0)) return subPriceOf(p);
+    if (sp > 0) {
+        const ms = subManualState(p), pk = parseFloat(p.price) || 0, auto = sp === subPriceCalc(pk, sc) || sp === Math.round(pk / sc);
+        if (ms !== undefined ? ms : !auto) return sp;
+    }
+    return subPriceCalc(pr, sc) || 0;
+}
 function btSc(p) { const s = parseInt(p.subCount) || 0; return s >= 2 ? s : 1; }
 function getBatches(p, o) {
     o = o || {};

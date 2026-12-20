@@ -492,7 +492,7 @@ function p2BatchStep(key, idx, d) {
         const hadBP = o.bpr > 0;
         if (nx.e) o.exp = nx.e; else delete o.exp;
         if (nx.pr) o.bpr = nx.pr; else delete o.bpr;
-        if (nx.pr > 0) o.price = g.unit === 'part' ? (subPriceCalc(nx.pr, btSc(p)) || 0) : nx.pr;
+        if (nx.pr > 0) o.price = g.unit === 'part' ? (btPartPrice(p, nx.pr)) : nx.pr;
         else if (hadBP) o.price = g.unit === 'part' ? subPriceOf(p) : (parseFloat(p.price) || 0);   // رجوع للسعر العادي بعد سعر دفعة خاص
     };
     if (take >= q) {   // نقل كامل

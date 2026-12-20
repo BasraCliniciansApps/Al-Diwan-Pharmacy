@@ -99,7 +99,7 @@ function posAdd(pid, unit, n) {
     out.forEach(l => {
         if (l.over && sgBlock(p)) { blocked += l.n; return; }   // مادة مجرودة: لا يُضاف فوق المتوفر
         added += l.n;
-        const price = l.pr > 0 ? (unit === 'part' ? (subPriceCalc(l.pr, btSc(p)) || 0) : l.pr) : defPrice;
+        const price = l.pr > 0 ? (unit === 'part' ? (btPartPrice(p, l.pr)) : l.pr) : defPrice;
         if (l.over) over += l.n;
         const ex = bill.items.find(it => it.pid === pid && posUnitOf(it) === unit && (it.exp || '') === (l.e || '') && (it.bpr || 0) === (l.pr || 0));
         if (ex) { ex.qty = (parseFloat(ex.qty) || 0) + l.n; ex.price = price; if (lkTagFor) { ex.lk = ex.lk || {}; ex.lk[lkTagFor] = (ex.lk[lkTagFor] || 0) + l.n; } }
