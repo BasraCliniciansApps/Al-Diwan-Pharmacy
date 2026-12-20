@@ -44,7 +44,8 @@
     }
     function nameOf(text) {   // الاسم حتى نهاية العبوة (ما بعدها شركة/وجبة)
         var t = String(text || ''), m = PACK_RE.exec(t);
-        return (m ? t.slice(0, m.index + m[0].length) : t).replace(/\s+/g, ' ').trim();
+        t = (m ? t.slice(0, m.index + m[0].length) : t).replace(/\s+/g, ' ').trim();
+        return t.replace(/^[0-9]{1,2}(?=[A-Za-z])/, '').replace(/^[0-9]{1,2}\s+(?=[A-Za-z])/, '');   // رقم تسلسل السطر الملتصق بالاسم
     }
     function cutPack(text) { return String(text || '').replace(PACK_RE, ' ').replace(/\s+/g, ' ').trim(); }
 
@@ -93,7 +94,7 @@
     }
 
     /* ---------- تحليل الأسطر إلى مواد ---------- */
-    var TOT_RE = /مجموع|المجموع|اجمالي|إجمالي|الاجمالي|total|sum|الصافي|net/i;
+    var TOT_RE = /مجموع|اجمالي|إجمالي|الاجمالي|الصافي|\b(?:total|sum|net)\b/i;
     function parseLines(words) {
         var lines = groupLines(words), rows = [], totals = null, hdr = false;
         lines.forEach(function (L) {
@@ -103,7 +104,7 @@
             toks.forEach(function (t) { var n = numOf(t); if (n != null && n === pkSkip) { pkSkip = -1; alpha.push(t); } else if (n != null) nums.push(n); else alpha.push(t); });
             var alphaText = alpha.join(' ');
             if (/qty|price|الكمية|السعر|المادة|item|batch|الوجبة/i.test(text) && nums.length < 2) { hdr = true; return; }
-            if (TOT_RE.test(text) && nums.length) { totals = { nums: nums, text: text }; return; }
+            if (TOT_RE.test(text) && nums.length && !pk0) { totals = { nums: nums, text: text }; return; }
             // الكمية × السعر = القيمة (بأي ترتيب أعمدة)
             var found = null;
             for (var i = 0; i < nums.length && !found; i++) for (var j = 0; j < nums.length && !found; j++) {

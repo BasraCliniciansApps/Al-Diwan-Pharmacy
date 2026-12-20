@@ -18,6 +18,8 @@ const doc = mk([
   'Unknownol 99mg * 10 tab  Q  1  5,000  5,000  K',
   'المجموع  17  109,330'
 ]);
+const d2 = C.parseLines(mk(['6Sumo 25% Ointment * 30g Jamjoom pharma  Jamjoom pharma  2  7,445  14,890  BN0242','2Exvent 100ml syrup  Pioneer  10  1,400  14,000  250999A','28  262,975']));
+ok(d2.rows.length === 2 && d2.rows[0].raw.startsWith('Sumo') && d2.rows[1].raw.startsWith('Exvent'), 'Sumo لا يُعدّ سطر مجموع + حذف رقم التسلسل: ' + JSON.stringify(d2.rows.map(x => x.raw)));
 const r = C.parseLines(doc);
 ok(r.rows.length === 5, 'عدد المواد 5: ' + r.rows.length);
 ok(r.rows[0].qty === 10 && r.rows[0].price === 2661 && r.rows[0].value === 26610, 'amikacin qty/price');
