@@ -34,11 +34,25 @@ ok(m[1].pid === 3 && m[1].state === 'green', 'sorafine أخضر');
 ok(m[2].pid === 4 && m[2].state === 'green', 'eutrig أخضر');
 ok(m[3].state !== 'green' || m[3].pid !== 5 && m[3].pid !== 6, 'crestor 40 لا يطابق 10/20 أخضر');
 ok(m[4].state === 'red', 'مادة مجهولة أحمر');
-const mm = C.match(r.rows, prods, { [C.keyOf('Crestor 40mg * 28 tab')]: { pid: 5 } });
+const mm = C.match(r.rows, prods, { [C.keyOf(r.rows[3].raw)]: { pid: 5 } });
 ok(mm[3].state === 'green' && mm[3].pid === 5 && mm[3].mem, 'الذاكرة تفرض الربط');
 ok(C.numOf("18'360") === 18360 && C.numOf('2,661') === 2661 && C.numOf('٣٠') === 30 && C.numOf('ab') === null, 'numOf');
 ok(C.expiryOf('تشرين الثاني 11/2027') === '2027-11' && C.expiryOf('2028/10') === '2028-10', 'expiryOf');
 ok(C.expParse('1228')==='2028-12' && C.expParse('12/28')==='2028-12' && C.expParse('122028')==='2028-12' && C.expParse('1328')==='' && C.expParse('128')==='2028-01' && C.expParse('12')==='', 'expParse');
+// فاتورة سيادة 2: خط يد بين الأعمدة، شكل الدواء بعد العبوة، خطأ رقم، سطر المجموع و«Total Balance»
+const d3 = C.parseLines(mk([
+ 'Item  Company  Qty  Price  Value  Batch',
+ '17Plavix 75mg * 28 tab Sanofi  9/28  Sanofi  5  18,351  91,755  FA5046',
+ '6Enox 2000 anti-Xa IU/0.2ml * 2 sterile pre-filled syringe  Atabay  5  5,706  28,530  260779',
+ '18Sorafine * 75g Cremogel  4129  Derma  1  11,523  11,523',
+ '14No Problem Salicylic Acid * 200ml Gel  6/29  Revuele  3  5,053  16,500  ',
+ '57  445,324',
+ 'Total after Discount : 445,324 IQD', 'Total Balance : 12,095,285 IQD']));
+ok(d3.rows.length === 4, 'أربع مواد: ' + d3.rows.length);
+ok(d3.rows[0].raw === 'Plavix 75mg * 28 tab Sanofi Sanofi' || d3.rows[0].raw.indexOf('Plavix') === 0 && d3.rows[0].raw.indexOf('9/28') < 0, 'اسم Plavix بلا تاريخ اليد: ' + d3.rows[0].raw);
+ok(/Cremogel/.test(d3.rows[2].raw) && !/4129/.test(d3.rows[2].raw), 'Sorafine مع Cremogel بلا 4129: ' + d3.rows[2].raw);
+ok(d3.rows[3].uncertain && d3.rows[3].qty === 3 && d3.rows[3].price === 5053, 'خطأ رقم → مراجعة');
+ok(d3.totals && d3.totals.nums[0] === 445324, 'المجموع 445,324 لا الرصيد: ' + JSON.stringify(d3.totals));
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');

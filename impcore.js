@@ -95,41 +95,61 @@
 
     /* ---------- تحليل الأسطر إلى مواد ---------- */
     var TOT_RE = /مجموع|اجمالي|إجمالي|الاجمالي|الصافي|\b(?:total|sum|net)\b/i;
+    var DATE_TOK = /^[0-9A-Za-z]{0,2}[\/\\|][0-9]{2,4}$/;   // خط يد مقروء كتاريخ (12/26) لا يدخل اسم المادة
+    function cxOf(w) { return (w.l + w.r) / 2; }
     function parseLines(words) {
-        var lines = groupLines(words), rows = [], totals = null, hdr = false;
+        var lines = groupLines(words), rows = [], totCand = [], hdr = false, unparsed = [];
         lines.forEach(function (L) {
-            var toks = L.w.map(function (w) { return w.t; }), text = toks.join(' ');
-            var nums = [], alpha = [];
-            var pk0 = packOf(text), pkSkip = pk0 ? pk0.n : -1;
-            toks.forEach(function (t) { var n = numOf(t); if (n != null && n === pkSkip) { pkSkip = -1; alpha.push(t); } else if (n != null) nums.push(n); else alpha.push(t); });
-            var alphaText = alpha.join(' ');
+            var toks = L.w.map(function (w) { return w.t; }), text = toks.join(' '), pk0 = packOf(text), pkSkip = pk0 ? pk0.n : -1;
+            var nt = [], alpha = [];   // nt: الأرقام مع موضعها في السطر
+            toks.forEach(function (t, ix) { var n = numOf(t); if (n != null && n === pkSkip) { pkSkip = -1; alpha.push(t); } else if (n != null) nt.push({ v: n, ix: ix }); else alpha.push(t); });
+            var nums = nt.map(function (x) { return x.v; }), alphaText = alpha.join(' '), letters = alphaText.replace(/[^a-zA-Z؀-ۿ]/g, '');
             if (/qty|price|الكمية|السعر|المادة|item|batch|الوجبة/i.test(text) && nums.length < 2) { hdr = true; return; }
-            if (TOT_RE.test(text) && nums.length && !pk0) { totals = { nums: nums, text: text }; return; }
+            if (!letters.length && nums.length >= 2 && rows.length >= 2) totCand.push(nums);   // سطر مجموع بلا كلمات: «57  445,324»
+            if (TOT_RE.test(text) && !/balance|رصيد/i.test(text) && nums.length && !pk0) { totCand.push(nums); return; }
+            if (/balance|رصيد/i.test(text) && !pk0) return;
             // الكمية × السعر = القيمة (بأي ترتيب أعمدة)
-            var found = null;
-            for (var i = 0; i < nums.length && !found; i++) for (var j = 0; j < nums.length && !found; j++) {
-                if (i === j || nums[i] < 1 || nums[i] > 9999 || nums[j] < 1) continue;
-                for (var k = 0; k < nums.length; k++) {
+            var found = null, uncertain = false;
+            for (var i = 0; i < nt.length && !found; i++) for (var j = 0; j < nt.length && !found; j++) {
+                if (i === j || nt[i].v < 1 || nt[i].v > 9999 || nt[j].v < 50) continue;
+                for (var k = 0; k < nt.length; k++) {
                     if (k === i || k === j) continue;
-                    var v = nums[i] * nums[j];
-                    if (nums[k] > 0 && Math.abs(v - nums[k]) <= Math.max(2, nums[k] * 0.005) && nums[j] >= 50) { found = { q: nums[i], p: nums[j], v: nums[k] }; break; }
+                    var v = nt[i].v * nt[j].v;
+                    if (nt[k].v > 0 && Math.abs(v - nt[k].v) <= Math.max(2, nt[k].v * 0.005)) { found = { q: nt[i], p: nt[j], v: nt[k] }; break; }
                 }
             }
-            var letters = alphaText.replace(/[^a-zA-Z؀-ۿ]/g, '');
-            if (letters.length < 3) { if (!found && nums.length === 0) return; if (!found) return; }
+            if (!found && letters.length >= 3 && nt.length >= 2) {   // خطأ قراءة برقم: أفضل تخمين يُعلَّم «للتأكيد»
+                var best = null;
+                for (var a1 = 0; a1 < nt.length; a1++) for (var b1 = 0; b1 < nt.length; b1++) {
+                    if (a1 === b1 || nt[a1].v < 1 || nt[a1].v > 999 || nt[b1].v < 50) continue;
+                    var tgt = null, er = 9; for (var c1 = 0; c1 < nt.length; c1++) { if (c1 === a1 || c1 === b1) continue; var e1 = Math.abs(nt[a1].v * nt[b1].v - nt[c1].v) / Math.max(1, nt[c1].v); if (e1 < er) { er = e1; tgt = nt[c1]; } }
+                    if (tgt && er <= 0.12 && (!best || er < best.er)) best = { q: nt[a1], p: nt[b1], v: tgt, er: er };
+                }
+                if (!best && nt.length === 2) { var s2 = nt.slice().sort(function (x, y) { return x.v - y.v; }); if (s2[0].v <= 999 && s2[1].v >= 100) best = { q: s2[0], p: s2[1], v: { v: s2[0].v * s2[1].v, ix: s2[1].ix } }; }
+                if (best) { found = best; uncertain = true; }
+            }
+            if (letters.length < 3 && !found) return;
             if (found) {
-                var rest = toks.slice(), rm = [found.q, found.p, found.v];
-                rm.forEach(function (x) { for (var z = 0; z < rest.length; z++) if (numOf(rest[z]) === x) { rest.splice(z, 1); break; } });
-                alphaText = nameOf(rest.join(' '));
-                rows.push({ raw: alphaText, qty: found.q, price: found.p, value: found.v, bonus: 0, expiry: expiryOf(text), pack: packOf(alphaText), y: L.cy });
+                var minCx = Math.min(cxOf(L.w[found.q.ix]), cxOf(L.w[found.p.ix]), cxOf(L.w[found.v.ix])), left = [], right = 0;
+                L.w.forEach(function (w, ix) { var t = w.t; if (numOf(t) != null && !(pk0 && numOf(t) === pk0.n && alpha.indexOf(t) >= 0)) return; if (DATE_TOK.test(t)) return; if (cxOf(w) < minCx) left.push(t); else if (/[a-zA-Z؀-ۿ]{3,}/.test(t)) right++; });
+                var name = left.length >= 1 && left.join(' ').replace(/[^a-zA-Z؀-ۿ]/g, '').length >= 3 && left.length >= right ? left.join(' ') : (function () {
+                    var rest = toks.slice(), rm = [found.q.v, found.p.v, found.v.v];
+                    rm.forEach(function (x) { for (var z = 0; z < rest.length; z++) if (numOf(rest[z]) === x) { rest.splice(z, 1); break; } });
+                    return rest.filter(function (t) { return !DATE_TOK.test(t); }).join(' ');
+                })();
+                name = name.replace(/^[0-9]{1,2}(?=[A-Za-z])/, '').replace(/^[0-9]{1,2}\s+(?=[A-Za-z])/, '').replace(/\s+/g, ' ').trim();
+                rows.push({ raw: name, qty: found.q.v, price: found.p.v, value: found.v.v, bonus: 0, expiry: expiryOf(text), pack: packOf(name), uncertain: uncertain, y: L.cy });
             } else if (rows.length && nums.length && nums[0] <= 9999 && letters.length >= 3) {
                 // سطر بونص: نفس اسم السطر السابق بكمية بلا سعر
                 var prev = rows[rows.length - 1], a = F.norm(cutPack(alphaText)).split(' '), b = F.norm(cutPack(prev.raw)).split(' '), hit = 0;
                 a.forEach(function (x) { if (x.length > 2 && b.indexOf(x) >= 0) hit++; });
                 if (hit >= Math.max(1, Math.ceil(a.filter(function (x) { return x.length > 2; }).length * 0.6))) prev.bonus += nums[0];
-            }
+                else unparsed.push(text);
+            } else if (letters.length >= 3 && nums.length) unparsed.push(text);
         });
-        return { rows: rows, totals: totals, hasHeader: hdr };
+        var totals = null;
+        if (totCand.length) { var all = []; totCand.forEach(function (n) { all = all.concat(n); }); totals = { nums: [Math.max.apply(null, all)] }; }
+        return { rows: rows, totals: totals, hasHeader: hdr, unparsed: unparsed };
     }
 
     /* ---------- المطابقة مع المخزن ---------- */
@@ -180,7 +200,7 @@
             c.t.forEach(function (t) { if (!isNum(t) && t.length >= 3) { var k = F.fold(t).slice(0, 2); (idx[k] || (idx[k] = [])).push(p); } });
         });
         return rows.map(function (r, n) {
-            var key = keyOf(r.raw), out = { n: n, raw: r.raw, qty: r.qty, price: r.price, value: r.value, bonus: r.bonus, expiry: r.expiry || '', pack: r.pack, key: key, state: 'red', pid: null, alts: [], note: '' };
+            var key = keyOf(r.raw), out = { n: n, raw: r.raw, qty: r.qty, price: r.price, value: r.value, bonus: r.bonus, expiry: r.expiry || '', pack: r.pack, unc: !!r.uncertain, key: key, state: 'red', pid: null, alts: [], note: '' };
             var mem = map[key];
             if (mem && byId[mem.pid]) { out.state = 'green'; out.pid = mem.pid; out.mem = true; out.alts = []; return fin(out, byId); }
             var it = tokens(cutPack(r.raw)), cand = new Set();
@@ -198,6 +218,7 @@
         });
         function fin(o, byId) {
             var p = o.pid != null ? byId[o.pid] : null;
+            if (o.unc && o.state === 'green') { o.state = 'yellow'; o.note = 'لم تُقرأ الكمية/السعر بدقة — راجعهما'; }
             if (p && o.state !== 'red') {
                 // حجم العبوة: عدم التطابق → تحذير (أصفر)
                 var sc = parseInt(p.subCount, 10);

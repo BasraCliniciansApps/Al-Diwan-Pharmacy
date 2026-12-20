@@ -6314,3 +6314,6 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .imp-cl { display: flex; flex-direction: column; gap: var(--ds-sp-2); max-height: 50vh; overflow-y: auto; }
 .imp-cand { min-height: var(--ds-tap); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); background: var(--ds-surface-alt); text-align: start; padding: 0 var(--ds-sp-3); cursor: pointer; color: var(--ds-text); }
 .imp-none { color: var(--ds-text-mute); padding: var(--ds-sp-3); text-align: center; }
+
+.imp-unp { background: var(--ds-surface); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); padding: var(--ds-sp-3); color: var(--ds-warning-text); font-size: var(--ds-fs-sm); }
+.imp-unp .imp-inv { margin-top: var(--ds-sp-2); }

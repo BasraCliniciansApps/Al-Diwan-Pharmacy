@@ -92,7 +92,7 @@
             if (!res.rows.length) { if (x) Prog.end(x, 'fail', 'لم أجد مواد في الفاتورة'); Swal.fire({ icon: 'warning', title: 'لم تُقرأ مواد', text: 'تأكد أن الصورة واضحة ومستقيمة وتظهر جدول المواد كاملاً، أو جرّب ملف PDF.' }); return; }
             var rec = supRec(sup), map = (rec && rec.impMap) ? JSON.parse(JSON.stringify(rec.impMap)) : {};
             var rows = C.match(res.rows, products, map);
-            imp = { sup: sup, rows: rows, map: map, dirty: false, totals: res.totals };
+            imp = { sup: sup, rows: rows, map: map, dirty: false, totals: res.totals, unparsed: res.unparsed || [] };
             rows.forEach(function (r) { r.exp = r.expiry || ''; r.skip = false; r.picked = false; });
             if (x) Prog.end(x, 'ok', 'تمت القراءة');
             render();
@@ -139,7 +139,7 @@
         var ov = $('impOv'); if (!ov) return;
         ov.className = 'imp-ov imp-full'; ov.style.display = 'flex';
         ov.innerHTML = '<div class="imp-page"><div class="imp-hd"><button type="button" class="imp-mini" data-act="close">إغلاق</button><b>مراجعة فاتورة «' + esc(imp.sup) + '»</b></div>' +
-            '<div class="imp-list" id="impList">' + imp.rows.map(rowHtml).join('') + '</div><div class="imp-foot" id="impFoot"></div></div>';
+            '<div class="imp-list" id="impList">' + imp.rows.map(rowHtml).join('') + (imp.unparsed.length ? '<details class="imp-unp"><summary>سطور لم تُفهم (' + imp.unparsed.length + ') — أضفها يدوياً إن كانت مواد</summary>' + imp.unparsed.map(function (t) { return '<div class="imp-inv">' + esc(t) + '</div>'; }).join('') + '</details>' : '') + '</div><div class="imp-foot" id="impFoot"></div></div>';
         foot();
         ov.onclick = onClick; ov.oninput = onInput; ov.onfocusout = onBlur;
     }
