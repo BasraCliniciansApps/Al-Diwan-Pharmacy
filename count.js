@@ -611,7 +611,9 @@ function cnFormLoad(p) {
     if (!cnLists.length) cnLists = cnLocal();
     const l = cnFormList(p.id), r0 = l && l.rows.find(r => r.pid === p.id);
     cnFm = { pid: p.id, list: l ? l.id : '', group: r0 ? r0.gid : '', ref: null, below: true, dirty: false, had: !!l, counted: p.counted === true, cp: '', cu: '' };
-    if (l) { const g = u => { const r = l.rows.find(x => x.pid === p.id && x.unit === u); return r && r.cnt !== '' && r.cnt != null ? String(r.cnt) : ''; }; cnFm.cp = g('pack'); cnFm.cu = g('part'); cnFm.cp0 = cnFm.cp; cnFm.cu0 = cnFm.cu; }
+    let lv = l;
+    if (l) { try { const keep = cnCur; cnCur = null; lv = { ...l, rows: l.rows.map(r => ({ ...r })) }; try { cnWithMaps(() => cnFollow(lv)); } finally { cnCur = keep; } } catch (e) { lv = l; } }   // نسخة للعرض فقط: العدد يتبع المخزن الحالي دون انتظار فتح القائمة
+    if (l) { const g = u => { const r = lv.rows.find(x => x.pid === p.id && x.unit === u); return r && r.cnt !== '' && r.cnt != null ? String(r.cnt) : ''; }; cnFm.cp = g('pack'); cnFm.cu = g('part'); cnFm.cp0 = cnFm.cp; cnFm.cu0 = cnFm.cu; }
     cnFormDraw();
 }
 function cnFormDraw() {
