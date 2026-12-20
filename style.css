@@ -6263,6 +6263,7 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .pu-item.pu-noexp { border-inline-start-color: var(--ds-danger-solid); box-shadow: 0 0 0 var(--ds-bw) var(--ds-danger-line); }
 .pu-ne { text-align: start; display: flex; flex-direction: column; gap: var(--ds-sp-2); font-size: var(--ds-fs-sm); }
 .pu-ne p { margin: 0 0 var(--ds-sp-1); }
+.cn-trl { max-height: 50vh; overflow: auto; }
 .pu-ne-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-sp-2); padding: var(--ds-sp-1) 0; border-bottom: var(--ds-bw) solid var(--ds-border-soft); }
 .pu-ne-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ds-fw-bold); }
 .pu-ne-sw { display: flex; align-items: center; gap: var(--ds-sp-2); white-space: nowrap; color: var(--ds-text-mute); font-size: var(--ds-fs-xs); }

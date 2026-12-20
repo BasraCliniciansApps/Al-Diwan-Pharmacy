@@ -157,7 +157,7 @@ function cnLeft(id) {
     const seen = new Set(), arr = [];
     l.rows.forEach(r => { if (done.has(r.pid) || seen.has(r.pid)) return; const p = cnP(r.pid); if (!p) return; seen.add(r.pid); arr.push({ r, p }); });
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>مواد لم يُجرد لها عدد</b><span>${fmtNum(arr.length)}</span></div>
-        <div class="cn-body">${arr.map(({ r, p }) => `<div class="cn-prow"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>${cnEsc(cnGroupName(l, r.gid))} • بالمخزن: ${cnEsc(stockLabel(p))}</small></div><div class="cn-pb"><button type="button" class="cn-pa" onclick="cnLeftGo('${l.id}','${r.id}')">فتح السطر</button></div></div>`).join('') || '<div class="cn-empty">كل مواد القائمة مجرودة.</div>'}</div>`;
+        <div class="cn-body">${arr.map(({ r, p }) => `<div class="cn-prow"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>${cnEsc(cnGroupName(l, r.gid))} • بالمخزن: ${cnEsc(stockLabel(p))}</small></div><div class="cn-pb"><button type="button" class="cn-pa" onclick="cnLeftGo('${l.id}','${r.id}')">فتح المادة</button></div></div>`).join('') || '<div class="cn-empty">كل مواد القائمة مجرودة.</div>'}</div>`;
 }
 function cnLeftGo(lid, rid) { cnLists = cnLocal(); cnOpenList(lid); cnListRender(rid); }
 function cnLegacy() { cnClose(); if (typeof cnOrigInventory === 'function') cnOrigInventory(); }
@@ -192,7 +192,7 @@ function cnIndexRender() {
     cnCur = null; cnScr = 'index'; cnPendOpen = false;
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>قوائم الجرد</b><span></span></div>
         <div class="cn-body"><button type="button" class="cn-new" onclick="cnNewList()">➕ قائمة جرد جديدة</button>
-        ${cnLists.map(l => `<div class="cn-li" onclick="cnOpen('${l.id}')"><div><b>${cnEsc(l.name)}</b><small>${cnEsc(fmtDateDMY(l.date))} • ${(l.rows || []).length} سطر • ${(l.groups || []).length} مجموعة</small></div><div class="cn-lt">${fmtNum(cnSum(l.rows || []))}<small>د.ع</small></div></div>`).join('') || '<div class="cn-empty">لا توجد قوائم بعد.</div>'}</div>`;
+        ${cnLists.map(l => `<div class="cn-li" onclick="cnOpen('${l.id}')"><div><b>${cnEsc(l.name)}</b><small>${cnEsc(fmtDateDMY(l.date))} • ${new Set((l.rows || []).map(r => r.pid)).size} مادة • ${(l.groups || []).length} مجموعة</small></div><div class="cn-lt">${fmtNum(cnSum(l.rows || []))}<small>د.ع</small></div></div>`).join('') || '<div class="cn-empty">لا توجد قوائم بعد.</div>'}</div>`;
 }
 async function cnNewList() {
     const r = await Swal.fire({ title: 'قائمة جرد جديدة', showCancelButton: true, confirmButtonText: 'إنشاء', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
@@ -330,7 +330,7 @@ function cnUnits(p) { const m = sellMode(p); return m === 'partOnly' ? ['part'] 
 function cnDefPrice(p, unit) { return unit === 'part' ? subPriceOf(p) : (parseFloat(p.price) || 0); }
 function cnAddProduct(pid, seed) {   // seed: مادة جديدة أُنشئت للتو من شاشة الجرد، فالكميات المدخلة في النموذج تُعدّ مجرودة (والأجزاء 0 تظهر 0)
     const p = cnP(pid); if (!p || !cnCur) return;
-    if (cnCur.rows.length >= 5000) { Swal.fire({ icon: 'warning', title: 'بلغت القائمة الحد الأقصى (5000 سطر)', text: 'أنشئ قائمة جديدة للمتابعة.', confirmButtonColor: '#0f1c38' }); return; }
+    if (cnCur.rows.length >= 5000) { Swal.fire({ icon: 'warning', title: 'بلغت القائمة الحد الأقصى (5000 مادة)', text: 'أنشئ قائمة جديدة للمتابعة.', confirmButtonColor: '#0f1c38' }); return; }
     const units = cnUnits(p), tgt = cnSel.size === 1 ? ([...cnSel][0] === '_' ? '' : [...cnSel][0]) : cnTarget;
     const have = cnCur.rows.filter(r => r.pid === pid);
     let focusId = '';
@@ -409,7 +409,7 @@ async function cnMoveTo(pid) {
 }
 function cnRowHtml(r, n) {
     const p = cnP(r.pid);
-    if (!p) return `<div class="cn-row" id="cnr-${r.id}"><div class="cn-n">${n || ''}</div><div class="cn-nm"><b dir="ltr" class="cn-nmb"><span>${cnEsc(r.nm || ('#' + r.pid))}</span></b><small>المادة غير متوفرة حالياً في السجل • السطر محفوظ</small></div><button type="button" class="cn-x" onclick="cnDelRow('${r.id}')" aria-label="حذف">✕</button></div>`;
+    if (!p) return `<div class="cn-row" id="cnr-${r.id}"><div class="cn-n">${n || ''}</div><div class="cn-nm"><b dir="ltr" class="cn-nmb"><span>${cnEsc(r.nm || ('#' + r.pid))}</span></b><small>المادة غير متوفرة حالياً في السجل • المادة محفوظة</small></div><button type="button" class="cn-x" onclick="cnDelRow('${r.id}')" aria-label="حذف">✕</button></div>`;
     const part = r.unit === 'part', t = cnRowTotal(r), sys = part ? cnInt(p.loose) : cnInt(p.qty);
     return `<div class="cn-row" id="cnr-${r.id}"><div class="cn-n">${cnMvBtns(r, n)}</div><div class="cn-nm"><b dir="ltr" class="cn-nmb"><span onclick="cnEditProduct(${r.pid})">${cnEsc(dispName(p, part))}</span></b><small>${part ? cnEsc(subTypeOf(p)) : 'قطعة كاملة'} • بالنظام: ${sys}</small>${typeof lkCountChip === 'function' ? lkCountChip(p) : ''}</div>
         <label class="cn-f"><span>العدد</span><input class="cn-cnt" type="number" inputmode="numeric" min="0" value="${cnEsc(r.cnt)}" oninput="cnSetCnt('${r.id}',this.value)" onchange="cnCommit('${r.id}','cnt')" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();var q=document.getElementById('cnQ');if(q)q.focus();}"></label>
@@ -472,7 +472,7 @@ function cnBuildItems(l, rows) {
     const items = [], gids = [...l.groups.map(g => g.id), ''], one = cnSel.size === 1;   // مجموعة واحدة مختارة: اسمها في الشريط فلا يتكرر في العنوان
     gids.forEach(gid => {
         const rr = rows.filter(r => r.gid === gid); if (!rr.length) return;
-        items.push({ hd: `<div class="cn-gh${one ? ' one' : ''}">${one ? '' : `<b>${cnEsc(cnGroupName(l, gid))}</b>`}<small>${rr.length} سطر • ${fmtNum(cnSum(rr))} د.ع</small><button type="button" class="cn-gm" onclick="cnMovePick('g:${gid}')">نقل الكل ▾</button></div>` });
+        items.push({ hd: `<div class="cn-gh${one ? ' one' : ''}">${one ? '' : `<b>${cnEsc(cnGroupName(l, gid))}</b>`}<small>${new Set(rr.map(r => r.pid)).size} مادة • ${fmtNum(cnSum(rr))} د.ع</small><button type="button" class="cn-gm" onclick="cnMovePick('g:${gid}')">نقل الكل ▾</button></div>` });
         const ord = cnProdOrder(l, gid), pos = new Map(ord.map((pid, i) => [pid, i + 1]));
         rr.forEach(r => items.push({ r, n: pos.get(r.pid) || 0 }));
     });
@@ -541,12 +541,19 @@ function cnTrash(l, rows) {
     l.trash = (l.trash || []).concat(rows.map(r => ({ ...r, _at: Date.now() }))).slice(-300);
 }
 async function cnRestoreRows() {
-    const l = cnCur; if (!l || !(l.trash || []).length) { Swal.fire({ icon: 'info', title: 'لا توجد أسطر محذوفة', timer: 1600, showConfirmButton: false }); return; }
-    const back = l.trash.filter(t => !l.rows.some(r => r.pid === t.pid && r.unit === t.unit));
-    const names = back.slice(0, 8).map(t => { const p = cnP(t.pid); return p ? p.name : (t.nm || ('#' + t.pid)); });
-    if (!(await askSure('استرجاع ' + fmtNum(back.length) + ' سطر محذوف؟', names.join('، ') + (back.length > 8 ? '، ...' : '') + ' — تعود الأسطر إلى أماكنها السابقة.', 'استرجاع'))) return;
-    back.forEach(t => { const r = { ...t }; delete r._at; l.rows.push(r); });
-    l.trash = []; cnTouch(); cnListRender();
+    const l = cnCur; if (!l) return;
+    const back = (l.trash || []).filter(t => !l.rows.some(r => r.pid === t.pid && r.unit === t.unit));
+    if (!back.length) { Swal.fire({ icon: 'info', title: 'لا توجد مواد محذوفة', timer: 1600, showConfirmButton: false }); return; }
+    const mats = [...new Set(back.map(t => t.pid))].map(pid => { const t = back.find(x => x.pid === pid), p = cnP(pid); return { pid, name: p ? p.name : (t.nm || ('#' + pid)), at: Math.max(...back.filter(x => x.pid === pid).map(x => x._at || 0)) }; }).sort((a, b) => b.at - a.at);
+    const rows = mats.map(m => `<div class="pu-ne-row"><span class="pu-ne-n" dir="ltr">${cnEsc(m.name)}</span><label class="pu-ne-sw"><span>استرجاع</span><span class="setup-sw"><input type="checkbox" data-pid="${m.pid}" checked><i></i></span></label></div>`).join('');
+    const r = await Swal.fire({ title: 'المواد المحذوفة (' + fmtNum(mats.length) + ')', showCancelButton: true, confirmButtonText: 'استرجاع المحدد', cancelButtonText: 'إغلاق', confirmButtonColor: '#0f1c38',
+        html: `<div class="pu-ne"><p>تعود المادة المسترجعة إلى مكانها السابق في القائمة.</p><div class="cn-trl">${rows}</div></div>`,
+        preConfirm: () => [...document.querySelectorAll('.swal2-html-container input[data-pid]')].filter(x => x.checked).map(x => parseInt(x.dataset.pid)) });
+    if (!r.isConfirmed || !r.value || !r.value.length) return;
+    const pick = new Set(r.value);
+    back.filter(t => pick.has(t.pid)).forEach(t => { const x = { ...t }; delete x._at; l.rows.push(x); });
+    l.trash = (l.trash || []).filter(t => !pick.has(t.pid));
+    cnTouch(); cnListRender();
 }
 function cnRow(id) { return cnCur && cnCur.rows.find(r => r.id === id); }
 function cnSetCnt(id, v) { const r = cnRow(id); if (!r) return; r.ov = 1; r.cnt = v === '' ? '' : String(Math.max(0, cnInt(v))); cnRefreshTotals(r); cnTouch(); }
@@ -555,7 +562,7 @@ async function cnDelRow(id) {
     const r = cnRow(id); if (!r) return; const p = cnP(r.pid);
     // المادة ذات التجزئة لها سطران (علبة وجزء) ويُعيد التطبيق إنشاء الناقص منهما تلقائياً، فالحذف يشملهما معاً
     const all = cnCur.rows.filter(x => x.pid === r.pid), both = all.length > 1;
-    if (!(await askSure(both ? 'حذف المادة من القائمة (سطر العلبة وسطر الجزء)؟' : 'حذف هذا السطر من القائمة؟', (p ? p.name : '') + ' (لا يتأثر المخزن)', 'حذف'))) return;
+    if (!(await askSure('حذف المادة من القائمة؟', (p ? p.name : '') + ' (لا يتأثر المخزن)', 'حذف'))) return;
     cnTrash(cnCur, all); const ids = new Set(all.map(x => x.id)); cnCur.rows = cnCur.rows.filter(x => !ids.has(x.id)); cnTouch(); cnListRender();
 }
 
@@ -852,7 +859,7 @@ async function cnSettings() {
         html: `<div class="sw-form"><label>اسم القائمة<input id="cnSn" class="swal2-input" value="${cnEsc(l.name)}"></label><label>التاريخ<input id="cnSd" type="date" class="swal2-input" value="${cnEsc(l.date || todayLocalISO())}"></label>
             <label class="cn-sw" style="margin-top:8px"><input type="checkbox" id="cnSa" ${l.apply !== false ? 'checked' : ''}><span>اعتماد الأعداد والأسعار على المخزن</span></label>
             <small style="display:block;color:#64748b;margin-top:6px">عند الإيقاف تبقى الأعداد في القائمة فقط ولا تغيّر المخزن.</small>
-            ${(l.trash || []).length ? `<button type="button" class="swal2-styled" style="margin:10px 0 0" onclick="Swal.close();cnRestoreRows()">↩️ استرجاع الأسطر المحذوفة (${(l.trash || []).length})</button>` : ''}</div>`,
+            ${(l.trash || []).length ? `<button type="button" class="swal2-styled" style="margin:10px 0 0" onclick="Swal.close();cnRestoreRows()">المواد المحذوفة (${new Set((l.trash || []).map(t => t.pid)).size})</button>` : ''}</div>`,
         preConfirm: () => ({ n: document.getElementById('cnSn').value.trim() || l.name, d: document.getElementById('cnSd').value || l.date, a: document.getElementById('cnSa').checked }) });
     if (r.isConfirmed && r.value) { l.name = r.value.n; l.date = r.value.d; l.apply = r.value.a; cnTouch(); cnListRender(); }
     else if (r.isDenied) {
