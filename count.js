@@ -87,7 +87,15 @@ function cnView(rows, mode, blank) {
     return out;
 }
 const cnValSum = (rows, mode) => rows.reduce((a, r) => { const v = cnValRow(r, mode); return a + (v ? v.total : 0); }, 0);
+// اتباع العدد المجرود للمخزن محلياً (بلا كتابة سحابية): الشاشات التي تعرض القوائم دون فتحها تقرأ أعداداً محدَّثة لحظياً
+let cnLocT = null;
+function cnFollowLocal(l) {
+    if (!l || l === cnCur || !(l.rows || []).length) return;
+    const keep = cnCur; cnCur = null;
+    try { const ch = cnWithMaps(() => cnFollow(l)); if (ch.length) { clearTimeout(cnLocT); cnLocT = setTimeout(cnStoreLocal, 600); } } catch (e) { /* تجاهل */ } finally { cnCur = keep; }
+}
 function cnStatus(l) {
+    cnFollowLocal(l);
     const pids = [...new Set(l.rows.map(r => r.pid))].filter(id => products.some(p => p.id === id));
     const cnted = pids.filter(id => l.rows.some(r => r.pid === id && r.cnt !== '' && r.cnt != null)).length;
     return { total: pids.length, counted: cnted, left: pids.length - cnted, cur: cnValSum(l.rows, 'cur'), parts: cnValSum(l.rows, 'parts'), prio: cnValSum(l.rows, 'prio') };
