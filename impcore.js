@@ -156,8 +156,10 @@
     var UNIT = { mg: 1, g: 1, gm: 1, ml: 1, iu: 1, mcg: 1, ug: 1, l: 1, cm: 1, mm: 1, w: 1 };
     function tokens(s) { var n = F.norm(s); return n ? n.split(' ') : []; }
     function isNum(t) { return /^[0-9]+$/.test(t); }
+    var FORMW = { hard: 1, soft: 1, capsules: 1, capsule: 1, cap: 1, tablet: 1, tablets: 1, tab: 1, film: 1, coated: 1, ointment: 1, oint: 1, cream: 1, syrup: 1, gel: 1, drops: 1, drop: 1, eye: 1, solution: 1, injection: 1, suspension: 1, sachet: 1, vial: 1, ampoule: 1, amp: 1, granules: 1, lozenges: 1, spray: 1, lotion: 1, shampoo: 1, piece: 1, pcs: 1, pack: 1, for: 1, of: 1, and: 1, oral: 1, sterile: 1 };
     function tokMatch(a, b) {   // a من الفاتورة، b من المادة
         if (a === b) return 1;
+        if (a.length >= 3 && b.length > a.length && b.indexOf(a) === 0) return 0.9;   // اختصار: cap ← capsules
         if (a.length < 4 || b.length < 4) return 0;
         var d = F.osa(F.fold(a), F.fold(b), F.tol(Math.min(a.length, b.length)));
         return d <= F.tol(Math.min(a.length, b.length)) ? 0.85 : 0;
@@ -171,7 +173,7 @@
         var iA = invToks.filter(function (t) { return !isNum(t) && !UNIT[t]; }), iN = invToks.filter(isNum);
         var got = 0, wt = 0;
         pa.forEach(function (t) {
-            var w = Math.min(t.length, 8); wt += w;
+            var w = FORMW[t] ? 1.5 : Math.min(t.length, 8); wt += w;
             var best = 0; for (var i = 0; i < iA.length; i++) { var m = tokMatch(iA[i], t); if (m > best) best = m; if (best === 1) break; }
             got += w * best;
         });
@@ -197,14 +199,14 @@
         var idx = {};
         prods.forEach(function (p) {
             var c = {}; caches.set(p.id, c); c.t = tokens(p.name);
-            c.t.forEach(function (t) { if (!isNum(t) && t.length >= 3) { var k = F.fold(t).slice(0, 2); (idx[k] || (idx[k] = [])).push(p); } });
+            c.t.forEach(function (t) { if (!isNum(t) && t.length >= 3) { var f = F.fold(t); ['a' + f.slice(0, 2), 'b' + f.slice(1, 3)].forEach(function (k) { (idx[k] || (idx[k] = [])).push(p); }); } });   // الحرف الأول قد يُشوَّه (شطب بالقلم) فنفهرس أيضاً من الحرف الثاني
         });
         return rows.map(function (r, n) {
             var key = keyOf(r.raw), out = { n: n, raw: r.raw, qty: r.qty, price: r.price, value: r.value, bonus: r.bonus, expiry: r.expiry || '', pack: r.pack, unc: !!r.uncertain, key: key, state: 'red', pid: null, alts: [], note: '' };
             var mem = map[key];
             if (mem && byId[mem.pid]) { out.state = 'green'; out.pid = mem.pid; out.mem = true; out.alts = []; return fin(out, byId); }
-            var it = tokens(cutPack(r.raw)), cand = new Set();
-            it.forEach(function (t) { if (!isNum(t) && t.length >= 2) { (idx[F.fold(t).slice(0, 2)] || []).forEach(function (p) { cand.add(p); }); } });
+            var it = tokens(String(r.raw).replace(/\*/g, ' ')), cand = new Set();   // رقم العبوة يبقى ليفرّق بين 14 و56
+            it.forEach(function (t) { if (!isNum(t) && t.length >= 2) { var f = F.fold(t), s0 = f.slice(0, 2), s1 = f.slice(1, 3); ['a' + s0, 'a' + s1, 'b' + s0, 'b' + s1].forEach(function (k) { (idx[k] || []).forEach(function (p) { cand.add(p); }); }); } });
             var sc = [];
             cand.forEach(function (p) { var s = score(it, p, caches.get(p.id)); if (s >= 0.45) sc.push({ p: p, s: s }); });
             sc.sort(function (a, b) { return b.s - a.s; });

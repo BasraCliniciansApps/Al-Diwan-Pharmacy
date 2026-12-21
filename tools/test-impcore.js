@@ -53,6 +53,13 @@ ok(d3.rows[0].raw === 'Plavix 75mg * 28 tab Sanofi Sanofi' || d3.rows[0].raw.ind
 ok(/Cremogel/.test(d3.rows[2].raw) && !/4129/.test(d3.rows[2].raw), 'Sorafine مع Cremogel بلا 4129: ' + d3.rows[2].raw);
 ok(d3.rows[3].uncertain && d3.rows[3].qty === 3 && d3.rows[3].price === 5053, 'خطأ رقم → مراجعة');
 ok(d3.totals && d3.totals.nums[0] === 445324, 'المجموع 445,324 لا الرصيد: ' + JSON.stringify(d3.totals));
+// مطابقة: عبوة 14 لا 56، وأول حرف مشطوب بالقلم
+const P2 = [{ id: 11, name: 'LYRICA 75mg | 56 hard capsules | VIATRIS' }, { id: 12, name: 'LYRICA 75mg | 14 hard capsules | VIATRIS' }, { id: 13, name: 'Pilex | 30 g Ointment | Himalaya' }, { id: 14, name: 'Telfast 180mg | 15 Tablet | SANOFI' }, { id: 15, name: 'Telfast 120mg | 30 Tablet | SANOFI' }];
+const m2 = C.match([{ raw: 'Lyrica 75mg * 14 cap Viatris', qty: 5, price: 16748 }, { raw: 'SPilex 30g oint Himalaya', qty: 2, price: 4850 }, { raw: 'Helfast 180mg * 15 tab Sanofi', qty: 2, price: 13300 }], P2, {});
+console.log(m2.map(x => x.state + ' ' + x.pid));
+ok(m2[0].pid === 12 && m2[0].state === 'green', 'Lyrica 14 → نسخة 14 (لا 56)');
+ok(m2[1].pid === 13 && m2[1].state === 'green', 'SPilex → Pilex');
+ok(m2[2].pid === 14 && m2[2].state === 'green', 'Helfast 180 → Telfast 180');
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');
