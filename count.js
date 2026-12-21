@@ -117,7 +117,7 @@ function cnMkPanelHtml() {
     const pc = v => (Math.round(v * 1000) / 10) + '%', mg = w => w / (1 + w);
     const row = (a, X) => `<div class="cn-stl cn-st3"><span>${a}</span><b>${X.n ? pc(X.w) : '—'}</b><b>${X.n ? pc(mg(X.w)) : '—'}</b></div>`;
     return `<details class="cn-stat cn-fold" ${cnStOpen.mk ? 'open' : ''} ontoggle="cnStTog('mk', this.open)"><summary><b>📈 الربح للمواد المجرودة</b>${ICONS.chevD}</summary><div class="cn-stb">
-        <div class="cn-stg"><span>مجرودة<b>${fmtNum(cnt.length)}</b></span><span>غير مجرودة<b>${fmtNum(live.length - cnt.length)}</b></span></div>
+        <div class="cn-stg"><span>مجرودة<b>${fmtNum(cnt.length)}</b></span><span ${live.length - cnt.length ? `class="cn-stgb" onclick="cnUncList()" role="button"` : ''}>غير مجرودة<b>${fmtNum(live.length - cnt.length)}${live.length - cnt.length ? ' ‹' : ''}</b></span></div>
         <div class="cn-stl cn-st3 cn-sth"><span></span><b>إضافة على الكلفة</b><b>هامش على البيع</b></div>
         ${row('العام', S)}${row('التسعيرة الوزارية', M)}${row('بقية الطرق', F)}
         <div class="cn-stl"><span>نسبة المسعّرة وزارياً (بالعدد)</span><b>${cnt.length ? pc(nMin / cnt.length) : '—'}</b></div>
@@ -159,6 +159,14 @@ function cnLeft(id) {
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>مواد لم يُجرد لها عدد</b><span>${fmtNum(arr.length)}</span></div>
         <div class="cn-body">${arr.map(({ r, p }) => `<div class="cn-prow"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>${cnEsc(cnGroupName(l, r.gid))} • بالمخزن: ${cnEsc(stockLabel(p))}</small></div><div class="cn-pb"><button type="button" class="cn-pa" onclick="cnLeftGo('${l.id}','${r.id}')">فتح المادة</button></div></div>`).join('') || '<div class="cn-empty">كل مواد القائمة مجرودة.</div>'}</div>`;
 }
+// المواد الموجودة بالمخزن ولم تُعلَّم «مجرودة» (التي يحسبها عدّاد لوحة الربح)
+function cnUncList() {
+    cnScr = 'unc'; cnCur = null;
+    const arr = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0) && p.counted !== true).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>مواد غير مجرودة</b><span>${fmtNum(arr.length)}</span></div>
+        <div class="cn-body">${arr.map(p => `<div class="cn-prow"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>بالمخزن: ${cnEsc(stockLabel(p))}</small></div><div class="cn-pb"><button type="button" class="cn-pa" onclick="cnUncOpen('${p.id}')">فتح المادة</button></div></div>`).join('') || '<div class="cn-empty">كل المواد الموجودة بالمخزن مجرودة.</div>'}</div>`;
+}
+function cnUncOpen(id) { cnClose(); try { openFormModal(id); } catch (e) { /* تجاهل */ } }
 function cnLeftGo(lid, rid) { cnLists = cnLocal(); cnOpenList(lid); cnListRender(rid); }
 function cnLegacy() { cnClose(); if (typeof cnOrigInventory === 'function') cnOrigInventory(); }
 async function cnToggleSetup(el) { const on = el.checked; el.checked = !on; await toggleSetupMode(on); if (cnOpenFlag && !cnCur) cnHubRender(); }
@@ -168,7 +176,7 @@ function cnBack() {
     if (cnScr === 'list') { cnIndex(); return; }
     if (cnScr === 'index') { cnHubRender(); return; }
     if (cnScr === 'pend') { cnPendClose(); return; }
-    if (cnScr === 'left') { cnHubRender(); return; }
+    if (cnScr === 'left' || cnScr === 'unc') { cnHubRender(); return; }
     cnClose();
 }
 function cnClose() {
