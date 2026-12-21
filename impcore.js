@@ -95,7 +95,7 @@
 
     /* ---------- تحليل الأسطر إلى مواد ---------- */
     var TOT_RE = /مجموع|اجمالي|إجمالي|الاجمالي|الصافي|\b(?:total|sum|net)\b/i;
-    var DATE_TOK = /^[0-9A-Za-z]{0,2}[\/\\|][0-9]{2,4}$/;   // خط يد مقروء كتاريخ (12/26) لا يدخل اسم المادة
+    var DATE_TOK = /^[0-9A-Za-z]{0,2}[\/\\|][0-9]{0,4}$/;   // خط يد مقروء كتاريخ (12/26) لا يدخل اسم المادة
     function cxOf(w) { return (w.l + w.r) / 2; }
     function parseLines(words) {
         var lines = groupLines(words), rows = [], totCand = [], hdr = false, unparsed = [];
@@ -149,6 +149,7 @@
         });
         var totals = null;
         if (totCand.length) { var all = []; totCand.forEach(function (n) { all = all.concat(n); }); totals = { nums: [Math.max.apply(null, all)] }; }
+        if (totals) { var T = totals.nums[0]; rows = rows.filter(function (r) { return !(r.uncertain && (r.price === T || r.value === T || r.qty === T)); }); }   // سطر المجموع مع ختم المذخر لا يُعدّ مادة
         return { rows: rows, totals: totals, hasHeader: hdr, unparsed: unparsed };
     }
 
@@ -187,7 +188,9 @@
         });
         var s = got / wt;
         // رتبة الاسم: كلمات الفاتورة الزائدة (شركة...) لا تضر؛ لكن الأرقام (التركيز) يجب أن تتفق
-        if (pn.length) { var ok = pn.filter(function (x) { return iN.indexOf(x) >= 0; }).length; s *= (ok === pn.length) ? 1 : (ok ? 0.8 : 0.6); }
+        var iN2 = iN.filter(function (x) { return x.length >= 2; });   // رقم بخانة واحدة غالباً بقايا خط يد لا عبوة
+        if (pn.length && !iN2.length) s *= 0.9;   // عبوة الفاتورة لم تُقرأ: لا نعاقب بقوة
+        else if (pn.length) { var ok = pn.filter(function (x) { return iN.indexOf(x) >= 0; }).length; s *= (ok === pn.length) ? 1 : (ok ? 0.8 : 0.6); }
         else if (iN.length) {
             // المادة بلا أرقام في اسمها والفاتورة فيها تركيز: غير حاسم
             s *= 0.97;

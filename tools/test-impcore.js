@@ -70,6 +70,11 @@ const full = p => p.name + ' | ' + p.cnt + (p.id < 33 ? ' hard capsules | VIATRI
 const m3 = C.match([{ raw: 'Lyrica 75mg* 14 cap Viatris', qty: 5, price: 16748 }, { raw: 'Med Nitrile Gloves * 100 pcs (Blue) L Med', qty: 2, price: 7320 }], P3, {}, { nameOf: full });
 ok(m3[0].pid === 32, 'Lyrica 14 بالاسم الكامل: ' + m3[0].pid);
 ok(m3[1].pid === 34, 'كفوف لا Medomycin (med ليست اختصاراً): ' + m3[1].pid);
+// ختم المذخر مع سطر المجموع لا يصير مادة + جنتابلكس بلا عبوة مقروءة
+const d4 = C.parseLines(mk(['1Apifen 200mg * 100 tab  Ajanta  1  2,661  2,661', 'Seyadae  57  445,324', 'Total after Discount : 445,324 IQD']));
+ok(d4.rows.length === 1 && d4.rows[0].raw.indexOf('Apifen') === 0, 'سطر الختم والمجموع ليس مادة: ' + JSON.stringify(d4.rows.map(x => x.raw)));
+const m4 = C.match([{ raw: 'gGentaplex" cap 4/ Liptis', qty: 2, price: 30164 }], [{ id: 41, name: 'Gentaplex | 24 Capsule | Liptis' }, { id: 42, name: 'Gentaplex | 48 Capsule | Liptis' }], {});
+ok(m4[0].pid && m4[0].state !== 'red', 'Gentaplex مع عبوة غير مقروءة لا يبقى أحمر: ' + m4[0].state + ' ' + m4[0].pid);
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');
