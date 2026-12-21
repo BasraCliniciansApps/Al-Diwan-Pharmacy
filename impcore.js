@@ -235,9 +235,7 @@
             var p = o.pid != null ? byId[o.pid] : null;
             if (o.unc && o.state === 'green') { o.state = 'yellow'; o.note = 'لم تُقرأ الكمية/السعر بدقة — راجعهما'; }
             if (p && o.state !== 'red') {
-                // حجم العبوة: عدم التطابق → تحذير (أصفر)
-                var sc = parseInt(p.subCount, 10);
-                if (o.pack && sc && o.pack.n && sc !== o.pack.n && o.state === 'green' && !o.mem) { o.state = 'yellow'; o.note = 'عبوة الفاتورة ' + o.pack.n + ' وعبوة المخزن ' + sc; }
+                // (لا نقارن عبوة الفاتورة بـ subCount: هو عدد أجزاء البيع بالتجزئة لا عدد الحبات بالعلبة؛ والعبوة تُقارن عبر الأرقام داخل الاسم الكامل)
                 // سعر الشراء مقابل آخر سعر مسجّل
                 var lc = parseFloat(p.costPrice);
                 if (lc > 0 && o.price > 0) { var ratio = o.price / lc; if ((ratio > 3 || ratio < 1 / 3) && o.state === 'green') { o.state = 'yellow'; o.note = 'السعر يختلف كثيراً عن آخر سعر شراء'; } }
