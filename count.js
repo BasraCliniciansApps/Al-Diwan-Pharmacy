@@ -680,10 +680,10 @@ async function cnFormStChange(sel) {
 }
 function cnFormQ(v) { const f = cnFm; if (!f) return; f.fq = v; const q = String(v || '').trim().toLowerCase(); document.querySelectorAll('#cnFList .cn-fi').forEach(b => { b.hidden = !!q && !b.classList.contains('on') && !(b.dataset.n || '').includes(q); }); }
 function cnFormOpen() { cnFm.open = !cnFm.open; cnFormDraw(); }
-function cnFormPickList(id) { cnFm.list = id; cnFm.group = ''; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
-function cnFormPickGroup(g) { cnFm.group = g; cnFm.ref = null; cnFm.dirty = true; cnFormDraw(); }
-function cnFormRef(id) { cnFm.ref = cnFm.ref === id ? null : id; cnFm.dirty = true; cnFormDraw(); }
-function cnFormBelow(b) { cnFm.below = b; cnFm.dirty = true; cnFormDraw(); }
+function cnFormPickList(id) { cnFm.list = id; cnFm.group = ''; cnFm.ref = null; cnFm.dirty = true; cnFm.posSet = true; cnFormDraw(); }
+function cnFormPickGroup(g) { cnFm.group = g; cnFm.ref = null; cnFm.dirty = true; cnFm.posSet = true; cnFormDraw(); }
+function cnFormRef(id) { cnFm.ref = cnFm.ref === id ? null : id; cnFm.dirty = true; cnFm.posSet = true; cnFormDraw(); }
+function cnFormBelow(b) { cnFm.below = b; cnFm.dirty = true; cnFm.posSet = true; cnFormDraw(); }
 // يعيد true/false لحالة الجرد إن غيّرها المستخدم، وإلا null
 function cnFormStatus() { return cnFm && cnFm.dirty ? cnFm.counted : null; }
 // بعد حفظ المادة: إضافتها لقائمة الجرد (إن اختيرت قائمة) ونقلها للمجموعة والموضع المطلوبين
@@ -695,6 +695,7 @@ async function cnFormApply(newId) {
     try {
         cnCur = l; const to = f.group;
         let rows = l.rows.filter(r => r.pid === f.pid);
+        const keepPos = rows.length > 0 && !f.posSet && rows[0].gid === to;   // مادة لها مكان بالقائمة ولم يُغيَّر موضعها: تبقى مكانها (مثل تحويلها إلى «مجرودة»)
         if (!rows.length) {
             if (l.rows.length >= 5000) return;
             const cntd = f.counted === true || p.counted === true;   // مجرودة: السطر يبدأ بكمية المخزن الحالية (حتى صفر) فيتبع المخزن ويدخل فيه الوارد تلقائياً
@@ -704,7 +705,7 @@ async function cnFormApply(newId) {
         [['pack', f.cp, f.cp0], ['part', f.cu, f.cu0]].forEach(([u, v, v0]) => { if (v === '' || v === v0) return; const r = l.rows.find(x => x.pid === f.pid && x.unit === u); if (r) { r.cnt = String(v); toApply.push(r); } });
         cnNormalize(l);
         const o = cnProdOrder(l, to).filter(id => id !== f.pid), i = f.ref ? o.indexOf(f.ref) : -1, at = i < 0 ? o.length : i + (f.below ? 1 : 0);
-        cnTouch(); cnMoveApply(f.pid, at, true);
+        cnTouch(); if (!keepPos) cnMoveApply(f.pid, at, true);
         if (l.apply !== false) for (const r of toApply) { cnCur = l; await cnApplyRow(r, 'cnt'); }
     } finally { cnCur = prev; }
     if (prev && cnScr === 'list') cnListRender();
