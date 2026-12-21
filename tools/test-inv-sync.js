@@ -39,14 +39,8 @@ const { chromium } = require('playwright');
     // 4) حذف المدير = حذف ناعم (update) لا delete
     userRole = 'owner'; const Y = mk('Y', { cancelled: true }); cloud.Y = Object.assign({}, Y); localStorage.setItem(BILL_LS.list, JSON.stringify([Y])); billAll = [Y];
     window.Swal = Object.assign(window.Swal || {}, { fire: async () => ({ isConfirmed: true }) }); try { billTab = () => {}; } catch (e) { /* تجاهل */ }
-    writes.length = 0; await deleteInvoicePermanently('Y', true);
+    writes.length = 0; await deleteInvoicePermanently('Y');
     o.softDel = cloud.Y.deleted === true && writes.length === 1 && writes[0].f.deleted === true && invTombHas('Y') && !billAll.some(x => x.id === 'Y');
-    // 5) طلب حذف من مستخدم ثم موافقة المدير
-    const Z = mk('Z', { cancelled: true }); cloud.Z = Object.assign({}, Z); userRole = 'seller'; currentUser = { uid: 'u2' };
-    await invDelReqPush(Z); o.req = !!cloud.Z.delReq && cloud.Z.delReq.uid === 'u2' && !cloud.Z.deleted;
-    userRole = 'owner'; billAll = [Object.assign({}, Z, { delReq: cloud.Z.delReq })]; localStorage.setItem(BILL_LS.list, JSON.stringify(billAll));
-    o.bar = invDelReqs().length === 1 && invDelReqBar().includes('1');
-    await invDelReqAct('Z', 'ok'); o.approved = cloud.Z.deleted === true && invTombHas('Z');
     // 6) حذف ناعم لفاتورة لم تصل السحابة: لا خطأ
     const Q = mk('Q', { cancelled: true }); const res = await invTombPush(Q); o.notFound = res === 'none';
     // 7) المستمع الحي: تعديل وحذف من جهاز آخر يصلان فوراً؛ وتعديلاتنا المعلّقة لا تُطبّق
@@ -65,7 +59,7 @@ const { chromium } = require('playwright');
   ok('pending payment merged into cloud copy', r.mergePend); ok('delivered pending payment not double counted', r.mergeNoDouble);
   ok('remote tombstone removes invoice from every local copy', r.killed); ok('tombstoned invoice is not resurrected by local merge', r.noResurrect);
   ok('save and push skip tombstoned invoices', r.noWrite && r.pushSkips); ok('manager delete is a soft delete (update)', r.softDel);
-  ok('user delete request then manager approval', r.req && r.bar && r.approved); ok('deleting a never-uploaded invoice does not fail', r.notFound);
+ok('deleting a never-uploaded invoice does not fail', r.notFound);
   ok('live listener starts after baseline', r.started); ok('live listener applies remote edit and delete', r.liveEdit && r.liveDel); ok('live listener ignores own pending writes', r.livePend); ok('live listener advances cursor', r.cursor);
   ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
   await b.close(); })();

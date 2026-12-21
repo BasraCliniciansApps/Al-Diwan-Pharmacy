@@ -814,16 +814,13 @@ async function cancelInvoiceRun(b) {   // تنفيذ الإلغاء بعد ال�
 }
 
 // حذف نهائي لفاتورة ملغاة فقط (لا يمكن التراجع عنه)؛ الكميات أُرجعت أصلاً عند الإلغاء
-async function deleteInvoicePermanently(id, approved) {   // approved: موافقة المدير على طلب حذف (التأكيد أُخذ في نافذة الطلبات)
+async function deleteInvoicePermanently(id) {
     id = id || (bill && bill.id);
     const b = billAll.find(x => x.id === id) || (bill && bill.id === id ? bill : null);
-    if (b && !invCanOwn(b, 'deleteOwn') && typeof userRole !== 'undefined' && userRole !== 'owner' && can('deleteOwn') && b.cancelled) { await invDelReqAsk(b); return; }
     if (b && !invCanOwn(b, 'deleteOwn')) { Swal.fire({ icon: 'info', title: 'لا يمكن حذف هذه الفاتورة', text: can('deleteOwn') ? 'هذه الفاتورة أصدرها مستخدم آخر.' : 'لا تملك صلاحية حذف الفواتير. راجع المدير.', confirmButtonColor: '#0f1c38' }); return; }
     if (!b || !b.cancelled) { Swal.fire({ icon: 'info', title: 'الحذف النهائي للفواتير الملغاة فقط', text: 'ألغِ الفاتورة أولاً ثم احذفها.', confirmButtonColor: '#0f1c38' }); return; }
-    if (!approved) {
-        const r = await Swal.fire({ icon: 'warning', title: 'حذف الفاتورة ' + escapeHtml(b.no || '') + ' نهائياً؟', html: 'ستُحذف من هذا الجهاز ومن السحابة ولا يمكن استرجاعها.<br>لا يتأثر المخزون ولا حسابات المبيعات (فهي ملغاة أصلاً).', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'احذف نهائياً', cancelButtonText: 'تراجع' });
-        if (!r.isConfirmed) return;
-    }
+    const r = await Swal.fire({ icon: 'warning', title: 'حذف الفاتورة ' + escapeHtml(b.no || '') + ' نهائياً؟', html: 'ستُحذف من هذا الجهاز ومن السحابة ولا يمكن استرجاعها.<br>لا يتأثر المخزون ولا حسابات المبيعات (فهي ملغاة أصلاً).', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'احذف نهائياً', cancelButtonText: 'تراجع' });
+    if (!r.isConfirmed) return;
     if (cloudReady() && !navigator.onLine && !persistenceOn) { Swal.fire({ icon: 'error', title: 'لا يوجد اتصال', text: 'الحذف النهائي يحتاج اتصالاً حتى لا تعود الفاتورة من السحابة.', confirmButtonColor: '#0f1c38' }); return; }
     await trashPut('invoice', b);   // نسخة في سلة المحذوفات
     const hd = Prog.start('حذف الفاتورة', { text: 'جارٍ الحذف من كل الأجهزة...' });
@@ -841,15 +838,6 @@ async function deleteInvoicePermanently(id, approved) {   // approved: مواف�
     } catch (e) { hd.fail('تعذر الحذف', (e && (e.code === 'permission-denied' ? 'لا تملك صلاحية حذف هذه الفاتورة على السحابة.' : e.message)) || String(e)); }
 }
 
-// موظف يملك صلاحية الحذف لكن الفاتورة لمستخدم آخر: يُرسل طلباً يوافق عليه المدير
-async function invDelReqAsk(b) {
-    if (b.delReq) { Swal.fire({ icon: 'info', title: 'الطلب مرسل مسبقاً', text: 'هذه الفاتورة بانتظار موافقة المدير على الحذف.' }); return; }
-    const r = await Swal.fire({ icon: 'question', title: 'طلب حذف الفاتورة ' + escapeHtml(b.no || ''), text: 'هذه الفاتورة أصدرها مستخدم آخر. سيصل المدير طلب الحذف ويقرر الموافقة عليه.', showCancelButton: true, confirmButtonText: 'إرسال الطلب', cancelButtonText: 'تراجع' });
-    if (!r.isConfirmed) return;
-    const h = Prog.start('إرسال الطلب', { text: 'جارٍ الإرسال إلى المدير...' });
-    try { await invDelReqPush(b); b.delReq = { by: (typeof userName !== 'undefined' && userName) || '', at: trustedISO() }; h.ok('أُرسل طلب الحذف إلى المدير'); }
-    catch (e) { h.fail('تعذر إرسال الطلب', (e && (e.code === 'permission-denied' ? 'لا تملك صلاحية إرسال الطلب.' : e.message)) || ''); }
-}
 // ---------- أرشيف الفواتير ----------
 function invRemaining(b) {
     if (!b.issued || b.cancelled || b.paid === '' || b.paid == null) return 0;
@@ -1058,7 +1046,7 @@ function renderIssuedListSoon() { clearTimeout(_bhT); _bhT = setTimeout(renderIs
 function renderIssuedList() {
     const qn = normSearch(($b('billListSearch').value || '').trim()), toks = qn ? qn.split(' ').filter(Boolean) : [];
     const arr = !toks.length ? billAll : billAll.filter(b => { const h = billHay(b); return toks.every(t => h.includes(t)); });   // كل كلمة مكتوبة يجب أن توجد في الفاتورة (بأي ترتيب)
-    $b('billList').innerHTML = invDelReqBar() + arr.map(b => billCardHtml(b)).join('') || '<div class="bill-none">لا توجد فواتير صادرة بعد.</div>';
+    $b('billList').innerHTML = arr.map(b => billCardHtml(b)).join('') || '<div class="bill-none">لا توجد فواتير صادرة بعد.</div>';
     const nt = document.getElementById('billOlderNote'); if (nt) nt.textContent = 'المعروض ' + arr.length + ' فاتورة' + (billAll.length >= 300 ? ' — القائمة الافتراضية آخر 300 فاتورة، ولعرض الأقدم اختر تاريخاً.' : '.');
 }
 function billListEdit(id, mode) {   // من بطاقة الفاتورة: تعديل المواد (شاشة البيع بوضع التعديل) أو تعديل البيانات السريع، دون المرور بفتح الفاتورة

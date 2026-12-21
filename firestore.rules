@@ -67,19 +67,18 @@ service cloud.firestore {
     match /pharmacy_invoices/{id} {
       allow read: if isOwner() || perm('customers') || (perm('sell') && (!perm('ownInv') || resource.data.byUid == request.auth.uid));
       allow create: if isOwner() || perm('sell');
-      // الفاتورة المحذوفة حذفاً ناعماً (deleted=true) لا يعدّلها غير المدير، فلا تُحيى من نسخة قديمة على جهاز آخر
+      // المدير: تعديل وحذف كل الفواتير. المستخدم: تعديل وحذف فواتيره هو فقط.
+      // الفاتورة المحذوفة حذفاً ناعماً (deleted=true) لا يعدّلها غير المدير، فلا تُحيى من نسخة قديمة على جهاز آخر.
       allow update: if isOwner()
                     || (perm('sell') && resource.data.byUid == request.auth.uid && request.resource.data.byUid == request.auth.uid
                         && !resource.data.get('deleted', false))
+                    // تسديد الآجل لمن يملك صلاحية الزبائن: إضافة دفعة فقط (لا تعديل ولا حذف)
                     || (perm('customers') && !resource.data.get('deleted', false)
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'payments', '_u', '_su'])
                         && request.resource.data.payments.size() > resource.data.get('payments', []).size())
-                    // حذف ناعم لفاتورة المستخدم نفسه (صلاحية الحذف)
+                    // الحذف الناعم لفاتورته هو فقط (صلاحية الحذف)
                     || (perm('deleteOwn') && resource.data.byUid == request.auth.uid && !resource.data.get('deleted', false)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'deletedAt', 'deletedBy', 'delReq', '_u', '_su']))
-                    // طلب حذف فاتورة مستخدم آخر: حقل delReq فقط، ويقرره المدير
-                    || (perm('deleteOwn') && !resource.data.get('deleted', false)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['delReq', '_u', '_su']));
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'deletedAt', 'deletedBy', '_u', '_su']));
       allow delete: if isOwner() || (perm('deleteOwn') && resource.data.byUid == request.auth.uid);
     }
 

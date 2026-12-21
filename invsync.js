@@ -57,12 +57,8 @@ function invPatch(id, fields) {   // update حقلي؛ إن رفضت القوا�
 }
 function invPayPush(id, pay) { return invPatch(id, { payments: invFS().arrayUnion(pay), paid: invFS().increment(Number(pay.amount) || 0) }); }
 async function invTombPush(b) {   // حذف ناعم: يرجع 'none' إن لم تصل الفاتورة للسحابة أصلاً
-    try { return await invPatch(b.id, { deleted: true, deletedAt: trustedISO(), deletedBy: (typeof actorName === 'function' ? actorName() : ''), delReq: null }); }
+    try { return await invPatch(b.id, { deleted: true, deletedAt: trustedISO(), deletedBy: (typeof actorName === 'function' ? actorName() : '') }); }
     catch (e) { if (e && e.code === 'not-found') return 'none'; throw e; }
-}
-async function invDelReqPush(b) {
-    const me = (typeof currentUser !== 'undefined' && currentUser && ((window.__actAs && window.__actAs.uid) || currentUser.uid)) || '';
-    return invPatch(b.id, { delReq: { uid: me, by: (typeof userName !== 'undefined' && userName) || '', at: trustedISO() } });
 }
 let invPayBusy = false;
 async function invPayRetry() {   // لا نعيد الإرسال إلا بعد أن تنتهي كتابات Firestore المعلّقة وتتأكد غياب pid من السيرفر (لا تكرار)
@@ -96,36 +92,6 @@ function invPayWarnHtml() {
     const n = (window.INV_PAYQ | 0); if (!n) return '';
     const e = String(window.INV_PAYERR || ''), hint = /permission|denied/i.test(e) ? 'لا تملك صلاحية تعديل هذه الفاتورة على السحابة: يلزم أن يسجّل المدير الدفعة.' : e ? 'سبب الخطأ: ' + escapeHtml(e) : 'ستُرسل تلقائياً عند توفر الاتصال.';
     return `<div class="ss-warn"><b>${fmtNum(n)} دفعة لم تصل إلى السحابة بعد</b> (محفوظة على هذا الجهاز):<br><small>${hint}</small></div>`;
-}
-// ---------- طلبات الحذف (يراجعها المدير) ----------
-function invDelReqs() { return (billAll || []).filter(b => b && b.delReq && !invDead(b)); }
-function invDelReqBar() {
-    if (typeof userRole === 'undefined' || userRole !== 'owner') return '';
-    const n = invDelReqs().length; if (!n) return '';
-    return `<button type="button" class="ss-link" onclick="invDelReqOpen()">طلبات حذف بانتظار موافقتك (${fmtNum(n)})<small>راجع الفواتير التي طلب المستخدمون حذفها ووافق أو ارفض</small></button>`;
-}
-function invDelReqOpen() {
-    const arr = invDelReqs();
-    if (!arr.length) { Swal.close(); return; }
-    Swal.fire({
-        title: 'طلبات حذف الفواتير', showConfirmButton: false, showCloseButton: true,
-        html: `<div class="fu-det" dir="rtl">${arr.map(b => `<div class="fu-dr fm-e"><span dir="ltr">${escapeHtml(b.no || '')}</span><b>${escapeHtml(b.delReq.by || '')}${b.delReq.at ? ' • ' + escapeHtml(fmtDateDMY(String(b.delReq.at).slice(0, 10))) : ''} • ${fmtNum(invTotalOf(b))} د.ع</b></div>
-        <div class="fu-acts"><button type="button" class="fu-ab bad" onclick="invDelReqAct('${b.id}','ok')">موافقة وحذف</button><button type="button" class="fu-ab" onclick="invDelReqAct('${b.id}','no')">رفض الطلب</button></div>`).join('')}</div>`
-    });
-}
-async function invDelReqAct(id, act) {
-    const b = (billAll || []).find(x => x.id === id); if (!b) return;
-    if (act === 'no') {
-        const c = await Swal.fire({ icon: 'question', title: 'رفض طلب الحذف؟', text: 'تبقى الفاتورة كما هي ويُزال الطلب.', showCancelButton: true, confirmButtonText: 'رفض الطلب', cancelButtonText: 'رجوع' });
-        if (!c.isConfirmed) { invDelReqOpen(); return; }
-        const h = Prog.start('رفض الطلب', { text: 'جارٍ الحفظ...' });
-        try { await invPatch(id, { delReq: null }); b.delReq = null; h.ok('أُزيل الطلب'); } catch (e) { h.fail('تعذر الحفظ', (e && (e.code || e.message)) || ''); }
-        try { renderIssuedList(); } catch (e) { /* تجاهل */ } invDelReqOpen(); return;
-    }
-    const c = await Swal.fire({ icon: 'warning', title: 'حذف الفاتورة ' + escapeHtml(b.no || '') + ' نهائياً؟', html: 'ستُحذف من كل الأجهزة، وتبقى نسخة منها في سلة المحذوفات.', showCancelButton: true, confirmButtonText: 'نعم، احذفها', cancelButtonText: 'رجوع' });
-    if (!c.isConfirmed) { invDelReqOpen(); return; }
-    await deleteInvoicePermanently(id, true);
-    invDelReqOpen();
 }
 // دفعة جديدة بمعرّف فريد (pid): يمنع تكرارها عند إعادة الإرسال ويسمح بدمج دفعات جهازين معاً
 function invNewPay(amount) {
