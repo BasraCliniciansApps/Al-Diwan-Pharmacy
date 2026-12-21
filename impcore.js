@@ -157,9 +157,10 @@
     function tokens(s) { var n = F.norm(s); return n ? n.split(' ') : []; }
     function isNum(t) { return /^[0-9]+$/.test(t); }
     var FORMW = { hard: 1, soft: 1, capsules: 1, capsule: 1, cap: 1, tablet: 1, tablets: 1, tab: 1, film: 1, coated: 1, ointment: 1, oint: 1, cream: 1, syrup: 1, gel: 1, drops: 1, drop: 1, eye: 1, solution: 1, injection: 1, suspension: 1, sachet: 1, vial: 1, ampoule: 1, amp: 1, granules: 1, lozenges: 1, spray: 1, lotion: 1, shampoo: 1, piece: 1, pcs: 1, size: 1, color: 1, colour: 1, pack: 1, for: 1, of: 1, and: 1, oral: 1, sterile: 1 };
+    var ABBR = { cap: 'caps', caps: 'caps', tab: 'tab', tabs: 'tab', oint: 'oint', supp: 'supp', amp: 'amp', inj: 'inj', syr: 'syr', susp: 'susp', sol: 'sol', sach: 'sach', gran: 'gran', loz: 'loz', cr: 'cream' };
     function tokMatch(a, b) {   // a من الفاتورة، b من المادة
         if (a === b) return 1;
-        if (a.length >= 3 && b.length > a.length && b.indexOf(a) === 0) return 0.9;   // اختصار: cap ← capsules
+        if (ABBR[a] && b.indexOf(ABBR[a]) === 0) return 0.9;   // اختصارات الأشكال فقط: cap ← capsules (لا med ← medomycin)
         if (a.length < 4 || b.length < 4) return 0;
         var d = F.osa(F.fold(a), F.fold(b), F.tol(Math.min(a.length, b.length)));
         return d <= F.tol(Math.min(a.length, b.length)) ? 0.85 : 0;
@@ -175,7 +176,7 @@
     }
     /* درجة تطابق مادة مع نص سطر الفاتورة (0..1) */
     function score(invToks, p, pCache, rawInv) {
-        var pt = pCache.t || (pCache.t = tokens(p.name || '')), pa = pt.filter(function (t) { return !isNum(t) && !UNIT[t] && t.length > 1; }), pn = pt.filter(isNum);
+        var pt = pCache.t || (pCache.t = tokens(pCache.nm || p.name || '')), pa = pt.filter(function (t) { return !isNum(t) && !UNIT[t] && t.length > 1; }), pn = pt.filter(isNum);
         if (!pa.length) return 0;
         var iA = invToks.filter(function (t) { return !isNum(t) && !UNIT[t]; }), iN = invToks.filter(isNum);
         var got = 0, wt = 0;
@@ -193,21 +194,21 @@
         }
         // أرقام الفاتورة (التركيز) غير الموجودة بالمادة تخفض الدرجة
         if (pn.length) { var extra = iN.filter(function (x) { return pn.indexOf(x) < 0 && x > 1; }).length; if (extra) s *= 0.93; }
-        var sz = sizeOf(rawInv), pz = sizeOf(p.name);
+        var sz = sizeOf(rawInv), pz = sizeOf(pCache.nm || p.name);
         if (sz && pz) s *= (sz === pz) ? 1 : 0.4; else if (sz && !pz) s *= 0.92;
         return s;
     }
 
     /* products: مصفوفة المواد؛ map: ذاكرة المذخر {key:{pid,n,c,ts}} */
-    function match(rows, products, map) {
-        map = map || {};
+    function match(rows, products, map, opts) {   // opts.nameOf: الاسم المعروض الكامل (اسم + عبوة + شكل + شركة)
+        map = map || {}; var nameOf0 = (opts && opts.nameOf) || function (p) { return p.name || ''; };
         var byId = {}; products.forEach(function (p) { byId[p.id] = p; });
         var caches = new Map();
-        var prods = products.filter(function (p) { return p && p.name && !p.arch; });
+        var prods = products.filter(function (p) { return p && (p.name || nameOf0(p)) && !p.arch; });
         // فهرس أولي: أول 3 أحرف مطبَّعة لكل كلمة ألفبائية → مواد (لتسريع البحث)
         var idx = {};
         prods.forEach(function (p) {
-            var c = {}; caches.set(p.id, c); c.t = tokens(p.name);
+            var c = {}; caches.set(p.id, c); c.nm = nameOf0(p); c.t = tokens(c.nm);
             c.t.forEach(function (t) { if (!isNum(t) && t.length >= 3) { var f = F.fold(t); ['a' + f.slice(0, 2), 'b' + f.slice(1, 3)].forEach(function (k) { (idx[k] || (idx[k] = [])).push(p); }); } });   // الحرف الأول قد يُشوَّه (شطب بالقلم) فنفهرس أيضاً من الحرف الثاني
         });
         return rows.map(function (r, n) {

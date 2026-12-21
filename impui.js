@@ -91,7 +91,7 @@
             var res = C.parseLines(words);
             if (!res.rows.length) { if (x) Prog.end(x, 'fail', 'لم أجد مواد في الفاتورة'); Swal.fire({ icon: 'warning', title: 'لم تُقرأ مواد', text: 'تأكد أن الصورة واضحة ومستقيمة وتظهر جدول المواد كاملاً، أو جرّب ملف PDF.' }); return; }
             var rec = supRec(sup), map = (rec && rec.impMap) ? JSON.parse(JSON.stringify(rec.impMap)) : {};
-            var rows = C.match(res.rows, products, map);
+            var rows = C.match(res.rows, products, map, { nameOf: pName });
             imp = { sup: sup, rows: rows, map: map, dirty: false, totals: res.totals, unparsed: res.unparsed || [] };
             rows.forEach(function (r) { r.exp = r.expiry || ''; r.skip = false; r.picked = false; });
             if (x) Prog.end(x, 'ok', 'تمت القراءة');
@@ -153,7 +153,7 @@
         else if (a === 'pick' && r) choose(i);
         else if (a === 'forget' && r) {
             delete imp.map[r.key]; await saveMap();
-            var nr = C.match([{ raw: r.raw, qty: r.qty, price: r.price, value: r.value, bonus: r.bonus, expiry: r.exp, pack: r.pack }], products, imp.map)[0];
+            var nr = C.match([{ raw: r.raw, qty: r.qty, price: r.price, value: r.value, bonus: r.bonus, expiry: r.exp, pack: r.pack }], products, imp.map, { nameOf: pName })[0];
             r.state = nr.state; r.pid = nr.pid; r.alts = nr.alts; r.note = nr.note; r.mem = false; r.picked = false; redo(i);
         }
         else if (a === 'apply') apply();

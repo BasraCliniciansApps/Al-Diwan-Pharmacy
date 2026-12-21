@@ -64,6 +64,12 @@ const G = [{ id: 21, name: 'NITRILE GLOVES (Size: M Color: Blue) | 100 Piece | M
 const mg = C.match([{ raw: 'Med Nitrile Gloves * 100 pcs (Blue) L Med', qty: 2, price: 7320 }], G, {})[0];
 ok(mg.pid === 22, 'المقاس L لا M: ' + mg.pid + ' ' + mg.state);
 ok(C.sizeOf('Med Nitrile Gloves * 100 pcs (Blue) L Med') === 'L' && C.sizeOf('X (Size: M Color: Blue)') === 'M' && C.sizeOf('Cranberry with vit.C 1000mg * 30 cap newtoneverett') === '' && C.sizeOf('Aquax * 150g Cream Derma') === '', 'sizeOf');
+// الاسم المعروض يتركّب من حقول (name قصير + عبوة + شركة): نطابق على الاسم الكامل
+const P3 = [{ id: 31, name: 'LYRICA 75mg', cnt: 56 }, { id: 32, name: 'LYRICA 75mg', cnt: 14 }, { id: 33, name: 'MEDOMYCIN 100mg', cnt: 10 }, { id: 34, name: 'NITRILE GLOVES (Size: L Color: Blue)', cnt: 100 }];
+const full = p => p.name + ' | ' + p.cnt + (p.id < 33 ? ' hard capsules | VIATRIS' : ' Piece | MED CASTLE');
+const m3 = C.match([{ raw: 'Lyrica 75mg* 14 cap Viatris', qty: 5, price: 16748 }, { raw: 'Med Nitrile Gloves * 100 pcs (Blue) L Med', qty: 2, price: 7320 }], P3, {}, { nameOf: full });
+ok(m3[0].pid === 32, 'Lyrica 14 بالاسم الكامل: ' + m3[0].pid);
+ok(m3[1].pid === 34, 'كفوف لا Medomycin (med ليست اختصاراً): ' + m3[1].pid);
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');
