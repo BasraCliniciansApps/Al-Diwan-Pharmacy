@@ -27,6 +27,12 @@
     <link rel="preload" href="fonts/tajawal-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/tajawal-arabic-800-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/tajawal-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/tajawal-arabic-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/tajawal-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/tajawal-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <script>/* تحميل كل أوزان الخط فور الفتح (بدل تحميل كل وزن عند أول استعمال) كي لا يظهر خط بديل لحظة الفتح */
+    function __fl() { try { ['400', '500', '700', '800'].forEach(function (w) { document.fonts.load(w + ' 1em Tajawal', 'ابجabc١٢٣123'); }); document.fonts.load('700 1em "Aref Ruqaa"', 'ابج'); } catch (e) { /* تجاهل */ } }
+    document.addEventListener('DOMContentLoaded', __fl);</script>
     <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="style.css">
     <!-- مكتبة النوافذ المنبثقة الأنيقة (SweetAlert2) -->
