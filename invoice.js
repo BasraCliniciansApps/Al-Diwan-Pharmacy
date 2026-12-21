@@ -1021,6 +1021,7 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
     }
     invReMergeOwn(map);
     billAll = [...map.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));
+    try { invLiveEnsure(); } catch (e) { /* تجاهل */ }   // بعد أول تحميل ناجح: مستمع حي للمتغيّر فقط
     return billAll;
 }
 function invTimeOf(b) {   // وقت الإصدار بالتوقيت المحلي HH:MM (24 ساعة)، فارغ للفواتير القديمة المحفوظة بلا وقت

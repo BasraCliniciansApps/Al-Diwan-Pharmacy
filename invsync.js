@@ -132,3 +132,36 @@ function invNewPay(amount) {
     const pid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     return { pid, at: todayLocalISO(), amount: Number(amount) || 0, by: (typeof userName !== 'undefined' && userName) || (typeof userRole !== 'undefined' && userRole === 'owner' ? 'المدير' : ''), byUid: (typeof currentUser !== 'undefined' && currentUser && ((window.__actAs && window.__actAs.uid) || currentUser.uid)) || '' };
 }
+// ---------- مستمع حي للفواتير (يقرأ المتغيّر فقط) ----------
+// يبدأ بعد أول تحميل ناجح للفواتير (المؤشر diwanCur_inv موجود) ويكمل من نفس المؤشر؛ ما عدا «فواتيري فقط» (يحتاج فهرساً مركّباً فيبقى على الجلب الدوري).
+// عند أي خلل يتوقف ويبقى الجلب الدوري القديم يعمل كما هو.
+let invLiveUn = null, invLiveBad = 0, invLiveBuf = [], invLiveT = null;
+function invLiveEnsure() {
+    try {
+        if (invLiveUn || invLiveBad || typeof cloudReady !== 'function' || !cloudReady() || (typeof invOwnOnly === 'function' && invOwnOnly())) return false;
+        if (typeof usagePaused !== 'undefined' && usagePaused) return false;
+        if (window.LAN && LAN.mode && (LAN.mode() === 'lan' || LAN.mode() === 'wa')) return false;
+        if (lsGet('diwanNoStamp') === '1') return false;
+        const cur = +lsGet('diwanCur_inv') || 0; if (!cur) return false;
+        const from = Math.max(0, cur - 120000);
+        invLiveUn = db.collection('pharmacy_invoices').where('_su', '>', firebase.firestore.Timestamp.fromMillis(from)).onSnapshot(snap => {
+            snap.docChanges().forEach(ch => { if (ch.type === 'removed') return; const d = ch.doc; if (d.metadata && d.metadata.hasPendingWrites) return; const x = d.data(); if (x && x.id) invLiveBuf.push(x); });
+            clearTimeout(invLiveT); invLiveT = setTimeout(invLiveFlush, 400);
+        }, err => { invLiveBad = 1; try { invLiveUn && invLiveUn(); } catch (e) { /* تجاهل */ } invLiveUn = null; });
+        return true;
+    } catch (e) { invLiveBad = 1; return false; }
+}
+function invLiveFlush() {
+    const docs = invLiveBuf; invLiveBuf = []; if (!docs.length) return;
+    const map = new Map((billAll || []).map(x => [x.id, x])); let mx = 0;
+    docs.forEach(x => { const t = x._su && x._su.toMillis ? x._su.toMillis() : 0; if (t > mx) mx = t; invCloudApply(map, x); });
+    invReMergeOwn(map);
+    billAll = [...map.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));
+    try { lsSet(INV_CK, JSON.stringify(billAll.slice(0, 300))); } catch (e) { /* تجاهل */ }
+    try { const cur = +lsGet('diwanCur_inv') || 0; if (mx > cur) lsSet('diwanCur_inv', String(mx)); } catch (e) { /* تجاهل */ }
+    try {   // تحديث الشاشة المفتوحة فوراً
+        if (typeof currentBillTab !== 'undefined') { if (currentBillTab === 'issued' && typeof renderIssuedList === 'function' && document.getElementById('billList')) renderIssuedList(); else if (currentBillTab === 'debt' && typeof renderDebt === 'function' && document.getElementById('debtList')) renderDebt(); }
+        if (typeof cuOpenFlag !== 'undefined' && cuOpenFlag && typeof cuScr !== 'undefined') { if (cuScr === 'detail' && typeof cuDetailRender === 'function') cuDetailRender(); else if (typeof cuListRender === 'function') cuListRender(true); }
+        if (typeof cuBadge === 'function') cuBadge();
+    } catch (e) { /* تجاهل */ }
+}
