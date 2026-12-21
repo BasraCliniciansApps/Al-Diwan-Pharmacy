@@ -78,6 +78,10 @@ ok(m4[0].pid && m4[0].state !== 'red', 'Gentaplex مع عبوة غير مقرو�
 // بونص بسعر مكرر وبلا قيمة (أميكاسين الثانية)
 const d5 = C.parseLines(mk(['1 Amikacin 500mg/2ml I.M,I.V vial EIPICO 12/28  EIPICO  20  2,141  42,820  2504339', '2 Amikacin 500mg/2ml I.M,I.V vial EIPICO 4/24  EIPICO  3  2,141    2504339', '3 Appetite Booster Pectin Gummies * 60 Gummies  Fines  3  14,455  43,365  506048']));
 ok(d5.rows.length === 2 && d5.rows[0].bonus === 3 && d5.rows[0].qty === 20, 'الأميكاسين الثانية بونص 3: ' + JSON.stringify(d5.rows.map(r => [r.raw.slice(0, 12), r.qty, r.bonus])));
+// كمية لم تُقرأ: القيمة ÷ السعر
+const d6 = C.parseLines(mk(['8 Molutrex 10ml Solution  ACM  23,182  23,182', '9 Motidon 5mg/5ml * 100ml syrup  5)23  Pioneer  1,520  7,500  250117A', '13 Pro Creation female V30 cap /29  Natures plus  39,357  196,785  1388967', '14 Pro Creation male V * 30 cap  Natures plus  39,357  118,071  1390545', 'Page 1 from 1  Print date 2026/10/03']));
+ok(d6.rows.length === 4 && d6.rows[0].qty === 1 && d6.rows[1].qty === 5 && d6.rows[2].qty === 5 && d6.rows[3].qty === 3, 'كمية مفقودة: ' + JSON.stringify(d6.rows.map(r => [r.qty, r.price])));
+ok(d6.rows.every(r => r.uncertain) && d6.unparsed.length === 0, 'تُعلَّم للتأكيد، والتذييل لا يظهر كسطر غير مفهوم: ' + JSON.stringify(d6.unparsed));
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');

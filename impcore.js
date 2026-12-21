@@ -96,6 +96,7 @@
     /* ---------- تحليل الأسطر إلى مواد ---------- */
     var TOT_RE = /مجموع|اجمالي|إجمالي|الاجمالي|الصافي|\b(?:total|sum|net)\b/i;
     var DATE_TOK = /^[0-9A-Za-z]{0,2}[\/\\|][0-9]{0,4}$/;   // خط يد مقروء كتاريخ (12/26) لا يدخل اسم المادة
+    var NOISE = /page|print|printed|time|date|phone|salesman|invoice/i;
     function cxOf(w) { return (w.l + w.r) / 2; }
     function parseLines(words) {
         var lines = groupLines(words), rows = [], totCand = [], hdr = false, unparsed = [];
@@ -129,9 +130,18 @@
             if (!found && letters.length >= 3 && nt.length >= 2) {   // خطأ قراءة برقم: أفضل تخمين يُعلَّم «للتأكيد»
                 var best = null;
                 for (var a1 = 0; a1 < nt.length; a1++) for (var b1 = 0; b1 < nt.length; b1++) {
-                    if (a1 === b1 || nt[a1].v < 1 || nt[a1].v > 999 || nt[b1].v < 50) continue;
+                    if (a1 === b1 || nt[a1].ix === 0 || nt[a1].v < 1 || nt[a1].v > 999 || nt[b1].v < 50) continue;
                     var tgt = null, er = 9; for (var c1 = 0; c1 < nt.length; c1++) { if (c1 === a1 || c1 === b1) continue; var e1 = Math.abs(nt[a1].v * nt[b1].v - nt[c1].v) / Math.max(1, nt[c1].v); if (e1 < er) { er = e1; tgt = nt[c1]; } }
                     if (tgt && er <= 0.12 && (!best || er < best.er)) best = { q: nt[a1], p: nt[b1], v: tgt, er: er };
+                }
+                if (!best) {   // الكمية لم تُقرأ أصلاً: القيمة ÷ السعر عدد صحيح تقريباً (أو السعر = القيمة ← 1)
+                    var bk = null;
+                    for (var pa = 0; pa < nt.length; pa++) for (var va = 0; va < nt.length; va++) {
+                        if (pa === va || nt[pa].ix === 0 || nt[va].ix === 0 || nt[pa].v < 50 || nt[va].v < nt[pa].v) continue;
+                        var kk = nt[va].v / nt[pa].v, kr = Math.round(kk), er2 = Math.abs(kk - kr) / kk;
+                        if (kr >= 1 && kr <= 999 && er2 <= 0.03 && (!bk || er2 < bk.er || (er2 === bk.er && nt[pa].v > bk.p.v))) bk = { er: er2, p: nt[pa], v: nt[va], k: kr };
+                    }
+                    if (bk) best = { q: { v: bk.k, ix: bk.p.ix }, p: bk.p, v: bk.v, er: bk.er };
                 }
                 if (!best && nt.length === 2) { var s2 = nt.slice().sort(function (x, y) { return x.v - y.v; }); if (s2[0].v <= 999 && s2[1].v >= 100) best = { q: s2[0], p: s2[1], v: { v: s2[0].v * s2[1].v, ix: s2[1].ix } }; }
                 if (best) { found = best; uncertain = true; }
@@ -152,8 +162,8 @@
                 var prev = rows[rows.length - 1], a = F.norm(cutPack(alphaText)).split(' '), b = F.norm(cutPack(prev.raw)).split(' '), hit = 0;
                 a.forEach(function (x) { if (x.length > 2 && b.indexOf(x) >= 0) hit++; });
                 if (hit >= Math.max(1, Math.ceil(a.filter(function (x) { return x.length > 2; }).length * 0.6))) prev.bonus += nums[0];
-                else unparsed.push(text);
-            } else if (letters.length >= 3 && nums.length) unparsed.push(text);
+                else if (!NOISE.test(text)) unparsed.push(text);
+            } else if (letters.length >= 3 && nums.length && !NOISE.test(text)) unparsed.push(text);
         });
         var totals = null;
         if (totCand.length) { var all = []; totCand.forEach(function (n) { all = all.concat(n); }); totals = { nums: [Math.max.apply(null, all)] }; }
