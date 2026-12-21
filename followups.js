@@ -484,6 +484,7 @@ async function fmQuick(pid, name) {
             <div class="fm-l">سبب عدم البيع (اختياري)</div>
             <div class="cu-seg fm-why" id="fmWhy">${Object.keys(FM_WHY).map(k => `<button type="button" data-w="${k}" onclick="var on=this.classList.contains('on');document.querySelectorAll('#fmWhy button').forEach(b=>b.classList.remove('on'));if(!on)this.classList.add('on')">${FM_WHY[k]}</button>`).join('')}</div>
             <div class="fm-row"><label>الكمية المطلوبة<input id="fmQty" class="fu-in" type="number" inputmode="numeric" min="1" value="1"></label><label class="fm-rx"><input type="checkbox" id="fmRx"><span>بوصفة طبية</span></label></div>
+            <label class="fm-dt">اسم الطبيب (اختياري)<input id="fmDr" class="fu-in" list="fmDrList" placeholder="اسم الطبيب الذي طلب المادة" autocomplete="off"><datalist id="fmDrList">${fmDrNames().map(n => `<option value="${fuEsc(n)}">`).join('')}</datalist></label>
             <label class="fm-dt">تاريخ الطلب<input id="fmDate" class="fu-in" type="date" value="${todayLocalISO()}" max="${todayLocalISO()}"></label>
             <input id="fmCust" class="fu-in" placeholder="اسم الزبون (اختياري)" autocomplete="off">
             <input id="fmPhone" class="fu-in" type="tel" inputmode="tel" dir="ltr" placeholder="رقم الهاتف (اختياري، للاتصال عند توفر المادة)" autocomplete="off"></div>`,
@@ -496,11 +497,11 @@ async function fmQuick(pid, name) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) { Swal.showValidationMessage('اختر تاريخ الطلب'); return false; }
             if (dt > todayLocalISO()) { Swal.showValidationMessage('لا يمكن أن يكون تاريخ الطلب في المستقبل'); return false; }
             const a = document.querySelector('#fmAlt button.on'), w = document.querySelector('#fmWhy button.on'), id = p ? p.id : (pick && pick.pid) || null, prod = id ? products.find(z => z.id === id) : null;
-            return { date: dt, item: it, pid: id, alt: a ? a.dataset.a : 'none', why: w ? w.dataset.w : (prod ? (isInStock(prod) ? '' : 'out') : 'never'), qty: Math.max(1, parseInt((fmEl('fmQty') || {}).value) || 1), rx: !!(fmEl('fmRx') || {}).checked, cust: String((fmEl('fmCust') || {}).value || '').trim(), phone: String((fmEl('fmPhone') || {}).value || '').replace(/[^0-9+]/g, '') };
+            return { date: dt, item: it, pid: id, alt: a ? a.dataset.a : 'none', why: w ? w.dataset.w : (prod ? (isInStock(prod) ? '' : 'out') : 'never'), qty: Math.max(1, parseInt((fmEl('fmQty') || {}).value) || 1), rx: !!(fmEl('fmRx') || {}).checked, dr: String((fmEl('fmDr') || {}).value || '').replace(/\s+/g, ' ').trim().slice(0, 60), cust: String((fmEl('fmCust') || {}).value || '').trim(), phone: String((fmEl('fmPhone') || {}).value || '').replace(/[^0-9+]/g, '') };
         }
     });
     if (!x.isConfirmed || !x.value) return;
-    const v = x.value, rec = { id: fmId(), type: 'miss', pid: v.pid, item: v.item, alt: v.alt, reason: v.why, qty: v.qty, rx: v.rx, customer: v.cust, phone: v.phone, status: v.phone ? 'open' : '', date: v.date, ts: new Date().toISOString(), by: (typeof userName !== 'undefined' && userName) || 'المدير' };
+    const v = x.value, rec = { id: fmId(), type: 'miss', pid: v.pid, item: v.item, alt: v.alt, reason: v.why, qty: v.qty, rx: v.rx, dr: v.dr || '', customer: v.cust, phone: v.phone, status: v.phone ? 'open' : '', date: v.date, ts: new Date().toISOString(), by: (typeof userName !== 'undefined' && userName) || 'المدير' };
     const h = Prog.start('حفظ الطلب', { text: 'جارٍ الحفظ...' });
     const ok = await fmPut(rec);
     ok ? h.ok('تم تسجيل الطلب') : h.fail('حُفظ على هذا الجهاز فقط', 'سيُرفع عند توفر الاتصال أو بعد إضافة القاعدة.');
@@ -585,15 +586,51 @@ function fmAllHtml() {
     return gs.length ? srch + gs.map(row).join('') : '<div class="cu-none">لا توجد طلبات مسجّلة بعد. اضغط «+ تسجيل طلب غير متوفر» لإضافة أول مادة.</div>';
 }
 function fmBodyHtml() {
-    const nOpen = fmCalls('open').length, ch = [['all', 'الكل'], ['call', 'بانتظار الاتصال' + (nOpen ? ' (' + fmtNum(nOpen) + ')' : '')], ['done', 'تم الاتصال'], ['stats', 'الإحصاء']];
+    const nOpen = fmCalls('open').length, ch = [['all', 'الكل'], ['call', 'بانتظار الاتصال' + (nOpen ? ' (' + fmtNum(nOpen) + ')' : '')], ['done', 'تم الاتصال'], ['dr', 'الأطباء'], ['stats', 'الإحصاء']];
     const bar = `<button type="button" class="cn-new" onclick="fmQuick(null,'')">+ تسجيل طلب غير متوفر</button><div class="cn-chips fu-chips">${ch.map(([k, l]) => `<button type="button" class="cn-chip ${fmView === k ? 'on' : ''}" onclick="fmView='${k}';fuListRender()">${l}</button>`).join('')}</div>`;
     if (fmView === 'all') return bar + fmAllHtml();
     if (fmView === 'call' || fmView === 'done') {
         const rows = fmCalls(fmView === 'call' ? 'open' : 'done');
         return bar + (rows.map(fmCallRow).join('') || `<div class="cu-none">${fmView === 'call' ? 'لا توجد طلبات بانتظار الاتصال. أدخل رقم الزبون عند التسجيل لتظهر هنا.' : 'لا توجد طلبات منتهية.'}</div>`);
     }
+    if (fmView === 'dr') return bar + fmDrHtml();
     return bar + fmStatsHtml();
 }
+
+// ---------- الأطباء: من يطلب ماذا وكم مرة ----------
+function fmDrNames() {   // أسماء الأطباء المسجّلة سابقاً (الأكثر تكراراً أولاً) لاقتراحها عند التسجيل
+    const m = new Map(); (fmAll.length ? fmAll : fmLocal()).forEach(r => { const n = String(r.dr || '').replace(/\s+/g, ' ').trim(); if (!n) return; const k = fuNormQ(n), o = m.get(k) || { n: 0, names: {} }; o.n++; o.names[n] = (o.names[n] || 0) + 1; m.set(k, o); });
+    return [...m.values()].sort((a, b) => b.n - a.n).map(o => Object.keys(o.names).sort((a, b) => o.names[b] - o.names[a])[0]);
+}
+function fmDrGroups() {
+    fmAll = fmAll.length ? fmAll : fmLocal();
+    const today = new Date(todayLocalISO() + 'T00:00:00'), age = r => Math.round((today - new Date(String(r.date || '').slice(0, 10) + 'T00:00:00')) / 864e5), m = new Map();
+    fmAll.forEach(r => {
+        const nm = String(r.dr || '').replace(/\s+/g, ' ').trim(); if (!nm) return; const a = age(r); if (!(a >= 0) || (fmPer && a >= fmPer)) return;
+        const k = fuNormQ(nm), g = m.get(k) || { key: k, name: nm, n: 0, qty: 0, items: new Map(), last: '', rows: [] };
+        g.n++; g.qty += Math.max(1, parseInt(r.qty) || 1); if (String(r.date) > g.last) g.last = r.date; g.rows.push(r);
+        const c = fmCanon(r), it = g.items.get(c.key) || { key: c.key, name: c.name || r.item, pid: c.pid, n: 0, qty: 0 }; it.n++; it.qty += Math.max(1, parseInt(r.qty) || 1); g.items.set(c.key, it); m.set(k, g);
+    });
+    return [...m.values()].map(g => { g.list = [...g.items.values()].map(it => { const p = it.pid ? products.find(x => x.id === it.pid) : null; if (p) it.name = dispName(p); it.p = p; return it; }).sort((a, b) => b.n - a.n || b.qty - a.qty); return g; }).sort((a, b) => b.n - a.n || String(b.last).localeCompare(String(a.last)));
+}
+function fmDrHtml() {
+    const gs = fmDrGroups(); window.__fmDrG = gs;
+    const pers = [[30, '30 يوماً'], [90, '90 يوماً'], [0, 'الكل']], perSel = `<div class="fmx-per"><span>الفترة</span><select class="fu-in" onchange="fmPer=+this.value;fuListRender()" aria-label="الفترة">${pers.map(([k, l]) => `<option value="${k}"${fmPer === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+    if (!gs.length) return perSel + '<div class="cu-none">لا توجد طلبات مسجّلة باسم طبيب في هذه المدة. اكتب «اسم الطبيب» عند تسجيل الطلب لتظهر هنا.</div>';
+    return perSel + gs.map((g, i) => `<div class="cu-row fu-row" onclick="fmDrDetail(${i})"><div class="cu-av fu-av">${fmtNum(g.n)}</div>
+        <div><b>د. ${fuEsc(g.name)}</b><small>${fmPl(g.n, 'طلب واحد', 'طلبان', 'طلبات', 'طلباً')} • ${fmPl(g.list.length, 'مادة واحدة', 'مادتان', 'مواد', 'مادة')} • آخر طلب: ${fuEsc(fmShortDate(g.last))}</small>
+        <small class="fmx-l2" dir="ltr">${g.list.slice(0, 3).map(it => fuEsc(it.name) + ' ×' + fmtNum(it.n)).join(' · ')}</small></div></div>`).join('');
+}
+function fmDrDetail(i) {
+    const g = (window.__fmDrG || [])[i]; if (!g) return;
+    Swal.fire({
+        title: 'د. ' + g.name, showConfirmButton: false, showCloseButton: true,
+        html: `<div class="fu-det" dir="rtl"><div class="fu-dr"><span>عدد الطلبات (${fmPer ? 'آخر ' + fmtNum(fmPer) + ' يوماً' : 'كل الفترات'})</span><b>${fmtNum(g.n)}</b></div>
+        <div class="fu-dr"><span>إجمالي الكميات المطلوبة</span><b>${fmtNum(g.qty)}</b></div>
+        ${g.list.map(it => `<div class="fu-dr fm-e"><span dir="ltr">${fuEsc(it.name)}</span><b>${fmPl(it.n, 'مرة واحدة', 'مرتين', 'مرات', 'مرة')}${it.p ? (isInStock(it.p) ? ' • متوفرة الآن' : ' • غير متوفرة') : ' • غير مسجلة بالكتالوج'}</b></div>`).join('')}</div>`
+    });
+}
+
 // ---------- التجارب: توفير مادة 30 يوماً وقياس مبيعاتها ----------
 function fmTrials() { try { return JSON.parse(lsGet(FM_TR)) || []; } catch (e) { return []; } }
 function fmTrialsSave(a) { lsSet(FM_TR, JSON.stringify(a)); }
@@ -703,7 +740,7 @@ function fmDetail(key) {
         <div class="fu-dr"><span>زبائن مسمّون</span><b>${fmtNum(g.cust.size)}</b></div><div class="fu-dr"><span>قبلوا البديل</span><b>${fmtNum(g.acc)}</b></div>
         ${g.rx ? `<div class="fu-dr"><span>بوصفة طبية</span><b>${fmtNum(g.rx)}</b></div>` : ''}${why ? `<div class="fu-dr"><span>الأسباب</span><b>${fuEsc(why)}</b></div>` : ''}${g.lost ? `<div class="fu-dr"><span>مبيعات ضائعة (تقدير)</span><b>${fmtNum(Math.round(g.lost))} د.ع</b></div>` : ''}
         <div class="fu-dr"><span>آخر 8 أسابيع</span><b>${fmSpark(g.wk)}</b></div>
-        ${list.map(r => `<div class="fu-dr fm-e"><span>${fuEsc(fmtDateDMY(r.date))}</span><b>${fuEsc(FM_ALT[r.alt] || '')}${r.customer ? ' • ' + fuEsc(r.customer) : ''}${r.phone ? ' • ' + fuEsc(r.phone) : ''}${r.by ? ' • ' + fuEsc(r.by) : ''}</b></div>`).join('')}
+        ${list.map(r => `<div class="fu-dr fm-e"><span>${fuEsc(fmtDateDMY(r.date))}</span><b>${fuEsc(FM_ALT[r.alt] || '')}${r.customer ? ' • ' + fuEsc(r.customer) : ''}${r.phone ? ' • ' + fuEsc(r.phone) : ''}${r.dr ? ' • د. ' + fuEsc(r.dr) : ''}${r.by ? ' • ' + fuEsc(r.by) : ''}</b></div>`).join('')}
         <div class="fu-acts"><button type="button" class="fu-ab ok" onclick="Swal.close();fmToOrder(decodeURIComponent('${k}'))">أضف للطلبية</button><button type="button" class="fu-ab ok" onclick="Swal.close();fmTrialStart(decodeURIComponent('${k}'))">تجربة توفير 30 يوماً</button>
         <button type="button" class="fu-ab" onclick="Swal.close();fmQuick(${g.pid ? g.pid : 'null'},decodeURIComponent('${fmEnc(g.name)}'))">تسجيل طلب آخر</button>${g.pid ? '' : `<button type="button" class="fu-ab" onclick="Swal.close();fmLinkOpen(decodeURIComponent('${k}'))">ربط بمادة من الكتالوج</button>`}
         <button type="button" class="fu-ab bad" onclick="Swal.close();fmDelGroup(decodeURIComponent('${k}'))">حذف السجلات</button></div></div>`
