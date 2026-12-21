@@ -167,7 +167,7 @@ function cnUncList() {
         <div class="cn-body">${arr.map(p => `<div class="cn-prow" role="button" onclick="cnUncOpen('${p.id}')"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>بالمخزن: ${cnEsc(stockLabel(p))}</small></div></div>`).join('') || '<div class="cn-empty">كل المواد الموجودة بالمخزن مجرودة.</div>'}</div>`;
 }
 // الضغط على مادة غير مجرودة يفتح بطاقة تعديلها (فيها قسم حالة الجرد)
-function cnUncOpen(id) { cnClose(); try { openFormModal(id); } catch (e) { /* تجاهل */ } }
+function cnUncOpen(id) { const p = products.find(x => String(x.id) === String(id)); if (!p) return; cnClose(); try { openFormModal(p.id); } catch (e) { /* تجاهل */ } }   // المعرّف رقمي: لا نمرّر النص القادم من onclick
 function cnLeftGo(lid, rid) { cnLists = cnLocal(); cnOpenList(lid); cnListRender(rid); }
 function cnLegacy() { cnClose(); if (typeof cnOrigInventory === 'function') cnOrigInventory(); }
 async function cnToggleSetup(el) { const on = el.checked; el.checked = !on; await toggleSetupMode(on); if (cnOpenFlag && !cnCur) cnHubRender(); }
