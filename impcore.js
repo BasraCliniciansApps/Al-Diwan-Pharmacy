@@ -118,6 +118,14 @@
                     if (nt[k].v > 0 && Math.abs(v - nt[k].v) <= Math.max(2, nt[k].v * 0.005)) { found = { q: nt[i], p: nt[j], v: nt[k] }; break; }
                 }
             }
+            if (!found && rows.length && letters.length >= 3 && nt.length >= 1) {   // سطر بونص: نفس مادة السطر السابق بكمية وبلا قيمة (السعر قد يتكرر)
+                var pv = rows[rows.length - 1], na = F.norm(cutPack(alphaText)).split(' ').filter(function (x) { return x.length > 2; }), nb = F.norm(cutPack(pv.raw)).split(' '), ht = 0;
+                na.forEach(function (x) { if (nb.indexOf(x) >= 0) ht++; });
+                if (na.length && ht >= Math.ceil(na.length * 0.6)) {
+                    var bq = null; for (var z0 = 0; z0 < nt.length; z0++) { if (nt[z0].ix > 0 && nt[z0].v >= 1 && nt[z0].v <= 999 && nt[z0].v !== pv.price) { bq = nt[z0].v; break; } }
+                    if (bq != null) { pv.bonus += bq; return; }
+                }
+            }
             if (!found && letters.length >= 3 && nt.length >= 2) {   // خطأ قراءة برقم: أفضل تخمين يُعلَّم «للتأكيد»
                 var best = null;
                 for (var a1 = 0; a1 < nt.length; a1++) for (var b1 = 0; b1 < nt.length; b1++) {

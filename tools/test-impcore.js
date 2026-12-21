@@ -75,6 +75,9 @@ const d4 = C.parseLines(mk(['1Apifen 200mg * 100 tab  Ajanta  1  2,661  2,661', 
 ok(d4.rows.length === 1 && d4.rows[0].raw.indexOf('Apifen') === 0, 'سطر الختم والمجموع ليس مادة: ' + JSON.stringify(d4.rows.map(x => x.raw)));
 const m4 = C.match([{ raw: 'gGentaplex" cap 4/ Liptis', qty: 2, price: 30164 }], [{ id: 41, name: 'Gentaplex | 24 Capsule | Liptis' }, { id: 42, name: 'Gentaplex | 48 Capsule | Liptis' }], {});
 ok(m4[0].pid && m4[0].state !== 'red', 'Gentaplex مع عبوة غير مقروءة لا يبقى أحمر: ' + m4[0].state + ' ' + m4[0].pid);
+// بونص بسعر مكرر وبلا قيمة (أميكاسين الثانية)
+const d5 = C.parseLines(mk(['1 Amikacin 500mg/2ml I.M,I.V vial EIPICO 12/28  EIPICO  20  2,141  42,820  2504339', '2 Amikacin 500mg/2ml I.M,I.V vial EIPICO 4/24  EIPICO  3  2,141    2504339', '3 Appetite Booster Pectin Gummies * 60 Gummies  Fines  3  14,455  43,365  506048']));
+ok(d5.rows.length === 2 && d5.rows[0].bonus === 3 && d5.rows[0].qty === 20, 'الأميكاسين الثانية بونص 3: ' + JSON.stringify(d5.rows.map(r => [r.raw.slice(0, 12), r.qty, r.bonus])));
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');
