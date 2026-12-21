@@ -125,8 +125,8 @@ async function cuPay() {
         for (let i = 0; i < plan.length; i++) {
             const { b, take } = plan[i];
             b.paid = cuR2((parseFloat(b.paid) || 0) + take);
-            (b.payments = b.payments || []).push({ at: todayLocalISO(), amount: take, by: (typeof userName !== 'undefined' && userName) || (userRole === 'owner' ? 'المدير' : ''), byUid: (typeof currentUser !== 'undefined' && currentUser && ((window.__actAs && window.__actAs.uid) || currentUser.uid)) || '' });
-            await saveInvoiceRecord(b);
+            const pr = invNewPay(take); (b.payments = b.payments || []).push(pr);
+            await saveInvoiceRecord(b, { pay: pr });
             if (bill && bill.id === b.id) bill = JSON.parse(JSON.stringify(b));
             h.tick(i + 1, plan.length);
         }

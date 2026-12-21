@@ -84,7 +84,7 @@ async function invDbBackfill() {
         for (;;) {
             let q = db.collection('pharmacy_invoices').where('date', '>=', from).orderBy('date').limit(400); if (last) q = q.startAfter(last);
             const snap = await q.get(); if (snap.empty) break;
-            snap.forEach(d => { const x = d.data(); if (x && x.id) { m.set(x.id, x); n++; } }); last = snap.docs[snap.docs.length - 1];
+            snap.forEach(d => { const x = d.data(); if (x && x.id) { invCloudApply(m, x); n++; } }); last = snap.docs[snap.docs.length - 1];
             if (snap.size < 400) break;
         }
         billAll = invScope([...m.values()]).sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));

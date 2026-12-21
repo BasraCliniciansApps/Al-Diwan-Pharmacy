@@ -381,8 +381,8 @@ function fsSet(ref, data, opts) {
         }
     } catch (e) { out = data; stamped = false; }
     let pr = opts ? ref.set(out, opts) : ref.set(out);
-    if (stamped) pr = pr.catch(e => {   // قواعد Firestore ترفض الحقل الإضافي: نكتب بدونه ونوقف الختم (تعود المزامنة لنمط القراءة الكاملة الآمن)
-        if (e && e.code === 'permission-denied') { try { localStorage.setItem('diwanNoStamp', '1'); } catch (x) { /* تجاهل */ } return opts ? ref.set(data, opts) : ref.set(data); }
+    if (stamped) pr = pr.catch(e => {   // قواعد Firestore ترفض الحقل الإضافي: نكتب بدونه، ولا نوقف الختم إلا إذا نجحت الكتابة بدونه (أي أن الختم هو سبب الرفض فعلاً)
+        if (e && e.code === 'permission-denied') return (opts ? ref.set(data, opts) : ref.set(data)).then(() => { try { localStorage.setItem('diwanNoStamp', '1'); } catch (x) { /* تجاهل */ } });
         throw e;
     });
     return fsWrite(pr);
@@ -533,7 +533,7 @@ function showSyncStatus(opts) {
         (!native && !persistenceOn ? '<div class="ss-note">الحفظ دون إنترنت غير مدعوم في هذا المتصفح، فلا تُحفظ العمليات إن انقطع الاتصال.</div>' : '');
     const html = `<div class="ss-wrap">
         <div class="ss-hero ss-${tone}"><span class="ss-dot"></span><div class="ss-ht"><b>${head}</b><small>${sub}</small></div></div>` +
-        (typeof invUnsentHtml === 'function' ? invUnsentHtml() : '') +
+        (typeof invUnsentHtml === 'function' ? invUnsentHtml() : '') + (typeof invPayWarnHtml === 'function' ? invPayWarnHtml() : '') +
         (dups.length ? `<div class="ss-warn">أرقام فواتير مكررة (أُصدرت من أجهزة مختلفة بدون إنترنت):<br>${dups.map(escapeHtml).join('، ')}</div>` : '') +
         (window.WA ? '<h5 class="ss-h">📲 التبادل عبر واتساب</h5><div id="waHostSs" class="wa-host">' + WA.hostHtml() + '</div>' : '') +
         `<details class="ss-det" ${nearCap ? 'open' : ''}><summary>تفاصيل تقنية</summary>${tech}<div class="ds-bk-b"><button type="button" onclick="flightShow()">سجل النوافذ والماسح</button></div></details><div class="ss-note" id="ssVer"></div></div>`;
@@ -4927,7 +4927,7 @@ async function trashRestoreEntry(x) {
     }
     if (x.kind === 'invoice') {
         if (billAll.some(p => p.id === d.id)) { Swal.fire({ icon: 'info', title: 'الفاتورة موجودة أصلاً' }); await removeTrashEntry(x.id); return true; }
-        await saveInvoiceRecord(d); await removeTrashEntry(x.id); return true;   // تعود ملغاة؛ الكميات أُرجعت عند الإلغاء
+        invTombRemove(d.id); await saveInvoiceRecord(d); await removeTrashEntry(x.id); return true;   // تعود ملغاة؛ الكميات أُرجعت عند الإلغاء
     }
     if (x.kind === 'record') {
         const e = lgAll.find(r => r.id === d.id); if (!e) return false;

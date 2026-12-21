@@ -814,17 +814,22 @@ async function cancelInvoiceRun(b) {   // تنفيذ الإلغاء بعد ال�
 }
 
 // حذف نهائي لفاتورة ملغاة فقط (لا يمكن التراجع عنه)؛ الكميات أُرجعت أصلاً عند الإلغاء
-async function deleteInvoicePermanently(id) {
+async function deleteInvoicePermanently(id, approved) {   // approved: موافقة المدير على طلب حذف (التأكيد أُخذ في نافذة الطلبات)
     id = id || (bill && bill.id);
     const b = billAll.find(x => x.id === id) || (bill && bill.id === id ? bill : null);
+    if (b && !invCanOwn(b, 'deleteOwn') && typeof userRole !== 'undefined' && userRole !== 'owner' && can('deleteOwn') && b.cancelled) { await invDelReqAsk(b); return; }
     if (b && !invCanOwn(b, 'deleteOwn')) { Swal.fire({ icon: 'info', title: 'لا يمكن حذف هذه الفاتورة', text: can('deleteOwn') ? 'هذه الفاتورة أصدرها مستخدم آخر.' : 'لا تملك صلاحية حذف الفواتير. راجع المدير.', confirmButtonColor: '#0f1c38' }); return; }
     if (!b || !b.cancelled) { Swal.fire({ icon: 'info', title: 'الحذف النهائي للفواتير الملغاة فقط', text: 'ألغِ الفاتورة أولاً ثم احذفها.', confirmButtonColor: '#0f1c38' }); return; }
-    const r = await Swal.fire({ icon: 'warning', title: 'حذف الفاتورة ' + escapeHtml(b.no || '') + ' نهائياً؟', html: 'ستُحذف من هذا الجهاز ومن السحابة ولا يمكن استرجاعها.<br>لا يتأثر المخزون ولا حسابات المبيعات (فهي ملغاة أصلاً).', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'احذف نهائياً', cancelButtonText: 'تراجع' });
-    if (!r.isConfirmed) return;
+    if (!approved) {
+        const r = await Swal.fire({ icon: 'warning', title: 'حذف الفاتورة ' + escapeHtml(b.no || '') + ' نهائياً؟', html: 'ستُحذف من هذا الجهاز ومن السحابة ولا يمكن استرجاعها.<br>لا يتأثر المخزون ولا حسابات المبيعات (فهي ملغاة أصلاً).', showCancelButton: true, confirmButtonColor: '#b91c1c', confirmButtonText: 'احذف نهائياً', cancelButtonText: 'تراجع' });
+        if (!r.isConfirmed) return;
+    }
     if (cloudReady() && !navigator.onLine && !persistenceOn) { Swal.fire({ icon: 'error', title: 'لا يوجد اتصال', text: 'الحذف النهائي يحتاج اتصالاً حتى لا تعود الفاتورة من السحابة.', confirmButtonColor: '#0f1c38' }); return; }
     await trashPut('invoice', b);   // نسخة في سلة المحذوفات
+    const hd = Prog.start('حذف الفاتورة', { text: 'جارٍ الحذف من كل الأجهزة...' });
     try {
-        if (cloudReady()) await fsWrite(db.collection('pharmacy_invoices').doc(b.id).delete());
+        if (cloudReady()) await invTombPush(b);   // حذف ناعم: يصل كل الأجهزة كأي تعديل ولا يُحيى من نسخة قديمة
+        invTombAdd([b.id]);
         let list = []; try { list = JSON.parse(lsGet(BILL_LS.list)) || []; } catch (e) { list = []; }
         lsSet(BILL_LS.list, JSON.stringify(list.filter(x => x.id !== b.id)));
         billAll = billAll.filter(x => x.id !== b.id); try { if (typeof InvDB !== 'undefined') InvDB.del(b.id); } catch (e) { /* تجاهل */ }
@@ -832,10 +837,19 @@ async function deleteInvoicePermanently(id) {
         [INV_CK].forEach(k => { try { const raw = lsGet(k); if (!raw) return; const o = JSON.parse(raw); if (Array.isArray(o)) lsSet(k, JSON.stringify(o.filter(x => x && x.id !== b.id))); else if (o && Array.isArray(o.inv)) { o.inv = o.inv.filter(x => x && x.id !== b.id); lsSet(k, JSON.stringify(o)); } } catch (e) { /* تجاهل */ } });
         if (bill && bill.id === b.id) { bill = emptyInvoice(); lsSet(BILL_LS.draft, JSON.stringify(bill)); }
         billTab(currentBillTab === 'new' ? 'issued' : (currentBillTab || 'issued'));
-        Swal.fire({ icon: 'success', title: 'حُذفت الفاتورة نهائياً', toast: true, position: 'bottom', showConfirmButton: false, timer: 2200 });
-    } catch (e) { Swal.fire({ icon: 'error', title: 'تعذر الحذف', text: e.message || String(e), confirmButtonColor: '#0f1c38' }); }
+        hd.ok('حُذفت الفاتورة نهائياً');
+    } catch (e) { hd.fail('تعذر الحذف', (e && (e.code === 'permission-denied' ? 'لا تملك صلاحية حذف هذه الفاتورة على السحابة.' : e.message)) || String(e)); }
 }
 
+// موظف يملك صلاحية الحذف لكن الفاتورة لمستخدم آخر: يُرسل طلباً يوافق عليه المدير
+async function invDelReqAsk(b) {
+    if (b.delReq) { Swal.fire({ icon: 'info', title: 'الطلب مرسل مسبقاً', text: 'هذه الفاتورة بانتظار موافقة المدير على الحذف.' }); return; }
+    const r = await Swal.fire({ icon: 'question', title: 'طلب حذف الفاتورة ' + escapeHtml(b.no || ''), text: 'هذه الفاتورة أصدرها مستخدم آخر. سيصل المدير طلب الحذف ويقرر الموافقة عليه.', showCancelButton: true, confirmButtonText: 'إرسال الطلب', cancelButtonText: 'تراجع' });
+    if (!r.isConfirmed) return;
+    const h = Prog.start('إرسال الطلب', { text: 'جارٍ الإرسال إلى المدير...' });
+    try { await invDelReqPush(b); b.delReq = { by: (typeof userName !== 'undefined' && userName) || '', at: trustedISO() }; h.ok('أُرسل طلب الحذف إلى المدير'); }
+    catch (e) { h.fail('تعذر إرسال الطلب', (e && (e.code === 'permission-denied' ? 'لا تملك صلاحية إرسال الطلب.' : e.message)) || ''); }
+}
 // ---------- أرشيف الفواتير ----------
 function invRemaining(b) {
     if (!b.issued || b.cancelled || b.paid === '' || b.paid == null) return 0;
@@ -847,7 +861,8 @@ function invTotalOf(b) {
     const sub = (b.items || []).reduce((s, it) => s + (parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0), 0);
     return sub - Math.min(Math.max(parseFloat(b.discount) || 0, 0), sub);
 }
-async function saveInvoiceRecord(b) {
+async function saveInvoiceRecord(b, opt) {   // opt.pay: دفعة جديدة (pid) تُرسل كتحديث حقلي بدل إعادة كتابة الفاتورة كلها
+    if (b && invTombHas(b.id)) return;   // فاتورة محذوفة (وصل حذفها من جهاز آخر): لا تُحيى بكتابة قديمة
     const rec = JSON.parse(JSON.stringify({ ...b, total: invTotalOf(b) }));
     if (!rec.byUid && typeof currentUser !== 'undefined' && currentUser) { rec.byUid = (window.__actAs && window.__actAs.uid) || currentUser.uid; rec.by = (typeof userName !== 'undefined' && userName) || (userRole === 'owner' ? 'المدير' : ''); }
     let list = [];
@@ -861,7 +876,16 @@ async function saveInvoiceRecord(b) {
     billAll = billAll.filter(x => x.id !== rec.id); billAll.unshift(rec); try { if (typeof InvDB !== 'undefined') InvDB.touch(rec.id); if (typeof invDbSave === 'function') invDbSave(); if (typeof exOpenFlag !== 'undefined' && exOpenFlag && ['need', 'need2', 'xf'].includes(exTab)) exRender(); } catch (e) { /* تجاهل */ }
     try { if (window.WA && WA.tapRecord) WA.tapRecord('invoice', rec); } catch (e) { /* تجاهل */ }
     if (window.LAN && LAN.active()) { LAN.captureRecord('invoice', rec); return; }
+    if (opt && opt.pay) invPayQAdd(rec.id, opt.pay);   // تبقى في الطابور حتى يؤكَّد وصولها
     if (cloudReady() && (navigator.onLine || persistenceOn)) {
+        if (opt && opt.pay) {
+            try { const r = await invPayPush(rec.id, opt.pay); if (r === 'ok') invPayQDone(opt.pay.pid); else setTimeout(invPayRetry, 6000); }
+            catch (e) {
+                if (e && e.code === 'not-found') { try { const r2 = await fsSet(db.collection('pharmacy_invoices').doc(rec.id), rec); if (r2 === 'ok') invPayQDone(opt.pay.pid); } catch (e2) { window.INV_PAYERR = (e2 && (e2.code || e2.message)) || 'خطأ'; } }
+                else { window.INV_PAYERR = (e && (e.code || e.message)) || 'خطأ'; setTimeout(invPayRetry, 2500); lsSet('diwanNeedsPush', '1'); try { syncRefresh(); } catch (x) { /* تجاهل */ } }
+            }
+            return;
+        }
         try { await fsSet(db.collection('pharmacy_invoices').doc(rec.id), rec); setTimeout(invCheckUnsent, 7000); }
         catch (e) { window.INV_ERR = (e && (e.code || e.message)) || 'خطأ'; setTimeout(invCheckUnsent, 1500); lsSet('diwanNeedsPush', '1'); Swal.fire({ icon: 'warning', title: 'حُفظت الفاتورة على هذا الجهاز فقط', text: 'أضف قاعدة pharmacy_invoices إلى قواعد Firestore لتُحفظ في السحابة أيضاً. ستُعاد المحاولة تلقائياً.', confirmButtonColor: '#0f1c38' }); }
     } else lsSet('diwanNeedsPush', '1');
@@ -937,6 +961,8 @@ async function pushLocalInvoices() {
     const complete = (invOwnOnly() || snap.size < 300) && !(snap.metadata && snap.metadata.fromCache);
     for (const r of local) {
         const c = cloud.get(r.id);
+        if (invTombHas(r.id)) continue;   // محذوفة: لا تُعاد
+        if (c && c.deleted === true) { invTombAdd([r.id]); invKill([r.id]); continue; }
         if (!c && complete && sent[r.id]) continue;   // وصلت السحابة سابقاً ثم حُذفت من جهاز آخر: لا نُعيد رفعها (إحياء فاتورة محذوفة)
         const newer = !c || String(r.editedAt || r.cancelledAt || '') > String(c.editedAt || c.cancelledAt || '') || (!!r.cancelled && !c.cancelled);
         if (newer) { try { await fsSet(db.collection('pharmacy_invoices').doc(r.id), r); n++; } catch (e) { window.INV_ERR = (e && (e.code || e.message)) || 'خطأ'; } }
@@ -956,7 +982,7 @@ function invLocalWins(l, c) {
     if (nl !== nc) return nl > nc;
     return (Number(l.paid) || 0) >= (Number(c.paid) || 0);
 }
-function invReMergeOwn(map) { try { (JSON.parse(lsGet(BILL_LS.list)) || []).forEach(x => { if (x && x.id && invLocalWins(x, map.get(x.id))) map.set(x.id, x); }); } catch (e) { /* تجاهل */ } }   // فواتير حُفظت على الجهاز أثناء انتظار تحميل السحابة؛ النسخة الأحدث هي التي تبقى
+function invReMergeOwn(map) { try { (JSON.parse(lsGet(BILL_LS.list)) || []).forEach(x => { if (x && x.id && !invTombHas(x.id) && invLocalWins(x, map.get(x.id))) map.set(x.id, x); }); [...map.keys()].forEach(k => { if (invTombHas(k)) map.delete(k); }); } catch (e) { /* تجاهل */ } }   // فواتير حُفظت على الجهاز أثناء انتظار تحميل السحابة؛ النسخة الأحدث هي التي تبقى
 async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب بالدقائق (الافتراضي 3، و0 يفرض الجلب)
     try { if (lsGet('diwanInvFix') !== '675') { lsDel('diwanFull_inv'); lsDel('diwanLd_inv'); lsSet('diwanInvFix', '675'); } } catch (e) { /* تجاهل */ }   // مرة واحدة: تحميل كامل بالاستعلام الجديد (بالتاريخ) بدل انتظار الدورة الكاملة كل 24 ساعة
     let cached = [], own = []; const hasCache = lsGet(INV_CK) != null;
@@ -971,7 +997,7 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
         [...map.keys()].forEach(k => { const x = map.get(k); if (!(x.byUid === me || ids.has(k))) map.delete(k); });
         let last = 0; try { last = +lsGet('diwanInvOwnAt') || 0; } catch (e) { /* تجاهل */ }
         if (cloudReady() && navigator.onLine && (ttl === 0 || window.__forceCloud > 0 || Date.now() - last > 10 * 60000)) {
-            try { const snap = await invOwnCloud(), cids = new Set(); snap.forEach(d => { const x = d.data(); if (x && x.id) { map.set(x.id, x); cids.add(x.id); } }); lsSet('diwanInvOwnAt', String(Date.now())); if (!(snap.metadata && snap.metadata.fromCache)) invDropRemoteDeleted(cids, map, '', false, me); } catch (e) { /* تجاهل */ }
+            try { const snap = await invOwnCloud(), cids = new Set(); snap.forEach(d => { const x = d.data(); if (x && x.id) { invCloudApply(map, x); cids.add(x.id); } }); lsSet('diwanInvOwnAt', String(Date.now())); if (!(snap.metadata && snap.metadata.fromCache)) invDropRemoteDeleted(cids, map, '', false, me); } catch (e) { /* تجاهل */ }
         }
         invReMergeOwn(map);
         billAll = [...map.values()].sort((a, b) => String(b.issuedTs || b.issuedAt).localeCompare(String(a.issuedTs || a.issuedAt)));
@@ -984,7 +1010,7 @@ async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب با
             const r1 = await cloudDelta('inv', 'pharmacy_invoices', map.size > 0 && hasCache, ttl == null ? 3 : ttl, 24, c => c.orderBy('date', 'desc').limit(300));
             if (r1) {
                 const ids = new Set(); let minD = '9999';
-                r1.snap.forEach(d => { const x = d.data(); if (x && x.id) { map.set(x.id, x); ids.add(x.id); if (String(x.date || '') < minD) minD = String(x.date || ''); } });
+                r1.snap.forEach(d => { const x = d.data(); if (x && x.id) { invCloudApply(map, x); ids.add(x.id); if (String(x.date || '') < minD) minD = String(x.date || ''); } });
                 if (r1.full && !(r1.snap.metadata && r1.snap.metadata.fromCache)) invDropRemoteDeleted(ids, map, r1.snap.size < 300 ? '' : minD, true, invOwnOnly() ? invMyUid() : '');
                 if (r1.full) { const ownIds = new Set(own.map(x => x.id)); cached.forEach(c => { if (!ids.has(c.id) && !ownIds.has(c.id) && (r1.snap.size < 300 || String(c.date || '') >= minD)) map.delete(c.id); }); }   // حُذفت من السحابة
                 invReMergeOwn(map);
@@ -1031,7 +1057,7 @@ function renderIssuedListSoon() { clearTimeout(_bhT); _bhT = setTimeout(renderIs
 function renderIssuedList() {
     const qn = normSearch(($b('billListSearch').value || '').trim()), toks = qn ? qn.split(' ').filter(Boolean) : [];
     const arr = !toks.length ? billAll : billAll.filter(b => { const h = billHay(b); return toks.every(t => h.includes(t)); });   // كل كلمة مكتوبة يجب أن توجد في الفاتورة (بأي ترتيب)
-    $b('billList').innerHTML = arr.map(b => billCardHtml(b)).join('') || '<div class="bill-none">لا توجد فواتير صادرة بعد.</div>';
+    $b('billList').innerHTML = invDelReqBar() + arr.map(b => billCardHtml(b)).join('') || '<div class="bill-none">لا توجد فواتير صادرة بعد.</div>';
     const nt = document.getElementById('billOlderNote'); if (nt) nt.textContent = 'المعروض ' + arr.length + ' فاتورة' + (billAll.length >= 300 ? ' — القائمة الافتراضية آخر 300 فاتورة، ولعرض الأقدم اختر تاريخاً.' : '.');
 }
 function billListEdit(id, mode) {   // من بطاقة الفاتورة: تعديل المواد (شاشة البيع بوضع التعديل) أو تعديل البيانات السريع، دون المرور بفتح الفاتورة
@@ -1077,9 +1103,10 @@ async function payDebt(id) {
     const amt = parseFloat(r && r.value);
     if (!r.isConfirmed || !(amt > 0)) return;
     const pay = Math.min(amt, rem);
+    const pr = invNewPay(pay);
     b.paid = (parseFloat(b.paid) || 0) + pay;
-    (b.payments = b.payments || []).push({ at: todayLocalISO(), amount: pay });
-    await saveInvoiceRecord(b);
+    (b.payments = b.payments || []).push(pr);
+    await saveInvoiceRecord(b, { pay: pr });
     if (bill && bill.id === b.id) bill = JSON.parse(JSON.stringify(b));
     renderDebt();
 }

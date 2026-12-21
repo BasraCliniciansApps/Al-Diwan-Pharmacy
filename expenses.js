@@ -67,7 +67,7 @@ async function invEnsureSince(fromISO) {   // تحميل الفواتير من �
         if (c && c.from <= fromISO && Date.now() - c.at < 7 * 864e5 && !invOwnOnly()) { const newest = c.inv.reduce((a, b) => (String(b.date || '') > a ? String(b.date) : a), ''); if (newest) { const d = sdAdd(newest, -3); if (d > since) since = d; } }
         try {
             const snap = invOwnOnly() ? await invOwnCloud() : await db.collection('pharmacy_invoices').where('date', '>=', since).get();
-            snap.forEach(d => { const x = d.data(); if (x && x.id) m.set(x.id, x); });
+            snap.forEach(d => { const x = d.data(); if (x && x.id) invCloudApply(m, x); });
         } catch (e) { window.__invErr = (e && (e.code || e.message)) || 'خطأ'; if (!c) throw e; /* عند فشل الشبكة نكتفي بالبيانات المحفوظة على الجهاز */ }
     }
     if (!window.__invErr || (cloudReady() && navigator.onLine)) { /* يبقى أثر آخر خطأ للعرض */ }
