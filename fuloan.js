@@ -1,0 +1,114 @@
+// الأمانات (المواد المأخوذة): عمليات متعددة على السجل الواحد: إرجاع، تسوية بمبلغ، تسوية بمواد (فاتورة وارد)، وكلها قابلة للتجزئة.
+// السجل يحمل events: [{id, kind:'return'|'cash'|'items', at, qty, loose, amount, puId, puNo, note, by}] والمتبقي = الأصل − مجموع العمليات.
+const FU_EVN = { return: 'إرجاع', cash: 'تسوية بمبلغ', items: 'تسوية بمواد' };
+const fuEvents = r => (r && Array.isArray(r.events)) ? r.events : [];
+const fuAmountOnly = r => !!r && fuInt(r.qty) === 0 && fuInt(r.loose) === 0;
+function fuRem(r) {
+    const ev = fuEvents(r);
+    return { qty: Math.max(0, fuInt(r.qty) - ev.reduce((s, e) => s + fuInt(e.qty), 0)), loose: Math.max(0, fuInt(r.loose) - ev.reduce((s, e) => s + fuInt(e.loose), 0)) };
+}
+const fuRemTxt = r => { const m = fuRem(r); return [m.qty ? fmtNum(m.qty) + ' علبة' : '', m.loose ? fmtNum(m.loose) + ' جزء' : ''].filter(Boolean).join(' + ') || '—'; };
+const fuEvQty = e => [fuInt(e.qty) ? fmtNum(fuInt(e.qty)) + ' علبة' : '', fuInt(e.loose) ? fmtNum(fuInt(e.loose)) + ' جزء' : ''].filter(Boolean).join(' + ');
+function fuEventsHtml(r) {
+    const ev = fuEvents(r); if (!ev.length) return '';
+    return `<div class="fu-dr fu-evh"><span>العمليات المسجلة</span><b>${fmtNum(ev.length)}</b></div>` + ev.map(e => `<div class="fu-dr fu-ev"><span>${fuEsc(FU_EVN[e.kind] || '')} • ${fuEsc(fmtDateDMY(e.at))}</span><b>${fuEsc([fuEvQty(e), fuNum(e.amount) > 0 ? fmtNum(fuNum(e.amount)) + ' د.ع' : '', e.puNo ? 'فاتورة ' + e.puNo : ''].filter(Boolean).join(' • ') || '—')}</b></div>`).join('');
+}
+// تعديل المخزن بكميات محددة (مفتاح ثابت لكل عملية: التكرار أو إعادة المحاولة لا يخصم ولا يضيف مرتين)
+async function fuStockQty(rec, q0, l0, sign, suf) {
+    const p = products.find(x => x.id === rec.pid); if (!p) return true;
+    if (!writesAllowed()) return false;
+    const q = fuInt(q0) * sign, l = fuInt(l0) * sign; if (!q && !l) return true;
+    const from = { qty: p.qty, loose: p.loose }; p.qty = fuInt(p.qty) + q; p.loose = fuInt(p.loose) + l;
+    const op = { key: 'fu:' + rec.id + ':' + suf, kind: sign < 0 ? 'loan' : 'loan-return', inv: rec.id, no: rec.person || '' };
+    const ok = await saveProductsDelta([{ p, dq: q, dl: l }], op);
+    if (!ok) { p.qty = from.qty; p.loose = from.loose; return false; }
+    if (op.already) { try { renderAll(); } catch (e) { /* تجاهل */ } return true; }
+    try { logAction('qty', p, [{ f: (sign < 0 ? 'مادة مأخوذة للتبديل (تراجع): ' : 'إعادة مادة مأخوذة: ') + (rec.person || ''), from: String(fuInt(from.qty)), to: String(fuInt(p.qty)) }]); } catch (e) { /* تجاهل */ }
+    return true;
+}
+const fuEvId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// إغلاق السجل إن لم يبق متبقٍّ
+function fuLoanFinish(rec) {
+    const ev = fuEvents(rec), m = fuRem(rec), done = fuAmountOnly(rec) ? ev.length > 0 : (m.qty === 0 && m.loose === 0);
+    if (done) {
+        rec.status = ev.every(e => e.kind === 'return') ? 'returned' : 'settled'; rec.doneAt = todayLocalISO();
+        rec.settle = ev.filter(e => e.kind !== 'return').map(e => e.kind === 'cash' ? 'مبلغ ' + fmtNum(fuNum(e.amount)) + ' د.ع' : 'مواد' + (e.puNo ? ' (فاتورة ' + e.puNo + ')' : '')).join(' + ');
+    } else { rec.status = 'open'; delete rec.doneAt; delete rec.settle; }
+    return rec;
+}
+async function fuLoanSave(rec) {
+    const h = Prog.start('حفظ المتابعة', { text: 'جارٍ الحفظ...' }), ok = await fuPut(rec);
+    ok ? h.ok('تم الحفظ') : h.fail('حُفظت على هذا الجهاز فقط', 'أضف قاعدة pharmacy_followups إلى قواعد Firestore.');
+    if (fuOpenFlag && fuScr === 'list') fuListRender(); fuBadge();
+}
+// ---------- نافذة الإرجاع/التسوية ----------
+let fuEvKind = 'cash', fuEvBusy = false;
+function fuEvSet(k) {
+    fuEvKind = k; document.querySelectorAll('.fu-evk button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    const w = document.getElementById('fuEvAmW'); if (w) w.hidden = k !== 'cash';
+}
+function fuEvAmCalc() {   // المبلغ يتبع عدد العلب المسوّاة ما لم تعدّله يدوياً
+    const a = document.getElementById('fuEvAm'), q = document.getElementById('fuEvQ'); if (!a || !q || a.dataset.man === '1') return;
+    const per = parseFloat(a.dataset.pu) || 0; if (per > 0) a.value = Math.round(per * (parseInt(q.value) || 0));
+}
+function fuLoanDlg(id, mode) {   // mode: 'return' | 'settle'
+    const r = fuAll.find(x => x.id === id); if (!r || r.type !== 'loan' || fuEvBusy) return;
+    const m = fuRem(r), p = r.pid ? products.find(x => x.id === r.pid) : null, noRetail = p && !hasRetail(p), amtOnly = fuAmountOnly(r), isRet = mode === 'return';
+    const perUnit = fuNum(r.amount) > 0 && fuInt(r.qty) > 0 && !fuInt(r.loose) ? fuNum(r.amount) / fuInt(r.qty) : 0;   // المبلغ المتفق عليه موزّع على العلب
+    const defAm = perUnit > 0 ? Math.round(perUnit * m.qty) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
+    fuEvKind = 'cash';
+    const html = `<div class="fu-det fu-evd" dir="rtl">
+        ${isRet ? '' : `<div class="cu-seg fu-evk"><button type="button" class="on" data-k="cash" onclick="fuEvSet('cash')">مبلغ</button><button type="button" data-k="items" onclick="fuEvSet('items')">مواد</button></div>`}
+        ${amtOnly ? '' : `<div class="fu-two"><label class="fu-l">العلب (المتبقي ${fmtNum(m.qty)})<input id="fuEvQ" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.qty}" value="${m.qty}" oninput="fuEvAmCalc()"></label>
+        <label class="fu-l">الأجزاء (المتبقي ${fmtNum(m.loose)})<input id="fuEvL" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.loose}" value="${m.loose}" ${noRetail || !m.loose ? 'disabled' : ''}></label></div>`}
+        ${isRet ? '' : `<label class="fu-l" id="fuEvAmW">المبلغ المستلم (د.ع)<input id="fuEvAm" class="fu-in" type="number" inputmode="decimal" min="0" value="${fuEsc(defAm)}" data-pu="${perUnit}" oninput="this.dataset.man='1'"></label>`}
+        <label class="fu-l">ملاحظة (اختياري)<input id="fuEvNote" class="fu-in"></label></div>`;
+    Swal.fire({
+        title: isRet ? 'إرجاع المادة' : 'تسوية الأمانة', html, showCancelButton: true, confirmButtonText: isRet ? 'تأكيد الإرجاع' : 'متابعة', cancelButtonText: 'إلغاء',
+        preConfirm: () => {
+            const q = amtOnly ? 0 : fuInt((document.getElementById('fuEvQ') || {}).value), l = amtOnly ? 0 : fuInt((document.getElementById('fuEvL') || {}).value), am = fuNum((document.getElementById('fuEvAm') || {}).value), note = String((document.getElementById('fuEvNote') || {}).value || '').trim();
+            if (q < 0 || l < 0 || q > m.qty || l > m.loose) { Swal.showValidationMessage('الكمية أكبر من المتبقي'); return false; }
+            if (!amtOnly && !(q > 0 || l > 0)) { Swal.showValidationMessage('أدخل عدد العلب أو الأجزاء'); return false; }
+            if (!isRet && fuEvKind === 'cash' && !(am > 0)) { Swal.showValidationMessage('أدخل المبلغ المستلم'); return false; }
+            return { kind: isRet ? 'return' : fuEvKind, qty: q, loose: l, amount: !isRet && fuEvKind === 'cash' ? am : 0, note };
+        }
+    }).then(res => { if (res.isConfirmed && res.value) fuLoanDo(id, res.value); });
+}
+async function fuLoanDo(id, v) {
+    if (fuEvBusy) return; fuEvBusy = true;
+    try {
+        const r = fuAll.find(x => x.id === id); if (!r) return;
+        if (v.kind === 'items') { fuEvBusy = false; return fuLoanItems(r, v); }
+        const ev = { id: fuEvId(), kind: v.kind, at: todayLocalISO(), qty: v.qty, loose: v.loose, amount: v.amount || 0, note: v.note || '', by: (typeof userName !== 'undefined' && userName) || 'المدير' };
+        if (v.kind === 'return' && r.stockOut && !(await fuStockQty(r, v.qty, v.loose, +1, 'ev:' + ev.id))) return;
+        await fuLoanSave(fuLoanFinish({ ...r, events: fuEvents(r).concat([ev]) }));
+    } finally { fuEvBusy = false; }
+}
+// التسوية بمواد: تُفتح شاشة الوارد (شراء نقدي، لا دين على أحد) والمواد تدخل المخزن بتاريخ الانتهاء والسعر كأي وارد؛ وعند الحفظ يُسجَّل الربط تلقائياً
+async function fuLoanItems(r, v) {
+    const sup = String(r.company || r.rep || r.person || '').trim();
+    if (typeof pu !== 'undefined' && pu && pu.items && pu.items.length && !pu.editId) { if (!(await askSure('استبدال مسودة الوارد؟', 'توجد مسودة وارد غير محفوظة، وستُمسح لبدء تسوية الأمانة.', 'نعم، ابدأ التسوية'))) return; }
+    fuClose();
+    pu = emptyPurchase(); pu.supplier = sup; pu.cash = true; pu.notes = 'تسوية أمانة — ' + (r.person || '') + (r.item ? ' — ' + r.item : '') + (v.note ? ' — ' + v.note : '');
+    pu.fuLoan = { id: r.id, qty: v.qty, loose: v.loose, note: v.note || '' }; lsSet(PU_LS.draft, JSON.stringify(pu));
+    try { showView('purch'); puTab('new'); puInitNew(); window.scrollTo(0, 0); } catch (e) { /* تجاهل */ }
+    Swal.fire({ icon: 'info', title: 'أدخل المواد المكافئة', text: 'أضف المواد المستلمة بكمياتها وتكلفتها وتاريخ انتهائها، ثم احفظ الوارد. تُسجَّل التسوية تلقائياً بعد الحفظ.', confirmButtonText: 'حسناً' });
+}
+async function fuLoanFromPurchase(rec) {   // بعد حفظ وارد التسوية
+    const c = rec && rec.fuLoan; if (!c) return;
+    const r = fuAll.find(x => x.id === c.id && x.type === 'loan'); if (!r) return;
+    if (fuEvents(r).some(e => e.puId === rec.id)) return;
+    let am = 0; try { am = typeof puNetOf === 'function' ? puNetOf(rec) : 0; } catch (e) { am = 0; }
+    const ev = { id: fuEvId(), kind: 'items', at: todayLocalISO(), qty: fuInt(c.qty), loose: fuInt(c.loose), amount: am > 0 ? am : 0, puId: rec.id, puNo: rec.no || '', note: c.note || '', by: (typeof userName !== 'undefined' && userName) || 'المدير' };
+    await fuLoanSave(fuLoanFinish({ ...r, events: fuEvents(r).concat([ev]) }));
+    Swal.fire({ icon: 'success', title: 'سُجّلت تسوية الأمانة', toast: true, position: 'bottom', showConfirmButton: false, timer: 2400 });
+}
+// التراجع عن آخر عملية (إرجاع: تُخصم الكمية ثانية؛ مبلغ: يُحذف؛ مواد: لا تُلغى من هنا)
+async function fuLoanUndo(id) {
+    const r = fuAll.find(x => x.id === id); if (!r) return; const ev = fuEvents(r), e = ev[ev.length - 1]; if (!e) return;
+    if (e.kind === 'items') { Swal.fire({ icon: 'info', title: 'لا يمكن التراجع من هنا', text: 'هذه التسوية أدخلت مواد للمخزن بالفاتورة ' + (e.puNo || '') + '. احذف الفاتورة من سجل الوارد أولاً (فتُصحَّح الكميات)، ثم احذف هذا السجل أو أنشئ غيره.', confirmButtonText: 'حسناً' }); return; }
+    const x = await Swal.fire({ icon: 'warning', title: 'التراجع عن آخر عملية؟', html: fuEsc(FU_EVN[e.kind]) + (fuEvQty(e) ? ' • ' + fuEsc(fuEvQty(e)) : '') + (fuNum(e.amount) > 0 ? ' • ' + fmtNum(fuNum(e.amount)) + ' د.ع' : '') + (e.kind === 'return' && r.stockOut ? '<br>ستُخصم الكمية من المخزن مرة أخرى.' : ''), showCancelButton: true, confirmButtonText: 'نعم، تراجع', cancelButtonText: 'إلغاء', reverseButtons: true });
+    if (!x.isConfirmed) return;
+    if (e.kind === 'return' && r.stockOut && !(await fuStockQty(r, e.qty, e.loose, -1, 'evu:' + e.id))) return;
+    await fuLoanSave(fuLoanFinish({ ...r, events: ev.slice(0, -1) }));
+}

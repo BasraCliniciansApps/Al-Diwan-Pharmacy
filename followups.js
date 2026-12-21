@@ -123,7 +123,7 @@ const fuNormQ = s => String(s || '').toLowerCase().replace(/[ً-ٟـ]/g, '').rep
 function fuCardHtml(r) {
     const st = r.type === 'promise' ? FU_PST[r.status] : FU_LST[r.status], late = fuOverdue(r), d = fuAgo(fuSince(r));
     const who = r.type === 'promise' ? [r.rep, r.company].filter(Boolean).join(' • ') : [r.person, r.rep ? 'المندوب: ' + r.rep : '', r.company].filter(Boolean).join(' • ');
-    const qty = r.type === 'promise' ? (r.bonus ? 'بونص: ' + r.bonus : '') : (r.mode === 'amount' ? 'مبلغ: ' + fmtNum(r.amount) + ' د.ع' : [r.qty ? fuInt(r.qty) + ' علبة' : '', r.loose ? fuInt(r.loose) + ' جزء' : ''].filter(Boolean).join(' + '));
+    const qty = r.type === 'promise' ? (r.bonus ? 'بونص: ' + r.bonus : '') : (r.mode === 'amount' ? 'مبلغ: ' + fmtNum(r.amount) + ' د.ع' : (fuEvents(r).length && r.status === 'open' ? 'المتبقي: ' + fuRemTxt(r) : [r.qty ? fuInt(r.qty) + ' علبة' : '', r.loose ? fuInt(r.loose) + ' جزء' : ''].filter(Boolean).join(' + ')));
     return `<div class="cu-row fu-row ${late ? 'fu-late' : ''}" onclick="fuDetail('${r.id}')"><div class="cu-av fu-av ${st ? st[1] : ''}">${r.type === 'promise' ? '🎁' : '↔'}</div>
         <div><b>${fuEsc(r.item || (r.type === 'loan' && r.mode === 'amount' ? 'تعويض بمبلغ' : '—'))}</b><small>${fuEsc(who)}${qty ? ' • ' + fuEsc(qty) : ''}</small><small>${fuEsc(fmtDateDMY(r.date))}${fuIsOpen(r) && d ? ' • منذ ' + fmtNum(d) + ' يوم' : ''}</small>${r.puId ? `<small class="fu-inv">📄 فاتورة${r.puNo ? ' ' + fuEsc(r.puNo) : ''}</small>` : ''}</div>
         <div class="fu-st ${st ? st[1] : ''}">${late ? '⚠ متأخرة' : (st ? st[0] : '')}</div></div>`;
@@ -273,6 +273,7 @@ async function fuSave0() {
         if (!String(d.person).trim()) return fuWarn('اكتب اسم من أخذ المادة');
         if (d.mode === 'item' && !String(d.item).trim()) return fuWarn('اختر المادة المأخوذة');
         if (!(fuInt(d.qty) > 0 || fuInt(d.loose) > 0) && !(fuNum(d.amount) > 0)) return fuWarn('أدخل عدد العلب أو الأجزاء أو المبلغ');
+        if (!old && !d.pid && String(d.item || '').trim() && (fuInt(d.qty) > 0 || fuInt(d.loose) > 0)) { const c = await Swal.fire({ icon: 'warning', title: 'المادة غير مربوطة بالمخزن', text: 'لن تُخصم كميتها من المخزن، ولن تعود إليه عند الإرجاع. ارجع واخترها من نتائج البحث لتُخصم.', showCancelButton: true, confirmButtonText: 'متابعة بدون ربط', cancelButtonText: 'رجوع' }); if (!c.isConfirmed) return; }
     }
     if (!d.date) return fuWarn('اختر التاريخ');
     let rec;
@@ -286,7 +287,7 @@ async function fuSave0() {
         rec = { ...(old || {}), id: old ? old.id : fuId(), type: 'loan', person: String(d.person).trim(), rep: String(d.rep || '').trim(), company: String(d.company || '').trim(), phone: String(d.phone || '').trim(), mode: d.mode, pid: d.pid || null, item: String(d.item || '').trim(), qty: fuInt(d.qty), loose: p && !hasRetail(p) ? 0 : fuInt(d.loose), amount: fuNum(d.amount), date: d.date, note: String(d.note || '').trim() };
         if (!old) { rec.status = 'open'; rec.ts = new Date().toISOString(); rec.by = (typeof userName !== 'undefined' && userName) || 'المدير'; }
         if (!old && p && d.deduct !== false && fuStockOk() && (rec.qty > 0 || rec.loose > 0)) {   // خصم من المخزن
-            if (rec.qty > fuInt(p.qty)) { const c = await Swal.fire({ icon: 'warning', title: 'الكمية أكبر من المتوفر', text: `المتوفر ${fmtNum(fuInt(p.qty))} علبة. متابعة وجعل الرصيد سالباً؟`, showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'رجوع', confirmButtonColor: '#0f1c38' }); if (!c.isConfirmed) return; }
+            if (rec.qty > fuInt(p.qty)) { const c = await Swal.fire({ icon: 'warning', title: 'الكمية أكبر من المتوفر', text: `المتوفر ${fmtNum(fuInt(p.qty))} علبة. متابعة وجعل الرصيد سالباً؟`, showCancelButton: true, confirmButtonText: 'متابعة', cancelButtonText: 'رجوع' }); if (!c.isConfirmed) return; }
             if (rec.loose > fuInt(p.loose)) return fuWarn('الأجزاء المتوفرة غير كافية');
             // السجل يُحفظ محلياً أولاً ثم يُخصم المخزن: انقطاع التطبيق بينهما لا يترك خصماً بلا سجل
             rec.stockOut = true; rec.cyc = 0; await fuPut(rec);
@@ -324,13 +325,14 @@ function fuDetail(id) {
         if (r.status === 'wait_pull' || r.status === 'wait_bonus') { if (r.status === 'wait_bonus') acts.push(['received', 'تم استلام البونص', 'ok']); acts.push(['failed', 'لم يُوفِ بالوعد', 'bad']); }
         else acts.push(['reopen', 'إعادة فتح', '']);
     } else {
-        if (r.status === 'open') { acts.push(['returned', 'أُعيدت المادة', 'ok']); acts.push(['settled', 'سُوّيت بمبلغ أو مواد مكافئة', 'ok']); }
-        else acts.push(['reopen', 'إعادة فتح', '']);
+        if (r.status === 'open') { if (!fuAmountOnly(r)) acts.push(['returned', 'إرجاع المادة', 'ok']); acts.push(['settled', 'تسوية بمبلغ أو مواد', 'ok']); }
+        else if (!fuEvents(r).length) acts.push(['reopen', 'إعادة فتح', '']);
+        if (fuEvents(r).length) acts.push(['undo', 'التراجع عن آخر عملية', '']);
     }
     acts.push(['edit', 'تعديل', '']); acts.push(['del', 'حذف', 'bad']);
     Swal.fire({
         title: isP ? 'وعد بونص' : 'مادة مأخوذة', showConfirmButton: false, showCloseButton: true,
-        html: `<div class="fu-det" dir="rtl"><div class="fu-st ${st ? st[1] : ''} fu-det-st">${late ? '⚠ متأخرة — ' : ''}${st ? st[0] : ''}</div>${rows.filter(x => x[1]).map(([k, v]) => `<div class="fu-dr"><span>${k}</span><b>${k === 'الهاتف' || k === 'الفاتورة' ? v : fuEsc(v)}</b></div>`).join('')}
+        html: `<div class="fu-det" dir="rtl"><div class="fu-st ${st ? st[1] : ''} fu-det-st">${late ? '⚠ متأخرة — ' : ''}${st ? st[0] : ''}</div>${rows.filter(x => x[1]).map(([k, v]) => `<div class="fu-dr"><span>${k}</span><b>${k === 'الهاتف' || k === 'الفاتورة' ? v : fuEsc(v)}</b></div>`).join('')}${!isP && fuEvents(r).length && r.status === 'open' ? `<div class="fu-dr"><span>المتبقي</span><b>${fuEsc(fuRemTxt(r))}</b></div>` : ''}${!isP ? fuEventsHtml(r) : ''}
         <div class="fu-acts">${acts.map(([k, l, c]) => `<button type="button" class="fu-ab ${c}" onclick="Swal.close();fuAct('${id}','${k}')">${l}</button>`).join('')}</div></div>`
     });
 }
@@ -338,6 +340,9 @@ async function fuAct(id, a) {
     const r = fuAll.find(x => x.id === id); if (!r) return;
     const today = todayLocalISO(), sure = (title, text, btn, danger) => Swal.fire({ icon: 'warning', title, html: text, showCancelButton: true, confirmButtonText: btn, cancelButtonText: 'إلغاء', confirmButtonColor: danger ? '#b91c1c' : '#0f1c38', reverseButtons: true }).then(x => x.isConfirmed);
     if (a === 'edit') { fuScr = 'form'; return fuEdit(id); }
+    if (a === 'undo') return fuLoanUndo(id);
+    if (a === 'returned' && r.type === 'loan') return fuLoanDlg(id, 'return');
+    if (a === 'settled' && r.type === 'loan') return fuLoanDlg(id, 'settle');
     const save = async rec => { const h = Prog.start('حفظ المتابعة', { text: 'جارٍ الحفظ...' }); const ok = await fuPut(rec); ok ? h.ok('تم الحفظ') : h.fail('حُفظت على هذا الجهاز فقط', 'أضف قاعدة pharmacy_followups إلى قواعد Firestore.'); if (fuOpenFlag && fuScr === 'list') fuListRender(); fuBadge(); };
     if (a === 'pulled') return save({ ...r, status: 'wait_bonus', pulledAt: today });
     if (a === 'received') return save({ ...r, status: 'received', doneAt: today });
@@ -359,7 +364,7 @@ async function fuAct(id, a) {
         const back = r.type === 'loan' && r.stockOut && r.status === 'open';
         const x = await Swal.fire({ icon: 'warning', title: 'حذف هذا السجل؟', html: back ? 'المادة ما زالت مخصومة من المخزن. اختر ما تريد.' : 'لا يمكن التراجع عن الحذف.', showCancelButton: true, showDenyButton: back, confirmButtonText: back ? 'حذف وإعادة الكمية' : 'نعم، احذف', denyButtonText: 'حذف دون إعادة', cancelButtonText: 'إلغاء', confirmButtonColor: '#b91c1c', denyButtonColor: '#b45309', reverseButtons: true });
         if (!x.isConfirmed && !x.isDenied) return;
-        if (back && x.isConfirmed && !(await fuStock(r, +1))) return;
+        if (back && x.isConfirmed) { const rm = fuRem(r); if (!(fuEvents(r).length ? await fuStockQty(r, rm.qty, rm.loose, +1, 'del') : await fuStock(r, +1))) return; }
         const h = Prog.start('حذف السجل', { text: 'جارٍ الحذف...' }); const ok = await fuRemove(id); ok ? h.ok('تم الحذف') : h.fail('تعذر الحذف من السحابة', 'سيُحذف عند توفر الاتصال.');
         if (fuOpenFlag && fuScr === 'list') fuListRender(); fuBadge();
     }
@@ -370,6 +375,7 @@ async function fuAct(id, a) {
 async function fuAfterPurchase(rec) {
     try {
         if (!fuAllowed() || !rec) return; fuLoadLocal();
+        if (rec.fuLoan) { await fuLoanFromPurchase(rec); return; }   // وارد تسوية أمانة
         const lines = (rec.items || []).filter(l => l.applied !== false);
         const hit = [];
         fuAll.filter(r => r.type === 'promise' && fuIsOpen(r)).forEach(r => {

@@ -6317,3 +6317,4 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 
 .imp-unp { background: var(--ds-surface); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); padding: var(--ds-sp-3); color: var(--ds-warning-text); font-size: var(--ds-fs-sm); }
 .imp-unp .imp-inv { margin-top: var(--ds-sp-2); }
+.fu-l[hidden] { display: none; }
