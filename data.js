@@ -1494,6 +1494,7 @@ const FORMS = [
     mkForm('other', 'Other', 'badge-other', '')
 ];
 function getFormBadge(item) {
+    if (item.form === 'none') return { txt: '', cls: '' };   // «بدون شكل دوائي» (مستلزمات): لا شارة ولا شكل
     if (item.form === 'other' && item.formOther) { const k = String(item.formOther).trim().toLowerCase(), cf = FORMS.find(x => x.custom && x.oth && String(x.txt).trim().toLowerCase() === k); return { txt: String(item.formOther), cls: cf ? cf.cls : 'badge-other' }; }
     if (item.form) { const f = FORMS.find(x => x.id === item.form); if (f) return { txt: f.txt, cls: f.cls }; }
     const str = `${item.name} ${item.meta}`.toLowerCase();
@@ -1513,7 +1514,7 @@ function formSelValueFor(p) {
 function customFormNames() { const s = new Set(); (typeof products !== 'undefined' ? products : []).forEach(p => { if (p.form === 'other' && p.formOther && String(p.formOther).trim()) s.add(String(p.formOther).trim()); }); return [...s].sort((a, b) => a.localeCompare(b)); }
 function fillFormSelect() {
     const el = document.getElementById('fForm');
-    if (el && !el.options.length) el.innerHTML = '<option value="">تلقائي (حسب الاسم والعبوة)</option>' + FORM_GROUPS.map(g => `<optgroup label="${g}">${FORMS.filter(f => f.g === g && !f.hidden).map(f => `<option value="${f.id}">${f.txt}</option>`).join('')}</optgroup>`).join('') + FORMS.filter(f => !f.g).map(f => `<option value="${f.id}">${f.id === 'other' ? 'Other — إضافة شكل جديد' : f.txt}</option>`).join('');
+    if (el && !el.options.length) el.innerHTML = '<option value="">تلقائي (حسب الاسم والعبوة)</option><option value="none">بدون شكل دوائي</option>' + FORM_GROUPS.map(g => `<optgroup label="${g}">${FORMS.filter(f => f.g === g && !f.hidden).map(f => `<option value="${f.id}">${f.txt}</option>`).join('')}</optgroup>`).join('') + FORMS.filter(f => !f.g).map(f => `<option value="${f.id}">${f.id === 'other' ? 'Other — إضافة شكل جديد' : f.txt}</option>`).join('');
     if (el) {   // الأشكال التي أضفتها سابقاً (تُستخرج تلقائياً من المواد) تظهر في مجموعة مستقلة قبل «Other»
         const old = el.querySelector('#fFormCustom'); if (old) old.remove();
         const names = customFormNames().filter(n => !FORMS.some(f => String(f.txt).trim().toLowerCase() === n.toLowerCase()));
@@ -1724,7 +1725,7 @@ function renderFilterSheet(focusKind) {
     const lists = {
         cat: [...count(base, catsOf)].filter(([k]) => k).sort((a, b) => subCategories.indexOf(a[0]) - subCategories.indexOf(b[0])),
         brand: [...count(base, brandOf)].sort((a, b) => a[0].localeCompare(b[0])),
-        form: [...count(base, formOf)].sort((a, b) => b[1] - a[1])
+        form: [...count(base, formOf)].filter(e => e[0]).sort((a, b) => b[1] - a[1])
     };
     const sets = { cat: filCats, brand: filBrands, form: filForms };
     const titles = { cat: 'التصنيف', brand: 'الشركة', form: 'الشكل الدوائي' };
@@ -1791,7 +1792,7 @@ function productCardHtml(p, tagHtml) {
             <div class="bento-card" onclick="openSheet(${p.id})">
                 <div class="bento-img-wrap">
                     <span class="${dotCls}" id="qd_${p.id}" style="top:10px; right:10px;"></span>
-                    <span class="form-badge ${badge.cls} bento-badge-top">${escapeHtml(badge.txt)}</span>${tagHtml || ''}
+                    ${badge.txt ? `<span class="form-badge ${badge.cls} bento-badge-top">${escapeHtml(badge.txt)}</span>` : ''}${tagHtml || ''}
                     <img src="${escapeHtml(p.img || '')}" alt="" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2394a3b8%22 stroke-width=%221.5%22><rect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%224%22/><circle cx=%228.5%22 cy=%228.5%22 r=%221.5%22/><path d=%22M21 15l-5-5L5 21%22/></svg>'">
                 </div>
                 <div class="bento-body">
@@ -1912,7 +1913,7 @@ function openSheet(id) {
                 ${priceHtml}
                 <div class="sheet-badges">
                     ${stockTag}
-                    <span class="form-badge ${badge.cls}">${escapeHtml(badge.txt)}</span>
+                    ${badge.txt ? `<span class="form-badge ${badge.cls}">${escapeHtml(badge.txt)}</span>` : ''}
                 </div>
             </div>
         </div>

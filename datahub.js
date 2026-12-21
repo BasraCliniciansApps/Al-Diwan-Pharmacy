@@ -421,7 +421,7 @@ const DH_FNM_ABBR = {
     ampoule: 'ampoules?|amps?', vial: 'vials?', granules: 'granules?', inhaler: 'inhalers?', mouthwash: 'mouth\\s*wash', gargle: 'gargle',
     enema: 'enemas?', cartridge: 'cartridges?', jelly: 'jelly', wash: 'wash', pessary: 'pessar(?:y|ies)', soap: 'soap'
 };
-const DH_FNM_SKIP = new Set(['other', 'device', 'diag', 'lens', 'pen']);
+const DH_FNM_SKIP = new Set(['none', 'other', 'device', 'diag', 'lens', 'pen']);
 function dhFnmEsc(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 function dhFnmTerms(p) {
     if (!p.form || DH_FNM_SKIP.has(p.form)) return [];
