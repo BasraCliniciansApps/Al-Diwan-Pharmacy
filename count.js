@@ -164,9 +164,15 @@ function cnUncList() {
     cnScr = 'unc'; cnCur = null;
     const arr = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0) && p.counted !== true).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>مواد غير مجرودة</b><span>${fmtNum(arr.length)}</span></div>
-        <div class="cn-body">${arr.map(p => `<div class="cn-prow"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>بالمخزن: ${cnEsc(stockLabel(p))}</small></div><div class="cn-pb"><button type="button" class="cn-pa" onclick="cnUncOpen('${p.id}')">فتح المادة</button></div></div>`).join('') || '<div class="cn-empty">كل المواد الموجودة بالمخزن مجرودة.</div>'}</div>`;
+        <div class="cn-body">${arr.map(p => `<div class="cn-prow" role="button" onclick="cnUncOpen('${p.id}')"><div class="cn-nm"><b dir="ltr">${dispNameHtml(p)}</b><small>بالمخزن: ${cnEsc(stockLabel(p))}</small></div></div>`).join('') || '<div class="cn-empty">كل المواد الموجودة بالمخزن مجرودة.</div>'}</div>`;
 }
-function cnUncOpen(id) { cnClose(); try { openFormModal(id); } catch (e) { /* تجاهل */ } }
+// يفتح المادة في موقعها بقائمة الجرد؛ وإن لم يكن لها سطر بأي قائمة تُفتح بطاقة تعديلها
+function cnUncOpen(id) {
+    const ls = cnLocal(); let hit = null;
+    for (const l of ls) { const r = (l.rows || []).find(x => x.pid === id); if (r) { hit = { l, r }; break; } }
+    if (hit) { cnLeftGo(hit.l.id, hit.r.id); return; }
+    cnClose(); try { openFormModal(id); } catch (e) { /* تجاهل */ }
+}
 function cnLeftGo(lid, rid) { cnLists = cnLocal(); cnOpenList(lid); cnListRender(rid); }
 function cnLegacy() { cnClose(); if (typeof cnOrigInventory === 'function') cnOrigInventory(); }
 async function cnToggleSetup(el) { const on = el.checked; el.checked = !on; await toggleSetupMode(on); if (cnOpenFlag && !cnCur) cnHubRender(); }
