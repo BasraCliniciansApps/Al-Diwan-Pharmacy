@@ -60,6 +60,10 @@ console.log(m2.map(x => x.state + ' ' + x.pid));
 ok(m2[0].pid === 12 && m2[0].state === 'green', 'Lyrica 14 → نسخة 14 (لا 56)');
 ok(m2[1].pid === 13 && m2[1].state === 'green', 'SPilex → Pilex');
 ok(m2[2].pid === 14 && m2[2].state === 'green', 'Helfast 180 → Telfast 180');
+const G = [{ id: 21, name: 'NITRILE GLOVES (Size: M Color: Blue) | 100 Piece | MED CASTLE' }, { id: 22, name: 'NITRILE GLOVES (Size: L Color: Blue) | 100 Piece | MED CASTLE' }];
+const mg = C.match([{ raw: 'Med Nitrile Gloves * 100 pcs (Blue) L Med', qty: 2, price: 7320 }], G, {})[0];
+ok(mg.pid === 22, 'المقاس L لا M: ' + mg.pid + ' ' + mg.state);
+ok(C.sizeOf('Med Nitrile Gloves * 100 pcs (Blue) L Med') === 'L' && C.sizeOf('X (Size: M Color: Blue)') === 'M' && C.sizeOf('Cranberry with vit.C 1000mg * 30 cap newtoneverett') === '' && C.sizeOf('Aquax * 150g Cream Derma') === '', 'sizeOf');
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');
