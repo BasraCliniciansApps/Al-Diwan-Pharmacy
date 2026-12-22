@@ -372,6 +372,9 @@ setTimeout(syncClock, 3000); setInterval(syncClock, 6 * 3600e3); window.addEvent
 // السجلات المتزامنة تُختم بوقت آخر تعديل الموثوق (_u): أساس المزامنة التدريجية (يُجلب بعد المؤشر فقط)
 const DELTA_COLLS = { pharmacy_purchases: 1, pharmacy_suppliers: 1, pharmacy_ledger: 1, pharmacy_invoices: 1, pharmacy_expenses: 1, pharmacy_counts: 1, pharmacy_followups: 1, pharmacy_missed: 1 };
 // _su = وقت الخادم عند وصول الكتابة فعلاً (حتى الكتابات المؤجلة دون إنترنت تأخذ وقتها عند الوصول)، فلا يفوت أي جهاز سجلاً متأخراً
+// علامة «بلا ختم» قد تبقى من وقت كانت القواعد القديمة ترفض حقل _su، فتكتب هذه الجهاز بلا ختم ولا يلتقط غيره تغييراته إلا بالتحديث الكامل.
+// نمسحها عند كل بدء تشغيل لنعيد محاولة الختم؛ فإن رُفض ثانية تُضبط من جديد (والكتابة تنجح بلا ختم كما كانت).
+try { if (localStorage.getItem('diwanNoStamp') === '1') localStorage.removeItem('diwanNoStamp'); } catch (e) { /* تجاهل */ }
 function fsSet(ref, data, opts) {
     let out = data, stamped = false;
     try {
