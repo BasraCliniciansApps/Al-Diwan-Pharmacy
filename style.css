@@ -6325,3 +6325,4 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop { z-index: var(--ds-z-prev
 #fuLnOv #puPane-new .bill-add { top: 0; }
 #fuLnOv #puPane-new #puItems { max-height: none; overflow: visible; }
 #fuLnOv #puPane-new .bill-actions { top: auto; bottom: 0; background: var(--bg); }
+.fu-ln-q { margin-bottom: var(--ds-sp-3); }

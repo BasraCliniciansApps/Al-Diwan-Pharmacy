@@ -43,6 +43,11 @@ async function fuLoanSave(rec) {
 }
 // ---------- نافذة الإرجاع/التسوية ----------
 let fuEvKind = 'cash', fuEvBusy = false;
+function fuEvItems(id) {   // الضغط على «مواد» يفتح نافذة إدخال المواد مباشرة
+    const r = fuAll.find(x => x.id === id); if (!r) return; const m = fuRem(r), amt = fuAmountOnly(r);
+    Swal.close(); fuLoanItems(r, { kind: 'items', qty: amt ? 0 : m.qty, loose: amt ? 0 : m.loose, note: '' }).catch(e => Swal.fire({ icon: 'error', title: 'تعذّر فتح نافذة المواد', text: String((e && e.message) || e).slice(0, 160), confirmButtonText: 'حسناً' }));
+}
+function fuLnQty(f, v) { if (typeof pu !== 'undefined' && pu && pu.fuLoan) { pu.fuLoan[f] = Math.max(0, parseInt(v) || 0); lsSet(PU_LS.draft, JSON.stringify(pu)); } }
 function fuEvSet(k) {
     fuEvKind = k; document.querySelectorAll('.fu-evk button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     const w = document.getElementById('fuEvAmW'); if (w) w.hidden = k !== 'cash';
@@ -58,13 +63,13 @@ function fuLoanDlg(id, mode) {   // mode: 'return' | 'settle'
     const defAm = perUnit > 0 ? Math.round(perUnit * m.qty) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
     fuEvKind = 'cash';
     const html = `<div class="fu-det fu-evd" dir="rtl">
-        ${isRet ? '' : `<div class="cu-seg fu-evk"><button type="button" class="on" data-k="cash" onclick="fuEvSet('cash')">مبلغ</button><button type="button" data-k="items" onclick="fuEvSet('items')">مواد</button></div>`}
+        ${isRet ? '' : `<div class="cu-seg fu-evk"><button type="button" class="on" data-k="cash" onclick="fuEvSet('cash')">مبلغ</button><button type="button" data-k="items" onclick="fuEvItems('${fuEsc(id)}')">مواد</button></div>`}
         ${amtOnly ? '' : `<div class="fu-two"><label class="fu-l">العلب (المتبقي ${fmtNum(m.qty)})<input id="fuEvQ" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.qty}" value="${m.qty}" oninput="fuEvAmCalc()"></label>
         <label class="fu-l">الأجزاء (المتبقي ${fmtNum(m.loose)})<input id="fuEvL" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.loose}" value="${m.loose}" ${noRetail || !m.loose ? 'disabled' : ''}></label></div>`}
         ${isRet ? '' : `<label class="fu-l" id="fuEvAmW">المبلغ المستلم (د.ع)<input id="fuEvAm" class="fu-in" type="number" inputmode="decimal" min="0" value="${fuEsc(defAm)}" data-pu="${perUnit}" oninput="this.dataset.man='1'"></label>`}
         <label class="fu-l">ملاحظة (اختياري)<input id="fuEvNote" class="fu-in"></label></div>`;
     Swal.fire({
-        title: isRet ? 'إرجاع المادة' : 'تسوية الأمانة', html, showCancelButton: true, confirmButtonText: isRet ? 'تأكيد الإرجاع' : 'متابعة', cancelButtonText: 'إلغاء',
+        title: isRet ? 'إرجاع المادة' : 'تسوية الأمانة', html, showCancelButton: true, confirmButtonText: isRet ? 'تأكيد الإرجاع' : 'تسجيل التسوية', cancelButtonText: 'إلغاء',
         preConfirm: () => {
             const q = amtOnly ? 0 : fuInt((document.getElementById('fuEvQ') || {}).value), l = amtOnly ? 0 : fuInt((document.getElementById('fuEvL') || {}).value), am = fuNum((document.getElementById('fuEvAm') || {}).value), note = String((document.getElementById('fuEvNote') || {}).value || '').trim();
             if (q < 0 || l < 0 || q > m.qty || l > m.loose) { Swal.showValidationMessage('الكمية أكبر من المتبقي'); return false; }
@@ -99,7 +104,9 @@ async function fuLoanItems(r, v) {
     const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'cn-ov no-print'; ov.setAttribute('dir', 'rtl');
     ov.innerHTML = '<div class="cn-box"><div class="cn-head"><b>تسوية أمانة بمواد</b><span class="fu-ln-sub"></span></div><div class="cn-body" id="fuLnBody"></div></div>';
     document.body.appendChild(ov);
-    const sub = ov.querySelector('.fu-ln-sub'); sub.textContent = (r.person || '') + (r.item ? ' • ' + r.item : '') + ' • المسوّى: ' + fuEvQty(v);
+    const sub = ov.querySelector('.fu-ln-sub'); sub.textContent = (r.person || '') + (r.item ? ' • ' + r.item : '');
+    const rm = fuRem(r), qrow = document.createElement('div'); qrow.className = 'fu-two fu-ln-q';
+    if (!fuAmountOnly(r)) { qrow.innerHTML = `<label class="fu-l">العلب المسوّاة (المتبقي ${fmtNum(rm.qty)})<input class="fu-in" type="number" inputmode="numeric" min="0" max="${rm.qty}" value="${fuInt(v.qty)}" oninput="fuLnQty('qty', this.value)"></label><label class="fu-l">الأجزاء المسوّاة (المتبقي ${fmtNum(rm.loose)})<input class="fu-in" type="number" inputmode="numeric" min="0" max="${rm.loose}" value="${fuInt(v.loose)}" oninput="fuLnQty('loose', this.value)"></label>`; document.getElementById('fuLnBody').appendChild(qrow); }
     document.getElementById('fuLnBody').appendChild(pane); pane.classList.add('active');
     document.body.classList.add('pu-loan', 'ov-open'); document.documentElement.classList.add('lk');
     fuLnOrigSave = window.puSave;
@@ -124,7 +131,7 @@ async function fuLoanFromPurchase(rec) {   // بعد حفظ وارد التسو�
     const r = fuAll.find(x => x.id === c.id && x.type === 'loan'); if (!r) return;
     if (fuEvents(r).some(e => e.puId === rec.id)) return;
     let am = 0; try { am = typeof puNetOf === 'function' ? puNetOf(rec) : 0; } catch (e) { am = 0; }
-    const ev = { id: fuEvId(), kind: 'items', at: todayLocalISO(), qty: fuInt(c.qty), loose: fuInt(c.loose), amount: am > 0 ? am : 0, puId: rec.id, puNo: rec.no || '', note: c.note || '', by: (typeof userName !== 'undefined' && userName) || 'المدير' };
+    const ev = { id: fuEvId(), kind: 'items', at: todayLocalISO(), qty: Math.min(fuInt(c.qty), fuRem(r).qty), loose: Math.min(fuInt(c.loose), fuRem(r).loose), amount: am > 0 ? am : 0, puId: rec.id, puNo: rec.no || '', note: c.note || '', by: (typeof userName !== 'undefined' && userName) || 'المدير' };
     await fuLoanSave(fuLoanFinish({ ...r, events: fuEvents(r).concat([ev]) }));
     Swal.fire({ icon: 'success', title: 'سُجّلت تسوية الأمانة', toast: true, position: 'bottom', showConfirmButton: false, timer: 2400 });
 }
