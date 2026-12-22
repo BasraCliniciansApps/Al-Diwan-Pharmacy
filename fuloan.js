@@ -54,7 +54,7 @@ function fuEvAmCalc() {   // المبلغ يتبع عدد العلب المسو�
 }
 function fuLoanDlg(id, mode) {   // mode: 'return' | 'settle'
     const r = fuAll.find(x => x.id === id); if (!r || r.type !== 'loan' || fuEvBusy) return;
-    if (mode === 'settle') return fuSettleOpen(r, 'cash').catch(e => Swal.fire({ icon: 'error', title: 'تعذّر فتح نافذة التسوية', text: String((e && e.message) || e).slice(0, 160), confirmButtonText: 'حسناً' }));
+    if (mode === 'settle') return fuSettleOpen(r, 'items').catch(e => Swal.fire({ icon: 'error', title: 'تعذّر فتح نافذة التسوية', text: String((e && e.message) || e).slice(0, 160), confirmButtonText: 'حسناً' }));
     const m = fuRem(r), p = r.pid ? products.find(x => x.id === r.pid) : null, noRetail = p && !hasRetail(p), amtOnly = fuAmountOnly(r), isRet = mode === 'return';
     const perUnit = fuNum(r.amount) > 0 && fuInt(r.qty) > 0 && !fuInt(r.loose) ? fuNum(r.amount) / fuInt(r.qty) : 0;   // المبلغ المتفق عليه موزّع على العلب
     const defAm = perUnit > 0 ? Math.round(perUnit * m.qty) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
@@ -105,10 +105,10 @@ async function fuSettleOpen(r, tab, v0) {
     const defAm = perUnit > 0 ? Math.round(perUnit * fuInt(v.qty)) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
     // نفس مظهر نوافذ التطبيق المنبثقة الكاملة (dw-page): شريط عنوان، زر إغلاق، محتوى، شريط أزرار سفلي
     const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'fu-cont-page no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'flex';   // يُعرَّف كطبقة فعّالة ليغلقها زر الرجوع بدل الخروج من التطبيق
-    ov.innerHTML = `<div class="swal2-popup swal2-modal swal2-show dw-pop dw-page" role="dialog"><button type="button" class="swal2-close dw-page-x" aria-label="إغلاق" onclick="fuLnClose()">×</button>
+    ov.innerHTML = `<div class="swal2-popup swal2-modal swal2-show dw-pop dw-page" role="dialog">
         <h2 class="swal2-title dw-title">تسوية الأمانة — ${fuEsc((r.person || '') + (r.item ? ' • ' + r.item : ''))}</h2>
-        <div class="swal2-html-container dw-text" id="fuLnBody">
-        <div class="cu-seg fu-evk"><button type="button" data-k="cash" onclick="fuLnTab('cash')">مبلغ</button><button type="button" data-k="items" onclick="fuLnTab('items')">مواد</button></div>
+        <div class="fu-ln-body" id="fuLnBody">
+        <div class="cu-seg fu-evk"><button type="button" data-k="items" onclick="fuLnTab('items')">مواد</button><button type="button" data-k="cash" onclick="fuLnTab('cash')">مبلغ</button></div>
         ${amt ? '' : `<div class="fu-two fu-ln-q"><label class="fu-l">العلب المسوّاة (المتبقي ${fmtNum(m.qty)})<input id="fuEvQ" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.qty}" value="${fuInt(v.qty)}" oninput="fuLnQty('qty', this.value); fuEvAmCalc()"></label>
         <label class="fu-l">الأجزاء المسوّاة (المتبقي ${fmtNum(m.loose)})<input id="fuEvL" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.loose}" value="${fuInt(v.loose)}" oninput="fuLnQty('loose', this.value)" ${noRetail || !m.loose ? 'disabled' : ''}></label></div>`}
         <div class="fu-ln-pn" id="fuLnCash"><label class="fu-l">المبلغ المستلم (د.ع)<input id="fuEvAm" class="fu-in" type="number" inputmode="decimal" min="0" value="${fuEsc(defAm)}" data-pu="${perUnit}" oninput="this.dataset.man='1'"></label>
@@ -120,7 +120,7 @@ async function fuSettleOpen(r, tab, v0) {
     document.body.classList.add('pu-loan', 'ov-open'); document.documentElement.classList.add('lk');
     fuLnOrigSave = window.puSave;
     window.puSave = async function () { const was = pu && pu.fuLoan; const q = was && fuLnQtyBad(); if (q) { Swal.fire({ icon: 'warning', title: q, confirmButtonText: 'حسناً' }); return; } await fuLnOrigSave.apply(this, arguments); if (was && (!pu || !pu.fuLoan)) fuLnClose(true); };
-    puInitNew(); fuLnTab(tab || 'cash');
+    puInitNew(); fuLnTab(tab || 'items');
 }
 function fuLnQtyBad() {   // التحقق من الكمية المسوّاة قبل حفظ وارد المواد
     const r = fuAll.find(x => x.id === fuLnLoan); if (!r || !pu || !pu.fuLoan) return '';

@@ -328,7 +328,7 @@ function puRenderItems() {
                 ${pu.gift ? '' : puXbHtml(it, i) + `<button type="button" class="pu-xb-add" onclick="puXbAdd(${i})">＋ دفعة بانتهاء آخر لنفس المادة</button>`}
                 ${pu.gift || pu.fuLoan ? '' : `<label class="pu-chk pu-bcrow"><input type="checkbox" ${it.bc ? 'checked' : ''} onchange="puBcSet(${i},this.checked)"><span>احتساب البونص من الكلفة (يخفّض سعر القطعة ولا يُسجَّل في سجل البونص)</span></label><div class="pu-syn" id="puBcH-${i}" style="display:none"></div>`}
                 <div class="pu-price">
-                    <label class="pu-nogift"><span>طريقة تسعير البيع</span><select onchange="puPriceMode(${i},this.value)">
+                    <label class="${pu.fuLoan ? '' : 'pu-nogift'}"><span>طريقة تسعير البيع</span><select onchange="puPriceMode(${i},this.value)">
                         <option value="manual" ${puPM(it) === 'manual' ? 'selected' : ''}>تسعيرة وزارة الصحة (الملصق)</option>
                         <option value="free" ${puPM(it) === 'free' ? 'selected' : ''}>يدوي</option>
                         <option value="syndicate" ${puPM(it) === 'syndicate' ? 'selected' : ''}>حسب كتاب نقابة الصيادلة</option>
