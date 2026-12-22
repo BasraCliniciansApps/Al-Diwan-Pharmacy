@@ -5,7 +5,7 @@
 // =====================================================================
 let ptSel = null, ptNewMode = false, ptFound = [];
 const ptEsc = s => escapeHtml(String(s === undefined || s === null ? '' : s));
-function ptView() { try { return localStorage.getItem('puView') || 'table'; } catch (e) { return 'table'; } }
+function ptView() { if (typeof pu !== 'undefined' && pu && pu.fuLoan) return 'cards'; try { return localStorage.getItem('puView') || 'table'; } catch (e) { return 'table'; } }
 function puSetView(v) { try { localStorage.setItem('puView', v); } catch (e) { /* تجاهل */ } puRenderItems(); }
 function ptApplyView() {
     const t = ptView() === 'table', f = $b('puFast'), c = $b('puItems');

@@ -84,15 +84,40 @@ async function fuLoanDo(id, v) {
         await fuLoanSave(fuLoanFinish({ ...r, events: fuEvents(r).concat([ev]) }));
     } finally { fuEvBusy = false; }
 }
-// التسوية بمواد: تُفتح شاشة الوارد (شراء نقدي، لا دين على أحد) والمواد تدخل المخزن بتاريخ الانتهاء والسعر كأي وارد؛ وعند الحفظ يُسجَّل الربط تلقائياً
+// التسوية بمواد: نافذة إدخال مواد مثل الوارد تماماً (بحث/باركود/عدد/انتهاء/سعر/تسعير/تجزئة) تُبنى بنقل لوحة «وارد جديد» نفسها إلى نافذة فوق شاشة المتابعات، فيُحفظ بنفس مسار الوارد ويدخل المخزن بالطريقة ذاتها
+let fuLnPrev = null, fuLnOrigSave = null, fuLnLoan = null;
+function fuLnVisible() { return !!document.getElementById('fuLnOv'); }
 async function fuLoanItems(r, v) {
+    if (fuLnVisible()) return;
+    const pane = document.getElementById('puPane-new'); if (!pane) throw new Error('شاشة الوارد غير متاحة');
+    if (typeof can === 'function' && !can('purchases')) { Swal.fire({ icon: 'info', title: 'غير مصرّح', text: 'لا تملك صلاحية إدخال الوارد.', confirmButtonText: 'حسناً' }); return; }
+    fuLnPrev = (typeof pu !== 'undefined' && pu) ? pu : null; fuLnLoan = r.id;   // مسودة الوارد الحالية تُحفظ وتُستعاد بعد الإغلاق
     const sup = String(r.company || r.rep || r.person || '').trim();
-    if (typeof pu !== 'undefined' && pu && pu.items && pu.items.length && !pu.editId) { if (!(await askSure('استبدال مسودة الوارد؟', 'توجد مسودة وارد غير محفوظة، وستُمسح لبدء تسوية الأمانة.', 'نعم، ابدأ التسوية'))) return; }
-    fuClose();
-    pu = emptyPurchase(); pu.supplier = sup; pu.cash = true; pu.notes = 'تسوية أمانة — ' + (r.person || '') + (r.item ? ' — ' + r.item : '') + (v.note ? ' — ' + v.note : '');
-    pu.fuLoan = { id: r.id, qty: v.qty, loose: v.loose, note: v.note || '' }; lsSet(PU_LS.draft, JSON.stringify(pu));
-    showView('purch'); if (currentView !== 'purch') throw new Error('لا تملك صلاحية الوارد'); puTab('new'); puInitNew(); window.scrollTo(0, 0);
-    Swal.fire({ icon: 'info', title: 'أدخل المواد المكافئة', text: 'أضف المواد المستلمة بكمياتها وتكلفتها وتاريخ انتهائها، ثم احفظ الوارد. تُسجَّل التسوية تلقائياً بعد الحفظ.', confirmButtonText: 'حسناً' });
+    pu = emptyPurchase(); pu.supplier = sup || 'تسوية أمانة'; pu.cash = true; pu.no = 'AMN-' + todayLocalISO().replace(/-/g, '') + '-' + String(Date.now()).slice(-4);
+    pu.notes = 'تسوية أمانة — ' + (r.person || '') + (r.item ? ' — ' + r.item : '') + (v.note ? ' — ' + v.note : '');
+    pu.fuLoan = { id: r.id, qty: v.qty, loose: v.loose, note: v.note || '' };
+    const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'cn-ov no-print'; ov.setAttribute('dir', 'rtl');
+    ov.innerHTML = '<div class="cn-box"><div class="cn-head"><b>تسوية أمانة بمواد</b><span class="fu-ln-sub"></span></div><div class="cn-body" id="fuLnBody"></div></div>';
+    document.body.appendChild(ov);
+    const sub = ov.querySelector('.fu-ln-sub'); sub.textContent = (r.person || '') + (r.item ? ' • ' + r.item : '') + ' • المسوّى: ' + fuEvQty(v);
+    document.getElementById('fuLnBody').appendChild(pane); pane.classList.add('active');
+    document.body.classList.add('pu-loan', 'ov-open'); document.documentElement.classList.add('lk');
+    fuLnOrigSave = window.puSave;
+    window.puSave = async function () { const was = pu && pu.fuLoan; await fuLnOrigSave.apply(this, arguments); if (was && (!pu || !pu.fuLoan)) fuLnClose(true); };
+    puInitNew(); ov.querySelector('.cn-body').scrollTop = 0;
+}
+async function fuLnClose(saved) {
+    if (!fuLnVisible()) return;
+    if (!saved && pu && pu.items && pu.items.length && !(await askSure('إلغاء التسوية بمواد؟', 'ستضيع المواد المدخلة ولن تُسجَّل التسوية.', 'نعم، إلغاء'))) return;
+    const pane = document.getElementById('puPane-new'), host = document.querySelector('#purchView .bill-scroll');
+    if (pane && host) { host.insertBefore(pane, host.firstChild); pane.classList.add('active'); }
+    if (fuLnOrigSave) window.puSave = fuLnOrigSave; fuLnOrigSave = null;
+    const ov = document.getElementById('fuLnOv'); if (ov) ov.remove();
+    document.body.classList.remove('pu-loan'); if (!fuOpenFlag) { document.body.classList.remove('ov-open'); document.documentElement.classList.remove('lk'); }
+    if (!saved) { pu = fuLnPrev || emptyPurchase(); lsSet(PU_LS.draft, JSON.stringify(pu)); }
+    else if (fuLnPrev && fuLnPrev.items && fuLnPrev.items.length) { pu = fuLnPrev; lsSet(PU_LS.draft, JSON.stringify(pu)); }
+    fuLnPrev = null; try { puInitNew(); } catch (e) { /* تجاهل */ }
+    if (fuOpenFlag) { try { fuScr = 'list'; fuListRender(); } catch (e) { /* تجاهل */ } }
 }
 async function fuLoanFromPurchase(rec) {   // بعد حفظ وارد التسوية
     const c = rec && rec.fuLoan; if (!c) return;

@@ -6318,3 +6318,10 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .imp-unp { background: var(--ds-surface); border: var(--ds-bw) solid var(--ds-border-soft); border-radius: var(--ds-r-md); padding: var(--ds-sp-3); color: var(--ds-warning-text); font-size: var(--ds-fs-sm); }
 .imp-unp .imp-inv { margin-top: var(--ds-sp-2); }
 .fu-l[hidden] { display: none !important; }
+/* تسوية أمانة بمواد: لوحة الوارد داخل نافذة، تُخفى حقول المذخر والفاتورة والمجاميع */
+body.pu-loan #fuLnOv #puPane-new > .pu-card:first-child, body.pu-loan #fuLnOv .pu-nogift, body.pu-loan #fuLnOv #puFast, body.pu-loan #fuLnOv .pu-notes, body.pu-loan #fuLnOv .bill-actions .bill-tb-btn:first-child { display: none !important; }
+body.pu-loan #formModal { z-index: 9200; } body.pu-loan .sheet-backdrop { z-index: 9100; }
+.fu-ln-sub { font-size: .75rem; font-weight: 700; opacity: .85; }
+#fuLnOv #puPane-new .bill-add { top: 0; }
+#fuLnOv #puPane-new #puItems { max-height: none; overflow: visible; }
+#fuLnOv #puPane-new .bill-actions { top: auto; bottom: 0; background: var(--bg); }
