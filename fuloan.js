@@ -103,15 +103,18 @@ async function fuSettleOpen(r, tab, v0) {
     const p = r.pid ? products.find(x => x.id === r.pid) : null, noRetail = p && !hasRetail(p);
     const perUnit = fuNum(r.amount) > 0 && fuInt(r.qty) > 0 && !fuInt(r.loose) ? fuNum(r.amount) / fuInt(r.qty) : 0;
     const defAm = perUnit > 0 ? Math.round(perUnit * fuInt(v.qty)) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
-    const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'cn-ov no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'flex';   // يُعرَّف كطبقة فعّالة ليغلقها زر الرجوع بدل الخروج من التطبيق
-    ov.innerHTML = `<div class="cn-box"><div class="cn-head"><b>تسوية الأمانة</b><span class="fu-ln-sub">${fuEsc((r.person || '') + (r.item ? ' • ' + r.item : ''))}</span><button type="button" class="fu-ln-x" onclick="fuLnClose()">إلغاء</button></div><div class="cn-body" id="fuLnBody">
+    // نفس مظهر نوافذ التطبيق المنبثقة الكاملة (dw-page): شريط عنوان، زر إغلاق، محتوى، شريط أزرار سفلي
+    const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'swal2-container swal2-center swal2-backdrop-show dw-cont-page no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'grid';   // يُعرَّف كطبقة فعّالة ليغلقها زر الرجوع بدل الخروج من التطبيق
+    ov.innerHTML = `<div class="swal2-popup swal2-modal swal2-show dw-pop dw-page" role="dialog"><button type="button" class="swal2-close dw-page-x" aria-label="إغلاق" onclick="fuLnClose()">×</button>
+        <h2 class="swal2-title dw-title">تسوية الأمانة — ${fuEsc((r.person || '') + (r.item ? ' • ' + r.item : ''))}</h2>
+        <div class="swal2-html-container dw-text" id="fuLnBody">
         <div class="cu-seg fu-evk"><button type="button" data-k="cash" onclick="fuLnTab('cash')">مبلغ</button><button type="button" data-k="items" onclick="fuLnTab('items')">مواد</button></div>
         ${amt ? '' : `<div class="fu-two fu-ln-q"><label class="fu-l">العلب المسوّاة (المتبقي ${fmtNum(m.qty)})<input id="fuEvQ" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.qty}" value="${fuInt(v.qty)}" oninput="fuLnQty('qty', this.value); fuEvAmCalc()"></label>
         <label class="fu-l">الأجزاء المسوّاة (المتبقي ${fmtNum(m.loose)})<input id="fuEvL" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.loose}" value="${fuInt(v.loose)}" oninput="fuLnQty('loose', this.value)" ${noRetail || !m.loose ? 'disabled' : ''}></label></div>`}
         <div class="fu-ln-pn" id="fuLnCash"><label class="fu-l">المبلغ المستلم (د.ع)<input id="fuEvAm" class="fu-in" type="number" inputmode="decimal" min="0" value="${fuEsc(defAm)}" data-pu="${perUnit}" oninput="this.dataset.man='1'"></label>
-        <label class="fu-l">ملاحظة (اختياري)<input id="fuEvNote" class="fu-in"></label>
-        <button type="button" class="bill-tb-btn bill-tb-primary fu-ln-ok" onclick="fuLnCashSave()">تسجيل التسوية</button><button type="button" class="bill-tb-btn" onclick="fuLnClose()">إلغاء</button></div>
-        <div class="fu-ln-pn" id="fuLnItems" hidden></div></div></div>`;
+        <label class="fu-l">ملاحظة (اختياري)<input id="fuEvNote" class="fu-in"></label></div>
+        <div class="fu-ln-pn" id="fuLnItems" hidden></div></div>
+        <div class="swal2-actions dw-actions" id="fuLnAct"><button type="button" class="swal2-confirm swal2-styled dw-btn" onclick="fuLnCashSave()">تسجيل التسوية</button><button type="button" class="swal2-cancel swal2-styled dw-btn" onclick="fuLnClose()">إلغاء</button></div></div>`;
     document.body.appendChild(ov);
     document.getElementById('fuLnItems').appendChild(pane); pane.classList.add('active');
     document.body.classList.add('pu-loan', 'ov-open'); document.documentElement.classList.add('lk');
@@ -128,7 +131,7 @@ function fuLnQtyBad() {   // التحقق من الكمية المسوّاة ق�
 }
 function fuLnTab(k) {
     document.querySelectorAll('#fuLnOv .fu-evk button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-    const c = document.getElementById('fuLnCash'), i = document.getElementById('fuLnItems'); if (c) c.hidden = k !== 'cash'; if (i) i.hidden = k !== 'items';
+    const c = document.getElementById('fuLnCash'), i = document.getElementById('fuLnItems'); if (c) c.hidden = k !== 'cash'; if (i) i.hidden = k !== 'items'; const ac = document.getElementById('fuLnAct'); if (ac) ac.hidden = k !== 'cash';
 }
 async function fuLnCashSave() {
     const r = fuAll.find(x => x.id === fuLnLoan); if (!r || fuEvBusy) return;

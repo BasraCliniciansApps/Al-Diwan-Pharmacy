@@ -330,11 +330,15 @@ function fuDetail(id) {
         if (fuEvents(r).length) acts.push(['undo', 'التراجع عن آخر عملية', '']);
     }
     acts.push(['edit', 'تعديل', '']); acts.push(['del', 'حذف', 'bad']);
-    Swal.fire({
-        title: isP ? 'وعد بونص' : 'مادة مأخوذة', showConfirmButton: false, showCloseButton: true,
-        html: `<div class="fu-det" dir="rtl"><div class="fu-st ${st ? st[1] : ''} fu-det-st">${late ? '⚠ متأخرة — ' : ''}${st ? st[0] : ''}</div>${rows.filter(x => x[1]).map(([k, v]) => `<div class="fu-dr"><span>${k}</span><b>${k === 'الهاتف' || k === 'الفاتورة' ? v : fuEsc(v)}</b></div>`).join('')}${!isP && fuEvents(r).length && r.status === 'open' ? `<div class="fu-dr"><span>المتبقي</span><b>${fuEsc(fuRemTxt(r))}</b></div>` : ''}${!isP ? fuEventsHtml(r) : ''}
-        <div class="fu-acts">${acts.map(([k, l, c]) => `<button type="button" class="fu-ab ${c}" onclick="Swal.close();fuAct('${id}','${k}')">${l}</button>`).join('')}</div></div>`
-    });
+    fuDetClose();
+    const ov = document.createElement('div'); ov.id = 'fuDetOv'; ov.className = 'cn-ov no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'flex';   // نافذة اعتيادية كباقي شاشات المتابعات (وتُغلق بزر الرجوع)
+    ov.innerHTML = `<div class="cn-box"><div class="cn-head"><b>${isP ? 'وعد بونص' : 'مادة مأخوذة'}</b><button type="button" class="fu-ln-x" onclick="fuDetClose()">رجوع</button></div><div class="cn-body"><div class="fu-det" dir="rtl"><div class="fu-st ${st ? st[1] : ''} fu-det-st">${late ? '⚠ متأخرة — ' : ''}${st ? st[0] : ''}</div>${rows.filter(x => x[1]).map(([k, v]) => `<div class="fu-dr"><span>${k}</span><b>${k === 'الهاتف' || k === 'الفاتورة' ? v : fuEsc(v)}</b></div>`).join('')}${!isP && fuEvents(r).length && r.status === 'open' ? `<div class="fu-dr"><span>المتبقي</span><b>${fuEsc(fuRemTxt(r))}</b></div>` : ''}${!isP ? fuEventsHtml(r) : ''}
+        <div class="fu-acts">${acts.map(([k, l, c]) => `<button type="button" class="fu-ab ${c}" onclick="fuDetClose();fuAct('${id}','${k}')">${l}</button>`).join('')}</div></div></div></div>`;
+    document.body.appendChild(ov); document.body.classList.add('ov-open'); document.documentElement.classList.add('lk');
+}
+function fuDetClose() {
+    const ov = document.getElementById('fuDetOv'); if (!ov) return; ov.remove();
+    if (!fuOpenFlag && !document.getElementById('fuLnOv')) { document.body.classList.remove('ov-open'); document.documentElement.classList.remove('lk'); }
 }
 async function fuAct(id, a) {
     const r = fuAll.find(x => x.id === id); if (!r) return;

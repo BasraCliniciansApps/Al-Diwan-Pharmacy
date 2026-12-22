@@ -6412,6 +6412,7 @@ function fmtMoney(n) { return fmtNum(n); }
         ['ndcOv', () => vis('ndcOv'), () => ndcClose()],
         ['ndOv', () => vis('ndOv'), () => { if (typeof ndBack === 'function') ndBack(); else ndClose(); }],
         ['fuLnOv', () => vis('fuLnOv'), () => fuLnClose()],
+        ['fuDetOv', () => vis('fuDetOv'), () => fuDetClose()],
         ['fuOv', () => vis('fuOv'), () => { if (typeof fuBack === 'function') fuBack(); else fuClose(); }],
         ['cnOv', () => vis('cnOv'), () => { if (typeof cnBack === 'function') cnBack(); else cnClose(); }],
         ['posOv', () => vis('posOv'), () => { if (typeof posClose === 'function') posClose(); }],
