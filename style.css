@@ -6320,8 +6320,8 @@ body.bc-over .swal2-container { visibility: hidden !important; }   /* أثناء
 .fu-l[hidden] { display: none !important; }
 /* تسوية أمانة بمواد: لوحة الوارد داخل نافذة، تُخفى حقول المذخر والفاتورة والمجاميع */
 body.pu-loan #fuLnOv #puPane-new > .pu-card:first-child, body.pu-loan #fuLnOv .pu-nogift, body.pu-loan #fuLnOv #puFast, body.pu-loan #fuLnOv .pu-notes, body.pu-loan #fuLnOv .bill-actions .bill-tb-btn:first-child { display: none !important; }
-body.pu-loan #formModal { z-index: 9200; } body.pu-loan .sheet-backdrop { z-index: 9100; }
-.fu-ln-sub { font-size: .75rem; font-weight: 700; opacity: .85; }
+body.pu-loan #formModal, body.pu-loan .sheet-backdrop { z-index: var(--ds-z-preview); }
+.fu-ln-sub { font-weight: 700; opacity: .85; }
 #fuLnOv #puPane-new .bill-add { top: 0; }
 #fuLnOv #puPane-new #puItems { max-height: none; overflow: visible; }
 #fuLnOv #puPane-new .bill-actions { top: auto; bottom: 0; background: var(--bg); }
