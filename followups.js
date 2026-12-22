@@ -753,8 +753,18 @@ function fmDetail(key) {
         ${list.map(r => `<div class="fu-dr fm-e"><span>${fuEsc(fmtDateDMY(r.date))}</span><b>${fuEsc(FM_ALT[r.alt] || '')}${r.customer ? ' • ' + fuEsc(r.customer) : ''}${r.phone ? ' • ' + fuEsc(r.phone) : ''}${r.dr ? ' • د. ' + fuEsc(r.dr) : ''}${r.by ? ' • ' + fuEsc(r.by) : ''}</b></div>`).join('')}
         <div class="fu-acts"><button type="button" class="fu-ab ok" onclick="Swal.close();fmToOrder(decodeURIComponent('${k}'))">أضف للطلبية</button><button type="button" class="fu-ab ok" onclick="Swal.close();fmTrialStart(decodeURIComponent('${k}'))">تجربة توفير 30 يوماً</button>
         <button type="button" class="fu-ab" onclick="Swal.close();fmQuick(${g.pid ? g.pid : 'null'},decodeURIComponent('${fmEnc(g.name)}'))">تسجيل طلب آخر</button>${g.pid ? '' : `<button type="button" class="fu-ab" onclick="Swal.close();fmLinkOpen(decodeURIComponent('${k}'))">ربط بمادة من الكتالوج</button>`}
+        <button type="button" class="fu-ab" onclick="Swal.close();fmRename(decodeURIComponent('${k}'))">تعديل الاسم</button>
         <button type="button" class="fu-ab bad" onclick="Swal.close();fmDelGroup(decodeURIComponent('${k}'))">حذف السجلات</button></div></div>`
     });
+}
+// تعديل اسم المادة المسجّلة في الطلبات: يُطبَّق على كل سجلاتها (ويُحفظ كاسم بديل حتى لا يعود الاسم القديم عند التسجيل لاحقاً)
+async function fmRename(key) {
+    const g = fmGroups().find(x => x.key === key); if (!g) return;
+    const x = await Swal.fire({ title: 'تعديل اسم المادة', input: 'text', inputValue: g.name, inputAttributes: { dir: 'ltr', autocapitalize: 'off' }, showCancelButton: true, confirmButtonText: 'حفظ الاسم', cancelButtonText: 'إلغاء', reverseButtons: true,
+        inputValidator: v => (String(v || '').trim() ? undefined : 'أدخل اسم المادة') });
+    const nm = x.isConfirmed ? String(x.value || '').trim() : '';
+    if (!nm || nm === g.name) return;
+    await fmApplyMerge(key, g.pid || null, nm);
 }
 async function fmDelGroup(key) {
     const rows = fmAll.filter(r => fmKey(r) === key); if (!rows.length) return;
