@@ -158,16 +158,22 @@
         }
         else if (a === 'apply') apply();
     }
+    // أرقام لوحة المفاتيح العربية (٠-٩ والفارسية ۰-۹) تُحوَّل لأرقام لاتينية قبل أي معالجة
+    function latin(v) { return String(v == null ? '' : v).replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 0x6F0); }); }
+    var expTimer = null;
     function onInput(e) {
         var f = e.target.getAttribute && e.target.getAttribute('data-f'); if (!f) return; var i = idxOf(e), r = imp.rows[i]; if (!r) return;
         if (f === 'exp') {
-            var d = e.target.value.replace(/\D/g, ''), iso = C.expParse(e.target.value);
-            if (iso && (d.length === 4 || d.length === 6)) { r.exp = iso; e.target.value = fmtExp(iso); advance(i); foot(); } else if (!d) { r.exp = ''; foot(); }
-        } else { r[f] = e.target.value.replace(/[^\d]/g, ''); if (f !== 'bonus') foot(); }
+            var d = latin(e.target.value).replace(/\D/g, ''), iso = C.expParse(d);
+            clearTimeout(expTimer);
+            if (iso && (d.length === 4 || d.length === 6)) { r.exp = iso; e.target.value = fmtExp(iso); advance(i); foot(); }
+            else if (iso && (d.length === 3 || d.length === 5)) { var el = e.target; expTimer = setTimeout(function () { var c = C.expParse(latin(el.value)); if (c && imp && imp.rows[i] === r) { r.exp = c; el.value = fmtExp(c); foot(); } }, 900); }   // 428 ← 04/2028 بعد توقف قصير عن الكتابة
+            else if (!d) { r.exp = ''; foot(); }
+        } else { r[f] = latin(e.target.value).replace(/[^\d]/g, ''); if (f !== 'bonus') foot(); }
     }
     function onBlur(e) {
         if (!e.target.getAttribute || e.target.getAttribute('data-f') !== 'exp') return;
-        var i = idxOf(e), r = imp.rows[i]; if (!r) return; var iso = C.expParse(e.target.value);
+        var i = idxOf(e), r = imp.rows[i]; if (!r) return; clearTimeout(expTimer); var iso = C.expParse(latin(e.target.value));
         if (iso) { r.exp = iso; e.target.value = fmtExp(iso); } else if (e.target.value.trim()) { e.target.value = fmtExp(r.exp); }
         foot();
     }

@@ -14,7 +14,7 @@ function ptApplyView() {
     document.querySelectorAll('#puViewBar button').forEach(b => b.classList.toggle('active', b.dataset.v === (t ? 'table' : 'cards')));
 }
 function ptExpParse(s) {   // 0627 أو 06/27 أو 6/2027 ← 2027-06
-    const d = String(s || '').replace(/\D/g, ''); let m, y;
+    const d = String(s || '').replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6F0)).replace(/\D/g, ''); let m, y;
     if (d.length === 4) { m = d.slice(0, 2); y = '20' + d.slice(2); }
     else if (d.length === 6) { m = d.slice(0, 2); y = d.slice(2); }
     else if (d.length === 3) { m = '0' + d[0]; y = '20' + d.slice(1); }
