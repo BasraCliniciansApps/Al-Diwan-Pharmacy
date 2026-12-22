@@ -6326,3 +6326,6 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop { z-index: var(--ds-z-prev
 #fuLnOv #puPane-new #puItems { max-height: none; overflow: visible; }
 #fuLnOv #puPane-new .bill-actions { top: auto; bottom: 0; background: var(--bg); }
 .fu-ln-q { margin-bottom: var(--ds-sp-3); }
+.fu-ln-pn { display: grid; gap: var(--ds-sp-3); }
+.fu-ln-pn[hidden] { display: none !important; }
+#fuLnOv .fu-evk { margin-bottom: var(--ds-sp-3); }

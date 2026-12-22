@@ -43,10 +43,6 @@ async function fuLoanSave(rec) {
 }
 // ---------- نافذة الإرجاع/التسوية ----------
 let fuEvKind = 'cash', fuEvBusy = false;
-function fuEvItems(id) {   // الضغط على «مواد» يفتح نافذة إدخال المواد مباشرة
-    const r = fuAll.find(x => x.id === id); if (!r) return; const m = fuRem(r), amt = fuAmountOnly(r);
-    Swal.close(); fuLoanItems(r, { kind: 'items', qty: amt ? 0 : m.qty, loose: amt ? 0 : m.loose, note: '' }).catch(e => Swal.fire({ icon: 'error', title: 'تعذّر فتح نافذة المواد', text: String((e && e.message) || e).slice(0, 160), confirmButtonText: 'حسناً' }));
-}
 function fuLnQty(f, v) { if (typeof pu !== 'undefined' && pu && pu.fuLoan) { pu.fuLoan[f] = Math.max(0, parseInt(v) || 0); lsSet(PU_LS.draft, JSON.stringify(pu)); } }
 function fuEvSet(k) {
     fuEvKind = k; document.querySelectorAll('.fu-evk button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
@@ -58,6 +54,7 @@ function fuEvAmCalc() {   // المبلغ يتبع عدد العلب المسو�
 }
 function fuLoanDlg(id, mode) {   // mode: 'return' | 'settle'
     const r = fuAll.find(x => x.id === id); if (!r || r.type !== 'loan' || fuEvBusy) return;
+    if (mode === 'settle') return fuSettleOpen(r, 'cash').catch(e => Swal.fire({ icon: 'error', title: 'تعذّر فتح نافذة التسوية', text: String((e && e.message) || e).slice(0, 160), confirmButtonText: 'حسناً' }));
     const m = fuRem(r), p = r.pid ? products.find(x => x.id === r.pid) : null, noRetail = p && !hasRetail(p), amtOnly = fuAmountOnly(r), isRet = mode === 'return';
     const perUnit = fuNum(r.amount) > 0 && fuInt(r.qty) > 0 && !fuInt(r.loose) ? fuNum(r.amount) / fuInt(r.qty) : 0;   // المبلغ المتفق عليه موزّع على العلب
     const defAm = perUnit > 0 ? Math.round(perUnit * m.qty) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
@@ -92,26 +89,54 @@ async function fuLoanDo(id, v) {
 // التسوية بمواد: نافذة إدخال مواد مثل الوارد تماماً (بحث/باركود/عدد/انتهاء/سعر/تسعير/تجزئة) تُبنى بنقل لوحة «وارد جديد» نفسها إلى نافذة فوق شاشة المتابعات، فيُحفظ بنفس مسار الوارد ويدخل المخزن بالطريقة ذاتها
 let fuLnPrev = null, fuLnOrigSave = null, fuLnLoan = null;
 function fuLnVisible() { return !!document.getElementById('fuLnOv'); }
-async function fuLoanItems(r, v) {
+async function fuLoanItems(r, v) { return fuSettleOpen(r, 'items', v); }
+// نافذة التسوية: تبويبان ثابتان (مبلغ | مواد) داخل نافذة واحدة؛ تبويب «مواد» يحمل لوحة إدخال الوارد نفسها
+async function fuSettleOpen(r, tab, v0) {
     if (fuLnVisible()) return;
     const pane = document.getElementById('puPane-new'); if (!pane) throw new Error('شاشة الوارد غير متاحة');
-    if (typeof can === 'function' && !can('purchases')) { Swal.fire({ icon: 'info', title: 'غير مصرّح', text: 'لا تملك صلاحية إدخال الوارد.', confirmButtonText: 'حسناً' }); return; }
+    const m = fuRem(r), amt = fuAmountOnly(r), v = v0 || { qty: amt ? 0 : m.qty, loose: amt ? 0 : m.loose, note: '' };
     fuLnPrev = (typeof pu !== 'undefined' && pu) ? pu : null; fuLnLoan = r.id;   // مسودة الوارد الحالية تُحفظ وتُستعاد بعد الإغلاق
     const sup = String(r.company || r.rep || r.person || '').trim();
     pu = emptyPurchase(); pu.supplier = sup || 'تسوية أمانة'; pu.cash = true; pu.no = 'AMN-' + todayLocalISO().replace(/-/g, '') + '-' + String(Date.now()).slice(-4);
-    pu.notes = 'تسوية أمانة — ' + (r.person || '') + (r.item ? ' — ' + r.item : '') + (v.note ? ' — ' + v.note : '');
-    pu.fuLoan = { id: r.id, qty: v.qty, loose: v.loose, note: v.note || '' };
+    pu.notes = 'تسوية أمانة — ' + (r.person || '') + (r.item ? ' — ' + r.item : '');
+    pu.fuLoan = { id: r.id, qty: fuInt(v.qty), loose: fuInt(v.loose), note: '' };
+    const p = r.pid ? products.find(x => x.id === r.pid) : null, noRetail = p && !hasRetail(p);
+    const perUnit = fuNum(r.amount) > 0 && fuInt(r.qty) > 0 && !fuInt(r.loose) ? fuNum(r.amount) / fuInt(r.qty) : 0;
+    const defAm = perUnit > 0 ? Math.round(perUnit * fuInt(v.qty)) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
     const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'cn-ov no-print'; ov.setAttribute('dir', 'rtl');
-    ov.innerHTML = '<div class="cn-box"><div class="cn-head"><b>تسوية أمانة بمواد</b><span class="fu-ln-sub"></span></div><div class="cn-body" id="fuLnBody"></div></div>';
+    ov.innerHTML = `<div class="cn-box"><div class="cn-head"><b>تسوية الأمانة</b><span class="fu-ln-sub">${fuEsc((r.person || '') + (r.item ? ' • ' + r.item : ''))}</span></div><div class="cn-body" id="fuLnBody">
+        <div class="cu-seg fu-evk"><button type="button" data-k="cash" onclick="fuLnTab('cash')">مبلغ</button><button type="button" data-k="items" onclick="fuLnTab('items')">مواد</button></div>
+        ${amt ? '' : `<div class="fu-two fu-ln-q"><label class="fu-l">العلب المسوّاة (المتبقي ${fmtNum(m.qty)})<input id="fuEvQ" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.qty}" value="${fuInt(v.qty)}" oninput="fuLnQty('qty', this.value); fuEvAmCalc()"></label>
+        <label class="fu-l">الأجزاء المسوّاة (المتبقي ${fmtNum(m.loose)})<input id="fuEvL" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.loose}" value="${fuInt(v.loose)}" oninput="fuLnQty('loose', this.value)" ${noRetail || !m.loose ? 'disabled' : ''}></label></div>`}
+        <div class="fu-ln-pn" id="fuLnCash"><label class="fu-l">المبلغ المستلم (د.ع)<input id="fuEvAm" class="fu-in" type="number" inputmode="decimal" min="0" value="${fuEsc(defAm)}" data-pu="${perUnit}" oninput="this.dataset.man='1'"></label>
+        <label class="fu-l">ملاحظة (اختياري)<input id="fuEvNote" class="fu-in"></label>
+        <button type="button" class="bill-tb-btn bill-tb-primary fu-ln-ok" onclick="fuLnCashSave()">تسجيل التسوية</button></div>
+        <div class="fu-ln-pn" id="fuLnItems" hidden></div></div></div>`;
     document.body.appendChild(ov);
-    const sub = ov.querySelector('.fu-ln-sub'); sub.textContent = (r.person || '') + (r.item ? ' • ' + r.item : '');
-    const rm = fuRem(r), qrow = document.createElement('div'); qrow.className = 'fu-two fu-ln-q';
-    if (!fuAmountOnly(r)) { qrow.innerHTML = `<label class="fu-l">العلب المسوّاة (المتبقي ${fmtNum(rm.qty)})<input class="fu-in" type="number" inputmode="numeric" min="0" max="${rm.qty}" value="${fuInt(v.qty)}" oninput="fuLnQty('qty', this.value)"></label><label class="fu-l">الأجزاء المسوّاة (المتبقي ${fmtNum(rm.loose)})<input class="fu-in" type="number" inputmode="numeric" min="0" max="${rm.loose}" value="${fuInt(v.loose)}" oninput="fuLnQty('loose', this.value)"></label>`; document.getElementById('fuLnBody').appendChild(qrow); }
-    document.getElementById('fuLnBody').appendChild(pane); pane.classList.add('active');
+    document.getElementById('fuLnItems').appendChild(pane); pane.classList.add('active');
     document.body.classList.add('pu-loan', 'ov-open'); document.documentElement.classList.add('lk');
     fuLnOrigSave = window.puSave;
-    window.puSave = async function () { const was = pu && pu.fuLoan; await fuLnOrigSave.apply(this, arguments); if (was && (!pu || !pu.fuLoan)) fuLnClose(true); };
-    puInitNew(); ov.querySelector('.cn-body').scrollTop = 0;
+    window.puSave = async function () { const was = pu && pu.fuLoan; const q = was && fuLnQtyBad(); if (q) { Swal.fire({ icon: 'warning', title: q, confirmButtonText: 'حسناً' }); return; } await fuLnOrigSave.apply(this, arguments); if (was && (!pu || !pu.fuLoan)) fuLnClose(true); };
+    puInitNew(); fuLnTab(tab || 'cash');
+}
+function fuLnQtyBad() {   // التحقق من الكمية المسوّاة قبل حفظ وارد المواد
+    const r = fuAll.find(x => x.id === fuLnLoan); if (!r || !pu || !pu.fuLoan) return '';
+    const m = fuRem(r), q = fuInt(pu.fuLoan.qty), l = fuInt(pu.fuLoan.loose);
+    if (q > m.qty || l > m.loose) return 'الكمية المسوّاة أكبر من المتبقي';
+    if (!fuAmountOnly(r) && !(q > 0 || l > 0)) return 'أدخل عدد العلب أو الأجزاء المسوّاة';
+    return '';
+}
+function fuLnTab(k) {
+    document.querySelectorAll('#fuLnOv .fu-evk button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    const c = document.getElementById('fuLnCash'), i = document.getElementById('fuLnItems'); if (c) c.hidden = k !== 'cash'; if (i) i.hidden = k !== 'items';
+}
+async function fuLnCashSave() {
+    const r = fuAll.find(x => x.id === fuLnLoan); if (!r || fuEvBusy) return;
+    const bad = fuLnQtyBad(); if (bad) { Swal.fire({ icon: 'warning', title: bad, confirmButtonText: 'حسناً' }); return; }
+    const am = fuNum((document.getElementById('fuEvAm') || {}).value), note = String((document.getElementById('fuEvNote') || {}).value || '').trim();
+    if (!(am > 0)) { Swal.fire({ icon: 'warning', title: 'أدخل المبلغ المستلم', confirmButtonText: 'حسناً' }); return; }
+    const q = fuInt(pu.fuLoan.qty), l = fuInt(pu.fuLoan.loose);
+    await fuLnClose(true); await fuLoanDo(r.id, { kind: 'cash', qty: q, loose: l, amount: am, note });
 }
 async function fuLnClose(saved) {
     if (!fuLnVisible()) return;
