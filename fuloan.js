@@ -78,7 +78,7 @@ async function fuLoanDo(id, v) {
     if (fuEvBusy) return; fuEvBusy = true;
     try {
         const r = fuAll.find(x => x.id === id); if (!r) return;
-        if (v.kind === 'items') { fuEvBusy = false; return fuLoanItems(r, v); }
+        if (v.kind === 'items') { fuEvBusy = false; try { await fuLoanItems(r, v); } catch (e) { Swal.fire({ icon: 'error', title: 'تعذّر فتح شاشة الوارد', text: String((e && e.message) || e).slice(0, 160), confirmButtonText: 'حسناً' }); } return; }
         const ev = { id: fuEvId(), kind: v.kind, at: todayLocalISO(), qty: v.qty, loose: v.loose, amount: v.amount || 0, note: v.note || '', by: (typeof userName !== 'undefined' && userName) || 'المدير' };
         if (v.kind === 'return' && r.stockOut && !(await fuStockQty(r, v.qty, v.loose, +1, 'ev:' + ev.id))) return;
         await fuLoanSave(fuLoanFinish({ ...r, events: fuEvents(r).concat([ev]) }));
@@ -91,7 +91,7 @@ async function fuLoanItems(r, v) {
     fuClose();
     pu = emptyPurchase(); pu.supplier = sup; pu.cash = true; pu.notes = 'تسوية أمانة — ' + (r.person || '') + (r.item ? ' — ' + r.item : '') + (v.note ? ' — ' + v.note : '');
     pu.fuLoan = { id: r.id, qty: v.qty, loose: v.loose, note: v.note || '' }; lsSet(PU_LS.draft, JSON.stringify(pu));
-    try { showView('purch'); puTab('new'); puInitNew(); window.scrollTo(0, 0); } catch (e) { /* تجاهل */ }
+    showView('purch'); if (currentView !== 'purch') throw new Error('لا تملك صلاحية الوارد'); puTab('new'); puInitNew(); window.scrollTo(0, 0);
     Swal.fire({ icon: 'info', title: 'أدخل المواد المكافئة', text: 'أضف المواد المستلمة بكمياتها وتكلفتها وتاريخ انتهائها، ثم احفظ الوارد. تُسجَّل التسوية تلقائياً بعد الحفظ.', confirmButtonText: 'حسناً' });
 }
 async function fuLoanFromPurchase(rec) {   // بعد حفظ وارد التسوية

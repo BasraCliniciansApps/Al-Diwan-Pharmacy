@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
     await fuLoanDo('L1', { kind: 'cash', qty: 1, loose: 0, amount: 12000 }); x = fuAll.find(y => y.id === 'L1');
     o.cash1 = x.status === 'open' && fuRem(x).qty === 1 && P.qty === 8 && fuEvents(x).length === 2;
     // التسوية الأخيرة بمواد: تُفتح شاشة الوارد بشراء نقدي ووسم الربط
-    let went = ''; window.showView = v => { went = v; }; window.puTab = () => {}; window.puInitNew = () => {}; pu = null; window.askSure = async () => true;
+    let went = ''; window.showView = v => { went = v; currentView = v; }; window.puTab = () => {}; window.puInitNew = () => {}; pu = null; window.askSure = async () => true;
     fuOpenFlag = false; await fuLoanItems(x, { kind: 'items', qty: 1, loose: 0, note: '' });
     o.items = went === 'purch' && pu.cash === true && pu.supplier === 'co' && pu.fuLoan.id === 'L1' && pu.fuLoan.qty === 1;
     Swal.close();
