@@ -72,7 +72,7 @@ function fuLoanDlg(id, mode) {   // mode: 'return' | 'settle'
             if (!isRet && fuEvKind === 'cash' && !(am > 0)) { Swal.showValidationMessage('أدخل المبلغ المستلم'); return false; }
             return { kind: isRet ? 'return' : fuEvKind, qty: q, loose: l, amount: !isRet && fuEvKind === 'cash' ? am : 0, note };
         }
-    }).then(res => { if (res.isConfirmed && res.value) fuLoanDo(id, res.value); });
+    }).then(res => { if (res.isConfirmed && res.value) fuLoanDo(id, res.value).catch(e => Swal.fire({ icon: 'error', title: 'تعذّر تنفيذ العملية', text: String((e && e.message) || e).slice(0, 160), confirmButtonText: 'حسناً' })); });
 }
 async function fuLoanDo(id, v) {
     if (fuEvBusy) return; fuEvBusy = true;
