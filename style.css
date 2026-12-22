@@ -6330,3 +6330,7 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop { z-index: var(--ds-z-prev
 .fu-ln-pn[hidden] { display: none; }
 #fuLnOv .fu-evk { margin-bottom: var(--ds-sp-3); }
 #fuLnAct[hidden] { display: none; }
+#fuLnOv .fu-ln-pn { grid-template-columns: minmax(0, 1fr); }
+#fuLnOv #puPane-new, #fuLnOv .pu-item, #fuLnOv .pu-bar { min-width: 0; max-width: 100%; box-sizing: border-box; }
+#fuLnOv .pu-bar-name, #fuLnOv .pu-item-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fuLnBody { overflow-x: hidden; }

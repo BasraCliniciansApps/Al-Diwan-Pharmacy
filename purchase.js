@@ -314,19 +314,19 @@ function puRenderItems() {
                 <span class="pu-chev">${it.open ? '▾' : '▸'}</span>
                 <span class="pu-bar-name" dir="ltr">${puNameHtml(it)}</span>
                 ${pu.gift ? `<span class="pu-bar-sum">🎁 <b>${fmtNum(puNum(it.bonus))}</b> مجاناً</span>` : `<span class="pu-bar-sum"><span id="puBq-${i}"></span> × <span id="puBc-${i}"></span> = <b id="puBs-${i}"></b></span>`}
-                <button type="button" class="pt-ret ${puNum(it.ret) > 0 ? 'on' : ''}" onclick="event.stopPropagation();ptRet(${i})" title="مردود لهذه المادة">↩️${puNum(it.ret) > 0 ? ' ' + puNum(it.ret) : ''}</button><button type="button" class="pu-x" onclick="event.stopPropagation();puRemoveItem(${i})" aria-label="حذف">✕</button>
+                ${pu.fuLoan ? '' : `<button type="button" class="pt-ret ${puNum(it.ret) > 0 ? 'on' : ''}" onclick="event.stopPropagation();ptRet(${i})" title="مردود لهذه المادة">↩️${puNum(it.ret) > 0 ? ' ' + puNum(it.ret) : ''}</button>`}<button type="button" class="pu-x" onclick="event.stopPropagation();puRemoveItem(${i})" aria-label="حذف">✕</button>
             </div>
             <div class="pu-body" style="display:${it.open ? 'block' : 'none'}">
                 <div class="pu-item-h">${puThumb(it.pid)}<span class="pu-item-t" role="button" title="تعديل المادة" style="cursor:pointer" onclick="puEditProduct(${it.pid})"><b dir="ltr">${puNameHtml(it)}</b><span>${escapeHtml(puSub(it.pid))}</span></span></div>
                 <div class="pu-grid">
                     ${pu.gift ? '' : `<label><span>العدد (عبوة)</span><input type="number" min="1" inputmode="numeric" value="${escapeHtml(String(puMainQty(it)))}" oninput="puItemEdit(${i},'qty',this.value)"></label>`}
-                    <label><span>${pu.gift ? 'عدد البونص (مجاني)' : 'بونص (مجاني)'}</span><input type="number" min="0" inputmode="numeric" placeholder="0" value="${escapeHtml(it.bonus || '')}" oninput="puItemEdit(${i},'bonus',this.value)"></label>
+                    ${pu.fuLoan ? '' : `<label class="pu-bonusf"><span>${pu.gift ? 'عدد البونص (مجاني)' : 'بونص (مجاني)'}</span><input type="number" min="0" inputmode="numeric" placeholder="0" value="${escapeHtml(it.bonus || '')}" oninput="puItemEdit(${i},'bonus',this.value)"></label>`}
                     ${pu.gift ? '' : `<label><span>سعر الشراء</span><input type="number" min="0" inputmode="decimal" value="${escapeHtml(it.cost)}" oninput="puItemEdit(${i},'cost',this.value)"></label>`}
                     <label><span>تاريخ الانتهاء</span><input type="month" dir="ltr" value="${escapeHtml(it.expiry || '')}" oninput="puItemEdit(${i},'expiry',this.value)"></label>
                     <label><span>رقم الدفعة (اختياري)</span><input dir="ltr" value="${escapeHtml(it.batch || '')}" oninput="puItemEdit(${i},'batch',this.value)"></label>
                 </div>
                 ${pu.gift ? '' : puXbHtml(it, i) + `<button type="button" class="pu-xb-add" onclick="puXbAdd(${i})">＋ دفعة بانتهاء آخر لنفس المادة</button>`}
-                ${pu.gift ? '' : `<label class="pu-chk pu-bcrow"><input type="checkbox" ${it.bc ? 'checked' : ''} onchange="puBcSet(${i},this.checked)"><span>احتساب البونص من الكلفة (يخفّض سعر القطعة ولا يُسجَّل في سجل البونص)</span></label><div class="pu-syn" id="puBcH-${i}" style="display:none"></div>`}
+                ${pu.gift || pu.fuLoan ? '' : `<label class="pu-chk pu-bcrow"><input type="checkbox" ${it.bc ? 'checked' : ''} onchange="puBcSet(${i},this.checked)"><span>احتساب البونص من الكلفة (يخفّض سعر القطعة ولا يُسجَّل في سجل البونص)</span></label><div class="pu-syn" id="puBcH-${i}" style="display:none"></div>`}
                 <div class="pu-price">
                     <label class="pu-nogift"><span>طريقة تسعير البيع</span><select onchange="puPriceMode(${i},this.value)">
                         <option value="manual" ${puPM(it) === 'manual' ? 'selected' : ''}>تسعيرة وزارة الصحة (الملصق)</option>
