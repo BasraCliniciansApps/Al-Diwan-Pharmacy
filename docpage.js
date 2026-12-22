@@ -22,7 +22,8 @@ async function docLoad() {
     if (docLoadP) return docLoadP;
     docLoadP = (async () => {
         let loaded = false;
-        try { const c = JSON.parse(localStorage.getItem(DOC_LS)); if (c) { docData = docNorm(c); loaded = true; } } catch (e) { /* تجاهل */ }   // المحلي أولاً (السحابي القديم لم يعد يُحدَّث)
+        try { await window.bigReady; } catch (e) { /* تجاهل */ }   // مخزن القوائم الكبيرة: لا قراءة ولا كتابة قبل اكتمال تحميله حتى لا تُحفظ نسخة افتراضية فوق الأصل
+        try { const c = JSON.parse(lsGet(DOC_LS)); if (c) { docData = docNorm(c); loaded = true; } } catch (e) { /* تجاهل */ }   // المحلي أولاً (السحابي القديم لم يعد يُحدَّث)
         if (!loaded) { try { if (typeof cloudReady === 'function' && cloudReady()) { const d = await db.collection('pharmacy').doc('doctor').get(); if (d.exists) { docData = docNorm(d.data()); loaded = true; } } } catch (e) { /* تجاهل */ } }
         if (!docData) docData = docDefault();
         docLoadP = null; return docData;
@@ -63,7 +64,7 @@ async function docPublish() {
     Object.keys(d.items).forEach(id => { delete d.items[id].dn; delete d.items[id].cn; });
     d.tx = tx;
     d.upd = Date.now(); d.sig = docSigOf(d);
-    try { localStorage.setItem(DOC_LS, JSON.stringify(d)); } catch (e) { /* تجاهل */ }
+    try { lsSet(DOC_LS, JSON.stringify(d)); } catch (e) { /* تجاهل */ }
     docPgChanged();   // pp/pt (تغيّر السعر) صارت في الذاكرة: تنشرها صفحات الأطباء بلا انتظار نشرة أخرى (بصمات فقط، بلا كتابة إضافية إن لم يتغيّر شيء)
     return false;   // الصفحة العامة القديمة أُلغيت: لا نشر في pharmacy/doctor (تبقى الحالة محلية لتغذي صفحات الأطباء)
     try { if (typeof cloudReady === 'function' && cloudReady() && userRole === 'owner') { const body = JSON.parse(JSON.stringify(d)); window.__docKB = Math.round(JSON.stringify(body).length / 1024); if (window.__docKB > 900) { console.warn('docPublish: الوثيقة كبيرة', window.__docKB); return false; } const wr = fsSet(db.collection('pharmacy').doc('doctor'), body), tm = new Promise(r => setTimeout(() => r('t'), 30000));
@@ -79,7 +80,7 @@ async function docPublish() {
 
 // ---------- التوفر التلقائي: تصنيف المذخر والبدائل (لكل مادة، ينطبق على كل الأطباء) ----------
 // docData.av[pid] = { m: 1 غير متوفر في المذخر | 0 في الصيدلية فقط (مؤكَّد), so: معرّفات بدائل يحددها المالك (تتجاوز التلقائي) }
-function docAvPersist() { try { localStorage.setItem(DOC_LS, JSON.stringify(docData)); } catch (e) { /* تجاهل */ } }
+function docAvPersist() { try { lsSet(DOC_LS, JSON.stringify(docData)); } catch (e) { /* تجاهل */ } }
 function docAvOf(pid) { return (docData && docData.av && docData.av[String(pid)]) || {}; }
 async function docAvSet(pid, patch) {
     const d = await docLoad(); d.av = d.av || {}; pid = String(pid);

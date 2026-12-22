@@ -4,7 +4,7 @@
 // وتُزال من localStorage (5 ميغا) بعد التأكد من نجاح الحفظ. إن تعذّر IndexedDB يعود كل شيء إلى localStorage كما كان.
 // =====================================================================
 const BigStore = (() => {
-    const KEYS = new Set(['diwanPurchasesLocal', 'diwanLedgerLocal', 'diwanSuppliers', 'diwanMissed', 'diwanDoseRules']);
+    const KEYS = new Set(['diwanPurchasesLocal', 'diwanLedgerLocal', 'diwanSuppliers', 'diwanMissed', 'diwanDoseRules', 'diwanDocData']);
     const RESCUE = ['diwanCountLists'];   // مفاتيح نُقلت خطأً إلى هنا ثم أُعيدت إلى localStorage: تُسترد مرة واحدة وتبقى نسخة في rescued:
     const mem = new Map(), dirty = new Set(); let ready = false, failed = false, dbp = null, timer = 0, lastErr = '';
     const open = () => dbp || (dbp = new Promise((ok, no) => {
