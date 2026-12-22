@@ -40,7 +40,8 @@ const BigStore = (() => {
         try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); usage = e.usage || 0; quota = e.quota || 0; } } catch (e) { /* تجاهل */ }
         try { if (navigator.storage && navigator.storage.persisted) persisted = await navigator.storage.persisted(); } catch (e) { /* تجاهل */ }
         try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); lsBytes += k.length + (localStorage.getItem(k) || '').length; } } catch (e) { /* تجاهل */ }
-        return { usage, quota, persisted, lsBytes, lsLimit: 5e6, ready, failed, err: lastErr, big: [...KEYS].map(k => [k, (mem.get(k) || '').length]) };
+        let top = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); top.push([k, k.length + (localStorage.getItem(k) || '').length]); } top.sort((a, b) => b[1] - a[1]); top = top.slice(0, 6); } catch (e) { /* تجاهل */ }
+        return { usage, quota, persisted, lsBytes, lsLimit: 5e6, top, ready, failed, err: lastErr, big: [...KEYS].map(k => [k, (mem.get(k) || '').length]) };
     }
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty.size) flush(); });
     window.addEventListener('pagehide', () => { if (dirty.size) flush(); });
