@@ -114,7 +114,7 @@ async function fuSettleOpen(r, tab, v0) {
         <div class="fu-ln-pn" id="fuLnCash"><label class="fu-l">المبلغ المستلم (د.ع)<input id="fuEvAm" class="fu-in" type="number" inputmode="decimal" min="0" value="${fuEsc(defAm)}" data-pu="${perUnit}" oninput="this.dataset.man='1'"></label>
         <label class="fu-l">ملاحظة (اختياري)<input id="fuEvNote" class="fu-in"></label></div>
         <div class="fu-ln-pn" id="fuLnItems" hidden></div></div>
-        <div class="swal2-actions dw-actions" id="fuLnAct"><button type="button" class="swal2-confirm swal2-styled dw-btn" onclick="fuLnCashSave()">تسجيل التسوية</button><button type="button" class="swal2-cancel swal2-styled dw-btn" onclick="fuLnClose()">إلغاء</button></div></div>`;
+        <div class="swal2-actions dw-actions" id="fuLnAct"><button type="button" class="swal2-confirm swal2-styled dw-btn dw-btn-main" onclick="fuLnCashSave()">تسجيل التسوية</button><button type="button" class="swal2-cancel swal2-styled dw-btn dw-btn-ghost" onclick="fuLnClose()">إلغاء</button></div></div>`;
     document.body.appendChild(ov);
     document.getElementById('fuLnItems').appendChild(pane); pane.classList.add('active');
     document.body.classList.add('pu-loan', 'ov-open'); document.documentElement.classList.add('lk');
