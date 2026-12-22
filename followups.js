@@ -331,7 +331,7 @@ function fuDetail(id) {
     }
     acts.push(['edit', 'تعديل', '']); acts.push(['del', 'حذف', 'bad']);
     fuDetClose();
-    const ov = document.createElement('div'); ov.id = 'fuDetOv'; ov.className = 'swal2-container swal2-center swal2-backdrop-show dw-cont-page no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'grid';   // نفس مظهر نوافذ التطبيق الكاملة (مثل نافذة التسوية) وتُغلق بزر الرجوع
+    const ov = document.createElement('div'); ov.id = 'fuDetOv'; ov.className = 'fu-cont-page no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'flex';   // نفس مظهر نوافذ التطبيق الكاملة (مثل نافذة التسوية) وتُغلق بزر الرجوع
     ov.innerHTML = `<div class="swal2-popup swal2-modal swal2-show dw-pop dw-page" role="dialog"><button type="button" class="swal2-close dw-page-x" aria-label="إغلاق" onclick="fuDetClose()">×</button><h2 class="swal2-title dw-title">${isP ? 'وعد بونص' : 'مادة مأخوذة'}</h2><div class="swal2-html-container dw-text"><div class="fu-det" dir="rtl"><div class="fu-st ${st ? st[1] : ''} fu-det-st">${late ? '⚠ متأخرة — ' : ''}${st ? st[0] : ''}</div>${rows.filter(x => x[1]).map(([k, v]) => `<div class="fu-dr"><span>${k}</span><b>${k === 'الهاتف' || k === 'الفاتورة' ? v : fuEsc(v)}</b></div>`).join('')}${!isP && fuEvents(r).length && r.status === 'open' ? `<div class="fu-dr"><span>المتبقي</span><b>${fuEsc(fuRemTxt(r))}</b></div>` : ''}${!isP ? fuEventsHtml(r) : ''}
         <div class="fu-acts">${acts.map(([k, l, c]) => `<button type="button" class="fu-ab ${c}" onclick="fuDetClose();fuAct('${id}','${k}')">${l}</button>`).join('')}</div></div></div></div>`;
     document.body.appendChild(ov); document.body.classList.add('ov-open'); document.documentElement.classList.add('lk');

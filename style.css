@@ -6334,3 +6334,6 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop { z-index: var(--ds-z-prev
 #fuLnOv #puPane-new, #fuLnOv .pu-item, #fuLnOv .pu-bar { min-width: 0; max-width: 100%; box-sizing: border-box; }
 #fuLnOv .pu-bar-name, #fuLnOv .pu-item-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fuLnBody { overflow-x: hidden; }
+/* غلاف نافذتَي الأمانات الكاملتين: ليس من فئة swal2-container حتى لا تحذفه مكتبة SweetAlert عند إغلاق أي رسالة */
+.fu-cont-page { position: fixed; inset: 0; display: flex; align-items: stretch; justify-content: stretch; background: var(--ds-bg); z-index: var(--ds-z-preview); }
+.fu-cont-page > .dw-page { flex: 1; max-width: none; width: 100%; margin: 0; }

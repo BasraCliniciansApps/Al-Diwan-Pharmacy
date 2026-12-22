@@ -104,7 +104,7 @@ async function fuSettleOpen(r, tab, v0) {
     const perUnit = fuNum(r.amount) > 0 && fuInt(r.qty) > 0 && !fuInt(r.loose) ? fuNum(r.amount) / fuInt(r.qty) : 0;
     const defAm = perUnit > 0 ? Math.round(perUnit * fuInt(v.qty)) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
     // نفس مظهر نوافذ التطبيق المنبثقة الكاملة (dw-page): شريط عنوان، زر إغلاق، محتوى، شريط أزرار سفلي
-    const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'swal2-container swal2-center swal2-backdrop-show dw-cont-page no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'grid';   // يُعرَّف كطبقة فعّالة ليغلقها زر الرجوع بدل الخروج من التطبيق
+    const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'fu-cont-page no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'flex';   // يُعرَّف كطبقة فعّالة ليغلقها زر الرجوع بدل الخروج من التطبيق
     ov.innerHTML = `<div class="swal2-popup swal2-modal swal2-show dw-pop dw-page" role="dialog"><button type="button" class="swal2-close dw-page-x" aria-label="إغلاق" onclick="fuLnClose()">×</button>
         <h2 class="swal2-title dw-title">تسوية الأمانة — ${fuEsc((r.person || '') + (r.item ? ' • ' + r.item : ''))}</h2>
         <div class="swal2-html-container dw-text" id="fuLnBody">
