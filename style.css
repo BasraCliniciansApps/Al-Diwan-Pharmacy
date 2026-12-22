@@ -6329,5 +6329,4 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop { z-index: var(--ds-z-prev
 .fu-ln-pn { display: grid; gap: var(--ds-sp-3); }
 .fu-ln-pn[hidden] { display: none; }
 #fuLnOv .fu-evk { margin-bottom: var(--ds-sp-3); }
-.fu-ln-x { margin-inline-start: auto; border: 0; border-radius: var(--ds-r-md); padding: var(--ds-sp-1) var(--ds-sp-3); font-family: inherit; font-weight: 800; background: var(--ds-surface); color: var(--ds-text); cursor: pointer; }
 #fuLnAct[hidden] { display: none; }
