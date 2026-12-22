@@ -103,14 +103,14 @@ async function fuSettleOpen(r, tab, v0) {
     const p = r.pid ? products.find(x => x.id === r.pid) : null, noRetail = p && !hasRetail(p);
     const perUnit = fuNum(r.amount) > 0 && fuInt(r.qty) > 0 && !fuInt(r.loose) ? fuNum(r.amount) / fuInt(r.qty) : 0;
     const defAm = perUnit > 0 ? Math.round(perUnit * fuInt(v.qty)) : (fuNum(r.amount) > 0 ? fuNum(r.amount) : '');
-    const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'cn-ov no-print'; ov.setAttribute('dir', 'rtl');
-    ov.innerHTML = `<div class="cn-box"><div class="cn-head"><b>تسوية الأمانة</b><span class="fu-ln-sub">${fuEsc((r.person || '') + (r.item ? ' • ' + r.item : ''))}</span></div><div class="cn-body" id="fuLnBody">
+    const ov = document.createElement('div'); ov.id = 'fuLnOv'; ov.className = 'cn-ov no-print'; ov.setAttribute('dir', 'rtl'); ov.style.display = 'flex';   // يُعرَّف كطبقة فعّالة ليغلقها زر الرجوع بدل الخروج من التطبيق
+    ov.innerHTML = `<div class="cn-box"><div class="cn-head"><b>تسوية الأمانة</b><span class="fu-ln-sub">${fuEsc((r.person || '') + (r.item ? ' • ' + r.item : ''))}</span><button type="button" class="fu-ln-x" onclick="fuLnClose()">إلغاء</button></div><div class="cn-body" id="fuLnBody">
         <div class="cu-seg fu-evk"><button type="button" data-k="cash" onclick="fuLnTab('cash')">مبلغ</button><button type="button" data-k="items" onclick="fuLnTab('items')">مواد</button></div>
         ${amt ? '' : `<div class="fu-two fu-ln-q"><label class="fu-l">العلب المسوّاة (المتبقي ${fmtNum(m.qty)})<input id="fuEvQ" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.qty}" value="${fuInt(v.qty)}" oninput="fuLnQty('qty', this.value); fuEvAmCalc()"></label>
         <label class="fu-l">الأجزاء المسوّاة (المتبقي ${fmtNum(m.loose)})<input id="fuEvL" class="fu-in" type="number" inputmode="numeric" min="0" max="${m.loose}" value="${fuInt(v.loose)}" oninput="fuLnQty('loose', this.value)" ${noRetail || !m.loose ? 'disabled' : ''}></label></div>`}
         <div class="fu-ln-pn" id="fuLnCash"><label class="fu-l">المبلغ المستلم (د.ع)<input id="fuEvAm" class="fu-in" type="number" inputmode="decimal" min="0" value="${fuEsc(defAm)}" data-pu="${perUnit}" oninput="this.dataset.man='1'"></label>
         <label class="fu-l">ملاحظة (اختياري)<input id="fuEvNote" class="fu-in"></label>
-        <button type="button" class="bill-tb-btn bill-tb-primary fu-ln-ok" onclick="fuLnCashSave()">تسجيل التسوية</button></div>
+        <button type="button" class="bill-tb-btn bill-tb-primary fu-ln-ok" onclick="fuLnCashSave()">تسجيل التسوية</button><button type="button" class="bill-tb-btn" onclick="fuLnClose()">إلغاء</button></div>
         <div class="fu-ln-pn" id="fuLnItems" hidden></div></div></div>`;
     document.body.appendChild(ov);
     document.getElementById('fuLnItems').appendChild(pane); pane.classList.add('active');
