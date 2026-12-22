@@ -4,7 +4,8 @@
 // وتُزال من localStorage (5 ميغا) بعد التأكد من نجاح الحفظ. إن تعذّر IndexedDB يعود كل شيء إلى localStorage كما كان.
 // =====================================================================
 const BigStore = (() => {
-    const KEYS = new Set(['diwanPurchasesLocal', 'diwanLedgerLocal', 'diwanSuppliers', 'diwanMissed', 'diwanDoseRules', 'diwanCountLists']);
+    const KEYS = new Set(['diwanPurchasesLocal', 'diwanLedgerLocal', 'diwanSuppliers', 'diwanMissed', 'diwanDoseRules']);
+    const RESCUE = ['diwanCountLists'];   // مفاتيح نُقلت خطأً إلى هنا ثم أُعيدت إلى localStorage: تُسترد مرة واحدة وتبقى نسخة في rescued:
     const mem = new Map(), dirty = new Set(); let ready = false, failed = false, dbp = null, timer = 0, lastErr = '';
     const open = () => dbp || (dbp = new Promise((ok, no) => {
         try { const r = indexedDB.open('diwanBig', 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('blocked')); } catch (e) { no(e); }
@@ -23,6 +24,15 @@ const BigStore = (() => {
     async function init() {
         try {
             const rows = {}; await tx('readonly', s => { const rq = s.openCursor(); rq.onsuccess = () => { const c = rq.result; if (c) { rows[c.key] = c.value; c.continue(); } }; return rq; });
+            for (const k of RESCUE) {   // استرداد قوائم كانت قد انتقلت إلى هنا: دمج حسب المعرّف بلا حذف أي قائمة، ثم تُحفظ نسخة وتُزال الأصلية
+                try {
+                    const raw = rows[k]; if (raw == null) continue;
+                    const a = JSON.parse(raw) || [], b = JSON.parse(ls.get(k) || '[]') || [], m = new Map(b.map(x => [String(x && x.id), x]));
+                    a.forEach(x => { const id = String(x && x.id), y = m.get(id); if (!y || String(x.upd || x.createdTs || '') > String(y.upd || y.createdTs || '') || (String(x.upd || '') === String(y.upd || '') && (x.rows || []).length > (y.rows || []).length)) m.set(id, x); });
+                    const out = JSON.stringify([...m.values()]);
+                    if (ls.set(k, out) && ls.get(k) === out) { await tx('readwrite', st => { st.put(raw, 'rescued:' + k); st.delete(k); }); try { if (typeof cnLocal === 'function') cnLists = cnLocal(); } catch (e) { /* تجاهل */ } }
+                } catch (e) { /* تجاهل: يبقى الصف في IndexedDB وتُعاد المحاولة في التشغيل التالي */ }
+            }
             for (const k of KEYS) {
                 if (dirty.has(k)) continue;   // كُتبت في هذه الجلسة قبل اكتمال التحميل: هي الأحدث
                 if (rows[k] != null) { mem.set(k, rows[k]); ls.del(k); }
