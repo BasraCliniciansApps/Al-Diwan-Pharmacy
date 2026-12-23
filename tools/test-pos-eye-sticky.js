@@ -18,6 +18,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     console.log(W, JSON.stringify(g));
     ok(g.eh === g.ah && g.ah === g.ch && g.inside, W + ' الأزرار بنفس الارتفاع وداخل الشاشة');
     await pg.screenshot({ path: '/tmp/p2-' + W + '.png' });
+    // قائمة الفواتير المعلّقة تظهر فوق الشريط الثابت لا خلفه
+    await pg.evaluate(() => { p2HeldSet([{ id: 'h1', bill: { items: [{ pid: 1, qty: 1, price: 1000, name: 'A' }] }, tot: 1000 }, { id: 'h2', bill: { items: [{ pid: 2, qty: 1, price: 1000, name: 'B' }] }, tot: 2000 }]); p2HeldOpen = true; p2HeldRender(); });
+    await pg.waitForTimeout(250);
+    const hv = await pg.evaluate(() => { const h = document.getElementById('p2Held').getBoundingClientRect(), bar = document.querySelector('.p2-bar').getBoundingClientRect(); const y = Math.round((Math.max(h.top, bar.top) + Math.min(h.bottom, bar.bottom)) / 2), x = Math.round(bar.left + bar.width / 2); const el = document.elementFromPoint(x, y); return { overlap: Math.min(h.bottom, bar.bottom) > Math.max(h.top, bar.top), inHeld: !!(el && el.closest('#p2Held')) }; });
+    ok(hv.overlap && hv.inHeld, W + ' قائمة التعليق فوق شريط البحث (تتداخل=' + hv.overlap + ')');
+    await pg.screenshot({ path: '/tmp/p2h-' + W + '.png' });
+    await pg.evaluate(() => { p2HeldOpen = false; p2HeldSet([]); p2HeldRender(); });
     await pg.click('#p2Eye'); let n = 0; for (; n < 60 && !(await pg.$('#pvOv img')); n++) await pg.waitForTimeout(100);
     ok(!!(await pg.$('#pvOv img')), W + ' زر العين يعرض المعاينة (' + n * 100 + 'ms)');
     ok(await pg.evaluate(() => !bill.issued && !document.querySelector('#pvOv .pv-b.go')), W + ' بلا إصدار وبلا زر طباعة');
