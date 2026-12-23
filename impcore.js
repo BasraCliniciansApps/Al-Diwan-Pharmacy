@@ -99,14 +99,14 @@
     var NOISE = /page|print|printed|time|date|phone|salesman|invoice/i;
     function cxOf(w) { return (w.l + w.r) / 2; }
     function parseLines(words) {
-        var lines = groupLines(words), rows = [], totCand = [], hdr = false, unparsed = [];
+        var lines = groupLines(words), rows = [], totCand = [], hdr = false, unparsed = [], totQ = null;
         lines.forEach(function (L) {
             var toks = L.w.map(function (w) { return w.t; }), text = toks.join(' '), pk0 = packOf(text), pkSkip = pk0 ? pk0.n : -1;
             var nt = [], alpha = [];   // nt: الأرقام مع موضعها في السطر
             toks.forEach(function (t, ix) { var n = numOf(t); if (n != null && n === pkSkip) { pkSkip = -1; alpha.push(t); } else if (n != null) nt.push({ v: n, ix: ix }); else alpha.push(t); });
             var nums = nt.map(function (x) { return x.v; }), alphaText = alpha.join(' '), letters = alphaText.replace(/[^a-zA-Z؀-ۿ]/g, '');
             if (/qty|price|الكمية|السعر|المادة|item|batch|الوجبة/i.test(text) && nums.length < 2) { hdr = true; return; }
-            if (!letters.length && nums.length >= 2 && rows.length >= 2) totCand.push(nums);   // سطر مجموع بلا كلمات: «57  445,324»
+            if (!letters.length && nums.length >= 2 && rows.length >= 2) { totCand.push(nums); if (nums.length === 2 && Math.min(nums[0], nums[1]) <= 9999 && Math.max(nums[0], nums[1]) >= 100) totQ = Math.min(nums[0], nums[1]); }   // سطر مجموع بلا كلمات: «57  445,324»
             if (TOT_RE.test(text) && !/balance|رصيد/i.test(text) && nums.length && !pk0) { totCand.push(nums); return; }
             if (/balance|رصيد/i.test(text) && !pk0) return;
             // الكمية × السعر = القيمة (بأي ترتيب أعمدة)
@@ -166,9 +166,24 @@
             } else if (letters.length >= 3 && nums.length && !NOISE.test(text)) unparsed.push(text);
         });
         var totals = null;
-        if (totCand.length) { var all = []; totCand.forEach(function (n) { all = all.concat(n); }); totals = { nums: [Math.max.apply(null, all)] }; }
+        if (totCand.length) { var all = []; totCand.forEach(function (n) { all = all.concat(n); }); totals = { nums: [Math.max.apply(null, all)], qty: totQ }; }
         if (totals) { var T = totals.nums[0]; rows = rows.filter(function (r) { return !(r.uncertain && (r.price === T || r.value === T || r.qty === T)); }); }   // سطر المجموع مع ختم المذخر لا يُعدّ مادة
         return { rows: rows, totals: totals, hasHeader: hdr, unparsed: unparsed };
+    }
+
+    /* سطر واحد لم يُقرأ رقماه (كمية/سعر) لكن مجموع الفاتورة ومجموع الكميات مقروءان: الفرق يعطي القيمة، والقسمة على الكميات الناقصة تعطي السعر.
+       يُرجع { row, text } للتأكيد من المستخدم (لا يُعتمد تلقائياً)، أو null إن لم تتطابق الأرقام تماماً */
+    function suggestMissing(res) {
+        if (!res || !res.totals || !res.rows || !res.rows.length || !res.unparsed || res.unparsed.length !== 1) return null;
+        var T = res.totals.nums && res.totals.nums[0], Q = res.totals.qty, text = res.unparsed[0];
+        if (!(T > 0) || !(Q > 0)) return null;
+        var sum = 0, sq = 0, sb = 0; res.rows.forEach(function (r) { sum += r.qty * r.price; sq += r.qty; sb += r.bonus || 0; });
+        var gap = T - sum; if (!(gap > 0)) return null;
+        var opts = [Q - sq, Q - sq - sb], q = 0;
+        for (var i = 0; i < opts.length; i++) if (opts[i] >= 1 && opts[i] <= 999 && gap % opts[i] === 0 && gap / opts[i] >= 50) { q = opts[i]; break; }
+        if (!q) return null;
+        var name = String(text).replace(/^[0-9]{1,2}(?=[A-Za-z])/, '').replace(/^[0-9]{1,2}\s+(?=[A-Za-z])/, '').replace(/\s+/g, ' ').trim();
+        return { text: text, row: { raw: name, qty: q, price: gap / q, value: gap, bonus: 0, expiry: '', pack: packOf(name), uncertain: false, sug: true, y: 0 } };
     }
 
     /* ---------- المطابقة مع المخزن ---------- */
@@ -233,7 +248,7 @@
             c.t.forEach(function (t) { if (!isNum(t) && t.length >= 3) { var f = F.fold(t); ['a' + f.slice(0, 2), 'b' + f.slice(1, 3)].forEach(function (k) { (idx[k] || (idx[k] = [])).push(p); }); } });   // الحرف الأول قد يُشوَّه (شطب بالقلم) فنفهرس أيضاً من الحرف الثاني
         });
         return rows.map(function (r, n) {
-            var key = keyOf(r.raw), out = { n: n, raw: r.raw, qty: r.qty, price: r.price, value: r.value, bonus: r.bonus, expiry: r.expiry || '', pack: r.pack, unc: !!r.uncertain, key: key, state: 'red', pid: null, alts: [], note: '' };
+            var key = keyOf(r.raw), out = { n: n, raw: r.raw, qty: r.qty, price: r.price, value: r.value, bonus: r.bonus, expiry: r.expiry || '', pack: r.pack, unc: !!r.uncertain, sug: !!r.sug, key: key, state: 'red', pid: null, alts: [], note: r.sug ? 'لم يُقرأ هذا السطر؛ الكمية والسعر مقترحان من فرق مجموع الفاتورة — راجعهما' : '' };
             var mem = map[key];
             if (mem && byId[mem.pid]) { out.state = 'green'; out.pid = mem.pid; out.mem = true; out.alts = []; return fin(out, byId); }
             var it = tokens(String(r.raw).replace(/\*/g, ' ')), cand = new Set();   // رقم العبوة يبقى ليفرّق بين 14 و56
@@ -251,7 +266,8 @@
         });
         function fin(o, byId) {
             var p = o.pid != null ? byId[o.pid] : null;
-            if (o.unc && o.state === 'green') { o.state = 'yellow'; o.note = 'لم تُقرأ الكمية/السعر بدقة — راجعهما'; }
+            if (o.sug) { if (o.state === 'green') o.state = 'yellow'; o.note = 'لم يُقرأ هذا السطر؛ الكمية والسعر مقترحان من فرق مجموع الفاتورة — راجعهما'; }
+            else if (o.unc && o.state === 'green') { o.state = 'yellow'; o.note = 'لم تُقرأ الكمية/السعر بدقة — راجعهما'; }
             if (p && o.state !== 'red') {
                 // (لا نقارن عبوة الفاتورة بـ subCount: هو عدد أجزاء البيع بالتجزئة لا عدد الحبات بالعلبة؛ والعبوة تُقارن عبر الأرقام داخل الاسم الكامل)
                 // سعر الشراء مقابل آخر سعر مسجّل
@@ -262,6 +278,6 @@
         }
     }
 
-    var api = { sizeOf: sizeOf, expParse: expParse, nameOf: nameOf, numOf: numOf, groupLines: groupLines, parseLines: parseLines, wordsFromPdfItems: wordsFromPdfItems, keyOf: keyOf, packOf: packOf, match: match, expiryOf: expiryOf, score: score, tokens: tokens };
+    var api = { suggestMissing: suggestMissing, sizeOf: sizeOf, expParse: expParse, nameOf: nameOf, numOf: numOf, groupLines: groupLines, parseLines: parseLines, wordsFromPdfItems: wordsFromPdfItems, keyOf: keyOf, packOf: packOf, match: match, expiryOf: expiryOf, score: score, tokens: tokens };
     if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ImpCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

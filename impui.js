@@ -90,6 +90,7 @@
             var words = isPdf ? await readPdf(file) : await ocrCanvas(await fileToCanvas(file));
             var res = C.parseLines(words);
             if (!res.rows.length) { if (x) Prog.end(x, 'fail', 'لم أجد مواد في الفاتورة'); Swal.fire({ icon: 'warning', title: 'لم تُقرأ مواد', text: 'تأكد أن الصورة واضحة ومستقيمة وتظهر جدول المواد كاملاً، أو جرّب ملف PDF.' }); return; }
+            try { var sg = C.suggestMissing(res); if (sg) { res.rows.push(sg.row); res.unparsed = res.unparsed.filter(function (t) { return t !== sg.text; }); } } catch (e) { /* تجاهل */ }   // سطر ناقص الأرقام: اقتراح للتأكيد من فرق المجموع
             var rec = supRec(sup), map = (rec && rec.impMap) ? JSON.parse(JSON.stringify(rec.impMap)) : {};
             var rows = C.match(res.rows, products, map, { nameOf: pName });
             imp = { sup: sup, rows: rows, map: map, dirty: false, totals: res.totals, unparsed: res.unparsed || [] };

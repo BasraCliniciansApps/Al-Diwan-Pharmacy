@@ -85,4 +85,21 @@ ok(d6.rows.every(r => r.uncertain) && d6.unparsed.length === 0, 'تُعلَّم 
 // pdf.js
 const pw = C.wordsFromPdfItems([{ str: 'Plavix 75mg', transform: [10, 0, 0, 10, 50, 700], width: 80, height: 10 }], 0, 800);
 ok(pw.length === 2 && pw[0].l < pw[1].l, 'pdf words');
+// سطر ناقص الأرقام (خطوط قلم): الكمية والسعر يُقترحان من فرق المجموع ومجموع الكميات، ولا اقتراح إن لم تتطابق الأرقام
+{
+  const L = ['1Bronquium elixir 120 ml syrup  Ferrer', '2Chupa Chups Babol * 20 Sticks  Perfetti  1  4,119  4,119', '3CoAmox acino 1000mg * 14 tab  Acino  1  12,050  12,050  PM3150', '4Dutasgaran 0.5mg * 30 Soft cap  Biogaran  2  15,448  30,896  6212825', '5Hydroxykindin 200mg * 20 tab  AL Kindi  1  2,850  2,850', '6Newgel E * 15g gel  Newmedical  2  48,000  96,000', '7Zanidip 10mg * 28 Tab  Recordati  2  16,278  32,556', '11  184,673'];
+  const rs = C.parseLines(mk(L));
+  ok(rs.rows.length === 6 && rs.unparsed.length === 1 && rs.totals && rs.totals.nums[0] === 184673 && rs.totals.qty === 11, 'سطر Bronquium غير مقروء + المجموعان مقروءان: ' + rs.rows.length + '/' + rs.unparsed.length + ' ' + JSON.stringify(rs.totals));
+  const sg = C.suggestMissing(rs);
+  ok(sg && sg.row.qty === 2 && sg.row.price === 3101 && sg.row.value === 6202 && /^Bronquium/.test(sg.row.raw) && sg.row.sug === true, 'اقتراح 2 × 3,101 = 6,202: ' + JSON.stringify(sg && sg.row));
+  const m1 = C.match([sg.row], prods, {});
+  ok(m1[0].state !== 'green' && /مقترحان/.test(m1[0].note), 'السطر المقترح لا يكون أخضر ويحمل تنبيه المراجعة');
+  const bad = C.parseLines(mk(L.slice(0, 7).concat(['11  184,674'])));
+  ok(C.suggestMissing(bad) === null, 'مجموع لا يقبل القسمة على الكمية الناقصة: لا اقتراح');
+  const none = C.parseLines(mk(L.slice(0, 7).concat(['المجموع  184,673'])));
+  ok(C.suggestMissing(none) === null, 'بلا مجموع كميات: لا اقتراح');
+  const two = C.parseLines(mk(['1Bronquium elixir 120 ml syrup  Ferrer', 'Aspirol cardio tab  Zz  5'].concat(L.slice(1))));
+  ok(C.suggestMissing(two) === null, 'سطران غير مقروءين: لا اقتراح');
+}
+
 console.log(fail ? 'FAIL=' + fail : 'PASS'); process.exit(fail ? 1 : 0);
