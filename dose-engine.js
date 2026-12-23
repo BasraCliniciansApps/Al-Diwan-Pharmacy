@@ -39,6 +39,8 @@
         const f = freqN(rule && rule.freq); if (!f) e.push('Invalid frequency');
         [['age', p.ageMinM, p.ageMaxM], ['weight', p.wMin, p.wMax], ['crcl', p.crMin, p.crMax]].forEach(([k, a, b]) => { if (has(a) && has(b) && num(b) <= num(a)) e.push('Illogical group bound (' + k + ')'); });
         ['maxDose', 'maxDay'].forEach(k => { const c = rule[k]; if (c && has(c.amt)) { if (!(num(c.amt) > 0)) e.push('Invalid cap'); else if (d && !sameFam(c.unit, d.unit) && !(d.kind === 'perkg' && sameFam(c.unit, d.unit))) e.push('Cap unit does not match dose unit'); } });
+        if (rule && rule.load) { const l = rule.load, ld = l.dose; if (!ld || !(num(ld.min) > 0)) e.push('Loading dose must be greater than zero'); else if (has(ld.max) && num(ld.max) < num(ld.min)) e.push('Loading dose maximum is below the minimum'); if (!freqN(l.freq)) e.push('Invalid loading frequency'); }
+        if (rule && has(rule.days) && !(num(rule.days) >= 1 && num(rule.days) <= 365 && Math.floor(num(rule.days)) === num(rule.days))) e.push('Duration must be a whole number of days (1–365)');
         return e;
     }
     function validStrength(s) { return !!(s && num(s.a) > 0 && num(s.per) > 0 && (MASS[s.au] || OPAQUE.includes(s.au)) && PUNITS.includes(s.pu)); }
@@ -84,7 +86,7 @@
         const capMax = rule.maxDose && has(rule.maxDose.amt) ? rule.maxDose : null, capDay = rule.maxDay && has(rule.maxDay.amt) ? rule.maxDay : null, capAd = rule.adultMax && has(rule.adultMax.amt) ? rule.adultMax : null;
         if (capMax && sameFam(capMax.unit, d.unit)) { const c = conv(num(capMax.amt), capMax.unit, d.unit); if (isFinite(c) && b > c) { b = c; if (a > c) a = c; W.push({ k: 'cap-dose', t: 'Capped at max single dose ' + fmt(num(capMax.amt)) + ' ' + capMax.unit }); } }
         if (capAd && sameFam(capAd.unit, d.unit)) { const c = conv(num(capAd.amt), capAd.unit, d.unit); if (isFinite(c) && b > c) { b = c; if (a > c) a = c; W.push({ k: 'cap-adult', t: 'Capped at the adult dose ' + fmt(num(capAd.amt)) + ' ' + capAd.unit }); } }
-        if (d.kind === 'perkg' && !capMax && !capAd) W.push({ k: 'no-cap', t: 'No adult ceiling defined for this per-kg rule' });
+        if (d.kind === 'perkg' && !capMax && !capAd && !capDay) W.push({ k: 'no-cap', t: 'No adult ceiling defined for this per-kg rule' });
         if (capDay && sameFam(capDay.unit, d.unit)) {
             const c = conv(num(capDay.amt), capDay.unit, d.unit);
             if (isFinite(c) && b * fr.max > c + 1e-9) {
@@ -115,6 +117,8 @@
             if (out.product && perUnit && PUNITS.includes(pu)) { out.delivered = { min: fromBase(ra * perUnit, d.unit), max: fromBase(rb * perUnit, d.unit), unit: d.unit }; }
             if (out.product) out.formula.push('÷ (' + fmt(num(st.a)) + ' ' + st.au + ' / ' + fmt(num(st.per)) + ' ' + st.pu + ') = ' + fmt(qa.q) + (qb.q !== qa.q ? '–' + fmt(qb.q) : '') + ' ' + pu + ' → ' + fmt(ra) + (rb !== ra ? '–' + fmt(rb) : '') + ' ' + pu + ' (rounded down to ' + fmt(step) + ')');
         }
+        const mq = cap => { if (!cap || !has(cap.amt) || !validStrength(st)) return null; const q = toProductQty(num(cap.amt), cap.unit, st); if (q.err || !(q.q > 0)) return null; return { unit: st.pu, v: floorTo(q.q, stepFor(st.pu, q.q, st)) }; };   // الحد الأقصى بوحدة المنتج (مل) مقرّباً للأسفل
+        out.maxDayQty = mq(rule.maxDay); out.maxDoseQty = mq(rule.maxDose);
         if (out.status !== 'verified') W.unshift({ k: 'draft', t: 'UNVERIFIED rule (draft)' });
         return out;
     }
@@ -162,6 +166,22 @@
     }
     function fromBase(v, unit) { return MASS[unit] ? v / MASS[unit] : v; }
 
+    // جرعة التحميل (اليوم الأول): قاعدة مشتقة من rule.load بنفس مجموعة المرضى والمسار والمرجع
+    const loadRuleOf = rule => ({ id: rule.id + '~load', label: 'Loading dose (day 1)', route: rule.route, status: rule.status, pop: {}, dose: Object.assign({ kind: 'perkg', unit: 'mg', basis: 'dose' }, rule.load.dose), freq: rule.load.freq, maxDose: rule.load.maxDose || null, maxDay: null, adultMax: rule.adultMax || null, maxDoses: null, ref: rule.ref });
+    // قاعدة بقاعدة: all=true يعرض كل التكرارات الممكنة للقواعد «لكل يوم» بدل طلب اختيار واحد
+    function runOne(rule, pt, st, srcSt, all) {
+        const opts = freqOptions(rule.freq), chosen = has(pt.freqN) && opts.includes(num(pt.freqN));
+        if (all && rule.dose && rule.dose.basis === 'day' && opts.length > 1 && !chosen) { const rows = opts.map(n => calcRule(rule, Object.assign({}, pt, { freqN: n }), st, srcSt)), o = Object.assign({}, rows[0]); o.byFreq = rows; return o; }
+        return calcRule(rule, pt, st, srcSt);
+    }
+    // مجموع الكمية لكل المدة (اختياري): اليوم الأول (تحميل إن وُجد) + بقية الأيام بجرعة الصيانة، كله بوحدة المنتج
+    function courseOf(m, l, days) {
+        const n = Math.floor(num(days)); if (!(n >= 1) || !m || !m.product || !m.freq) return null;
+        const perDay = x => x && x.product && x.freq ? { min: x.product.rMin * x.freq.min, max: x.product.rMax * x.freq.max, u: x.product.unit } : null;
+        const rest = perDay(m), d1 = l ? perDay(l.byFreq ? l.byFreq[0] : l) : rest; if (!rest || !d1 || d1.u !== rest.u) return null;
+        return { days: n, unit: rest.u, min: d1.min + (n - 1) * rest.min, max: d1.max + (n - 1) * rest.max };
+    }
+
     // ---------- حساب منتج كامل ----------
     // item = { strength, rules } (بعد حلّ الربط)؛ opts.onlyVerified لإخفاء المسودات عن غير المدير
     function calc(item, pt, opts) {
@@ -174,8 +194,13 @@
             if (m.ok && !m.miss.length && has(pt.ageM) && num(pt.ageM) < 1 && !rule.neonatal) { res.neoBlocked = true; return; }
             if (m.miss.length) m.miss.forEach(k => { if (!res.needs.includes(k)) res.needs.push(k); });
             if (m.ok && !m.miss.length && rule.notRec) { res.results.push({ ruleId: rule.id, notRec: true, label: rule.label || '', status: rule.status === 'verified' ? 'verified' : 'draft', warnings: [], notes: rule.notes || '' }); return; }
-            if (m.ok && !m.miss.length && rule.dose && rule.dose.basis === 'day' && freqOptions(rule.freq).length && !(has(pt.freqN) && freqOptions(rule.freq).includes(num(pt.freqN)))) { if (!res.needs.includes('freq')) res.needs.push('freq'); res.freqOpts = freqOptions(rule.freq); return; }
-            if (m.ok && !m.miss.length) res.results.push(calcRule(rule, pt, item.strength, item.srcStrength));
+            if (!opts.allFreq && m.ok && !m.miss.length && rule.dose && rule.dose.basis === 'day' && freqOptions(rule.freq).length && !(has(pt.freqN) && freqOptions(rule.freq).includes(num(pt.freqN)))) { if (!res.needs.includes('freq')) res.needs.push('freq'); res.freqOpts = freqOptions(rule.freq); return; }
+            if (m.ok && !m.miss.length) {
+                const main = runOne(rule, pt, item.strength, item.srcStrength, !!opts.allFreq);
+                if (rule.load) { const l = runOne(loadRuleOf(rule), pt, item.strength, item.srcStrength, !!opts.allFreq); (l.byFreq || [l]).forEach(x => { x.warnings = x.warnings.filter(w => w.k !== 'draft'); }); main.load = l; }
+                if (has(rule.days)) (main.byFreq || [main]).forEach(x => { x.days = Math.floor(num(rule.days)); x.course = courseOf(x, main.load, rule.days); });
+                res.results.push(main);
+            }
         });
         if (res.neoBlocked && !res.results.length) res.results.push({ ruleId: 'neo', notRec: true, neonate: true, label: '', status: 'verified', warnings: [], notes: '' });
         return res;

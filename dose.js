@@ -31,7 +31,7 @@
     }
     window.dcExport = () => ({ app: 'diwan-dose', v: 1, exportedAt: new Date().toISOString(), items: db ? Object.values(db.items).map(it => Object.assign({}, it, { name: nameOf(it.pid) })) : [] });
     window.dcImportData = async function (o, opts) {
-        await load(); if (!o || o.app !== 'diwan-dose' || !Array.isArray(o.items)) return { ok: false, msg: 'الملف ليس ملف قواعد جرعات' };
+        await load(); if (!o || o.app !== 'diwan-dose' || !Array.isArray(o.items)) return { ok: false, msg: 'This is not a dose rules file' };
         let add = 0, upd = 0, keep = 0, miss = 0; const nn = s => normSearch(String(s || ''));
         o.items.forEach(x => {
             let pid = prod(x.pid) && nn(nameOf(x.pid)) === nn(x.name) ? x.pid : 0;
@@ -45,9 +45,8 @@
     };
 
     // ---------- أدوات عرض ----------
-    const ageAr = m => { m = E.num(m); return m >= 12 && m % 12 === 0 ? (m / 12 === 1 ? 'سنة' : m / 12 === 2 ? 'سنتين' : m / 12 + (m / 12 <= 10 ? ' سنوات' : ' سنة')) : (m === 1 ? 'شهر' : m === 2 ? 'شهرين' : E.fmt(m) + (m <= 10 ? ' أشهر' : ' شهراً')); };
     const ageTxt = m => { m = E.num(m); return m >= 12 && m % 12 === 0 ? (m / 12) + ' y' : E.fmt(m) + ' m'; };
-    function strText(st) { return E.validStrength(st) ? '<span dir="ltr">' + esc(E.fmt(+st.a) + ' ' + st.au + ' / ' + E.fmt(+st.per) + ' ' + st.pu) + '</span>' : '<span class="dc-no">التركيز غير محدد</span>'; }
+    function strText(st) { return E.validStrength(st) ? '<span dir="ltr">' + esc(E.fmt(+st.a) + ' ' + st.au + ' / ' + E.fmt(+st.per) + ' ' + st.pu) + '</span>' : '<span class="dc-no">Not set</span>'; }
     function popTxt(p) {
         p = p || {}; const a = [];
         if (E.has(p.ageMinM) || E.has(p.ageMaxM)) a.push('Age ' + (E.has(p.ageMinM) ? ageTxt(p.ageMinM) : '0') + ' – ' + (E.has(p.ageMaxM) ? '<' + ageTxt(p.ageMaxM) : '∞'));
@@ -60,47 +59,47 @@
     const sel = (id, opts, cur, extra) => '<select id="' + id + '" class="fu-in dc-in" ' + (extra || '') + '>' + opts.map(o => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select>';
     const inp = (id, val, ph, extra) => '<input id="' + id + '" class="fu-in dc-in" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '" ' + (extra || '') + '>';
     const fld = (label, html, wide) => '<div class="dc-f' + (wide ? ' w2' : '') + '"><label>' + label + '</label>' + html + '</div>';
-    const tabsHtml = () => '<div class="cu-seg dc-tabs"><button type="button" class="' + (tab === 'calc' ? 'on' : '') + '" onclick="dcTab(\'calc\')">حساب الجرعة</button>' + (owner() ? '<button type="button" class="' + (tab === 'rules' ? 'on' : '') + '" onclick="dcTab(\'rules\')">إدخال القواعد</button>' : '') + '</div>';
+    const tabsHtml = () => '<div class="cu-seg dc-tabs"><button type="button" class="' + (tab === 'calc' ? 'on' : '') + '" onclick="dcTab(\'calc\')">Calculate dose</button>' + (owner() ? '<button type="button" class="' + (tab === 'rules' ? 'on' : '') + '" onclick="dcTab(\'rules\')">Enter rules</button>' : '') + '</div>';
     const SCAN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>';
 
     // ---------- منتقي المادة (بحث بالاسم أو الباركود) ----------
-    const pickerHtml = k => '<div class="dc-pick"><div class="dc-pr"><input id="dcQ-' + k + '" class="fu-in" dir="auto" placeholder="ابحث باسم المادة…" autocomplete="off" oninput="dcSearch(\'' + k + '\')"><button type="button" class="dc-sc" onclick="dcScan(\'' + k + '\')" aria-label="مسح الباركود">' + SCAN + '</button></div><div id="dcR-' + k + '" class="dc-res"></div></div>';
+    const pickerHtml = k => '<div class="dc-pick"><div class="dc-pr"><input id="dcQ-' + k + '" class="fu-in" dir="auto" placeholder="Search by item name…" autocomplete="off" oninput="dcSearch(\'' + k + '\')"><button type="button" class="dc-sc" onclick="dcScan(\'' + k + '\')" aria-label="Scan barcode">' + SCAN + '</button></div><div id="dcR-' + k + '" class="dc-res"></div></div>';
     window.dcSearch = function (k) {
         const q = $('dcQ-' + k), box = $('dcR-' + k); if (!q || !box) return; const qn = normSearch(q.value);
         if (!qn) { box.innerHTML = ''; return; }
         const toks = qn.split(' '), found = products.filter(p => !p.arch).map(p => [p, searchScore(p, qn, toks)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
-        box.innerHTML = found.map(p => '<button type="button" class="dc-row" onclick="dcChoose(\'' + k + '\',' + p.id + ')"><span dir="ltr">' + dispNameHtml(p) + '</span></button>').join('') || '<div class="dc-none">لا نتائج</div>';
+        box.innerHTML = found.map(p => '<button type="button" class="dc-row" onclick="dcChoose(\'' + k + '\',' + p.id + ')"><span dir="ltr">' + dispNameHtml(p) + '</span></button>').join('') || '<div class="dc-none">No results</div>';
     };
     window.dcScan = function (k) {
-        openBarcodeScanner(code => { const p = findByBarcode(code); if (!p || p.arch) { toast('لا توجد مادة بهذا الباركود'); return; } window.dcChoose(k, p.id); }, {});
+        openBarcodeScanner(code => { const p = findByBarcode(code); if (!p || p.arch) { toast('No item with this barcode'); return; } window.dcChoose(k, p.id); }, {});
     };
     window.dcChoose = function (k, id) { if (k === 'c') { selC = id; pt = { age: '', ageU: 'y', w: '', sex: '', freqN: '' }; } else { selR = id; ed = null; } render(); };
     window.dcClear = function (k) { if (k === 'c') selC = 0; else { selR = 0; ed = null; } render(); };
     window.dcTab = function (t) { tab = t; ed = null; render(); };
 
-    // ---------- شاشة الحساب ----------
+    // ---------- Calculator screen ----------
     function bandChips(rules) {
         const seen = new Set(), out = [];
         rules.forEach(r => { const p = r.pop || {}; if (!E.has(p.ageMinM) && !E.has(p.ageMaxM)) return; const k = (p.ageMinM || 0) + '|' + (p.ageMaxM || ''); if (seen.has(k)) return; seen.add(k); out.push([+p.ageMinM || 0, E.has(p.ageMaxM) ? +p.ageMaxM : null]); });
         out.sort((a, b) => a[0] - b[0]);
-        return out.length ? '<div class="dc-chips"><span class="dc-cl">الفئات العمرية:</span>' + out.map(b => '<button type="button" class="dc-chip" onclick="dcAgeSet(' + b[0] + ')">' + esc((b[0] ? 'من ' + ageAr(b[0]) : 'حتى') + (b[1] != null ? (b[0] ? ' إلى أقل من ' : ' أقل من ') + ageAr(b[1]) : ' فما فوق')) + '</button>').join('') + '</div>' : '';
+        return out.length ? '<div class="dc-chips"><span class="dc-cl">Age bands:</span>' + out.map(b => '<button type="button" class="dc-chip" onclick="dcAgeSet(' + b[0] + ')">' + esc((b[0] ? ageTxt(b[0]) : '0') + (b[1] != null ? ' to <' + ageTxt(b[1]) : ' and over')) + '</button>').join('') + '</div>' : '';
     }
     window.dcAgeSet = function (m) { const y = m >= 12 && m % 12 === 0; if ($('dcAge')) { $('dcAge').value = y ? m / 12 : m; $('dcAgeU').value = y ? 'y' : 'm'; } calcRender(); };
     function renderCalc(host) {
-        host.dir = 'rtl';
+        host.dir = 'ltr';
         const p = selC && prod(selC); let h = tabsHtml();
-        if (!p) { host.innerHTML = h + '<div class="dc-card">' + pickerHtml('c') + '<small class="dc-hint">ابحث عن المادة أو امسح الباركود، ثم أدخل بيانات المريض ليظهر الحساب.</small></div>'; return; }
+        if (!p) { host.innerHTML = h + '<div class="dc-card">' + pickerHtml('c') + '<small class="dc-hint">Search for the item or scan its barcode,<br>then enter the patient data to see the dose.</small></div>'; return; }
         const r = resolve(selC), usable = r.rules.filter(x => owner() || x.status === 'verified'), need = E.fieldsNeeded(usable);
-        h += '<div class="dc-card"><div class="dc-top"><div class="dc-nm" dir="ltr">' + dispNameHtml(p) + '</div><button type="button" class="dc-x" onclick="dcClear(\'c\')">تغيير</button></div>';
-        h += '<div class="dc-sub">التركيز: ' + strText(r.strength) + (r.linked ? ' · القواعد من: <span dir="ltr">' + esc(nameOf(r.linked)) + '</span>' : '') + '</div>';
-        if (r.broken) h += '<div class="dc-warn">القواعد المربوطة غير متاحة (المنتج المصدر محذوف القواعد أو مربوط بغيره).</div>';
-        if (!usable.length) h += '<div class="dc-warn">' + (r.rules.length ? 'جرعات هذا الدواء لم تُعتمد بعد، فلا يمكن عرضها.' : 'لم تُسجَّل جرعات لهذا الدواء.') + '</div></div>';
+        h += '<div class="dc-card"><div class="dc-top"><div class="dc-nm" dir="ltr">' + dispNameHtml(p) + '</div><button type="button" class="dc-x" onclick="dcClear(\'c\')">Change</button></div>';
+        h += '<div class="dc-sub">Strength: ' + strText(r.strength) + (r.linked ? ' · Rules from: <span dir="ltr">' + esc(nameOf(r.linked)) + '</span>' : '') + '</div>';
+        if (r.broken) h += '<div class="dc-warn">The linked rules are unavailable (the source product has no rules or is linked to another product).</div>';
+        if (!usable.length) h += '<div class="dc-warn">' + (r.rules.length ? 'The doses for this item are not verified yet, so they cannot be shown.' : 'No doses are recorded for this item.') + '</div></div>';
         else {
             h += bandChips(usable) + '<div class="dc-grid">';
-            if (need.includes('age')) h += fld('العمر', '<div class="dc-two">' + inp('dcAge', pt.age, '0', 'oninput="dcCalc()"') + sel('dcAgeU', [['y', 'سنة'], ['m', 'شهر'], ['w', 'أسبوع'], ['d', 'يوم']], pt.ageU, 'onchange="dcCalc()"') + '</div>');
-            if (need.includes('weight')) h += fld('الوزن (كغ)', inp('dcW', pt.w, 'kg', 'oninput="dcCalc()"'));
-            const fo = [...new Set([].concat(...usable.filter(x => x.dose && x.dose.basis === 'day').map(x => E.freqOptions(x.freq))))].sort(); if (fo.length) h += fld('عدد المرات يومياً', '<div class="dc-chips" id="dcFq">' + fo.map(n => '<button type="button" class="dc-chip' + (+pt.freqN === n ? ' on' : '') + '" data-n="' + n + '" onclick="dcFreqSet(' + n + ')">' + (n === 1 ? '1×' : n === 2 ? 'مرتان' : n + ' مرات') + '</button>').join('') + '</div>', true);
-            if (need.includes('sex')) h += fld('الجنس', sel('dcSex', [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']], pt.sex, 'onchange="dcCalc()"'));
+            if (need.includes('age')) h += fld('Age', '<div class="dc-two">' + inp('dcAge', pt.age, '0', 'oninput="dcCalc()"') + sel('dcAgeU', [['y', 'years'], ['m', 'months'], ['w', 'weeks'], ['d', 'days']], pt.ageU, 'onchange="dcCalc()"') + '</div>');
+            if (need.includes('weight')) h += fld('Weight (kg)', inp('dcW', pt.w, 'kg', 'oninput="dcCalc()"'));
+            const fo = [...new Set([].concat(...usable.map(x => E.freqOptions(x.freq))))].sort((a, b) => a - b); if (fo.length) h += fld('Times per day (optional)', '<div class="dc-chips" id="dcFq">' + fo.map(n => '<button type="button" class="dc-chip' + (+pt.freqN === n ? ' on' : '') + '" data-n="' + n + '" onclick="dcFreqSet(' + n + ')">' + n + '×</button>').join('') + '</div>', true);
+            if (need.includes('sex')) h += fld('Sex', sel('dcSex', [['', '—'], ['M', 'Male'], ['F', 'Female']], pt.sex, 'onchange="dcCalc()"'));
             h += '</div><div id="dcRes"></div></div>';
         }
         host.innerHTML = h; if (usable.length) calcRender();
@@ -109,33 +108,54 @@
         const v = id => ($(id) ? $(id).value : ''); pt = { age: v('dcAge'), ageU: v('dcAgeU') || 'y', w: v('dcW'), sex: v('dcSex'), freqN: pt.freqN || '' };
         const o = {}; if (E.has(pt.age)) o.ageM = E.ageMonths(pt.age, pt.ageU); if (E.has(pt.w)) o.wKg = E.num(pt.w); if (pt.sex) o.sex = pt.sex; if (E.has(pt.freqN)) o.freqN = +pt.freqN; return o;
     }
-    const WTXT = { 'draft': 'جرعة غير معتمدة؛ للمراجعة فقط ولا يُصرف بها', 'cap-dose': 'قُيِّدت بالحد الأعلى للجرعة الواحدة', 'cap-day': 'قُلِّصت الجرعة كي لا يتجاوز المجموع اليومي الحد الأعلى', 'rounding': 'التقريب يغيّر الجرعة بأكثر من 10%؛ فكّر بتركيز آخر', 'tiny': 'الجرعة أقل من أصغر كمية قابلة للقياس', 'no-strength': 'تركيز المنتج غير محدد؛ تُعرض الجرعة فقط', 'unit-mismatch': 'القاعدة بوحدة المنتج ومصدرها تركيز مختلف؛ لا يمكن التحويل', 'family': 'وحدة الجرعة لا تتوافق مع وحدة تركيز المنتج' };
-    WTXT['cap-adult'] = 'قُيِّدت بجرعة الكبار القصوى'; WTXT['dose-count'] = 'حُدِّد عدد الجرعات اليومية كي لا يتجاوز المجموع الحد الأعلى'; WTXT['unmeasurable'] = 'لا يمكن قياس هذه الجرعة بدقة بهذا التركيز؛ لا يُعرض حجم. اختر تركيزاً آخر أو راجع الصيدلاني'; WTXT['no-cap'] = 'لا يوجد سقف أعلى للجرعة في هذه القاعدة؛ راجع الحد الأقصى للكبار'; WTXT['low-weight'] = 'الوزن أقل من 3 كغ: تأكد أن القاعدة مخصصة لحديثي الولادة والخدّج';
     const WRED = ['no-strength', 'unit-mismatch', 'family', 'unmeasurable'];
-    function resCard(x) {
-        if (x.notRec) return '<div class="dc-res-c draft"><div class="dc-w red">' + (x.neonate ? 'العمر أقل من شهر: لا تُحسب جرعة لحديثي الولادة هنا.<br>راجع الصيدلاني أو مرجعاً مخصصاً لحديثي الولادة.' : 'غير موصى به لهذه الفئة حسب النشرة؛ لا تُصرف جرعة.') + '</div>' + (x.notes ? '<div class="dc-notes" dir="ltr">' + esc(x.notes) + '</div>' : '') + '</div>';
-        const f = E.fmt, ud = x.product ? x.product.unit : x.dose.unit, a = x.product ? x.product.rMin : x.dose.min, b = x.product ? x.product.rMax : x.dose.max;
-        let h = '<div class="dc-res-c' + (x.status !== 'verified' ? ' draft' : '') + '"><div class="dc-rh"><b dir="ltr">' + esc(x.label || 'Dose') + '</b>' + (x.route ? '<i dir="ltr">' + esc(x.route) + '</i>' : '') + (x.status !== 'verified' ? '<em>غير معتمدة</em>' : '') + '</div>';
-        const f2 = v => String(parseFloat(v.toFixed(2))), ex = x.exact, rng = (u, v1, v2) => (v1 === v2 ? f2(v1) : f2(v1) + '–' + f2(v2)) + ' ' + u;
-        const bigTxt = ex && Math.abs(ex.min - a) > 0.004 || ex && Math.abs(ex.max - b) > 0.004 || (ex && !x.product) ? rng(ex.unit, ex.min, ex.max) + (x.product ? ' (' + rng(ud, a, b) + ' تقريباً)' : '') : f(a) + (b !== a ? '–' + f(b) : '') + ' ' + ud;
-        h += '<div class="dc-big" dir="ltr">' + esc(bigTxt) + ' <span>× ' + esc(x.freqText.replace('single dose', 'جرعة واحدة').replace(/times?\/day/, 'مرات يومياً').replace(/every (\S+) h/, 'كل $1 ساعة')) + '</span></div>';
-        h += '<div class="dc-meta" dir="ltr">Dose: ' + esc(f(x.dose.min) + (x.dose.max !== x.dose.min ? '–' + f(x.dose.max) : '') + ' ' + x.dose.unit) + ' per dose · ' + (x.product && x.product.unit === 'mL' ? 'Daily: ' + esc(f(x.product.rMin * x.freq.min) + (x.product.rMax !== x.product.rMin || x.freq.max !== x.freq.min ? '–' + f(x.product.rMax * x.freq.max) : '') + ' mL') + (x.daily.unit === 'mL' ? '' : ' = ') : 'Daily: ') + (x.product && x.product.unit === 'mL' && x.daily.unit === 'mL' ? '' : esc(f(x.daily.min) + (x.daily.max !== x.daily.min ? '–' + f(x.daily.max) : '') + ' ' + x.daily.unit)) + (x.delivered ? ' · Delivered ≈ ' + esc(f(x.delivered.min) + (x.delivered.max !== x.delivered.min ? '–' + f(x.delivered.max) : '') + ' ' + x.delivered.unit + ' (' + (x.product.devPct || 0) + '% rounding)') : '') + (x.duration ? ' · ' + esc(x.duration) : '') + '</div>';
-        if (x.strength && E.validStrength(x.strength)) h += '<div class="dc-conc">حُسبت على تركيز: <b dir="ltr">' + esc(E.fmt(+x.strength.a) + ' ' + x.strength.au + ' / ' + E.fmt(+x.strength.per) + ' ' + x.strength.pu) + '</b><br>تأكد أنه نفس تركيز العبوة (شراب أم قطرات أم فورت).</div>';
-        x.warnings.forEach(w => { h += '<div class="dc-w' + (WRED.includes(w.k) ? ' red' : '') + '">' + esc(WTXT[w.k] || w.t) + '</div>'; });
-        h += '<details class="dc-how"><summary>كيف حُسبت؟</summary><div dir="ltr">' + x.formula.map(esc).join('<br>') + '</div></details>';
+    const f2 = v => String(parseFloat(v.toFixed(2))), rngU = (a, b, u) => (a === b ? f2(a) : f2(a) + '–' + f2(b)) + ' ' + u;
+    const freqLbl = t => String(t || '').replace(/^1 time\/day$/, 'once a day').replace(/^2 times\/day$/, 'twice a day').replace(/times?\/day/, 'times a day').replace(/every (\S+) h/, 'every $1 h');
+    const perDose = x => x.product ? { a: x.product.rMin, b: x.product.rMax, u: x.product.unit } : { a: x.dose.min, b: x.dose.max, u: x.dose.unit };
+    function dailyOf(x) { if (x.product && x.freq) return { a: x.product.rMin * x.freq.min, b: x.product.rMax * x.freq.max, u: x.product.unit }; return x.daily ? { a: x.daily.min, b: x.daily.max, u: x.daily.unit } : null; }
+    const qtyTxt = (q, mg) => q ? f2(q.v) + ' ' + q.unit + (mg ? ' (' + esc(E.fmt(+mg.amt) + ' ' + mg.unit) + ')' : '') : '';
+    // كتلة جرعة واحدة (تحميل أو صيانة): كل التكرارات إن وُجدت، أو سطر واحد؛ ثم الحد الأقصى بالمل
+    function blockHtml(b, caps) {
+        let h = '';
+        if (b.byFreq) {
+            h += '<div class="dc-fr">' + b.byFreq.map(r => { const pd = perDose(r), dl = dailyOf(r); return '<div class="dc-frr"><b>' + E.fmt(r.freq.min) + '× / day</b><span dir="ltr">' + esc(rngU(pd.a, pd.b, pd.u)) + ' per dose</span><i dir="ltr">' + (dl ? esc(rngU(dl.a, dl.b, dl.u)) + ' / day' : '') + '</i></div>'; }).join('') + '</div>';
+        } else {
+            const pd = perDose(b), dl = dailyOf(b);
+            h += '<div class="dc-big" dir="ltr">' + esc(rngU(pd.a, pd.b, pd.u)) + ' <span>per dose · ' + esc(freqLbl(b.freqText)) + '</span></div>';
+            h += '<div class="dc-meta" dir="ltr">Dose: ' + esc(E.fmt(b.dose.min) + (b.dose.max !== b.dose.min ? '–' + E.fmt(b.dose.max) : '') + ' ' + b.dose.unit) + (dl ? ' · Daily: ' + esc(rngU(dl.a, dl.b, dl.u)) : '') + '</div>';
+        }
+        const first = b.byFreq ? b.byFreq[0] : b;
+        if (caps && caps.day && b.maxDayQty) h += '<div class="dc-meta" dir="ltr">Max per day: <b>' + qtyTxt(b.maxDayQty, caps.day) + '</b></div>';
+        if (first.maxDoseQty && caps && caps.dose) h += '<div class="dc-meta" dir="ltr">Max single dose: <b>' + qtyTxt(first.maxDoseQty, caps.dose) + '</b></div>';
+        const seen = new Set(); (b.byFreq || [b]).forEach(r => (r.warnings || []).forEach(w => { if (seen.has(w.k + w.t)) return; seen.add(w.k + w.t); h += '<div class="dc-w' + (WRED.includes(w.k) ? ' red' : '') + '">' + esc(w.t) + '</div>'; }));
+        return h;
+    }
+    function resCard(x, rule) {
+        if (x.notRec) return '<div class="dc-res-c draft"><div class="dc-w red">' + (x.neonate ? 'Age under one month: no dose is calculated for neonates here.<br>Ask the pharmacist or use a neonatal reference.' : 'Not recommended for this group according to the leaflet; do not dispense a dose.') + '</div>' + (x.notes ? '<div class="dc-notes" dir="ltr">' + esc(x.notes) + '</div>' : '') + '</div>';
+        let h = '<div class="dc-res-c' + (x.status !== 'verified' ? ' draft' : '') + '"><div class="dc-rh"><b dir="ltr">' + esc(x.label || 'Dose') + '</b>' + (x.route ? '<i dir="ltr">' + esc(x.route) + '</i>' : '') + (x.status !== 'verified' ? '<em>Unverified</em>' : '') + '</div>';
+        const caps = { day: rule && rule.maxDay, dose: rule && rule.maxDose };
+        if (x.load) {
+            h += '<div class="dc-day"><b>Day 1 · loading dose</b></div>' + blockHtml(x.load, { dose: rule && rule.load && rule.load.maxDose });
+            h += '<div class="dc-day"><b>' + (x.days ? 'Day 2 to day ' + x.days : 'Day 2 onward') + ' · maintenance</b></div>';
+        }
+        h += blockHtml(x, caps);
+        const cs = x.byFreq ? null : x.course; if (cs) h += '<div class="dc-course" dir="ltr">Total for ' + cs.days + (cs.days === 1 ? ' day: ' : ' days: ') + '<b>' + esc(rngU(cs.min, cs.max, cs.unit)) + '</b></div>';
+        else if (x.byFreq && x.days) h += '<div class="dc-course" dir="ltr">Course: ' + x.days + ' day(s). ' + x.byFreq.map(r => r.course ? E.fmt(r.freq.min) + '×: ' + esc(rngU(r.course.min, r.course.max, r.course.unit)) : '').filter(Boolean).join(' · ') + '</div>';
+        if (x.strength && E.validStrength(x.strength)) h += '<div class="dc-conc">Calculated for strength: <b dir="ltr">' + esc(E.fmt(+x.strength.a) + ' ' + x.strength.au + ' / ' + E.fmt(+x.strength.per) + ' ' + x.strength.pu) + '</b><br>Make sure it matches the pack (syrup, drops or forte).</div>';
+        h += '<details class="dc-how"><summary>How was it calculated?</summary><div dir="ltr">' + (x.byFreq ? x.byFreq[0] : x).formula.map(esc).join('<br>') + '</div></details>';
         if (x.notes) h += '<div class="dc-notes" dir="ltr">' + esc(x.notes) + '</div>';
         if (x.ref && (x.ref.src || x.ref.date)) h += '<div class="dc-ref" dir="ltr">Ref: ' + esc([x.ref.src, x.ref.date, x.ref.page].filter(Boolean).join(' · ')) + '</div>';
         return h + '</div>';
     }
     function calcRender() {
         const box = $('dcRes'); if (!box || !selC) return; const r = resolve(selC), o = readPt();
-        const res = E.calc({ strength: r.strength, rules: r.rules, srcStrength: r.srcStrength }, o, { onlyVerified: !owner() });
-        const NAMES = { age: 'العمر', weight: 'الوزن', sex: 'الجنس', freq: 'عدد المرات يومياً' }; let h = '';
-        if (res.errors.length) h = '<div class="dc-warn red">قيمة غير منطقية: ' + res.errors.map(k => NAMES[k] || k).join('، ') + '. راجع الإدخال.</div>';
-        else if (res.results.length) h = (res.needs.includes('freq') ? '<div class="dc-hint">اختر عدد المرات يومياً لتظهر الجرعة بالمل.</div>' : '') + res.results.map(resCard).join('');
-        else if (res.needs.length) h = '<div class="dc-hint">أدخل ' + res.needs.map(k => NAMES[k] || k).join(' ثم ') + ' لتظهر الجرعة.</div>';
-        else h = '<div class="dc-warn red">خارج الجدول: لا توجد جرعة مسجلة لهذه القيمة.<br>راجع الصيدلاني أو النشرة.</div>';
-        box.innerHTML = h + '<div class="dc-disc">أداة مساعدة لقرار الصيدلاني؛ تُراجع النتيجة مع المرجع المذكور قبل الصرف.</div>';
+        const res = E.calc({ strength: r.strength, rules: r.rules, srcStrength: r.srcStrength }, o, { onlyVerified: !owner(), allFreq: true });
+        const NAMES = { age: 'age', weight: 'weight', sex: 'sex', freq: 'times per day' }, byId = {}; r.rules.forEach(x => { byId[x.id] = x; }); let h = '';
+        if (res.errors.length) h = '<div class="dc-warn red">Implausible value: ' + res.errors.map(k => NAMES[k] || k).join(', ') + '. Check the input.</div>';
+        else if (res.results.length) h = res.results.map(x => resCard(x, byId[x.ruleId])).join('');
+        else if (res.needs.length) h = '<div class="dc-hint">Enter ' + res.needs.map(k => NAMES[k] || k).join(' and ') + ' to see the dose.</div>';
+        else h = '<div class="dc-warn red">Outside the table: no dose is recorded for this value.<br>Ask the pharmacist or check the leaflet.</div>';
+        box.innerHTML = h + '<div class="dc-disc">A decision aid for the pharmacist; check the result against the cited reference before dispensing.</div>';
     }
     window.dcCalc = calcRender;
     window.dcFreqSet = function (n) { pt.freqN = +pt.freqN === n ? '' : n; document.querySelectorAll('#dcFq .dc-chip').forEach(b => b.classList.toggle('on', +pt.freqN === +b.dataset.n)); calcRender(); };
@@ -168,7 +188,7 @@
     function ruleCard(r, i, ro) {
         const bad = E.validateRule(r), v = r.status === 'verified';
         return '<div class="dc-rule' + (v ? ' ok' : '') + '"><div class="dc-rh"><b dir="ltr">' + esc(r.label || 'Rule ' + (i + 1)) + '</b>' + (r.route ? '<i dir="ltr">' + esc(r.route) + '</i>' : '') + '<em class="' + (v ? 'v' : '') + '">' + (v ? 'Verified' : 'Draft') + '</em></div>'
-            + '<div class="dc-meta" dir="ltr">' + esc(popTxt(r.pop)).replace(/&lt;/g, '&lt;') + '<br>' + esc(doseTxt(r)) + (r.maxDose && E.has(r.maxDose.amt) ? ' · max dose ' + esc(r.maxDose.amt + ' ' + r.maxDose.unit) : '') + (r.maxDay && E.has(r.maxDay.amt) ? ' · max/day ' + esc(r.maxDay.amt + ' ' + r.maxDay.unit) : '') + '</div>'
+            + '<div class="dc-meta" dir="ltr">' + esc(popTxt(r.pop)).replace(/&lt;/g, '&lt;') + '<br>' + esc(doseTxt(r)) + (r.maxDose && E.has(r.maxDose.amt) ? ' · max dose ' + esc(r.maxDose.amt + ' ' + r.maxDose.unit) : '') + (r.maxDay && E.has(r.maxDay.amt) ? ' · max/day ' + esc(r.maxDay.amt + ' ' + r.maxDay.unit) : '') + (r.days ? ' · ' + esc(r.days + ' day(s)') : '') + '</div>' + (r.load && r.load.dose ? '<div class="dc-meta" dir="ltr">Loading (day 1): ' + esc(E.fmt(+r.load.dose.min) + (E.has(r.load.dose.max) && +r.load.dose.max !== +r.load.dose.min ? '–' + E.fmt(+r.load.dose.max) : '') + ' mg/kg' + (r.load.dose.basis === 'day' ? '/day' : ' per dose') + ' · ' + E.FREQ_TXT(r.load.freq) + (r.load.maxDose && E.has(r.load.maxDose.amt) ? ' · max ' + r.load.maxDose.amt + ' mg' : '')) + '</div>' : '')
             + (r.ref && (r.ref.src || r.ref.date) ? '<div class="dc-ref" dir="ltr">Ref: ' + esc([r.ref.src, r.ref.date, r.ref.page].filter(Boolean).join(' · ')) + '</div>' : '<div class="dc-ref no">No reference recorded</div>')
             + (bad.length ? '<div class="dc-w red">' + esc(bad.join('؛ ')) + '</div>' : '')
             + (ro ? '' : '<div class="dc-ra"><div class="dc-tg"><span>Verify</span><label class="setup-sw"><input type="checkbox" ' + (v ? 'checked' : '') + ' onchange="dcVerify(' + i + ',this)"><i></i></label></div><button type="button" class="dc-btn" onclick="dcEdit(' + i + ')">Edit</button><button type="button" class="dc-btn" onclick="dcDup(' + i + ')">Duplicate</button><button type="button" class="dc-btn bad" onclick="dcDel(' + i + ')">Delete</button></div>') + '</div>';
@@ -202,26 +222,43 @@
 
 
     // ---------- إدخال سريع: ملغم/كغم ----------
-    window.dcQkNew = function () { ed = null; tb = null; qk = { dmin: '', dmax: '', basis: 'day', fr: [2, 3] }; render(); };
-    function qkRead() { if (!qk || !$('dcQk-dmin')) return; qk.dmin = $('dcQk-dmin').value.trim(); qk.dmax = $('dcQk-dmax').value.trim(); qk.basis = $('dcQk-basis').value; qk.label = ($('dcQk-label') || {}).value; qk.cap = ($('dcQk-cap') || {}).value; }
+    window.dcQkNew = function () { ed = null; tb = null; qk = { dmin: '', dmax: '', basis: 'day', fr: [2, 3], capDay: '', days: '', lon: false, lmin: '', lmax: '', lbasis: 'dose', lfr: [1], lcap: '' }; render(); };
+    function qkRead() { if (!qk || !$('dcQk-dmin')) return; qk.dmin = $('dcQk-dmin').value.trim(); qk.dmax = $('dcQk-dmax').value.trim(); qk.basis = $('dcQk-basis').value; qk.label = ($('dcQk-label') || {}).value; qk.cap = ($('dcQk-cap') || {}).value;
+        qk.capDay = ($('dcQk-capday') || {}).value || ''; qk.days = ($('dcQk-days') || {}).value || ''; qk.lon = !!($('dcQk-lon') && $('dcQk-lon').checked);
+        if (qk.lon && $('dcQk-lmin')) { qk.lmin = $('dcQk-lmin').value.trim(); qk.lmax = $('dcQk-lmax').value.trim(); qk.lbasis = $('dcQk-lbasis').value; qk.lcap = $('dcQk-lcap').value; } }
     function qkForm() {
         const fr = n => '<button type="button" class="dc-chip' + (qk.fr.includes(n) ? ' on' : '') + '" onclick="dcQkFr(' + n + ')">' + n + '×/day' + '</button>';
         return '<div class="dc-form"><div class="dc-sec"><b>mg/kg dose</b><small class="dc-hint">Dose per kg of body weight.<br>At calculation time the pharmacist picks the frequency from the options set here.<br>Result is converted to mL using the syrup strength.</small></div><div class="dc-grid">'
             + fld('Dose (mg/kg)', '<div class="dc-two">' + inp('dcQk-dmin', qk.dmin, 'e.g. 8') + inp('dcQk-dmax', qk.dmax, 'To (optional)') + '</div>', true)
             + fld('The stated dose is', sel('dcQk-basis', [['day', 'Per day (divided by frequency)'], ['dose', 'Per dose']], qk.basis, 'onchange="dcQkHdr()"'), true)
             + fld('Allowed frequencies', '<div class="dc-chips">' + [1, 2, 3, 4].map(fr).join('') + '</div>', true)
-            + fld('Max single dose (mg, adult ceiling)', inp('dcQk-cap', qk.cap || '', 'e.g. 500'), true)
+            + fld('Max single dose (mg)', inp('dcQk-cap', qk.cap || '', 'e.g. 500'))
+            + fld('Max per day (mg)', inp('dcQk-capday', qk.capDay || '', 'e.g. 2000'))
+            + fld('Duration (days, optional)', inp('dcQk-days', qk.days || '', 'e.g. 5'), true)
+            + '<div class="dc-f w2"><div class="dc-tg"><span>Loading dose (day 1)</span><label class="setup-sw"><input type="checkbox" id="dcQk-lon" ' + (qk.lon ? 'checked' : '') + ' onchange="dcQkLoad()"><i></i></label></div></div>'
+            + (qk.lon ? fld('Loading dose (mg/kg)', '<div class="dc-two">' + inp('dcQk-lmin', qk.lmin, 'e.g. 10') + inp('dcQk-lmax', qk.lmax, 'To (optional)') + '</div>', true)
+                + fld('The loading dose is', sel('dcQk-lbasis', [['dose', 'Per dose'], ['day', 'Per day (divided by frequency)']], qk.lbasis), true)
+                + fld('Loading frequencies', '<div class="dc-chips">' + [1, 2, 3, 4].map(n => '<button type="button" class="dc-chip' + (qk.lfr.includes(n) ? ' on' : '') + '" onclick="dcQkLfr(' + n + ')">' + n + '×/day</button>').join('') + '</div>', true)
+                + fld('Max loading dose (mg)', inp('dcQk-lcap', qk.lcap || '', 'e.g. 500'), true) : '')
             + fld('Description (optional)', inp('dcQk-label', qk.label || '', 'e.g. Pneumonia', 'dir="ltr"'), true)
             + '</div><div id="dcQkErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcQkSave()">Save (as draft)</button><button type="button" class="dc-btn" onclick="dcQkCancel()">Cancel</button></div></div>';
     }
     window.dcQkHdr = function () { qkRead(); };
+    window.dcQkLoad = function () { qkRead(); render(); };
+    window.dcQkLfr = function (n) { qkRead(); const i = qk.lfr.indexOf(n); if (i >= 0) qk.lfr.splice(i, 1); else qk.lfr.push(n); qk.lfr.sort(); render(); };
     window.dcQkFr = function (n) { qkRead(); const i = qk.fr.indexOf(n); if (i >= 0) qk.fr.splice(i, 1); else qk.fr.push(n); qk.fr.sort(); render(); };
     window.dcQkCancel = function () { qk = null; render(); };
     window.dcQkSave = function () {
         qkRead(); const box = $('dcQkErr'), fr = qk.fr.slice().sort(), lo = fr[0], hi = fr[fr.length - 1];
         if (!fr.length) { box.innerHTML = '<div class="dc-w red">Pick at least one frequency.</div>'; return; }
         if (fr.length > 1 && fr.some((n, i) => i && n !== fr[i - 1] + 1)) { box.innerHTML = '<div class="dc-w red">Pick consecutive counts (e.g. 2 and 3).</div>'; return; }
-        const r = { id: blank().id, label: qk.label || 'mg/kg', route: 'PO', status: 'draft', pop: {}, dose: { kind: 'perkg', min: E.has(qk.dmin) ? E.num(qk.dmin) : '', max: E.has(qk.dmax) ? E.num(qk.dmax) : '', unit: 'mg', basis: qk.basis }, freq: { type: 'perday', min: lo, max: hi }, maxDose: E.has(qk.cap) ? { amt: E.num(qk.cap), unit: 'mg' } : null, maxDay: null, duration: '', notes: '', ref: { src: '', date: '', page: '' }, test: null };
+        const r = { id: blank().id, label: qk.label || 'mg/kg', route: 'PO', status: 'draft', pop: {}, dose: { kind: 'perkg', min: E.has(qk.dmin) ? E.num(qk.dmin) : '', max: E.has(qk.dmax) ? E.num(qk.dmax) : '', unit: 'mg', basis: qk.basis }, freq: { type: 'perday', min: lo, max: hi }, maxDose: E.has(qk.cap) ? { amt: E.num(qk.cap), unit: 'mg' } : null, maxDay: E.has(qk.capDay) ? { amt: E.num(qk.capDay), unit: 'mg' } : null, duration: '', notes: '', ref: { src: '', date: '', page: '' }, test: null };
+        if (E.has(qk.days)) r.days = E.num(qk.days);
+        if (qk.lon) {
+            const lf = qk.lfr.slice().sort(); if (!lf.length) { box.innerHTML = '<div class="dc-w red">Pick at least one loading frequency.</div>'; return; }
+            if (lf.length > 1 && lf.some((n, i) => i && n !== lf[i - 1] + 1)) { box.innerHTML = '<div class="dc-w red">Pick consecutive loading counts (e.g. 1 and 2).</div>'; return; }
+            r.load = { dose: { kind: 'perkg', min: E.has(qk.lmin) ? E.num(qk.lmin) : '', max: E.has(qk.lmax) ? E.num(qk.lmax) : '', unit: 'mg', basis: qk.lbasis }, freq: { type: 'perday', min: lf[0], max: lf[lf.length - 1] }, maxDose: E.has(qk.lcap) ? { amt: E.num(qk.lcap), unit: 'mg' } : null };
+        }
         const errs = E.validateRule(r); if (errs.length) { box.innerHTML = '<div class="dc-w red">' + errs.map(esc).join('<br>') + '</div>'; return; }
         if (qk.basis === 'dose' && fr.length > 1) { r.freq = { type: 'perday', min: lo, max: hi }; }
         const it = ensure(selR); it.rules.push(r); dcLog('Add mg/kg dose', selR, r.label); touch(it); save(); qk = null; toast('Saved as draft; add the reference and verify it', 'success'); render();
@@ -346,9 +383,9 @@
         const ft = v('dcF-ftype'), freq = ft === 'everyh' ? { type: 'everyh', h: n('dcF-fh') } : { type: 'perday', min: n('dcF-fmin'), max: n('dcF-fmax') === '' ? n('dcF-fmin') : n('dcF-fmax') };
         const cap = id => (n('dcF-' + id + 'A') === '' ? null : { amt: n('dcF-' + id + 'A'), unit: v('dcF-' + id + 'U') });
         const te = n('dcF-te'), test = te === '' ? null : { w: n('dcF-tw'), ageM: n('dcF-ta'), expect: te };
-        return { id: old.id, label: v('dcF-label'), route: v('dcF-route'), status: 'draft', pop, dose: { kind: v('dcF-kind'), min: n('dcF-dmin'), max: n('dcF-dmax'), unit: v('dcF-dunit'), basis: v('dcF-basis') }, freq, maxDose: cap('md'), maxDay: cap('mdy'), adultMax: cap('ad'), maxDoses: n('dcF-mdoses'), neonatal: !!($('dcF-neo') && $('dcF-neo').checked), duration: v('dcF-dur'), notes: v('dcF-notes'), ref: { src: v('dcF-rsrc'), date: v('dcF-rdate'), page: v('dcF-rpage') }, test };
+        return { id: old.id, label: v('dcF-label'), route: v('dcF-route'), status: 'draft', pop, dose: { kind: v('dcF-kind'), min: n('dcF-dmin'), max: n('dcF-dmax'), unit: v('dcF-dunit'), basis: v('dcF-basis') }, freq, maxDose: cap('md'), maxDay: cap('mdy'), adultMax: cap('ad'), maxDoses: n('dcF-mdoses'), neonatal: !!($('dcF-neo') && $('dcF-neo').checked), load: old.load || undefined, days: old.days != null && old.days !== '' ? old.days : undefined, duration: v('dcF-dur'), notes: v('dcF-notes'), ref: { src: v('dcF-rsrc'), date: v('dcF-rdate'), page: v('dcF-rpage') }, test };
     }
-    const core = r => JSON.stringify([r.pop, r.dose, r.freq, r.maxDose, r.maxDay, r.adultMax, r.maxDoses, !!r.neonatal, r.route || '', (r.ref && r.ref.src) || '', (r.ref && r.ref.date) || '', (r.ref && r.ref.page) || '']);   // تغيير المسار أو المرجع يلغي الاعتماد
+    const core = r => JSON.stringify([r.pop, r.dose, r.freq, r.maxDose, r.maxDay, r.adultMax, r.maxDoses, r.load || null, r.days != null ? r.days : null, !!r.neonatal, r.route || '', (r.ref && r.ref.src) || '', (r.ref && r.ref.date) || '', (r.ref && r.ref.page) || '']);   // تغيير المسار أو المرجع يلغي الاعتماد
     window.dcSaveRule = async function () {
         const it = ensure(selR), old = ed.rule, r = readForm(old), errs = E.validateRule(r), box = $('dcFErr');
         if (errs.length) { box.innerHTML = '<div class="dc-w red">' + errs.map(esc).join('<br>') + '</div>'; box.scrollIntoView({ block: 'center' }); return; }

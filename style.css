@@ -6338,3 +6338,11 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop, body.pu-loan .bottom-shee
 .fu-cont-page { position: fixed; inset: 0; display: flex; align-items: stretch; justify-content: stretch; background: var(--ds-bg); z-index: var(--ds-z-preview); }
 .fu-cont-page > .dw-page { flex: 1; max-width: none; width: 100%; margin: 0; }
 .dw-page .fu-ln-body { order: 1; flex: 1 1 auto; margin: 0; padding: 14px 16px; overflow-y: auto; overflow-x: hidden; text-align: right; }
+
+/* v1247 حاسبة الجرعات: صفوف التكرارات وجرعة التحميل والمجموع */
+#doseBody .dc-fr { display: grid; gap: var(--ds-space-1, 4px); margin-top: var(--ds-space-2, 8px); }
+#doseBody .dc-frr { display: grid; grid-template-columns: auto 1fr auto; gap: var(--ds-space-2, 8px); align-items: baseline; white-space: nowrap; border-bottom: 1px solid var(--ds-border-soft); padding-bottom: var(--ds-space-1, 4px); }
+#doseBody .dc-frr span { font-weight: 700; }
+#doseBody .dc-frr i { font-style: normal; color: var(--ds-text-mute); font-size: var(--ds-fs-sm); }
+#doseBody .dc-day { margin-top: var(--ds-space-3, 12px); color: var(--ds-text-sub); font-size: var(--ds-fs-sm); }
+#doseBody .dc-course { margin-top: var(--ds-space-2, 8px); font-size: var(--ds-fs-md); color: var(--ds-text); }
