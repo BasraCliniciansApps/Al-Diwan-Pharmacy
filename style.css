@@ -6347,3 +6347,21 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop, body.pu-loan .bottom-shee
 #doseBody .dc-frr i { font-style: normal; color: var(--ds-text-mute); font-size: var(--ds-fs-sm); }
 #doseBody .dc-day { margin-top: var(--ds-space-3, 12px); color: var(--ds-text-sub); font-size: var(--ds-fs-sm); }
 #doseBody .dc-course { margin-top: var(--ds-space-2, 8px); font-size: var(--ds-fs-md); color: var(--ds-text); }
+
+/* v1252: ترتيب شاشات إدخال قواعد الجرعات (رموز التصميم فقط) */
+#doseBody .dc-two:not(:has(select)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#doseBody .dc-two:has(select) { grid-template-columns: minmax(0, 1fr) auto; }
+#doseBody .dc-two .dc-in { min-width: 0; }
+#doseBody .dc-in { scroll-margin-block: 30vh; }
+#doseBody .dc-form { border: 0; padding: 0; gap: var(--ds-sp-3); margin-bottom: var(--ds-sp-2); }
+#doseBody .dc-ra.bar { position: sticky; bottom: 0; z-index: var(--ds-z-raised); display: grid; grid-template-columns: 2fr 1fr; gap: var(--ds-sp-2); margin: 0; padding: var(--ds-sp-2) 0 calc(var(--ds-sp-2) + var(--ds-safe-bottom)); background: var(--ds-surface); border-top: 1px solid var(--ds-border-soft); }
+#doseBody .dc-ra.bar .dc-btn { width: 100%; min-height: var(--ds-tap); justify-content: center; text-align: center; white-space: nowrap; }
+#doseBody .dc-ra.rc { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--ds-sp-2); align-items: center; }
+#doseBody .dc-ra.rc .dc-tg { justify-content: flex-start; gap: var(--ds-sp-3); }
+#doseBody .dc-ra.rc .dc-btn { min-height: var(--ds-tap); white-space: nowrap; }
+#doseBody .dc-more2 { min-width: var(--ds-tap); padding-inline: 0; justify-content: center; }
+#doseBody .dc-mi { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--ds-sp-2); }
+#doseBody .dc-mi[hidden] { display: none; }
+#doseBody .dc-mi .dc-btn { width: 100%; justify-content: center; }
+#doseBody .dc-adv > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#doseBody .dc-btns .dc-btn, #doseBody .dc-tools .dc-btn { white-space: nowrap; padding-inline: var(--ds-sp-1); }

@@ -192,7 +192,7 @@
             + '<div class="dc-meta" dir="ltr">' + esc(popTxt(r.pop)).replace(/&lt;/g, '&lt;') + '<br>' + esc(doseTxt(r)) + (r.maxDose && E.has(r.maxDose.amt) ? ' · max dose ' + esc(r.maxDose.amt + ' ' + r.maxDose.unit) : '') + (r.maxDay && E.has(r.maxDay.amt) ? ' · max/day ' + esc(r.maxDay.amt + ' ' + r.maxDay.unit) : '') + (r.days ? ' · ' + esc(r.days + ' day(s)') : '') + '</div>' + (r.load && r.load.dose ? '<div class="dc-meta" dir="ltr">Loading (day 1): ' + esc(E.fmt(+r.load.dose.min) + (E.has(r.load.dose.max) && +r.load.dose.max !== +r.load.dose.min ? '–' + E.fmt(+r.load.dose.max) : '') + ' mg/kg' + (r.load.dose.basis === 'day' ? '/day' : ' per dose') + ' · ' + E.FREQ_TXT(r.load.freq) + (r.load.maxDose && E.has(r.load.maxDose.amt) ? ' · max ' + r.load.maxDose.amt + ' mg' : '')) + '</div>' : '')
             + (r.ref && (r.ref.src || r.ref.date) ? '<div class="dc-ref" dir="ltr">Ref: ' + esc([r.ref.src, r.ref.date, r.ref.page].filter(Boolean).join(' · ')) + '</div>' : '<div class="dc-ref no">No reference recorded</div>')
             + (bad.length ? '<div class="dc-w red">' + esc(bad.join('؛ ')) + '</div>' : '')
-            + (ro ? '' : '<div class="dc-ra"><div class="dc-tg"><span>Verify</span><label class="setup-sw"><input type="checkbox" ' + (v ? 'checked' : '') + ' onchange="dcVerify(' + i + ',this)"><i></i></label></div><button type="button" class="dc-btn" onclick="dcEdit(' + i + ')">Edit</button><button type="button" class="dc-btn" onclick="dcDup(' + i + ')">Duplicate</button><button type="button" class="dc-btn bad" onclick="dcDel(' + i + ')">Delete</button></div>') + '</div>';
+            + (ro ? '' : '<div class="dc-ra rc"><div class="dc-tg"><span>Verify</span><label class="setup-sw"><input type="checkbox" ' + (v ? 'checked' : '') + ' onchange="dcVerify(' + i + ',this)"><i></i></label></div><button type="button" class="dc-btn" onclick="dcEdit(' + i + ')">Edit</button><button type="button" class="dc-btn dc-more2" aria-label="More actions" aria-expanded="false" onclick="dcMenu(' + i + ',this)">⋯</button><div class="dc-mi" hidden><button type="button" class="dc-btn" onclick="dcDup(' + i + ')">Duplicate</button><button type="button" class="dc-btn bad" onclick="dcDel(' + i + ')">Delete</button></div></div>') + '</div>';
     }
     function logHtml() {
         const a = (db.log || []).filter(x => !selR || x.pid === selR).slice(0, 15); if (!a.length) return '';
@@ -242,7 +242,7 @@
                 + fld('Loading frequencies', '<div class="dc-chips">' + [1, 2, 3, 4].map(n => '<button type="button" class="dc-chip' + (qk.lfr.includes(n) ? ' on' : '') + '" onclick="dcQkLfr(' + n + ')">' + n + '×/day</button>').join('') + '</div>', true)
                 + fld('Max loading dose (mg)', inp('dcQk-lcap', qk.lcap || '', 'e.g. 500'), true) : '')
             + fld('Description (optional)', txt('dcQk-label', qk.label || '', 'e.g. Pneumonia', 'dir="ltr"'), true)
-            + '</div><div id="dcQkErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcQkSave()">Save (as draft)</button><button type="button" class="dc-btn" onclick="dcQkCancel()">Cancel</button></div></div>';
+            + '</div><div id="dcQkErr"></div><div class="dc-ra bar"><button type="button" class="dc-btn main" onclick="dcQkSave()">Save (as draft)</button><button type="button" class="dc-btn" onclick="dcQkCancel()">Cancel</button></div></div>';
     }
     window.dcQkHdr = function () { qkRead(); };
     window.dcQkLoad = function () { qkRead(); render(); };
@@ -311,7 +311,7 @@
             + fld('Frequency', chips('ftype', [['perday', 'Times/day'], ['everyh', 'Every N h'], ['once', 'Once']], tb.ftype) + fq, true) + '</div>'
             + '<details class="dc-adv"' + (tb.rows.length <= 2 && !tb.rows.some(r => r.dose !== '') ? ' open' : '') + '><summary>Paste from leaflet</summary><textarea id="dcTbPaste" class="fu-in dc-ta" dir="ltr" rows="4" placeholder="3 months - 1 year  1.25&#10;1-2 years  2.5&#10;2-6 years  5"></textarea><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbParse()">Convert to rows</button></div></details>'
             + '<div class="dc-tbh1' + (age ? ' age' : '') + '"><span>From</span>' + (age ? '<span></span>' : '') + '<span>To</span>' + (age ? '<span></span>' : '') + '<span>Dose ' + du + '</span><span></span></div><div id="dcTbRows">' + rows + '</div><div id="dcTbWarn"></div><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbAdd()">Add row</button></div>'
-            + '<div id="dcTbErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcTbSave()">Save table (as draft)</button><button type="button" class="dc-btn" onclick="dcTbCancel()">Cancel</button></div></div>';
+            + '<div id="dcTbErr"></div><div class="dc-ra bar"><button type="button" class="dc-btn main" onclick="dcTbSave()">Save table (as draft)</button><button type="button" class="dc-btn" onclick="dcTbCancel()">Cancel</button></div></div>';
     }
     window.dcTbMore = function (i) { tbRead(); tb.rows[i].open = !tb.rows[i].open; render(); };
     window.dcTbAdd = function () { tbRead(); const l = tb.rows[tb.rows.length - 1]; tb.rows.push(newRow({ fu: l ? l.tu : 'm', tu: l ? l.tu : 'm' })); tb.rows.forEach((r, i) => { if (i && r.fAuto) { const q = tb.rows[i - 1]; if (q.tv !== '') { r.fv = q.tv; r.fu = q.tu; } } }); render(); setTimeout(() => { const e = $('dcTb-t' + (tb.rows.length - 1)); if (e) { e.focus(); e.scrollIntoView({ block: 'center' }); } }, 50); };
@@ -372,7 +372,7 @@
             + fld('Reference (source)', txt('dcF-rsrc', r.ref && r.ref.src, 'e.g. UpToDate / Lexicomp', 'dir="ltr"'), true) + fld('Review date', '<input id="dcF-rdate" class="fu-in dc-in" type="date" value="' + esc(r.ref && r.ref.date) + '">') + fld('Page / link', txt('dcF-rpage', r.ref && r.ref.page, '', 'dir="ltr"'))
             + '</div><div class="dc-sec"><b>Check example (optional)</b><small class="dc-hint">Computed on save and compared to the expected result.</small></div><div class="dc-grid">'
             + fld('Weight (kg)', inp('dcF-tw', r.test && r.test.w, '')) + fld('Age (months)', inp('dcF-ta', r.test && r.test.ageM, '')) + fld('Expected single dose (in dose unit)', inp('dcF-te', r.test && r.test.expect, ''), true)
-            + '</div></details><div id="dcFErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcSaveRule()">Save rule</button><button type="button" class="dc-btn" onclick="dcCancelEd()">Cancel</button></div></div>';
+            + '</div></details><div id="dcFErr"></div><div class="dc-ra bar"><button type="button" class="dc-btn main" onclick="dcSaveRule()">Save rule</button><button type="button" class="dc-btn" onclick="dcCancelEd()">Cancel</button></div></div>';
         setTimeout(dcFreqShow, 0); return h;
     }
     window.dcFreqShow = function () { const t = $('dcF-ftype') ? $('dcF-ftype').value : 'perday'; document.querySelectorAll('#doseBody .dcFp').forEach(e => { e.style.display = t === 'perday' ? '' : 'none'; }); document.querySelectorAll('#doseBody .dcFh').forEach(e => { e.style.display = t === 'everyh' ? '' : 'none'; }); };
@@ -412,6 +412,11 @@
         if (!c.isConfirmed) { el.checked = false; return; }
         r.status = 'verified'; r.verifiedAt = new Date().toISOString(); dcLog('Verify', selR, r.label); touch(it); save(); render();
     };
+    window.dcMenu = function (i, b) { const x = b && b.closest('.dc-ra') && b.closest('.dc-ra').querySelector('.dc-mi'); if (!x) return; const open = x.hidden; x.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+    if (window.visualViewport && !window.__dcVv) {   // ظهور لوحة المفاتيح: يبقى الحقل المحدد ظاهراً وسط الشاشة
+        window.__dcVv = 1;
+        visualViewport.addEventListener('resize', () => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest && a.closest('#doseBody')) setTimeout(() => { try { a.scrollIntoView({ block: 'center' }); } catch (e) { /* تجاهل */ } }, 120); });
+    }
     window.dcDel = async function (i) {
         const it = item(selR); if (!it || !it.rules[i]) return; const lk = Object.values(db.items).filter(x => x.linkedTo === selR).length;
         const c = await Swal.fire({ icon: 'warning', title: 'Delete this rule?', html: 'This cannot be undone.' + (lk ? '<br><b>' + lk + '</b> linked product(s) use this product\'s rules and will be affected.' : ''), showCancelButton: true, confirmButtonText: 'Yes, delete', cancelButtonText: 'Cancel', confirmButtonColor: '#b91c1c' });
