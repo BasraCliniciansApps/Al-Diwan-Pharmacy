@@ -148,6 +148,20 @@ async function pvCaptureBillRaw() {
         return await htmlToImage.toPng(sheet, { pixelRatio: 2.5, backgroundColor: 'white', cacheBust: true, filter: n => !(n.classList && n.classList.contains('no-print')) });
     } finally { document.body.classList.remove('capturing-bill'); if (bv) bv.style.cssText = keep[0]; if (pane) pane.style.cssText = keep[1]; }
 }
+// معاينة الفاتورة الحالية من شاشة البيع (زر العين): عرض فقط بنوع الطباعة المختار (حرارية أو A4) بلا إصدار ولا طباعة
+let _pvPeekBusy = false;
+async function pvPeek() {
+    if (_pvPeekBusy) return; _pvPeekBusy = true;
+    const h = Prog.start('تجهيز المعاينة', { text: 'رسم الفاتورة...' });
+    try {
+        let images;
+        if (pvModeGet() === 'a4') images = [{ src: await pvCaptureBill(), flow: true }];
+        else { const w = pvWidthGet(); images = [await pvThermalOf(await pvReceiptPng(w, null), w)]; }
+        h.ok('المعاينة جاهزة');
+        await pvShow({ title: 'معاينة الفاتورة', images, noPrint: true, pdfName: (typeof bill !== 'undefined' && bill && bill.no ? bill.no : 'invoice') });
+    } catch (e) { h.fail('تعذر تجهيز المعاينة', String(e && e.message || e)); }
+    finally { _pvPeekBusy = false; }
+}
 // معاينة فاتورة A4؛ onPrint يُنفَّذ إن ضغط المستخدم «طباعة»
 async function pvInvoice(onPrint) {
     const h = Prog.start('تجهيز المعاينة', { text: 'تصوير الفاتورة...' });

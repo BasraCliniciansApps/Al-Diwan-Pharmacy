@@ -4828,13 +4828,14 @@ body.role-staff:not(.can-followups):not(.can-stockedit) .home-row6 { display: no
 .p2-head b { flex: 1; font-size: 1.1rem; } .p2-no { font-size: .8rem; opacity: .8; }
 .p2-back { width: 44px; height: 44px; border: 0; border-radius: 12px; background: rgba(255,255,255,.14); color: #fff; font-size: 1.6rem; cursor: pointer; }
 .p2-main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; -webkit-overflow-scrolling: touch; }
-.p2-items { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
-.p2-bar { display: flex; gap: 8px; }
+.p2-items { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 10px; }
+.p2-bar { display: flex; gap: 8px; position: sticky; top: 0; z-index: var(--ds-z-sticky); background: var(--ds-bg); padding-top: 10px; padding-bottom: 6px; }
 .p2-bar input { flex: 1; min-width: 0; height: var(--ds-field-h); box-sizing: border-box; border: 2px solid var(--ds-border-control); border-radius: var(--ds-r-md); padding: 0 14px; font: 600 1.05rem inherit; font-family: inherit; background: #fff; }
 .p2-bar input:focus { outline: 0; border-color: #0f1c38; }
 .p2-cam { width: 52px; height: 52px; border: 0; border-radius: 14px; background: #0f1c38; color: #fff; font-size: 1.4rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .p2-auto { width: 52px; height: 52px; box-sizing: border-box; border: 2px solid #cbd5e1; border-radius: 14px; background: #fff; color: var(--ds-text-mute); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; }
 .p2-auto.on { background: #0f1c38; border-color: #0f1c38; color: #fff; }
+.p2-eye { width: 52px; height: 52px; box-sizing: border-box; border: 2px solid var(--ds-border-control); border-radius: var(--ds-r-md); background: var(--ds-surface); color: var(--ds-navy); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; }
 .p2-resbox { background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 6px 18px rgba(15,28,56,.14); max-height: 320px; overflow-y: auto; }
 .p2-list { display: flex; flex-direction: column; gap: 10px; }
 .p2-panel { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; text-align: right; }
@@ -5489,13 +5490,13 @@ label.bill-field:has(> input[type=checkbox]) { min-height: 44px; }
 .bento-card .bento-sub { max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ===== المرحلة 3 (تصحيح بعد المراجعة): حقل وزر متجاوران بنفس الارتفاع، وزوايا موحدة ===== */
-.bill-scan, .bill-tb-btn, #stockView .filter-btn, .p2-auto, .p2-cam, .cn-cam, .bc-manual .icon-btn { min-height: var(--ds-field-h); }
-#stockView .filter-btn, .p2-auto, .p2-cam, .cn-cam { height: var(--ds-field-h); }
-.p2-auto, .p2-cam, .cn-cam { width: var(--ds-field-h); }
+.bill-scan, .bill-tb-btn, #stockView .filter-btn, .p2-auto, .p2-eye, .p2-cam, .cn-cam, .bc-manual .icon-btn { min-height: var(--ds-field-h); }
+#stockView .filter-btn, .p2-auto, .p2-eye, .p2-cam, .cn-cam { height: var(--ds-field-h); }
+.p2-auto, .p2-eye, .p2-cam, .cn-cam { width: var(--ds-field-h); }
 .sp-st.big input, .sp-price, .p2-ov .pos-st input, .p2-ov .pos-st button, .sp-row .sp-st button, .sp-row .sp-x { height: var(--ds-field-h); }
 .sp-price, .cn-f input, #poSheet input:not([type=checkbox]) { border-radius: var(--ds-r-md); }
 /* أزرار الإجراء */
-.icon-btn, .sp-go, .p2-auto, .cat-price, .small-icon-btn { border-radius: var(--ds-r-md); }
+.icon-btn, .sp-go, .p2-auto, .p2-eye, .cat-price, .small-icon-btn { border-radius: var(--ds-r-md); }
 .cat-price { height: var(--ds-btn-h-md); }
 /* شارة واحدة */
 .form-badge, .exp-tag, .bn-tag, .sh-badge { border-radius: var(--ds-r-pill); font-size: var(--ds-fs-xs); }

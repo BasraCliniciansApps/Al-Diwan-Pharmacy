@@ -1,0 +1,33 @@
+// شاشة البيع: شريط البحث/الباركود ثابت أعلى القائمة، وزر العين يعرض معاينة الفاتورة دون إصدار
+const { chromium } = require('playwright');
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  for (const W of [390, 360]) {
+    const pg = await b.newPage({ viewport: { width: W, height: 780 } }); pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto('http://localhost:8765/admin.html'); await pg.waitForTimeout(3000);
+    await pg.evaluate(() => { products.length = 0; for (let i = 1; i <= 14; i++) products.push({ id: i, name: 'Item ' + i, price: 1000 + i, qty: 50 }); bill = emptyInvoice(); posOpen(); for (let i = 1; i <= 14; i++) posAdd(i, 'pack', 1); billChanged(); p2Render(); });
+    await pg.waitForTimeout(600);
+    const top0 = await pg.evaluate(() => Math.round(document.querySelector('.p2-bar').getBoundingClientRect().top));
+    await pg.evaluate(() => { const m = document.getElementById('p2Main'); m.scrollTop = 900; });
+    await pg.waitForTimeout(250);
+    const st = await pg.evaluate(() => ({ top: Math.round(document.querySelector('.p2-bar').getBoundingClientRect().top), sc: document.getElementById('p2Main').scrollTop }));
+    ok(st.sc > 100, W + ' القائمة تمرّرت فعلاً (' + st.sc + ')');
+    ok(Math.abs(st.top - top0) <= 1, W + ' الشريط لم يتحرك (' + top0 + ' → ' + st.top + ')');
+    const g = await pg.evaluate(() => { const r = e => document.querySelector(e).getBoundingClientRect(); const q = r('#p2Q'), ey = r('#p2Eye'), a = r('#p2Auto'), c = r('.p2-cam'), bar = r('.p2-bar'); return { qw: Math.round(q.width), eh: Math.round(ey.height), ah: Math.round(a.height), ch: Math.round(c.height), inside: ey.right <= bar.right + 1 && ey.left >= bar.left - 1 && c.left >= bar.left - 1 }; });
+    console.log(W, JSON.stringify(g));
+    ok(g.eh === g.ah && g.ah === g.ch && g.inside, W + ' الأزرار بنفس الارتفاع وداخل الشاشة');
+    await pg.screenshot({ path: '/tmp/p2-' + W + '.png' });
+    await pg.click('#p2Eye'); let n = 0; for (; n < 60 && !(await pg.$('#pvOv img')); n++) await pg.waitForTimeout(100);
+    ok(!!(await pg.$('#pvOv img')), W + ' زر العين يعرض المعاينة (' + n * 100 + 'ms)');
+    ok(await pg.evaluate(() => !bill.issued && !document.querySelector('#pvOv .pv-b.go')), W + ' بلا إصدار وبلا زر طباعة');
+    await pg.click('#pvOv .pv-x'); await pg.waitForTimeout(300);
+    ok(!(await pg.$('#pvOv')), W + ' الرجوع يغلق المعاينة');
+    await pg.evaluate(() => { bill = emptyInvoice(); billChanged(); p2Render(); });
+    await pg.click('#p2Eye'); await pg.waitForTimeout(400);
+    ok(!(await pg.$('#pvOv')), W + ' فاتورة فارغة: لا معاينة');
+    await pg.close();
+  }
+  ok(errs.length === 0, 'لا أخطاء صفحة ' + errs.join('|'));
+  await b.close(); console.log('fails=' + fails); process.exit(fails ? 1 : 0);
+})();

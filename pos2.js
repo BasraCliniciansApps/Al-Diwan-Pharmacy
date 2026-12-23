@@ -24,7 +24,7 @@ function p2Ensure() {
         <div class="p2-hw" id="p2HeldWrap" hidden><button type="button" class="p2-hbar" id="p2HBar" onclick="p2HeldToggle()" aria-expanded="false" aria-controls="p2Held"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span id="p2HLbl"></span></button><div id="p2Held" class="p2-held" hidden></div></div>
         <div class="p2-main" id="p2Main">
             <section class="p2-items" id="p2Items">
-                <div class="p2-bar"><input id="p2Q" type="search" autocomplete="off" placeholder="امسح الباركود أو اكتب اسم المادة" oninput="p2SearchInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();p2Enter();}"><button type="button" class="p2-auto" id="p2Auto" onclick="p2AutoToggle()" aria-label="فتح الكاميرا تلقائياً عند بدء البيع" aria-pressed="false" title="فتح الكاميرا تلقائياً"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg></button><button type="button" class="p2-cam" onclick="p2Scan()" aria-label="مسح بالكاميرا"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
+                <div class="p2-bar"><input id="p2Q" type="search" autocomplete="off" placeholder="باركود أو اسم" oninput="p2SearchInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();p2Enter();}"><button type="button" class="p2-eye" id="p2Eye" onclick="p2Peek()" aria-label="معاينة الفاتورة" title="معاينة الفاتورة"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="p2-auto" id="p2Auto" onclick="p2AutoToggle()" aria-label="فتح الكاميرا تلقائياً عند بدء البيع" aria-pressed="false" title="فتح الكاميرا تلقائياً"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg></button><button type="button" class="p2-cam" onclick="p2Scan()" aria-label="مسح بالكاميرا"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
                 <div id="p2Res" class="p2-resbox" style="display:none"></div>
                 <div id="p2List" class="p2-list"></div>
                 <div id="p2Extra" class="p2-extra"></div>
@@ -144,6 +144,7 @@ function p2AddProduct(pid) {
 }
 function p2SearchInput() {
     p2HeldClose();
+    { const m = p2El('p2Main'), it = p2El('p2Items'); if (m) m.scrollTop = 0; if (it) it.scrollTop = 0; }   // النتائج تظهر تحت الشريط الثابت دائماً
     const qn = normSearch(p2El('p2Q').value);
     if (!qn) { p2.found = []; return p2Results(); }
     const toks = qn.split(' ');
@@ -187,6 +188,12 @@ function p2Enter() {
         if (/^\d{6,}$/.test(code)) return p2ByCode(code);
     }
     if (p2.found.length) p2AddProduct(p2.found[0].id);
+}
+async function p2Peek() {   // زر العين: عرض الفاتورة الحالية للتأكد منها دون إصدار
+    if (!bill || !bill.items || !bill.items.length) { Swal.fire({ icon: 'info', title: 'أضف مادة أولاً', toast: true, position: 'top', showConfirmButton: false, timer: 1500 }); return; }
+    p2HeldClose();
+    try { writeInvoiceFields(); } catch (e) { /* تجاهل */ }
+    if (typeof pvPeek === 'function') await pvPeek();
 }
 function p2Scan() {
     p2HeldClose();   // كاميرا: تستمر بعد كل قراءة لحين الإغلاق
