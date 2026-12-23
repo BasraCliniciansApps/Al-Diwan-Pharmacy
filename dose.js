@@ -58,6 +58,7 @@
     const U = { mass: ['mg', 'mcg', 'g', 'IU', 'mEq', 'mmol'], pu: ['mL', 'tab', 'cap', 'sachet', 'supp', 'amp', 'vial', 'drop', 'puff', 'patch'] };
     const sel = (id, opts, cur, extra) => '<select id="' + id + '" class="fu-in dc-in" ' + (extra || '') + '>' + opts.map(o => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select>';
     const inp = (id, val, ph, extra) => '<input id="' + id + '" class="fu-in dc-in" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '" ' + (extra || '') + '>';
+    const txt = (id, val, ph, extra) => inp(id, val, ph, extra).replace('inputmode="decimal"', 'inputmode="text"');   // حقول نصية: لوحة مفاتيح عادية (لا لوحة أرقام)
     const fld = (label, html, wide) => '<div class="dc-f' + (wide ? ' w2' : '') + '"><label>' + label + '</label>' + html + '</div>';
     const tabsHtml = () => '<div class="cu-seg dc-tabs"><button type="button" class="' + (tab === 'calc' ? 'on' : '') + '" onclick="dcTab(\'calc\')">Calculate dose</button>' + (owner() ? '<button type="button" class="' + (tab === 'rules' ? 'on' : '') + '" onclick="dcTab(\'rules\')">Enter rules</button>' : '') + '</div>';
     const SCAN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>';
@@ -240,7 +241,7 @@
                 + fld('The loading dose is', sel('dcQk-lbasis', [['dose', 'Per dose'], ['day', 'Per day (divided by frequency)']], qk.lbasis), true)
                 + fld('Loading frequencies', '<div class="dc-chips">' + [1, 2, 3, 4].map(n => '<button type="button" class="dc-chip' + (qk.lfr.includes(n) ? ' on' : '') + '" onclick="dcQkLfr(' + n + ')">' + n + '×/day</button>').join('') + '</div>', true)
                 + fld('Max loading dose (mg)', inp('dcQk-lcap', qk.lcap || '', 'e.g. 500'), true) : '')
-            + fld('Description (optional)', inp('dcQk-label', qk.label || '', 'e.g. Pneumonia', 'dir="ltr"'), true)
+            + fld('Description (optional)', txt('dcQk-label', qk.label || '', 'e.g. Pneumonia', 'dir="ltr"'), true)
             + '</div><div id="dcQkErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcQkSave()">Save (as draft)</button><button type="button" class="dc-btn" onclick="dcQkCancel()">Cancel</button></div></div>';
     }
     window.dcQkHdr = function () { qkRead(); };
@@ -305,7 +306,7 @@
         const fq = tb.ftype === 'perday' ? '<div class="dc-nu"><span>Times/day</span>' + inp('dcTb-fmin', tb.fmin, '3') + '<span>to</span>' + inp('dcTb-fmax', tb.fmax, '') + '</div>'
             : tb.ftype === 'everyh' ? '<div class="dc-nu"><span>Every</span>' + inp('dcTb-h1', tb.h1, '8') + '<span>to</span>' + inp('dcTb-h2', tb.h2, '') + '<span>h</span></div>' : '<small class="dc-hint">Single dose, no repeat.</small>';
         return '<div class="dc-form"><div class="dc-sec"><b>Dose table</b></div>'
-            + '<div class="dc-grid">' + fld('Description', inp('dcTb-label', tb.label, 'e.g. Fever / pain', 'dir="ltr"'), true)
+            + '<div class="dc-grid">' + fld('Description', txt('dcTb-label', tb.label, 'e.g. Fever / pain', 'dir="ltr"'), true)
             + fld('Table by', chips('crit', [['age', 'Age'], ['weight', 'Weight']], tb.crit)) + fld('Dose unit', chips('unit', [['mL', 'mL'], ['mg', 'mg'], ['tab', 'tab']], tb.unit))
             + fld('Frequency', chips('ftype', [['perday', 'Times/day'], ['everyh', 'Every N h'], ['once', 'Once']], tb.ftype) + fq, true) + '</div>'
             + '<details class="dc-adv"' + (tb.rows.length <= 2 && !tb.rows.some(r => r.dose !== '') ? ' open' : '') + '><summary>Paste from leaflet</summary><textarea id="dcTbPaste" class="fu-in dc-ta" dir="ltr" rows="4" placeholder="3 months - 1 year  1.25&#10;1-2 years  2.5&#10;2-6 years  5"></textarea><div class="dc-ra"><button type="button" class="dc-btn" onclick="dcTbParse()">Convert to rows</button></div></details>'
@@ -352,7 +353,7 @@
         const r = ed.rule, p = r.pop || {}, d = r.dose, f = r.freq, ageU = (E.has(p.ageMinM) && +p.ageMinM % 12 === 0 && (!E.has(p.ageMaxM) || +p.ageMaxM % 12 === 0)) || (!E.has(p.ageMinM) && !E.has(p.ageMaxM)) ? 'y' : 'm', cv = m => E.has(m) ? E.fmt(ageU === 'y' ? +m / 12 : +m) : '';
         const ft = f.type || 'perday', cap = (c, id) => '<div class="dc-two">' + inp('dcF-' + id + 'A', c && E.has(c.amt) ? c.amt : '', 'optional') + sel('dcF-' + id + 'U', U.mass, (c && c.unit) || d.unit) + '</div>';
         let h = '<div class="dc-form"><div class="dc-sec"><b>' + (ed.idx < 0 ? 'New rule' : 'Edit rule') + '</b></div><div class="dc-grid">'
-            + fld('Indication / description', inp('dcF-label', r.label, 'e.g. Fever / pain, children', 'dir="ltr"'), true)
+            + fld('Indication / description', txt('dcF-label', r.label, 'e.g. Fever / pain, children', 'dir="ltr"'), true)
             + fld('Route', sel('dcF-route', ['PO', 'IV', 'IM', 'SC', 'PR', 'Topical', 'Inhaled', 'Ophthalmic', 'Otic', 'Other'], r.route || 'PO'))
             + '</div><div class="dc-sec"><b>Patient group</b><small class="dc-hint">Bounds: from (included) to (excluded). Leave empty for no limit.</small></div><div class="dc-grid">'
             + fld('Age from', '<div class="dc-two">' + inp('dcF-ageMin', cv(p.ageMinM), '') + sel('dcF-ageU', [['y', 'years'], ['m', 'months']], ageU) + '</div>') + fld('Age to (below)', inp('dcF-ageMax', cv(p.ageMaxM), ''))
@@ -366,9 +367,9 @@
             + fld('Type', sel('dcF-ftype', [['perday', 'Times per day'], ['everyh', 'Every N hours']], ft, 'onchange="dcFreqShow()"'), true)
             + '<div class="dc-f dcFp"><label>Times (from)</label>' + inp('dcF-fmin', f.min, '') + '</div><div class="dc-f dcFp"><label>To (optional)</label>' + inp('dcF-fmax', f.max, '') + '</div><div class="dc-f dcFh w2"><label>Every how many hours</label>' + inp('dcF-fh', f.h, '') + '</div>'
             + '</div><details class="dc-adv"><summary>Caps, duration &amp; reference (optional)</summary><div class="dc-sec"><b>Caps</b></div><div class="dc-grid">' + fld('Max single dose', cap(r.maxDose, 'md')) + fld('Max daily dose', cap(r.maxDay, 'mdy')) + fld('Adult dose ceiling', cap(r.adultMax, 'ad')) + fld('Max doses per day', inp('dcF-mdoses', r.maxDoses, 'optional')) + fld('For neonates (under 1 month)', '<label class="setup-sw"><input type="checkbox" id="dcF-neo"' + (r.neonatal ? ' checked' : '') + '><i></i></label>', true)
-            + '</div><div class="dc-sec"><b>Additional info</b></div><div class="dc-grid">' + fld('Duration', inp('dcF-dur', r.duration, 'e.g. 5-7 days', 'dir="ltr"'), true)
+            + '</div><div class="dc-sec"><b>Additional info</b></div><div class="dc-grid">' + fld('Duration', txt('dcF-dur', r.duration, 'e.g. 5-7 days', 'dir="ltr"'), true)
             + fld('Notes', '<textarea id="dcF-notes" class="fu-in dc-ta" dir="ltr" rows="2">' + esc(r.notes) + '</textarea>', true)
-            + fld('Reference (source)', inp('dcF-rsrc', r.ref && r.ref.src, 'e.g. UpToDate / Lexicomp', 'dir="ltr"'), true) + fld('Review date', '<input id="dcF-rdate" class="fu-in dc-in" type="date" value="' + esc(r.ref && r.ref.date) + '">') + fld('Page / link', inp('dcF-rpage', r.ref && r.ref.page, '', 'dir="ltr"'))
+            + fld('Reference (source)', txt('dcF-rsrc', r.ref && r.ref.src, 'e.g. UpToDate / Lexicomp', 'dir="ltr"'), true) + fld('Review date', '<input id="dcF-rdate" class="fu-in dc-in" type="date" value="' + esc(r.ref && r.ref.date) + '">') + fld('Page / link', txt('dcF-rpage', r.ref && r.ref.page, '', 'dir="ltr"'))
             + '</div><div class="dc-sec"><b>Check example (optional)</b><small class="dc-hint">Computed on save and compared to the expected result.</small></div><div class="dc-grid">'
             + fld('Weight (kg)', inp('dcF-tw', r.test && r.test.w, '')) + fld('Age (months)', inp('dcF-ta', r.test && r.test.ageM, '')) + fld('Expected single dose (in dose unit)', inp('dcF-te', r.test && r.test.expect, ''), true)
             + '</div></details><div id="dcFErr"></div><div class="dc-ra"><button type="button" class="dc-btn main" onclick="dcSaveRule()">Save rule</button><button type="button" class="dc-btn" onclick="dcCancelEd()">Cancel</button></div></div>';
