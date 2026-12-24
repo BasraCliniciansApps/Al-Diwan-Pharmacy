@@ -19,6 +19,23 @@ const cnNum = v => { const n = parseFloat(v); return n >= 0 ? n : 0; };
 function cnAllowed() { return userRole === 'owner' || can('invList'); }
 
 // ---------- التخزين (محلي + سحابة) ----------
+// سجل التغييرات التلقائية للعدد المجرود (اتباع المخزن/الدمج السحابي): مادة، قبل، بعد، أثر القيمة، السبب. محلي فقط ومحدود بـ200 سجل
+const CN_AL = 'diwanCnAutoLog'; let cnAlMem = null, cnAlT = null;
+function cnAlGet() { if (!cnAlMem) { try { cnAlMem = JSON.parse(lsGet(CN_AL)) || []; } catch (e) { cnAlMem = []; } } return cnAlMem; }
+function cnAlAdd(arr) {
+    if (!arr || !arr.length) return;
+    const a = cnAlGet(); a.unshift(...arr); if (a.length > 200) a.length = 200;
+    clearTimeout(cnAlT); cnAlT = setTimeout(() => { try { lsSet(CN_AL, JSON.stringify(cnAlMem)); } catch (e) { /* تجاهل */ } }, 800);
+}
+const cnStale = () => typeof stockReady !== 'undefined' && !stockReady;   // المخزن لم تصله أول لقطة بعد
+let cnWasStale = false;
+function cnFollowAll() { try { cnWithMaps(() => cnFollow(cnCur)); } catch (e) { /* تجاهل */ } }
+const cnAlWhy = w => w === 'merge' ? 'دمج من جهاز آخر' : w === 'auto' ? 'سطر أُضيف تلقائياً' : 'تحديث المخزن';
+function cnAlHtml(l) {
+    const a = cnAlGet().filter(x => x.lid === l.id).slice(0, 15); if (!a.length) return '';
+    const sum = a.reduce((t, x) => t + (+x.v || 0), 0), sg = v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtNum(Math.abs(v));
+    return `<details class="cn-al"><summary>آخر التغييرات التلقائية (${a.length}) · الأثر ${sg(sum)}</summary>` + a.map(x => `<div class="cn-alr"><span>${cnEsc(new Date(x.t).toLocaleString('en-GB'))}</span><b>${cnEsc(x.nm || '')}</b><span>${x.w === 'merge' ? cnEsc(cnAlWhy(x.w)) + ' (' + fmtNum(x.n || 0) + ' سطر)' : cnEsc(String(x.a === '' ? '—' : x.a)) + ' ← ' + cnEsc(String(x.b)) + ' · ' + sg(+x.v || 0) + ' · ' + cnEsc(cnAlWhy(x.w))}</span></div>`).join('') + '</details>';
+}
 function cnLocal() { try { return JSON.parse(lsGet(CN_LS)) || []; } catch (e) { return []; } }
 function cnStoreLocal() { lsSet(CN_LS, JSON.stringify(cnLists)); }
 function cnSort() { cnLists.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdTs || '').localeCompare(String(a.createdTs || ''))); }
@@ -42,6 +59,7 @@ function cnMergeList(loc, cl) {
     const have = new Set((base.rows || []).map(r => r.id)), trash = new Set((base.trash || []).map(r => r.id)), pu = new Set((base.rows || []).map(r => r.pid + '|' + r.unit));
     const add = (other.rows || []).filter(r => r && r.id && !have.has(r.id) && !trash.has(r.id) && !pu.has(r.pid + '|' + r.unit) && products.some(p => p.id === r.pid));
     if (!add.length) return { list: base, changed: false };
+    try { cnAlAdd([{ t: new Date().toISOString(), lid: base.id, ln: base.name || '', nm: base.name || '', w: 'merge', n: add.length, v: Math.round(add.reduce((t, r) => t + cnNum(r.cnt) * cnNum(r.price), 0)) }]); } catch (e) { /* تجاهل */ }
     return { list: Object.assign({}, base, { rows: (base.rows || []).concat(add), upd: new Date().toISOString() }), changed: true };
 }
 function cnTouch() {
@@ -103,11 +121,11 @@ function cnStatus(l) {
 const cnStOpen = { st: false, mk: false };   // لوحتا حالة الجرد والربح: مطويتان افتراضياً، وتبقى الحالة التي اختارها المستخدم أثناء الجلسة
 function cnStTog(k, v) { cnStOpen[k] = !!v; }
 function cnStatusHtml(l) {
-    const s = cnStatus(l);
-    return `<details class="cn-stat cn-fold" ${cnStOpen.st ? 'open' : ''} ontoggle="cnStTog('st', this.open)"><summary><b>📊 حالة الجرد</b>${ICONS.chevD}</summary><div class="cn-stb"><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span ${s.left ? `class="cn-stgb" onclick="cnLeft('${l.id}')" role="button"` : ''}>لم يُجرد<b>${s.left}${s.left ? ' ‹' : ''}</b></span></div>
+    const s = cnStatus(l); if (cnStale()) cnWasStale = true;
+    return `<details class="cn-stat cn-fold" ${cnStOpen.st ? 'open' : ''} ontoggle="cnStTog('st', this.open)"><summary><b>📊 حالة الجرد</b>${ICONS.chevD}</summary><div class="cn-stb${cnStale() ? ' cn-stale' : ''}"><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span ${s.left ? `class="cn-stgb" onclick="cnLeft('${l.id}')" role="button"` : ''}>لم يُجرد<b>${s.left}${s.left ? ' ‹' : ''}</b></span></div>
         <div class="cn-stl"><span>مبلغ الجرد الحالي</span><b>${fmtNum(s.cur)}</b></div>
         <div class="cn-stl"><span>بعد التحويل إلى أجزاء</span><b>${fmtNum(s.parts)}</b></div>
-        <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div></div></details>`;
+        <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div>${cnStale() ? '<small class="cn-stn cn-wait">جارٍ تحديث المخزن من السحابة، وقد تتغير المبالغ بعد اكتماله.</small>' : ''}${cnAlHtml(l)}</div></details>`;
 }
 // لوحة نسبة الإضافة على الكلفة وهامش الربح (على سعر البيع) للمواد المجرودة (للمالك فقط لأنها تعتمد على سعر الشراء)
 function cnMkPanelHtml() {
@@ -429,16 +447,17 @@ function cnRowHtml(r, n) {
 // العدد المجرود يتبع المخزن: إن كان مطابقاً له وقت الجرد فإنه ينقص تلقائياً مع أي بيع (حتى من جهاز آخر)
 function cnSysOf(r) { const p = cnP(r.pid); return p ? (r.unit === 'part' ? cnInt(p.loose) : cnInt(p.qty)) : null; }
 function cnFollow(l) {
-    const out = [];
+    const out = [], lg = [], now = new Date().toISOString();
     if (!l) return out;
+    const note = (r, from, w) => { try { const p = cnP(r.pid), to = cnNum(r.cnt), fr = from === '' ? 0 : cnNum(from); lg.push({ t: now, lid: l.id, ln: l.name || '', pid: r.pid, nm: p ? dispName(p, false) : '', u: r.unit, a: from, b: r.cnt, v: Math.round((to - fr) * cnNum(r.price)), w }); } catch (e) { /* تجاهل */ } };
     l.rows.forEach(r => {
         if (r.cnt === '' && r.auto && l.apply !== false) {   // سطر وحدة أُضيف تلقائياً وكان فارغاً: يُملأ حين تظهر كمية له بالمخزن (مثل أجزاء أُضيفت لاحقاً) إن كانت وحدة المادة الأخرى مجرودة
-            const c0 = cnSysOf(r); if (c0 !== null && c0 > 0 && l.rows.some(x => x.pid === r.pid && x !== r && x.cnt !== '')) { r.cnt = String(c0); r.sq = c0; out.push(r); }
+            const c0 = cnSysOf(r); if (c0 !== null && c0 > 0 && l.rows.some(x => x.pid === r.pid && x !== r && x.cnt !== '')) { r.cnt = String(c0); r.sq = c0; out.push(r); note(r, '', 'auto'); }
         }
         if (r.cnt === '') return; const cur = cnSysOf(r); if (cur === null) return;
         if (l.apply !== false) {   // القائمة المعتمدة على المخزن: العدد يتبع المخزن تلقائياً (بيع، تعديل دفعات...)، إلا سطراً عدّله المستخدم يدوياً ولم يُعتمد (تجاوز)
             if (r.ov && cnInt(r.cnt) === cur) r.ov = 0;
-            if (!r.ov) { if (cnInt(r.cnt) !== cur) { r.cnt = String(cur); out.push(r); } r.sq = cur; return; }
+            if (!r.ov) { if (cnInt(r.cnt) !== cur) { const o = r.cnt; r.cnt = String(cur); out.push(r); note(r, o, 'stock'); } r.sq = cur; return; }
         }
         if (r.sq === undefined) {   // سطر معتمد سابقاً: كان المخزن مطابقاً للعدد وقتها. لا يُكتب sq فارغاً (undefined) لأن السحابة ترفض حفظ القائمة كلها
             const s = r.applied ? cnInt(r.cnt) : (cnInt(r.cnt) === cur ? cur : undefined);
@@ -446,10 +465,11 @@ function cnFollow(l) {
             r.sq = s;
         }
         if (cur === r.sq) return;
-        if (cnInt(r.cnt) === r.sq) { r.cnt = String(cur); out.push(r); }
+        if (cnInt(r.cnt) === r.sq) { const o = r.cnt; r.cnt = String(cur); out.push(r); note(r, o, 'stock'); }
         r.sq = cur;
     });
     if (out.length) cnTouch();
+    cnAlAdd(lg);
     return out;
 }
 // تحديث أسماء المواد الظاهرة عند أي تغيير في المواد (تعديل الاسم من نافذة التسعير أو من جهاز آخر) بدون إعادة فتح القائمة
@@ -464,6 +484,7 @@ function cnLiveNames() {
 }
 function cnLiveSync() {
     if (!cnCur || !cnOpenFlag || cnScr !== 'list') return;
+    if (cnWasStale && !cnStale()) { cnWasStale = false; cnFollowAll(); cnListRender(); return; }   // اكتملت أول مزامنة: يُحدَّث العرض مرة واحدة
     try { cnLiveNames(); } catch (e) { /* تجاهل */ }
     const n0 = cnCur.rows.length; cnWithMaps(() => cnSyncParts(cnCur)); if (cnCur.rows.length !== n0) { cnListRender(); return; }   // وحدات جديدة (أجزاء...) بعد تعديل المادة: يُعاد رسم القائمة
     const ch = cnWithMaps(() => cnFollow(cnCur)); if (!ch.length) return;

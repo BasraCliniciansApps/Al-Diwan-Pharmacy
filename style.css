@@ -6365,3 +6365,9 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop, body.pu-loan .bottom-shee
 #doseBody .dc-mi .dc-btn { width: 100%; justify-content: center; }
 #doseBody .dc-adv > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #doseBody .dc-btns .dc-btn, #doseBody .dc-tools .dc-btn { white-space: nowrap; padding-inline: var(--ds-sp-1); }
+
+.cn-stale .cn-stl b { opacity: .45; }
+.cn-al { border-top: 1px dashed var(--border); padding-top: var(--ds-sp-2); }
+.cn-al > summary { cursor: pointer; }
+.cn-alr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--ds-sp-2) 0; border-top: 1px dashed var(--border); }
+.cn-alr b, .cn-alr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
