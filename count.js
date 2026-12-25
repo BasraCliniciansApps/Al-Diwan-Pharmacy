@@ -644,6 +644,16 @@ function cnFormList(pid) {
     return cnLists.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdTs || '').localeCompare(String(a.createdTs || ''))).find(l => (l.rows || []).some(r => r.pid === pid)) || null;
 }
 let cnFmWait = false;
+// تحميل قوائم الجرد بالخلفية مرة واحدة لكل جلسة بعد أن يهدأ التطبيق، لتكون جاهزة على كل جهاز (بطاقة المادة تعتمد عليها)
+let cnPreDone = false, cnPreTry = 0;
+function cnPreload() {
+    if (cnPreDone || cnOpenFlag || !IS_ADMIN_PAGE) return;
+    if (++cnPreTry > 6) return;
+    if (typeof userRole === 'undefined' || !userRole || !cnAllowed() || !cloudReady() || !navigator.onLine || (typeof stockReady !== 'undefined' && !stockReady)) { setTimeout(cnPreload, 8000); return; }
+    cnPreDone = true;
+    (window.requestIdleCallback || (f => setTimeout(f, 300)))(() => { cnLoad().catch(() => { cnPreDone = false; }); });
+}
+setTimeout(cnPreload, 10000);
 function cnFormLoad(p) {
     const box = document.getElementById('fCnBox'); if (!box) return;
     cnFm = null;
