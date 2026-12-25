@@ -125,7 +125,7 @@ function cnStatusHtml(l) {
     return `<details class="cn-stat cn-fold" ${cnStOpen.st ? 'open' : ''} ontoggle="cnStTog('st', this.open)"><summary><b>📊 حالة الجرد</b>${ICONS.chevD}</summary><div class="cn-stb${cnStale() ? ' cn-stale' : ''}"><div class="cn-stg"><span>تم جرده<b>${s.counted}</b></span><span ${s.left ? `class="cn-stgb" onclick="cnLeft('${l.id}')" role="button"` : ''}>لم يُجرد<b>${s.left}${s.left ? ' ‹' : ''}</b></span></div>
         <div class="cn-stl"><span>مبلغ الجرد الحالي</span><b>${fmtNum(s.cur)}</b></div>
         <div class="cn-stl"><span>بعد التحويل إلى أجزاء</span><b>${fmtNum(s.parts)}</b></div>
-        <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div>${cnStale() ? '<small class="cn-stn cn-wait">جارٍ تحديث المخزن من السحابة، وقد تتغير المبالغ بعد اكتماله.</small>' : ''}${cnAlHtml(l)}</div></details>`;
+        <div class="cn-stl"><span>حسب أولوية العلبة أو الجزء</span><b>${fmtNum(s.prio)}</b></div>${l.frozen ? '<small class="cn-stn">الأعداد مثبّتة منذ ' + cnEsc(fmtDateDMY(l.frozenAt) || '') + ' ولا تتبع المخزن.</small>' : ''}${cnStale() ? '<small class="cn-stn cn-wait">جارٍ تحديث المخزن من السحابة، وقد تتغير المبالغ بعد اكتماله.</small>' : ''}${cnAlHtml(l)}</div></details>`;
 }
 // لوحة نسبة الإضافة على الكلفة وهامش الربح (على سعر البيع) للمواد المجرودة (للمالك فقط لأنها تعتمد على سعر الشراء)
 function cnMkPanelHtml() {
@@ -448,7 +448,7 @@ function cnRowHtml(r, n) {
 function cnSysOf(r) { const p = cnP(r.pid); return p ? (r.unit === 'part' ? cnInt(p.loose) : cnInt(p.qty)) : null; }
 function cnFollow(l) {
     const out = [], lg = [], now = new Date().toISOString();
-    if (!l) return out;
+    if (!l || l.frozen) return out;   // قائمة مثبَّتة: الأعداد لا تتبع المخزن بعد الآن
     const note = (r, from, w) => { try { const p = cnP(r.pid), to = cnNum(r.cnt), fr = from === '' ? 0 : cnNum(from); lg.push({ t: now, lid: l.id, ln: l.name || '', pid: r.pid, nm: p ? dispName(p, false) : '', u: r.unit, a: from, b: r.cnt, v: Math.round((to - fr) * cnNum(r.price)), w }); } catch (e) { /* تجاهل */ } };
     l.rows.forEach(r => {
         if (r.cnt === '' && r.auto && l.apply !== false) {   // سطر وحدة أُضيف تلقائياً وكان فارغاً: يُملأ حين تظهر كمية له بالمخزن (مثل أجزاء أُضيفت لاحقاً) إن كانت وحدة المادة الأخرى مجرودة
@@ -905,9 +905,14 @@ async function cnSettings() {
         html: `<div class="sw-form"><label>اسم القائمة<input id="cnSn" class="swal2-input" value="${cnEsc(l.name)}"></label><label>التاريخ<input id="cnSd" type="date" class="swal2-input" value="${cnEsc(l.date || todayLocalISO())}"></label>
             <label class="cn-sw" style="margin-top:8px"><input type="checkbox" id="cnSa" ${l.apply !== false ? 'checked' : ''}><span>اعتماد الأعداد والأسعار على المخزن</span></label>
             <small style="display:block;color:#64748b;margin-top:6px">عند الإيقاف تبقى الأعداد في القائمة فقط ولا تغيّر المخزن.</small>
+            <label class="cn-sw"><input type="checkbox" id="cnSf" ${l.frozen ? 'checked' : ''}><span>تثبيت الأعداد (إيقاف متابعة المخزن)</span></label>
+            <small class="cn-stn">${l.frozen ? 'مثبّتة منذ ' + cnEsc(fmtDateDMY(l.frozenAt) || '') + '. ' : ''}عند التثبيت تبقى أعداد القائمة كما هي ولا تتغير بالبيع أو الشراء، ويُحفظ عدد النظام وقتها. عند الإيقاف تعود متابعة المخزن.</small>
             ${(l.trash || []).length ? `<button type="button" class="swal2-styled" style="margin:10px 0 0" onclick="Swal.close();cnRestoreRows()">المواد المحذوفة (${new Set((l.trash || []).map(t => t.pid)).size})</button>` : ''}</div>`,
-        preConfirm: () => ({ n: document.getElementById('cnSn').value.trim() || l.name, d: document.getElementById('cnSd').value || l.date, a: document.getElementById('cnSa').checked }) });
-    if (r.isConfirmed && r.value) { l.name = r.value.n; l.date = r.value.d; l.apply = r.value.a; cnTouch(); cnListRender(); }
+        preConfirm: () => ({ n: document.getElementById('cnSn').value.trim() || l.name, d: document.getElementById('cnSd').value || l.date, a: document.getElementById('cnSa').checked, f: document.getElementById('cnSf').checked }) });
+    if (r.isConfirmed && r.value) { l.name = r.value.n; l.date = r.value.d; l.apply = r.value.a;
+        if (r.value.f && !l.frozen) { try { cnWithMaps(() => cnFollow(l)); l.rows.forEach(x => { const c = cnSysOf(x); x.fz = c === null ? '' : c; }); } catch (e) { /* تجاهل */ } l.frozen = true; l.frozenAt = new Date().toISOString(); }   // لقطة: عدد النظام وقت التثبيت
+        else if (!r.value.f && l.frozen) { l.frozen = false; l.frozenAt = ''; }
+        cnTouch(); cnListRender(); }
     else if (r.isDenied) {
         if (!(await askSure('حذف قائمة الجرد «' + l.name + '»؟', 'لا يتأثر المخزن، لكن القائمة تُحذف نهائياً.', 'حذف'))) return;
         cnLists = cnLists.filter(x => x.id !== l.id); cnStoreLocal();
