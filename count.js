@@ -598,13 +598,13 @@ async function cnDelRow(id) {
 
 // ---------- اعتماد العدد/السعر على المخزن ----------
 function cnCommit(id, what) {
-    const r = cnRow(id); if (!r || !cnCur.apply) return;
+    const r = cnRow(id); if (!r || cnCur.apply === false) return;   // نفس شرط الإعدادات والمتابعة: غير المحدد = معتمد
     cnQueue = cnQueue.then(() => cnApplyRow(r, what)).catch(() => { });
 }
 async function cnApplyRow(r, what) {
     const p = cnP(r.pid); if (!p) return;
     const part = r.unit === 'part', retail = hasRetail(p), sc = btSc(p);
-    if (!(writesAllowed())) return;
+    if (!(writesAllowed())) { try { Swal.fire({ icon: 'warning', title: 'لا يمكن تعديل المخزن الآن', toast: true, position: 'top', showConfirmButton: false, timer: 3000 }); } catch (e) { /* تجاهل */ } return; }
     const from = { qty: cnInt(p.qty), loose: cnInt(p.loose) }, to = { ...from }, ch = [];
     const pSnap = { price: p.price, pricing: p.pricing, markupPct: p.markupPct, subPrice: p.subPrice, subManual: p.subManual };   // للتراجع عن السعر إن فشل الحفظ
     let priceChanged = false;
@@ -626,7 +626,7 @@ async function cnApplyRow(r, what) {
     const entry = { p, priceFields: priceChanged, dq: to.qty - from.qty, dl: to.loose - from.loose, ...(what === 'cnt' ? { mark: true } : {}), ...(dates.length && qtyChanged ? { expAdd: [dates[0]] } : {}) };
     const ok = await saveProductsDelta([entry]);
     if (ok && entry.btNoDate) { try { Swal.fire({ icon: 'warning', title: 'كمية بلا تاريخ نفاذ', html: '<div style="font-size:.9rem">أُضيفت الكمية إلى دفعة «بدون تاريخ» للمادة <b dir="ltr">' + escapeHtml(p.name || '') + '</b>. حدّد تاريخ النفاذ من بطاقة المادة.</div>', toast: true, position: 'top', showConfirmButton: false, timer: 7000, timerProgressBar: true }); } catch (e2) { /* تجاهل */ } }
-    if (!ok) { p.qty = from.qty; p.loose = from.loose; Object.assign(p, pSnap); return; }
+    if (!ok) { p.qty = from.qty; p.loose = from.loose; Object.assign(p, pSnap); try { Swal.fire({ icon: 'error', title: 'تعذّر تحديث المخزن لهذه المادة', text: 'لم يتغير المخزن. تحقق من الاتصال ثم أعد إدخال العدد.', toast: true, position: 'top', showConfirmButton: false, timer: 3500 }); } catch (e) { /* تجاهل */ } return; }
     if (what === 'cnt') p.counted = true;
     if (qtyChanged) { try { logAction('qty', p, [{ f: 'الكمية (قائمة جرد: ' + cnCur.name + ')', from: stockTxt(p, from), to: stockTxt(p, to) }]); } catch (e) { /* تجاهل */ } }
     if (priceChanged && !part) { const sib = cnCur.rows.find(x => x.pid === r.pid && x.unit === 'part'); if (sib && !p.subManual) { sib.price = String(subPriceOf(p)); const i = document.querySelector('#cnr-' + sib.id + ' .cn-pr'); if (i) i.value = sib.price; cnRefreshTotals(sib); } }
@@ -681,6 +681,7 @@ function cnFormDraw() {
     const l = cnLists.find(x => x.id === f.list), nm = id => { const p = cnP(id); return p ? dispName(p, false) : (id == null ? ((document.getElementById('fName') || {}).value || '').trim() || 'هذه المادة' : '#' + id); };
     let h = `<label>حالة الجرد<select id="fCnSt" onchange="cnFormStChange(this)"><option value="1" ${f.counted ? 'selected' : ''}>مجرودة</option><option value="0" ${f.counted ? '' : 'selected'}>غير مجرودة</option></select></label>`;
     if (f.had) h += `<div class="cn-fl"><b>📋 ${cnEsc(l ? l.name : '')}</b></div>`;
+    if (f.had && l && l.frozen) h += `<small class="cn-stn">القائمة مثبّتة منذ ${cnEsc(fmtDateDMY(l.frozenAt) || '')}، فلا يتبع العدد المخزن.</small>`;
     else h += `<label>قائمة الجرد<select id="fCnL" onchange="cnFormPickList(this.value)"><option value="">— غير مضافة لأي قائمة —</option>${cnLists.map(x => `<option value="${x.id}" ${x.id === f.list ? 'selected' : ''}>${cnEsc(x.name)}</option>`).join('')}</select></label>`;
     if (l) {
         const gs = [{ id: '', name: 'بدون مجموعة' }, ...(l.groups || [])], order = cnProdOrder(l, f.group).filter(id => id !== f.pid);
