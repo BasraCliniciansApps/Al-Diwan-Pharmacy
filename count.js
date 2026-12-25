@@ -643,9 +643,14 @@ function cnFormList(pid) {
     if (cnCur && cnCur.rows.some(r => r.pid === pid)) return cnCur;
     return cnLists.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdTs || '').localeCompare(String(a.createdTs || ''))).find(l => (l.rows || []).some(r => r.pid === pid)) || null;
 }
+let cnFmWait = false;
 function cnFormLoad(p) {
     const box = document.getElementById('fCnBox'); if (!box) return;
     cnFm = null;
+    if (cnAllowed() && !cnLocal().length && !cnLists.length && !cnFmWait) {   // القوائم لم تُحمَّل على هذا الجهاز بعد (لم تُفتح شاشة الجرد): نجلبها من السحابة ثم نعيد الرسم
+        cnFmWait = true;
+        cnLoad().then(() => { cnFmWait = false; if (cnLists.length && document.getElementById('fCnBox') && (!cnFm || !cnFm.dirty)) cnFormLoad(p); }).catch(() => { cnFmWait = false; });
+    }
     if (!p && cnAllowed()) {   // مادة جديدة: خيار «مجرودة / غير مجرودة» فقط (المجموعة والعدد يظهران بعد حفظ المادة)
         if (!cnLists.length) cnLists = cnLocal();
         cnFm = { pid: null, list: '', group: '', ref: null, below: true, dirty: false, had: false, counted: false, isNew: true, cp: '', cu: '' };
