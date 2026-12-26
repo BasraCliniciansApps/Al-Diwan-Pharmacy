@@ -32,7 +32,7 @@ class ImageStore {
       final url = Uri.parse(webBase).resolve(img);
       if (url.scheme != 'https') return null;
       final file = File('${dir.path}/${_name(base64.encode(utf8.encode(url.toString())))}');
-      if (await file.exists()) return file.readAsBytes();
+      if (await file.exists()) return await file.readAsBytes();
       while (_active >= 4) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }

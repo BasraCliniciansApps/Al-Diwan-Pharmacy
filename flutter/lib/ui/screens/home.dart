@@ -195,7 +195,11 @@ class _TileView extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 FittedBox(fit: BoxFit.scaleDown, child: Text(tile.label, maxLines: 1, style: rq(label, fg))),
-                if (showSub && tile.sub.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, child: Text(tile.sub, maxLines: 1, style: ts(12, FontWeight.w700, fg, 1.3))),
+                if (showSub && tile.sub.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(tile.sub, maxLines: 1, style: ts(12, FontWeight.w700, fg, 1.3))),
+                  ),
               ]),
             ),
           ),

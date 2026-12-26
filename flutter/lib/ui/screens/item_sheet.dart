@@ -99,6 +99,7 @@ class ItemCard extends StatelessWidget {
           _Section(children: [
             Text.rich(
               TextSpan(children: [
+                const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsetsDirectional.only(end: 6), child: Ic('lu_puzzle', size: 16, color: textMain))),
                 const TextSpan(text: 'تُباع بالتجزئة: '),
                 TextSpan(text: subTypeOf(p), style: const TextStyle(fontWeight: FontWeight.w800)),
                 const TextSpan(text: ' بسعر '),

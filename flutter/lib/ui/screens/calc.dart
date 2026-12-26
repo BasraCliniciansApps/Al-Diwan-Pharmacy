@@ -56,20 +56,26 @@ class _PriceCalcState extends State<PriceCalc> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
             color: navy,
-            padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
-            child: Row(children: [
-              const Ic('lu_calculator', color: Colors.white),
-              const SizedBox(width: 8),
-              Expanded(child: Text('حاسبة الأسعار', maxLines: 1, style: rq(19, Colors.white))),
-              IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.pop(context), icon: const Ic('lu_x', color: Colors.white)),
-            ]),
+            child: CustomPaint(
+              painter: Ornament(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+                child: Row(children: [
+                  const Ic('lu_calculator', color: Colors.white),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('حاسبة الأسعار', maxLines: 1, style: rq(19, Colors.white))),
+                  IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.pop(context), icon: const Ic('lu_x', color: Colors.white)),
+                ]),
+              ),
+            ),
           ),
+          Container(height: 1.5, color: gold),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text('سعر الشراء (د.ع)', style: ts(13.5, FontWeight.w800, const Color(0xFF475569))),
               const SizedBox(height: 6),
-              AppField(key: const Key('calcCost'), controller: _cost, hint: 'أدخل سعر الشراء', ltr: true, autofocus: true, keyboard: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {})),
+              AppField(key: const Key('calcCost'), controller: _cost, hint: 'أدخل سعر الشراء', ltr: true, autofocus: true, align: TextAlign.right, weight: FontWeight.w800, keyboard: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {})),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(14),

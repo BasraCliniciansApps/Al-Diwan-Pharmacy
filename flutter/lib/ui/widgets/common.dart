@@ -50,6 +50,8 @@ class AppField extends StatelessWidget {
     this.fill = Colors.white,
     this.prefix,
     this.suffix,
+    this.align,
+    this.weight = FontWeight.w500,
   });
   final TextEditingController? controller;
   final String hint;
@@ -58,6 +60,8 @@ class AppField extends StatelessWidget {
   final ValueChanged<String>? onChanged, onSubmitted;
   final Color fill;
   final Widget? prefix, suffix;
+  final TextAlign? align;
+  final FontWeight weight;
 
   @override
   Widget build(BuildContext context) {
@@ -70,10 +74,11 @@ class AppField extends StatelessWidget {
         autofocus: autofocus,
         keyboardType: keyboard,
         textDirection: ltr ? TextDirection.ltr : null,
+        textAlign: align ?? (ltr ? TextAlign.left : TextAlign.start),
         textAlignVertical: TextAlignVertical.center,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
-        style: ts(16, FontWeight.w500),
+        style: ts(16, weight),
         contextMenuBuilder: arabicMenu,
         autocorrect: false,
         enableSuggestions: false,
@@ -168,7 +173,7 @@ class AppHeader extends StatelessWidget {
         child: CustomPaint(
           painter: Ornament(),
           child: Padding(
-            padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 10, 16, 10),
+            padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 11, 16, 6),
             child: Column(children: [
               if (brand) ...[
                 SizedBox(
@@ -189,7 +194,7 @@ class AppHeader extends StatelessWidget {
                     for (final a in actions) Padding(padding: const EdgeInsetsDirectional.only(start: 5), child: a),
                   ]),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
               ],
               titleRow,
               if (below != null) ...[const SizedBox(height: 8), below!],
@@ -342,7 +347,7 @@ class ProductImage extends StatelessWidget {
       future: store.load(src),
       builder: (c, s) => s.data == null
           ? ph
-          : Image.memory(s.data!, fit: fit, gaplessPlayback: true, cacheWidth: 500, errorBuilder: (_, __, ___) => ph),
+          : Image.memory(s.data!, fit: fit, gaplessPlayback: true, cacheWidth: 500, errorBuilder: (_, _, _) => ph),
     );
   }
 }
