@@ -1,0 +1,115 @@
+// Fakes for tests. Nothing here starts Firebase.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/data/local_db.dart';
+import 'package:diwan_next/data/remote_source.dart';
+import 'package:diwan_next/ui/app_state.dart';
+import 'package:flutter/services.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class FakeRemote implements RemoteSource {
+  final Map<String, Map<String, Json>> data = {};
+  final Map<String, StreamController<RemoteSnapshot>> watchers = {};
+  final Map<String, int> watchedSince = {};
+  final Map<String, int> pageCalls = {};
+
+  /// Collection name -> number of page calls that succeed before it fails.
+  final Map<String, int> failAfter = {};
+  String failCode = 'unavailable';
+
+  Map<String, Json> col(String c) => data.putIfAbsent(c, () => {});
+
+  void put(String c, String id, Json d) => col(c)[id] = d;
+
+  @override
+  Future<Json?> getDoc(String collection, String id) async => col(collection)[id];
+
+  @override
+  Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit) async {
+    final n = pageCalls[collection] = (pageCalls[collection] ?? 0) + 1;
+    if (failAfter.containsKey(collection) && n > failAfter[collection]!) throw RemoteError(failCode);
+    final ids = col(collection).keys.toList()..sort();
+    return [for (final id in ids.where((i) => afterId == null || i.compareTo(afterId) > 0).take(limit)) RemoteDoc(id, col(collection)[id]!)];
+  }
+
+  @override
+  Stream<RemoteSnapshot> watchSince(String collection, int sinceMs) {
+    watchedSince[collection] = sinceMs;
+    final c = watchers[collection] = StreamController<RemoteSnapshot>();
+    return c.stream;
+  }
+
+  void emit(String collection, Map<String, Json> docs, {bool removed = false}) => watchers[collection]!
+      .add(RemoteSnapshot([for (final e in docs.entries) RemoteChange(RemoteDoc(e.key, e.value), removed: removed)]));
+
+  @override
+  Stream<Json?> watchDoc(String collection, String id) => Stream.value(col(collection)[id]);
+}
+
+class FakeAuth implements AuthSource {
+  final _c = StreamController<String?>.broadcast();
+  @override
+  Stream<String?> get uidChanges => _c.stream;
+  @override
+  Future<void> signIn(String email, String password) async => _c.add('u1');
+  @override
+  Future<void> signOut() async => _c.add(null);
+}
+
+Future<LocalDb> tempDb({bool noIsolate = false}) async {
+  sqfliteFfiInit();
+  final dir = await Directory.systemTemp.createTemp('diwan_test');
+  return LocalDb.open(noIsolate ? databaseFactoryFfiNoIsolate : databaseFactoryFfi, '${dir.path}/t.db');
+}
+
+/// The real fonts, so that layout overflows in tests are real overflows.
+Future<void> loadAppFonts() async {
+  const families = {
+    'Tajawal': ['Tajawal-400', 'Tajawal-500', 'Tajawal-700', 'Tajawal-800'],
+    'TajawalLatin': ['TajawalLatin-400', 'TajawalLatin-500', 'TajawalLatin-700', 'TajawalLatin-800'],
+    'ArefRuqaa': ['ArefRuqaa-700'],
+    'ArefRuqaaLatin': ['ArefRuqaaLatin-700'],
+  };
+  for (final f in families.entries) {
+    final loader = FontLoader(f.key);
+    for (final name in f.value) {
+      loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$name.ttf').readAsBytesSync())));
+    }
+    await loader.load();
+  }
+}
+
+/// State for widget tests: preferences live in memory.
+class TestState extends AppState {
+  TestState(LocalDb db) : super(db: db, remote: FakeRemote(), auth: FakeAuth(), now: () => DateTime(2026, 12, 26, 12), version: 'test');
+  final _prefs = <String, String>{};
+  @override
+  Future<String?> pref(String key) async => _prefs[key];
+  @override
+  Future<void> setPref(String key, String value) async => _prefs[key] = value;
+}
+
+/// Synthetic items only (the repository is public).
+({Map<String, Json> pub, Map<String, Json> stock, Map<String, Json> cost}) sampleData() {
+  final pub = <String, Json>{}, stock = <String, Json>{}, cost = <String, Json>{};
+  const names = [
+    'Panadol Extra 500mg',
+    'Augmentin 1g',
+    'Total Sunblock Cream SPF 50 (Oil Free)',
+    'Brufen 400mg',
+    'Ventolin Inhaler',
+    'Cetirizine 10mg',
+  ];
+  for (var i = 0; i < names.length; i++) {
+    final id = 100 - i;
+    pub['$id'] = {'id': id, 'name': names[i], 'brand': 'SAMPLE BRAND', 'meta': '30 | Tablet', 'price': 5000 + i * 750, 'details': 'مادة تجريبية للفحص.', 'barcode': i == 0 ? '6291041500213' : ''};
+    stock['$id'] = {'id': id, 'qty': i == 5 ? 0 : i + 1, 'expiryDates': [i.isEven ? '2027-02' : '2029-03']};
+    cost['$id'] = {'id': id, 'costPrice': 4000 + i * 500, 'lastPurchase': {'supplier': 'مذخر تجريبي', 'date': '2026-10-01', 'qty': 5, 'cost': 4000 + i * 500}};
+  }
+  // one retail item with batches
+  pub['100']!.addAll({'subCount': 10, 'subType': 'حبة', 'activeIngredient': 'Paracetamol + Caffeine', 'dlim': 15});
+  stock['100']!.addAll({'qty': 2, 'loose': 3, 'bt': {'2027_02': {'q': 1, 'l': 3}, '2029_03': {'q': 1, 'l': 0}}, 'expiryDates': ['2027-02', '2029-03']});
+  return (pub: pub, stock: stock, cost: cost);
+}

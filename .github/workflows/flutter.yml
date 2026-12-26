@@ -1,0 +1,92 @@
+name: Flutter app
+on:
+  push:
+    branches: [flutter-app]
+permissions:
+  contents: read
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Golden cases and generated files still match the web code
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+          cd "$GITHUB_WORKSPACE"
+          node flutter/tool/gen_assets.js
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_golden.js
+          git status --porcelain -- flutter
+          git diff --exit-code -- flutter
+      - name: No-write guard
+        run: bash flutter/tool/no_write_guard.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create and configure the Android project
+        working-directory: flutter
+        run: |
+          flutter --version
+          flutter create --platforms=android --org iq.aldiwan .
+          rm -f test/widget_test.dart
+          python3 tool/configure_android.py
+          git status --porcelain -- .
+      - name: Packages
+        working-directory: flutter
+        run: |
+          flutter pub get
+          cat pubspec.lock
+      - name: Analyze (errors are fatal)
+        working-directory: flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Tests
+        working-directory: flutter
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
+          flutter test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: flutter/build/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Signing key (required)
+        env:
+          BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
+        run: |
+          if [ -z "$BUNDLE" ]; then echo "::error::SIGNING_BUNDLE غير موجود: لا يُبنى ملف بتوقيع تجريبي"; exit 1; fi
+          printf '%s' "$BUNDLE" | sed -n '1p' > "$RUNNER_TEMP/pass.txt"
+          printf '%s' "$BUNDLE" | sed -n '2p' | base64 -d > "$RUNNER_TEMP/diwan.jks"
+          echo "DIWAN_STORE_PASS=$(cat $RUNNER_TEMP/pass.txt)" >> "$GITHUB_ENV"
+          echo "DIWAN_KEYSTORE=$RUNNER_TEMP/diwan.jks" >> "$GITHUB_ENV"
+      - name: Build APK
+        working-directory: flutter
+        run: |
+          flutter build apk --release --dart-define=BUILD_NUMBER=${{ github.run_number }}
+          mkdir -p build/out
+          cp build/app/outputs/flutter-apk/app-release.apk build/out/Diwan-Next-${{ github.run_number }}.apk
+          ls -l build/out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Diwan-Next-APK
+          path: flutter/build/out/*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Screenshots in the log (in case the artifact cannot be downloaded)
+        if: always()
+        run: |
+          echo "shots: $(ls flutter/build/screenshots 2>/dev/null | tr '\n' ' ')"
