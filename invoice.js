@@ -973,6 +973,7 @@ function invLocalWins(l, c) {
 function invReMergeOwn(map) { try { (JSON.parse(lsGet(BILL_LS.list)) || []).forEach(x => { if (x && x.id && !invTombHas(x.id) && invLocalWins(x, map.get(x.id))) map.set(x.id, x); }); [...map.keys()].forEach(k => { if (invTombHas(k)) map.delete(k); }); } catch (e) { /* تجاهل */ } }   // فواتير حُفظت على الجهاز أثناء انتظار تحميل السحابة؛ النسخة الأحدث هي التي تبقى
 async function loadInvoices(ttl) {   // ttl: مهلة إعادة الجلب بالدقائق (الافتراضي 3، و0 يفرض الجلب)
     try { if (lsGet('diwanInvFix') !== '675') { lsDel('diwanFull_inv'); lsDel('diwanLd_inv'); lsSet('diwanInvFix', '675'); } } catch (e) { /* تجاهل */ }   // مرة واحدة: تحميل كامل بالاستعلام الجديد (بالتاريخ) بدل انتظار الدورة الكاملة كل 24 ساعة
+    try { await window.bigReady; } catch (e) { /* تجاهل */ }   // مفتاح الكاش في IndexedDB: لا نقرأه قبل اكتمال التحميل كي لا يُقرأ فارغاً فيُظن أنه جديد
     let cached = [], own = []; const hasCache = lsGet(INV_CK) != null;
     try { cached = (JSON.parse(lsGet(INV_CK)) || []).filter(x => x && x.id); } catch (e) { cached = []; }
     try { own = (JSON.parse(lsGet(BILL_LS.list)) || []).filter(x => x && x.id); } catch (e) { own = []; }

@@ -848,9 +848,12 @@ let _plTimer = 0;
 function flushProductsLocal() {
     if (_plTimer) { clearTimeout(_plTimer); _plTimer = 0; }
     let js = ''; try { js = JSON.stringify(products); } catch (e) { return; }
-    try { if (window.BigStore) BigStore.mirror('diwanProducts', js); } catch (e) { /* تجاهل */ }   // نسخة احتياطية في IndexedDB تنجو من امتلاء localStorage
+    let mp = Promise.resolve(false); try { if (window.BigStore) mp = BigStore.mirror('diwanProducts', js); } catch (e) { /* تجاهل */ }   // نسخة احتياطية في IndexedDB تنجو من امتلاء localStorage
     try { localStorage.setItem('diwanProducts', js); try { if (window.SU) SU.commit(); } catch (e2) { /* تجاهل */ } }
-    catch (e) { localStorage.removeItem('diwanProducts'); try { if (window.SU) SU.invalidate(); } catch (e2) { /* تجاهل */ } }   // ذاكرة ممتلئة: نقرأ من السحابة
+    catch (e) {   // ذاكرة ممتلئة: نقرأ من السحابة، ولا نمسح النسخة المحلية القديمة إلا بعد التأكد أن النسخة الاحتياطية (IndexedDB) حُفظت
+        try { if (window.SU) SU.invalidate(); } catch (e2) { /* تجاهل */ }
+        Promise.resolve(mp).then(ok => { if (ok) { try { localStorage.removeItem('diwanProducts'); } catch (e3) { /* تجاهل */ } } }).catch(() => { });
+    }
 }
 // استرجاع المواد من النسخة الاحتياطية إذا غابت من localStorage (امتلأت الذاكرة أو مُسحت): يعمل التطبيق دون إنترنت ويصحّحه الفرق من السحابة لاحقاً
 window.addEventListener('load', async function productsRestore() {   // بعد تحميل كل الملفات (bigstore.js يُحمَّل بعد data.js)
@@ -894,21 +897,19 @@ function stampMeta() {
 }
 function saveLocal() {
     try { stampMeta(); } catch (e) { /* تجاهل */ }
-    try {
-        localStorage.setItem('diwanDepts', JSON.stringify(departments));
-        localStorage.setItem('diwanSubCats', JSON.stringify(subCategories));
-        localStorage.setItem('diwanDeptSubs', JSON.stringify(deptSubs));
-        localStorage.setItem('diwanTaxLegacy', JSON.stringify(taxLegacy));
-        localStorage.setItem('diwanLowThreshold', String(lowStockThreshold));
-        localStorage.setItem('diwanAlertMonths', JSON.stringify(alertMonths));
-        localStorage.setItem('diwanPricing', JSON.stringify(pricingCfg));
-        localStorage.setItem('diwanSubTypes', JSON.stringify(subTypes));
-        if (typeof formCfg !== 'undefined') localStorage.setItem('diwanFormCfg', JSON.stringify(formCfg));
-        saveProductsLocalSoon();
-    } catch (e) {
-        // إذا امتلأت ذاكرة المتصفح، نمسح النسخة المحلية القديمة لكي يقرأ المتصفح من السحابة المحدثة دائماً!
-        localStorage.removeItem('diwanProducts'); try { if (window.SU) SU.invalidate(); } catch (e2) { /* تجاهل */ }
-    }
+    let lsBad = false;   // كل مفتاح يُكتب على حدة: فشل واحد لا يوقف الباقي ولا يمسح نسخة المواد
+    const put1 = (k, f) => { try { localStorage.setItem(k, f()); } catch (e) { lsBad = true; } };
+    put1('diwanDepts', () => JSON.stringify(departments));
+    put1('diwanSubCats', () => JSON.stringify(subCategories));
+    put1('diwanDeptSubs', () => JSON.stringify(deptSubs));
+    put1('diwanTaxLegacy', () => JSON.stringify(taxLegacy));
+    put1('diwanLowThreshold', () => String(lowStockThreshold));
+    put1('diwanAlertMonths', () => JSON.stringify(alertMonths));
+    put1('diwanPricing', () => JSON.stringify(pricingCfg));
+    put1('diwanSubTypes', () => JSON.stringify(subTypes));
+    if (typeof formCfg !== 'undefined') put1('diwanFormCfg', () => JSON.stringify(formCfg));
+    saveProductsLocalSoon();   // نسخة المواد لها مسارها الخاص (IndexedDB أولاً ثم localStorage)
+    if (lsBad) { try { if (window.SU) SU.invalidate(); } catch (e2) { /* تجاهل */ } }
 }
 
 // 2. دالة حفظ المنتج الواحد في Firebase (خفيفة وسريعة جداً لأنها تحفظ الرابط فقط)
