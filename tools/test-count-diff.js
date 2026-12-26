@@ -7,10 +7,11 @@ const { chromium } = require('playwright');
     const l = { id: 'L', name: 'x', date: '2026-12-01', rows: [
       { id: 'a', pid: 1, unit: 'pack', cnt: '10', price: '1000' },   // مطابق
       { id: 'b', pid: 2, unit: 'pack', cnt: '4', price: '600' },     // سعر يختلف: +400
-      { id: 'd', pid: 4, unit: 'pack', cnt: '3', price: '100' }      // مؤرشفة: +300
+      { id: 'd', pid: 4, unit: 'pack', cnt: '3', price: '100' },     // مؤرشفة: +300
+      { id: 'e', pid: 3, unit: 'pack', cnt: '', price: '300' }       // C بالقائمة بلا عدد: -600
     ], trash: [] };                                                    // C غير مضافة: -600
     const D = cnDiffCalc(l); userRole = 'owner'; document.body.insertAdjacentHTML('beforeend', '<div id="cnBox"></div>'); cnDiffRender(l);
     return { tl: D.tl, ts: D.ts, n: D.rows.length, why: D.rows.map(x => x.why).sort(), html: document.getElementById('cnBox').innerHTML.includes('تفاصيل الفرق') }; });
   console.log(JSON.stringify(r));
-  const ok = r.tl === 10000 + 2400 + 300 && r.ts === 10000 + 2000 + 0 + 600 && r.n === 3 && r.html && r.why.includes('السعر يختلف') && r.why.includes('مادة مؤرشفة') && r.why.includes('غير مضافة بالقائمة') && !errs.length;
+  const ok = r.tl === 10000 + 2400 + 300 && r.ts === 10000 + 2000 + 0 + 600 && r.n === 3 && r.html && r.why.includes('السعر يختلف') && r.why.includes('مادة مؤرشفة') && r.why.includes('في القائمة بلا عدد (لم يُجرد)') && !errs.length;
   console.log(ok ? 'PASS count diff' : 'FAIL ' + JSON.stringify(errs)); await b.close(); process.exit(ok ? 0 : 1); })();

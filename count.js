@@ -983,13 +983,13 @@ function cnDiffCalc(l) {
     const byId = new Map(products.map(p => [p.id, p])), live = p => p && !p.arch;
     const out = [], seen = new Set(); let tl = 0, ts = 0;
     (l.rows || []).forEach(r => {
-        if (r.cnt === '' || r.cnt == null) return;
-        const p = byId.get(r.pid), u = r.unit === 'part' ? 'part' : 'pack', cnt = cnNum(r.cnt), pr = cnNum(r.price);
+        const p = byId.get(r.pid), u = r.unit === 'part' ? 'part' : 'pack', empty = r.cnt === '' || r.cnt == null, cnt = cnNum(r.cnt), pr = cnNum(r.price);
         seen.add(r.pid + '|' + u);
         const sys = live(p) ? unitSys(p, u) : 0, cp = p ? unitPr(p, u) : 0, lv = cnt * pr, sv = sys * cp;
         tl += lv; ts += sv;
         const why = [];
         if (!p) why.push('المادة غير موجودة'); else if (!live(p)) why.push('مادة مؤرشفة');
+        else if (empty) why.push('في القائمة بلا عدد (لم يُجرد)');
         else { if (cnt !== sys) why.push('العدد يختلف'); if (Math.abs(pr - cp) > 0.5) why.push('السعر يختلف'); }
         if (Math.abs(lv - sv) >= 1) out.push({ p, u, lc: cnt, sc: sys, lp: pr, cp, d: lv - sv, why: why.join(' + ') || 'فرق تقريب' });
     });
