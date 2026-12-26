@@ -3,11 +3,13 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/calc.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
+import 'package:diwan_next/ui/selling.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,13 +36,13 @@ void main() {
     }
   }
 
-  Future<TestState> open(WidgetTester tester, Role? role) async {
+  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own}) async {
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    final state = TestState(db);
+    final state = TestState(own ?? db);
     final d = sampleData();
     if (role == null) {
       state.booting = false;
@@ -88,8 +90,9 @@ void main() {
     final context = tester.element(find.text('مخزن'));
     expect(Directionality.of(context), TextDirection.rtl);
     expect(MediaQuery.textScalerOf(context), TextScaler.noScaling);
-    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-pos'))).onTap, isNull);
-    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-bill'))).onTap, isNull);
+    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-pos'))).onTap, isNotNull);
+    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-bill'))).onTap, isNotNull);
+    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-purch'))).onTap, isNull);
     expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-stock'))).onTap, isNotNull);
     expect(find.text('مبيعات اليوم'), findsOneWidget);
     expect(find.byKey(const Key('tile-gear')), findsOneWidget);
@@ -220,6 +223,87 @@ void main() {
     await settle(tester);
     expect(find.text('15,500 د.ع'), findsOneWidget);
     await shot(tester, 'calc');
+    await close(tester, state);
+  });
+
+  Future<void> longSettle(WidgetTester tester) async {
+    for (var i = 0; i < 3; i++) {
+      await settle(tester);
+    }
+  }
+
+  testWidgets('selling: practice while the switch is off, then issue and see it in «الصادرة»', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final state = await open(tester, owner, own: own);
+    await tester.tap(find.byKey(const Key('tile-pos')));
+    await longSettle(tester);
+    expect(find.text('امسح باركود أو اكتب اسم المادة للبدء'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('result-99')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('line-99-pack')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('total'))).data, '5,750 د.ع');
+    // the switch is off: practice only
+    expect(find.text('البيع غير مفعّل على هذا الهاتف (للتجربة فقط)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('issue')));
+    await longSettle(tester);
+    expect(state.outbox.pendingCount, 0);
+    await shot(tester, 'sale_practice');
+
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await longSettle(tester);
+    await tester.tap(find.bySemanticsLabel('زيادة'));
+    await longSettle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('total'))).data, '11,500 د.ع');
+    await shot(tester, 'sale');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await shot(tester, 'sale_discount');
+    await tester.tap(find.byKey(const Key('issue')));
+    await longSettle(tester);
+    await longSettle(tester);
+    expect(find.text('صدرت الفاتورة'), findsOneWidget);
+    // no server in this test: it waits, and is counted in the stock
+    expect(state.outbox.pendingCount, 1);
+    expect(intOf(state.product('99')!['qty']), 0);
+    expect(find.byKey(const Key('pending')), findsOneWidget);
+    await shot(tester, 'sale_done');
+
+    Navigator.of(tester.element(find.text('صدرت الفاتورة'))).pop();
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-bill')));
+    await longSettle(tester);
+    expect(find.text('بانتظار الإرسال'), findsOneWidget);
+    await shot(tester, 'issued');
+    await tester.tap(find.byKey(Key('inv-${state.outbox.ops.single.inv}')));
+    await longSettle(tester);
+    // an unsent invoice cannot be cancelled yet
+    expect(find.byKey(const Key('cancel-invoice')), findsNothing);
+    await shot(tester, 'invoice');
+    await close(tester, state);
+  });
+
+  testWidgets('settings: the switch is for the manager only and asks first', (tester) async {
+    debugDisableShadows = false;
+    var state = await open(tester, seller);
+    await tester.tap(find.bySemanticsLabel('القائمة'));
+    await longSettle(tester);
+    expect(find.byKey(const Key('selling-switch')), findsNothing);
+    await close(tester, state);
+    debugDisableShadows = false;
+    state = await open(tester, owner);
+    await tester.tap(find.bySemanticsLabel('القائمة'));
+    await longSettle(tester);
+    expect(tester.widget<Switch>(find.byKey(const Key('selling-switch'))).value, isFalse);
+    await shot(tester, 'settings');
+    await tester.tap(find.byKey(const Key('selling-switch')));
+    await longSettle(tester);
+    expect(find.textContaining('سيكتب هذا التطبيق فواتير حقيقية'), findsOneWidget);
+    await shot(tester, 'selling_confirm');
+    await tester.tap(find.text('إلغاء'));
+    await longSettle(tester);
+    expect(state.sellingOn, isFalse);
     await close(tester, state);
   });
 }

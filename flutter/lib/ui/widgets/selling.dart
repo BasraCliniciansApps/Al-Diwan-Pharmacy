@@ -1,0 +1,98 @@
+// Pieces shared by the sale screen and «الصادرة».
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../theme.dart';
+import 'common.dart';
+
+/// A message with one button.
+Future<void> appNotice(BuildContext context, {required String title, String? text, String button = 'حسناً'}) => showDialog<void>(
+      context: context,
+      barrierLabel: 'إغلاق',
+      builder: (c) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(title, textAlign: TextAlign.center, style: ts(19, FontWeight.w800, navy)),
+            if (text != null) ...[const SizedBox(height: 8), Flexible(child: SingleChildScrollView(child: Text(text, textAlign: TextAlign.center, style: ts(14, FontWeight.w500, textSub))))],
+            const SizedBox(height: 18),
+            SizedBox(width: double.infinity, child: AppButton(button, onTap: () => Navigator.pop(c))),
+          ]),
+        ),
+      ),
+    );
+
+/// «n عمليات بانتظار الإرسال», only when something waits.
+class PendingBar extends StatelessWidget {
+  const PendingBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final n = s.outbox.pendingCount;
+    if (n == 0) return const SizedBox.shrink();
+    final failed = s.outbox.ops.any((o) => o.failed);
+    return Container(
+      key: const Key('pending'),
+      width: double.infinity,
+      height: 30,
+      alignment: Alignment.center,
+      color: failed ? const Color(0xFFFEE2E2) : goldSoft,
+      child: Text(failed ? '$n عمليات لم تتزامن: راجع «الصادرة»' : '$n عمليات بانتظار الإرسال', maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
+    );
+  }
+}
+
+/// A small selectable chip.
+class ChoiceBox extends StatelessWidget {
+  const ChoiceBox(this.label, {super.key, this.on = false, this.onTap, this.height = 36});
+  final String label;
+  final bool on;
+  final VoidCallback? onTap;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? .4 : 1,
+          child: Container(
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: on ? navy : Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: on ? navy : border)),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: ts(13.5, FontWeight.w800, on ? Colors.white : navy))),
+          ),
+        ),
+      );
+}
+
+class RoundButton extends StatelessWidget {
+  const RoundButton(this.icon, {super.key, required this.label, this.onTap, this.color = navy, this.size = 40});
+  final String icon, label;
+  final VoidCallback? onTap;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Opacity(
+            opacity: onTap == null ? .35 : 1,
+            child: Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(10), border: Border.all(color: border)),
+              child: Ic(icon, size: 18, color: color),
+            ),
+          ),
+        ),
+      );
+}

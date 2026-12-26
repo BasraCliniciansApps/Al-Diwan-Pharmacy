@@ -1,0 +1,53 @@
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Handler
+import android.os.Looper
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+// Written by tool/configure_android.py: the sale sounds.
+class MainActivity : FlutterActivity() {
+    private val rate = 22050
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/beep").setMethodCallHandler { call, result ->
+            if (call.method == "play") {
+                @Suppress("UNCHECKED_CAST")
+                play(call.arguments as List<List<Int>>)
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    /** Notes are [frequency, milliseconds, start delay]. */
+    private fun play(notes: List<List<Int>>) {
+        val end = notes.maxOf { it[2] + it[1] }
+        val buffer = ShortArray(rate * end / 1000)
+        for ((freq, ms, delay) in notes.map { Triple(it[0], it[1], it[2]) }) {
+            val from = rate * delay / 1000
+            val length = rate * ms / 1000
+            for (i in 0 until length) {
+                if (from + i < buffer.size) buffer[from + i] = if ((i * freq * 2 / rate) % 2 == 0) 9000 else -9000
+            }
+        }
+        try {
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(buffer.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(buffer, 0, buffer.size)
+            track.play()
+            Handler(Looper.getMainLooper()).postDelayed({ track.release() }, end + 200L)
+        } catch (_: Exception) {
+            // no sound is never an error
+        }
+    }
+}

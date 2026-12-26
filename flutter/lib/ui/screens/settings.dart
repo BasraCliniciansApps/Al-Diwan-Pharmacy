@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../selling.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/selling.dart';
 
 /// dd/mm/yyyy h:mm ص/م (the web's unified format).
 String stamp(int ms) {
@@ -41,8 +43,23 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _logout(BuildContext context) async {
     final s = AppScope.read(context);
-    if (!await appConfirm(context, title: 'تسجيل الخروج؟', confirm: 'نعم، خروج')) return;
+    final n = s.outbox.pendingCount;
+    final text = n == 0 ? null : 'هناك $n عمليات لم تُرسل بعد. ستبقى على هذا الهاتف وتُرسل عندما يسجّل صاحبها الدخول من جديد.';
+    if (!await appConfirm(context, title: 'تسجيل الخروج؟', text: text, confirm: 'نعم، خروج')) return;
     await s.logout();
+  }
+
+  Future<void> _selling(BuildContext context, bool on) async {
+    final s = AppScope.read(context);
+    final ok = on
+        ? await appConfirm(context, title: 'تفعيل البيع؟', text: 'سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي، وتظهر على كل الأجهزة. فعّله على هذا الهاتف؟', confirm: 'تفعيل')
+        : await appConfirm(context, title: 'إيقاف البيع؟', text: 'لن يُصدر هذا الهاتف فواتير جديدة. ما صدر وينتظر الإرسال يُرسل كالمعتاد.', confirm: 'إيقاف');
+    if (!ok) return;
+    try {
+      await s.busy(() => s.setSelling(on));
+    } on Refused catch (e) {
+      if (context.mounted) await appNotice(context, title: 'تعذّر التغيير', text: e.message);
+    }
   }
 
   @override
@@ -67,9 +84,19 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 6),
               AppButton('تحديث كامل', icon: 'lu_refresh_cw', onTap: e.loading ? null : () => _reload(context)),
             ]),
+            if (r != null && r.owner)
+              _box([
+                SizedBox(
+                  height: 44,
+                  child: Row(children: [
+                    Expanded(child: Text('البيع من هذا التطبيق', maxLines: 1, style: ts(15, FontWeight.w800, navy))),
+                    Switch(key: const Key('selling-switch'), value: s.sellingOn, onChanged: (v) => _selling(context, v)),
+                  ]),
+                ),
+                Text('خاص بهذا الهاتف. لا تفعّله إذا كانت هواتف الصيدلية تعمل بالمزامنة عبر الحاسوب أو واتساب.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
+              ]),
             _box([
-              Text('هذا الإصدار للاطلاع فقط على الأسعار والمخزون وتواريخ النفاذ.', style: ts(13.5, FontWeight.w700, navy, 1.6)),
-              Text('البيع والتعديل يبقيان في التطبيق الحالي.', style: ts(13.5, FontWeight.w700, textSub, 1.6)),
+              Text('تعديل المواد والوارد والجرد يبقى في التطبيق الحالي.', style: ts(13, FontWeight.w700, textSub, 1.6)),
             ]),
             AppButton('تسجيل الخروج', icon: 'lu_log_out', color: const Color(0xFFFEE2E2), textColor: const Color(0xFFB91C1C), onTap: () => _logout(context)),
             const SizedBox(height: 14),

@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/selling.dart';
 import 'calc.dart';
+import 'issued.dart';
+import 'sale.dart';
 import 'scanner.dart';
 import 'settings.dart';
 import 'stock.dart';
@@ -35,8 +38,8 @@ class HomeScreen extends StatelessWidget {
     void stock([StockFilter f = StockFilter.all, bool search = false]) => _open(context, StockScreen(filter: f, focusSearch: search));
 
     final main = [
-      _Tile('pos', 'tile_pos', 'شاشة البيع', can('sell'), sub: 'بيع سريع', colors: const [Color(0xFFFBBF3C), Color(0xFFC9780F)], dark: true),
-      _Tile('bill', 'tile_bill', 'فاتورة', can('sell'), sub: 'إصدار وإدارة الفواتير', colors: const [Color(0xFF26407A), Color(0xFF0E1B3C)]),
+      _Tile('pos', 'tile_pos', 'شاشة البيع', can('sell'), sub: 'بيع سريع', colors: const [Color(0xFFFBBF3C), Color(0xFFC9780F)], dark: true, onTap: r.canSell ? () => _open(context, const SaleScreen()) : null),
+      _Tile('bill', 'tile_bill', 'فاتورة', can('sell'), sub: 'إصدار وإدارة الفواتير', colors: const [Color(0xFF26407A), Color(0xFF0E1B3C)], onTap: r.canSell ? () => _open(context, const IssuedScreen()) : null),
     ];
     final square = [
       _Tile('purch', 'tile_purch', 'الوارد', can('purchases'), sub: 'فواتير المذاخر', colors: const [Color(0xFF12968A), Color(0xFF0B5F58)]),
@@ -93,6 +96,7 @@ class HomeScreen extends StatelessWidget {
             HeaderButton(icon: 'hd_more', label: 'القائمة', onTap: () => _open(context, const SettingsScreen())),
           ],
         ),
+        const PendingBar(),
         Expanded(
           child: ListView(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 28 + MediaQuery.paddingOf(context).bottom),

@@ -11,6 +11,8 @@ import '../core/js.dart';
 import '../core/merge.dart';
 import '../core/pricing.dart';
 import '../core/roles.dart';
+import '../core/sale/bill.dart';
+import '../core/sale/cart.dart';
 import '../core/search.dart';
 import '../core/sort.dart';
 import '../core/stock.dart';
@@ -21,6 +23,7 @@ import '../data/local_db.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
 import '../data/sync_engine.dart';
+import 'selling.dart';
 
 enum StockFilter { all, out, low, expiring }
 
@@ -93,6 +96,27 @@ class AppState extends ChangeNotifier {
   bool _seenReady = false;
   bool _disposed = false;
 
+  Cart? _cart;
+
+  /// The invoice being built; kept while moving between screens.
+  Cart get cart {
+    final c = _cart ??= Cart(Bill(), this.saleEnv());
+    c.env = this.saleEnv();
+    return c;
+  }
+
+  /// Runs a user action with the gold progress line.
+  Future<T> busy<T>(Future<T> Function() f) async {
+    _busy++;
+    _notify();
+    try {
+      return await f();
+    } finally {
+      _busy--;
+      _notify();
+    }
+  }
+
   bool can(String p) => role?.can(p) ?? false;
   bool get isOwner => role?.owner ?? false;
   bool get seesStock => role?.seesStock ?? false;
@@ -140,6 +164,7 @@ class AppState extends ChangeNotifier {
   Future<void> _onUid(String? uid) async {
     _session++;
     outbox.userChanged();
+    if (_cart != null && (uid == null || uid != role?.uid)) _cart = null;
     if (uid == null) {
       _roleTimer?.cancel();
       await invoices.stop();
@@ -275,6 +300,7 @@ class AppState extends ChangeNotifier {
       _session++;
       outbox.userChanged();
       await invoices.stop();
+      _cart = null;
       await engine.wipe();
       try {
         await auth.signOut().timeout(const Duration(seconds: 4));

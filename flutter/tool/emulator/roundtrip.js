@@ -32,7 +32,9 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   await ctx.route('**/*', r => {
     const u = new URL(r.request().url());
     if (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || (u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/'))) return r.continue();
-    if (/firestore|identitytoolkit|securetoken|firebaseio|firebaseapp|al-d1/.test(u.href)) bad.push(u.href);
+    // Everything else is cut off. The web also counts documents with a plain
+    // REST call to googleapis; it is blocked too, and must name the demo project.
+    if (/al-d1/.test(u.href) || (/firestore|identitytoolkit|securetoken|firebaseio|firebaseapp/.test(u.href) && !u.pathname.startsWith('/v1/projects/demo-diwan/'))) bad.push(u.href);
     return r.abort();
   });
   const page = await ctx.newPage();

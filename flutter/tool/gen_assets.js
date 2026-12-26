@@ -35,7 +35,7 @@ function need(v, what) { if (!v) throw new Error('gen_assets: not found: ' + wha
   const icons = {};
   const lucide = JSON.parse(need(/var ICONS = (\{[\s\S]*?\});\s*\n\s*var MAP/.exec(read('icons.js')), 'ICONS')[1]);
   const wrap = (body, sw) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${body.replace(/currentColor/g, '#000000')}</svg>`;
-  for (const k of ['house', 'warehouse', 'search', 'x', 'settings', 'calendar-days', 'camera', 'wallet', 'triangle-alert', 'puzzle', 'calculator', 'log-out', 'info', 'refresh-cw', 'user', 'circle-check', 'circle-x', 'package-open', 'scan-barcode', 'chevron-down', 'chevron-up', 'pill', 'image', 'lock', 'wifi-off', 'check'])
+  for (const k of ['house', 'warehouse', 'search', 'x', 'settings', 'calendar-days', 'camera', 'wallet', 'triangle-alert', 'puzzle', 'calculator', 'log-out', 'info', 'refresh-cw', 'user', 'circle-check', 'circle-x', 'package-open', 'scan-barcode', 'chevron-down', 'chevron-up', 'pill', 'image', 'lock', 'wifi-off', 'check', 'trash', 'plus', 'minus', 'chevron-left', 'chevron-right'])
     if (lucide[k]) icons['lu_' + k.replace(/-/g, '_')] = wrap(lucide[k], 1.9);
   const hd = read('hdtools.js');
   for (const k of ['search', 'scan', 'bell', 'more']) icons['hd_' + k] = wrap(need(new RegExp("\\n\\s*" + k + ": svg\\('(.*?)'\\)").exec(hd), 'hd ' + k)[1], 1.9);

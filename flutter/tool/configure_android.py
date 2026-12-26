@@ -53,6 +53,15 @@ sub(manifest, r'android:name="\.MainActivity"', 'android:name=".MainActivity"\n 
 debug = android / 'app' / 'src' / 'debug' / 'AndroidManifest.xml'
 sub(debug, r'</manifest>', '    <application android:usesCleartextTraffic="true"/>\n</manifest>')
 
+# The sale sounds (web posBeep): square waves, no sound files and no plugin.
+activity = list((android / 'app' / 'src' / 'main').rglob('MainActivity.kt'))
+if len(activity) != 1:
+    sys.exit(f'configure_android: {len(activity)} MainActivity.kt files')
+package = re.search(r'^package .+$', activity[0].read_text(), flags=re.M)
+if package is None:
+    sys.exit('configure_android: no package line in MainActivity.kt')
+activity[0].write_text(package.group(0) + '\n' + (root / 'tool' / 'MainActivity.kt.in').read_text())
+
 res = android / 'app' / 'src' / 'main' / 'res'
 for src in sorted((root / 'tool' / 'android_res').glob('mipmap-*/ic_launcher.png')):
     dst = res / src.parent.name / src.name
