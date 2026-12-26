@@ -950,8 +950,9 @@ async function cnSnapTake() {
     if (userRole !== 'owner') return;
     if (cnStale()) { cnToast('انتظر اكتمال تحديث المخزن ثم أعد المحاولة'); return; }
     const r = await Swal.fire({ title: 'أخذ لقطة للمخزن', showCancelButton: true, confirmButtonText: 'حفظ اللقطة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
-        html: `<div class="sw-form"><label>الاسم<input id="cnSnN" class="swal2-input" placeholder="مثال: نهاية كانون الأول 2026"></label><label>التاريخ<input id="cnSnD" type="date" class="swal2-input" value="${todayLocalISO()}"></label></div>`,
-        preConfirm: () => ({ n: document.getElementById('cnSnN').value.trim(), d: document.getElementById('cnSnD').value || todayLocalISO() }) });
+        html: `<div class="sw-form"><label>الاسم<input id="cnSnN" class="swal2-input" value="${fmtDateDMY(todayLocalISO())}"></label><label>التاريخ<input id="cnSnD" type="date" class="swal2-input" value="${todayLocalISO()}"></label></div>`,
+        didOpen: () => { const n = document.getElementById('cnSnN'), d = document.getElementById('cnSnD'); let auto = n.value; d.addEventListener('change', () => { if (n.value === auto) { auto = fmtDateDMY(d.value) || auto; n.value = auto; } }); },   // الاسم الافتراضي تاريخ اللقطة، ويتبع تغيير التاريخ ما دام لم يُعدَّل يدوياً
+        preConfirm: () => { const d = document.getElementById('cnSnD').value || todayLocalISO(); return { n: document.getElementById('cnSnN').value.trim() || fmtDateDMY(d), d }; } });
     if (!r.isConfirmed || !r.value) return;
     const c = cnSnapCalc(), ts = new Date().toISOString();
     const rec = Object.assign({ id: 's' + ts.replace(/\D/g, '').slice(0, 14) + Math.random().toString(36).slice(2, 5), date: r.value.d, label: r.value.n, ts, by: typeof actorName === 'function' ? actorName() : '' }, c);
