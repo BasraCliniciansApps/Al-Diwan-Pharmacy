@@ -65,7 +65,7 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   });
   // waits until the web's own stock equals the server's (its listener delivered)
   const synced = async stock => page.waitForFunction(s => Object.entries(s).every(([id, v]) => { const p = products.find(x => x.id === +id); return p && (parseInt(p.qty) || 0) === v.qty && (parseInt(p.loose) || 0) === v.loose; }), stock, { timeout: 60000 });
-  const issued = async () => page.evaluate(() => loadInvoices());
+  const issued = async () => page.evaluate(() => loadInvoices(0));   // the web refetches every 3 minutes; force it
   const invoice = id => page.evaluate(i => { const b = billAll.find(x => x.id === i); return b && { total: invTotalOf(b), items: b.items.length, cancelled: !!b.cancelled, no: b.no }; }, id);
   const webSell = (lines) => page.evaluate(async ls => {
     bill = emptyInvoice(); writeInvoiceFields();
