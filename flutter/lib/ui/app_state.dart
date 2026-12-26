@@ -14,24 +14,37 @@ import '../core/roles.dart';
 import '../core/search.dart';
 import '../core/sort.dart';
 import '../core/stock.dart';
+import '../data/cloud_writer.dart';
 import '../data/image_store.dart';
+import '../data/invoice_repo.dart';
 import '../data/local_db.dart';
+import '../data/outbox.dart';
 import '../data/remote_source.dart';
 import '../data/sync_engine.dart';
 
 enum StockFilter { all, out, low, expiring }
+
+/// Without a writer nothing is ever sent.
+class _NoWriter implements CloudWriter {
+  @override
+  Future<void> commit(List<Map<String, dynamic>> writes) async => throw RemoteError('unavailable');
+}
 
 class AppState extends ChangeNotifier {
   AppState({
     required this.db,
     required this.remote,
     required this.auth,
+    CloudWriter? writer,
     this.images,
     this.loadDrugJson,
     DateTime Function()? now,
     this.version = '',
   }) : clock = now ?? DateTime.now {
     engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
+    outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt);
+    engine.held = () => outbox.heldPaths;
+    invoices = InvoiceRepo(db: db, remote: remote, onChanged: _schedule);
   }
 
   final LocalDb db;
@@ -42,6 +55,16 @@ class AppState extends ChangeNotifier {
   final DateTime Function() clock;
   final String version;
   late final SyncEngine engine;
+  late final Outbox outbox;
+  late final InvoiceRepo invoices;
+  Map<String, Json> _stockNow = const {};
+  int _seenOutbox = -1;
+
+  /// The stock document as it will be once the unsent sales arrive.
+  Json? rawStock(int id) => _stockNow['$id'];
+
+  /// Rebuilds the derived data now instead of on the next tick.
+  void refresh() => _rebuild();
 
   Role? role;
   bool booting = true;
@@ -81,6 +104,7 @@ class AppState extends ChangeNotifier {
   DateTime get today => clock();
 
   void start() {
+    _authQueue = outbox.load().catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -115,8 +139,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> _onUid(String? uid) async {
     _session++;
+    outbox.userChanged();
     if (uid == null) {
       _roleTimer?.cancel();
+      await invoices.stop();
       if (await db.getMeta('uid') != null) {
         await engine.wipe();
       } else {
@@ -138,6 +164,8 @@ class AppState extends ChangeNotifier {
     loginError = loginCode = null;
     _notify();
     unawaited(engine.start(r));
+    unawaited(outbox.pump());
+    unawaited(invoices.start(r));
     // A saved role opens the app at once; a disabled account is still signed
     // out and wiped when the server answers.
     if (cached != null) unawaited(recheckRole().catchError((Object _) => false));
@@ -189,13 +217,16 @@ class AppState extends ChangeNotifier {
     if (r.sameAs(current)) return false;
     role = r;
     _notify();
+    unawaited(invoices.start(r));
     await engine.start(r);
+    unawaited(outbox.pump());
     return true;
   }
 
   Future<void> resume() async {
     if (role == null) return;
     _startHourly();
+    unawaited(outbox.pump());
     if (!await recheckRole() && role != null) await engine.resume();
   }
 
@@ -242,6 +273,8 @@ class AppState extends ChangeNotifier {
     try {
       _roleTimer?.cancel();
       _session++;
+      outbox.userChanged();
+      await invoices.stop();
       await engine.wipe();
       try {
         await auth.signOut().timeout(const Duration(seconds: 4));
@@ -287,7 +320,8 @@ class AppState extends ChangeNotifier {
       final m = s['alertMonths'];
       alertMonths = m is List && m.length == 3 ? [for (final x in m) intOf(x)] : const [1, 3, 6];
     }
-    final dataChanged = !identical(engine.pub, _seenPub) ||
+    final dataChanged = outbox.revision != _seenOutbox ||
+        !identical(engine.pub, _seenPub) ||
         !identical(engine.stock, _seenStock) ||
         !identical(engine.cost, _seenCost) ||
         !identical(s, _seenSettings) ||
@@ -298,8 +332,12 @@ class AppState extends ChangeNotifier {
       _seenStock = engine.stock;
       _seenCost = engine.cost;
       _seenReady = engine.ready;
+      _seenOutbox = outbox.revision;
+      // unsent sales are counted on top of the cache, never written into it
+      final pub = outbox.overlay(engine.pub, 'pharmacy_products');
+      _stockNow = outbox.overlay(engine.stock, 'pharmacy_stock');
       // Never show partial quantities.
-      products = engine.ready ? mergeProducts(engine.pub, engine.stock, engine.cost) : const [];
+      products = engine.ready ? mergeProducts(pub, _stockNow, engine.cost) : const [];
       _byId
         ..clear()
         ..addAll({for (final p in products) jsStr(p['id']): p});
@@ -398,6 +436,8 @@ class AppState extends ChangeNotifier {
     _roleTimer?.cancel();
     _hourly?.cancel();
     _warmTimer?.cancel();
+    outbox.close();
+    unawaited(invoices.stop());
     unawaited(engine.stop());
     super.dispose();
   }

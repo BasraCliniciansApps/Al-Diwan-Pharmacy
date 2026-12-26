@@ -54,12 +54,20 @@ class FakeRemote implements RemoteSource {
 
   @override
   Stream<Json?> watchDoc(String collection, String id) => Stream.value(col(collection)[id]);
+
+  @override
+  Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300}) async => [
+        for (final e in col('pharmacy_invoices').entries)
+          if (byUid == null || e.value['byUid'] == byUid) RemoteDoc(e.key, e.value)
+      ];
 }
 
 class FakeAuth implements AuthSource {
   final _c = StreamController<String?>.broadcast();
   @override
   Stream<String?> get uidChanges => _c.stream;
+  @override
+  String? get email => 'sample@demo.invalid';
   @override
   Future<void> signIn(String email, String password) async => _c.add('u1');
   @override

@@ -41,6 +41,12 @@ class SyncEngine {
   Json settings = {};
   bool susyncOn = true;
 
+  /// Setup mode (pharmacy_stock/_setup.on).
+  bool setupMode = false;
+
+  /// Documents ('collection/id') whose listener updates wait for the outbox.
+  Set<String> Function()? held;
+
   /// pub (and stock, when the role sees it) are complete.
   bool ready = false;
 
@@ -128,6 +134,7 @@ class SyncEngine {
       final s = await db.getMeta('settings');
       settings = s == null ? {} : (jsonDecode(s) as Map).cast<String, dynamic>();
       susyncOn = await db.getMeta('susync') != '0';
+      setupMode = role.seesStock && await db.getMeta('setup') == '1';
       await _refreshFlags();
     });
     if (gen != _gen) return;
@@ -298,9 +305,12 @@ class SyncEngine {
     var cur = int.tryParse(await db.getMeta('cur_$kind') ?? '') ?? 0;
     final rows = <DocRow>[];
     final gone = <String>[];
+    final wait = held?.call() ?? const <String>{};
     for (final c in snap.changes) {
       final id = c.doc.id;
       if (id.startsWith('_')) continue;
+      // our own write before the server has it, or an effect still counted as pending
+      if (c.pending || wait.contains('${collectionOf[kind]}/$id')) continue;
       if (c.removed) {
         // Leaving the query is not a deletion; only products are double-checked.
         if (kind == 'pub' && gone.length < 10) gone.add(id);
@@ -374,7 +384,40 @@ class SyncEngine {
     );
   }
 
+  /// Server copies fetched by the outbox after a write was confirmed.
+  Future<void> adopt(Map<String, Json?> docs) => _locked(() async {
+        if (_role == null) return;
+        final kinds = _kinds;
+        var changed = false;
+        for (final k in kinds) {
+          final prefix = '${collectionOf[k]}/';
+          final rows = <DocRow>[
+            for (final e in docs.entries)
+              if (e.key.startsWith(prefix) && e.value != null) (id: e.key.substring(prefix.length), su: _tombSu(e.value!['_su']), data: _clean(e.value!))
+          ];
+          if (rows.isEmpty) continue;
+          await db.commit(put: {k: rows});
+          final m = Map<String, Json>.of(_map(k));
+          for (final r in rows) {
+            m[r.id] = r.data;
+          }
+          _setMap(k, m);
+          changed = true;
+        }
+        if (changed) onChanged();
+      });
+
   void _watchDocs(int gen) {
+    if (_role?.seesStock ?? false) {
+      _subs['setup'] = remote.watchDoc('pharmacy_stock', '_setup').listen((d) {
+        unawaited(_locked(() async {
+          if (gen != _gen) return;
+          setupMode = d?['on'] == true;
+          await db.commit(meta: {'setup': setupMode ? '1' : '0'});
+          onChanged();
+        }).catchError((Object _) {}));
+      }, onError: (Object _) {});
+    }
     _subs['settings'] = remote.watchDoc('pharmacy', 'metadata').listen((d) {
       if (d == null) return;
       unawaited(_locked(() async {
@@ -449,6 +492,7 @@ class SyncEngine {
     _cancelAll();
     _role = null;
     await _queue;
+    setupMode = false;
     pub = {};
     stock = {};
     cost = {};

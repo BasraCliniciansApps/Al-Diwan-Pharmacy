@@ -1,4 +1,4 @@
-// The only file that may import cloud_firestore. CI rejects any writing call here.
+// Reads only: CI rejects any writing call here.
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/js.dart';
@@ -57,7 +57,7 @@ class FirestoreSource implements RemoteSource {
       .map((s) => RemoteSnapshot(
             [
               for (final c in s.docChanges)
-                RemoteChange(RemoteDoc(c.doc.id, _json(c.doc.data() ?? const {})), removed: c.type == DocumentChangeType.removed)
+                RemoteChange(RemoteDoc(c.doc.id, _json(c.doc.data() ?? const {})), removed: c.type == DocumentChangeType.removed, pending: c.doc.metadata.hasPendingWrites)
             ],
             fromCache: s.metadata.isFromCache,
           ))
@@ -68,4 +68,17 @@ class FirestoreSource implements RemoteSource {
         final data = d.data();
         return data == null ? null : _json(data);
       }).handleError((Object e) => throw _err(e));
+
+  @override
+  Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300}) async {
+    try {
+      final c = _db.collection('pharmacy_invoices');
+      // own invoices: an equality filter only (no composite index needed)
+      final q = byUid != null ? c.where('byUid', isEqualTo: byUid) : c.orderBy('date', descending: true).limit(limit);
+      final s = await q.get(_server);
+      return [for (final d in s.docs) RemoteDoc(d.id, _json(d.data()))];
+    } catch (e) {
+      throw _err(e);
+    }
+  }
 }

@@ -10,6 +10,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'data/firebase_source.dart';
 import 'data/firestore_source.dart';
+import 'data/firestore_writer.dart';
 import 'data/image_store.dart';
 import 'data/local_db.dart';
 import 'ui/app.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
       db: db,
       remote: FirestoreSource(),
       auth: FirebaseAuthSource(),
+      writer: FirestoreWriter(),
       images: ImageStore(Directory(path.join(support.path, 'images'))),
       loadDrugJson: () => rootBundle.loadString('assets/drugdb.json'),
       version: '0.1.0 ($_build)',

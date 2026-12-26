@@ -1,0 +1,352 @@
+// The outbox with a fake server: whatever crashes or is refused, a sale reaches
+// the server once or not at all, and nothing is written while the switch is off.
+import 'dart:async';
+
+import 'package:diwan_next/core/display.dart';
+import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/merge.dart';
+import 'package:diwan_next/core/sale/apply.dart';
+import 'package:diwan_next/core/sale/bill.dart';
+import 'package:diwan_next/core/sale/cart.dart';
+import 'package:diwan_next/core/sale/writes.dart';
+import 'package:diwan_next/data/cloud_writer.dart';
+import 'package:diwan_next/data/local_db.dart';
+import 'package:diwan_next/data/outbox.dart';
+import 'package:diwan_next/data/remote_source.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support.dart';
+
+enum Mode { ok, offline, hangAfterApply, hang, deny }
+
+/// Applies batches to the fake server the way the rules do: a move is created
+/// once, and a batch that would overwrite one is refused as a whole.
+class FakeWriter implements CloudWriter {
+  FakeWriter(this.server);
+  final FakeRemote server;
+
+  /// Mode per call, then [mode].
+  final List<Mode> script = [];
+  Mode mode = Mode.ok;
+  int calls = 0;
+
+  @override
+  Future<void> commit(List<Map<String, dynamic>> writes) async {
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<void>().future;
+    apply(writes);
+    if (m == Mode.hangAfterApply) return Completer<void>().future;
+  }
+
+  void apply(List<Map<String, dynamic>> writes) {
+    for (final w in writes) {
+      checkWritePath(w['path'] as String);
+      final p = (w['path'] as String).split('/');
+      if (p[0] == 'pharmacy_moves' && server.col(p[0]).containsKey(p[1])) throw RemoteError('permission-denied');
+    }
+    for (final w in writes) {
+      final p = (w['path'] as String).split('/');
+      server.col(p[0])[p[1]] = applyWrite(server.col(p[0])[p[1]], w);
+    }
+  }
+}
+
+class Rig {
+  Rig(this.db, this.server) : writer = FakeWriter(server);
+  final LocalDb db;
+  final FakeRemote server;
+  final FakeWriter writer;
+  DateTime time = DateTime.utc(2026, 12, 26, 9);
+  String? user = 'u1';
+  final confirmed = <String, Json?>{};
+  late Outbox outbox;
+
+  Future<Outbox> open() async {
+    outbox = Outbox(
+      db: db,
+      writer: writer,
+      remote: server,
+      uid: () => user,
+      now: () => time,
+      onChanged: () {},
+      onConfirmed: (d) async => confirmed.addAll(d),
+      retryDelay: const Duration(hours: 1),
+    );
+    await outbox.load();
+    return outbox;
+  }
+
+  /// The process dies and the app is opened again.
+  Future<Outbox> restart() {
+    outbox.close();
+    return open();
+  }
+
+  int qty(int id) => intOf(server.col('pharmacy_stock')['$id']!['qty']);
+
+  Future<OutboxOp> sell(List<int> ids, {int n = 1}) => outbox.enqueueSale(
+        user: user!,
+        userCode: '1',
+        build: (invId, no) {
+          Json? product(int id) {
+            final pub = server.col('pharmacy_products')['$id'];
+            return pub == null ? null : mergeProduct(pub, outbox.overlay(server.col('pharmacy_stock'), 'pharmacy_stock')['$id'], null);
+          }
+
+          final bill = Bill();
+          final env = SaleEnv(product: product, today: time, dispName: (p, part) => Forms().dispName(p, part: part), owner: true);
+          final cart = Cart(bill, env);
+          for (final id in ids) {
+            cart.add(id, 'pack', n);
+          }
+          return buildSale(bill: bill, env: env, actor: Actor(uid: user!, owner: true, name: 'المدير', email: 'sample@demo.invalid'), rawStock: (id) => server.col('pharmacy_stock')['$id'], invId: invId, no: no, now: time);
+        },
+      );
+}
+
+Future<Rig> rig({bool selling = true, int products = 20}) async {
+  final server = FakeRemote();
+  for (var i = 1; i <= products; i++) {
+    server.put('pharmacy_products', '$i', {'id': i, 'name': 'Sample $i', 'price': 1000});
+    server.put('pharmacy_stock', '$i', {'id': i, 'qty': 10, 'counted': true});
+  }
+  final r = Rig(await tempDb(), server);
+  await r.open();
+  if (selling) await r.outbox.setSelling(true);
+  addTearDown(() => r.outbox.close());
+  return r;
+}
+
+/// Waits for background work of the pump.
+Future<void> until(bool Function() ok) async {
+  for (var i = 0; i < 500 && !ok(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  expect(ok(), isTrue);
+}
+
+void main() {
+  test('the switch is off by default: nothing is stored, no number is used', () async {
+    final r = await rig(selling: false);
+    expect(r.outbox.sellingEnabled, isFalse);
+    await expectLater(r.sell([1]), throwsA(isA<SellingDisabled>()));
+    await expectLater(r.outbox.enqueueCancel(user: 'u1', invId: 'x', build: () => SaleDocs({'no': 'n'}, [])), throwsA(isA<SellingDisabled>()));
+    await r.outbox.pump();
+    expect(r.writer.calls, 0);
+    expect(await r.db.raw.query('outbox'), isEmpty);
+    expect(await r.db.raw.query('invoices'), isEmpty);
+    expect((await r.db.raw.query('device')).where((e) => '${e['key']}'.startsWith('seq:')), isEmpty);
+    await r.outbox.setSelling(true);
+    final op = await r.sell([1]);
+    expect(op.no, endsWith('-0001'));
+  });
+
+  test('a sale is confirmed, numbered in sequence and leaves nothing behind', () async {
+    final r = await rig();
+    final a = await r.sell([1], n: 2);
+    await r.outbox.settle(a, const Duration(seconds: 5));
+    final b = await r.sell([1]);
+    await r.outbox.settle(b, const Duration(seconds: 5));
+    expect(a.no, matches(r'^INV-1[A-HJ-NP-Z2-9]{3}-0001$'));
+    expect(b.no, a.no.replaceFirst('0001', '0002'));
+    expect(r.qty(1), 7);
+    expect(r.outbox.ops, isEmpty);
+    expect(r.server.col('pharmacy_invoices').length, 2);
+    expect(r.server.col('pharmacy_moves').keys, contains('${a.inv}:sale'));
+    expect(r.confirmed.keys, contains('pharmacy_stock/1'));
+  });
+
+  test('crash after storing, before sending: sent once after the restart', () async {
+    final r = await rig();
+    await r.sell([1]);
+    await r.restart();
+    await r.outbox.pump();
+    expect(r.writer.calls, 1);
+    expect(r.qty(1), 9);
+    expect(r.outbox.ops, isEmpty);
+  });
+
+  test('crash after the server applied it, before the answer: not sent again', () async {
+    final r = await rig();
+    r.writer.mode = Mode.hangAfterApply;
+    await r.sell([1]);
+    unawaited(r.outbox.pump());
+    await until(() => r.qty(1) == 9);
+    r.writer.mode = Mode.ok;
+    await r.restart();
+    expect(r.outbox.heldPaths, contains('pharmacy_stock/1'));
+    await r.outbox.pump();
+    expect(r.writer.calls, 1);
+    expect(r.qty(1), 9);
+    expect(r.outbox.ops, isEmpty);
+    expect(r.outbox.heldPaths, isEmpty);
+  });
+
+  test('a commit still outstanding is never sent a second time', () async {
+    final r = await rig();
+    r.writer.mode = Mode.hang;
+    final op = await r.sell([1]);
+    await r.outbox.settle(op, const Duration(milliseconds: 100));
+    await until(() => r.writer.calls == 1);
+    r.outbox.userChanged();
+    unawaited(r.outbox.pump());
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(r.writer.calls, 1);
+  });
+
+  test('16 products: two chunks, a failure in between repeats only the second', () async {
+    final r = await rig();
+    r.writer.script.addAll([Mode.ok, Mode.offline]);
+    final op = await r.sell([for (var i = 1; i <= 16; i++) i]);
+    expect(op.chunks.length, 2);
+    await r.outbox.pump();
+    expect(r.outbox.ops.single.done, {0});
+    expect(r.qty(1), 9);
+    expect(r.qty(16), 10);
+    // the unsent chunk is still counted on the phone
+    expect(intOf(r.outbox.overlay(r.server.col('pharmacy_stock'), 'pharmacy_stock')['16']!['qty']), 9);
+    expect(intOf(r.outbox.overlay(r.server.col('pharmacy_stock'), 'pharmacy_stock')['1']!['qty']), 9);
+    await r.restart();
+    await r.outbox.pump();
+    expect(r.writer.calls, 3);
+    expect([for (var i = 1; i <= 16; i++) r.qty(i)], everyElement(9));
+    expect(r.outbox.ops, isEmpty);
+    expect(r.server.col('pharmacy_moves').keys.toList()..sort(), ['${op.inv}:sale#0', '${op.inv}:sale#1']);
+  });
+
+  test('offline: stays pending, counted in the stock, sent later', () async {
+    final r = await rig();
+    r.writer.mode = Mode.offline;
+    final op = await r.sell([1], n: 3);
+    await r.outbox.pump();
+    expect(r.outbox.ops.single.state, 'pending');
+    expect(r.qty(1), 10);
+    expect(intOf(r.outbox.overlay(r.server.col('pharmacy_stock'), 'pharmacy_stock')['1']!['qty']), 7);
+    r.writer.mode = Mode.ok;
+    await r.outbox.pump();
+    expect(r.qty(1), 7);
+    expect(r.outbox.hasOpFor(op.inv), isFalse);
+  });
+
+  test('refused while the move exists: it had arrived', () async {
+    final r = await rig();
+    final op = await r.sell([1]);
+    r.writer.apply(OutboxOp.writesOf(op.chunks.first));
+    await r.outbox.pump();
+    expect(r.outbox.ops, isEmpty);
+    expect(r.qty(1), 9);
+  });
+
+  test('refused without a move: kept as failed, nothing changed; retry or resolve', () async {
+    final r = await rig();
+    r.writer.mode = Mode.deny;
+    final op = await r.sell([1]);
+    await r.outbox.pump();
+    expect(r.outbox.ops.single.failed, isTrue);
+    expect(r.outbox.ops.single.error, 'permission-denied');
+    expect(r.qty(1), 10);
+    expect(r.outbox.heldPaths, isEmpty);
+    // a failed operation is not repeated by itself
+    await r.outbox.pump();
+    await r.restart();
+    await r.outbox.pump();
+    expect(r.writer.calls, 1);
+    // a later sale of another invoice still goes
+    r.writer.mode = Mode.ok;
+    await r.sell([2]);
+    await r.outbox.pump();
+    expect(r.qty(2), 9);
+    await r.outbox.retry(op.seq);
+    expect(r.qty(1), 9);
+    expect(r.outbox.ops, isEmpty);
+
+    r.writer.mode = Mode.deny;
+    final other = await r.sell([3]);
+    await r.outbox.pump();
+    await r.outbox.discard(other.seq);
+    expect(r.outbox.ops, isEmpty);
+    expect((await r.db.raw.query('invoices', where: 'id = ?', whereArgs: [other.inv])), isEmpty);
+    expect(r.qty(3), 10);
+  });
+
+  test('a cancel waits until the sale of its invoice was sent', () async {
+    final r = await rig();
+    r.writer.mode = Mode.offline;
+    final op = await r.sell([1]);
+    await expectLater(r.outbox.enqueueCancel(user: 'u1', invId: op.inv, build: () => SaleDocs({'no': 'n'}, [])), throwsStateError);
+  });
+
+  test('logout keeps the operations and the switch; only their owner sends them', () async {
+    final r = await rig();
+    r.writer.mode = Mode.offline;
+    await r.sell([1]);
+    await r.outbox.pump();
+    await r.db.wipe();
+    r.writer.mode = Mode.ok;
+    final before = r.writer.calls;
+    r.user = 'u2';
+    await r.restart();
+    expect(r.outbox.sellingEnabled, isTrue);
+    await r.outbox.pump();
+    expect(r.writer.calls, before);
+    r.user = null;
+    await r.outbox.pump();
+    expect(r.writer.calls, before);
+    r.user = 'u1';
+    r.outbox.userChanged();
+    await r.outbox.pump();
+    expect(r.qty(1), 9);
+    expect(r.outbox.ops, isEmpty);
+  });
+
+  test('turning the switch off still sends what was already issued', () async {
+    final r = await rig();
+    r.writer.mode = Mode.offline;
+    await r.sell([1]);
+    await r.outbox.pump();
+    await r.outbox.setSelling(false);
+    r.writer.mode = Mode.ok;
+    await r.outbox.pump();
+    expect(r.qty(1), 9);
+    await expectLater(r.sell([1]), throwsA(isA<SellingDisabled>()));
+  });
+
+  test('older than a day: asks before sending', () async {
+    final r = await rig();
+    final op = await r.sell([1]);
+    r.time = r.time.add(const Duration(hours: 25));
+    await r.outbox.pump();
+    expect(r.writer.calls, 0);
+    expect(r.outbox.isStale(r.outbox.ops.single), isTrue);
+    await r.outbox.retry(op.seq);
+    expect(r.qty(1), 9);
+  });
+
+  test('only the five collections, never a settings document', () {
+    for (final ok in ['pharmacy_invoices/1a', 'pharmacy_moves/1a:sale#0', 'pharmacy_stock/12', 'pharmacy_products/12', 'pharmacy_log/1a_12']) {
+      checkWritePath(ok);
+    }
+    for (final bad in ['pharmacy_stock/_setup', 'pharmacy_users/u1', 'pharmacy_cost/12', 'pharmacy_tomb/12', 'pharmacy/metadata', 'pharmacy_stock', 'pharmacy_stock/1/x/2', 'pharmacy_stock/']) {
+      expect(() => checkWritePath(bad), throwsArgumentError, reason: bad);
+    }
+  });
+
+  test('database version 1 is migrated, not dropped', () async {
+    final db = await tempDb();
+    final path = db.raw.path;
+    await db.raw.execute('DROP TABLE outbox');
+    await db.raw.execute('DROP TABLE invoices');
+    await db.raw.execute('DROP TABLE device');
+    await db.commit(put: {'pub': [(id: '1', su: 1, data: {'id': 1})]});
+    await db.raw.execute('PRAGMA user_version = 1');
+    await db.close();
+    final again = await LocalDb.open(databaseFactoryFfi, path);
+    expect(await again.count('pub'), 1);
+    expect(await again.raw.query('outbox'), isEmpty);
+    expect(await again.getDevice('selling'), isNull);
+  });
+}

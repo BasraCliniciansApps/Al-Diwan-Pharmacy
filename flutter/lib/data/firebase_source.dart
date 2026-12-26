@@ -17,6 +17,9 @@ class FirebaseAuthSource implements AuthSource {
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   @override
+  String? get email => _auth.currentUser?.email;
+
+  @override
   Stream<String?> get uidChanges => _auth.authStateChanges().map((u) => u?.uid).distinct();
 
   @override

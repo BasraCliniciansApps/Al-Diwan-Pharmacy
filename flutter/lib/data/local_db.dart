@@ -1,4 +1,5 @@
-// The only local store: docs(kind, id, su_ms, json) and meta(key, value).
+// The only local store: docs(kind, id, su_ms, json) and meta(key, value),
+// plus (v2) the outbox of unsent sales, the invoice cache and per-phone values.
 // Upgrades must migrate; the database is never dropped.
 import 'dart:convert';
 
@@ -16,14 +17,37 @@ class LocalDb {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        onUpgrade: (db, from, to) async {
+          if (from < 2) await _v2(db);
+        },
         onCreate: (db, v) async {
           await db.execute('CREATE TABLE docs(kind TEXT NOT NULL, id TEXT NOT NULL, su_ms INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(kind, id))');
           await db.execute('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+          await _v2(db);
         },
       ),
     );
     return LocalDb._(db);
+  }
+
+  static Future<void> _v2(Database db) async {
+    await db.execute('CREATE TABLE IF NOT EXISTS outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, inv TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL, error TEXT, created_ms INTEGER NOT NULL, json TEXT NOT NULL)');
+    await db.execute('CREATE TABLE IF NOT EXISTS invoices(id TEXT PRIMARY KEY, su_ms INTEGER NOT NULL, json TEXT NOT NULL)');
+    await db.execute('CREATE TABLE IF NOT EXISTS device(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  }
+
+  /// For the outbox and the invoice cache, which keep their own tables.
+  Database get raw => _db;
+
+  /// Per-phone values: they survive logout.
+  Future<String?> getDevice(String key) async {
+    final r = await _db.query('device', where: 'key = ?', whereArgs: [key]);
+    return r.isEmpty ? null : r.first['value'] as String;
+  }
+
+  Future<void> setDevice(String key, String value) async {
+    await _db.insert('device', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> close() => _db.close();
@@ -103,7 +127,9 @@ class LocalDb {
       });
 
   Future<void> wipe() => _db.transaction((t) async {
+        // the outbox and the per-phone values are never wiped
         await t.delete('docs');
         await t.delete('meta');
+        await t.delete('invoices');
       });
 }

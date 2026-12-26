@@ -1,5 +1,5 @@
 name: diwan_next
-description: Al-Diwan pharmacy - read-only companion app.
+description: Al-Diwan pharmacy - companion app (stock, and selling behind a per-phone switch).
 publish_to: none
 version: 0.1.0+1
 

@@ -1,4 +1,4 @@
-// Read-only view of the cloud. There are deliberately no write methods.
+// The read side of the cloud. Writing is a separate interface (cloud_writer.dart).
 import '../core/js.dart';
 
 class RemoteDoc {
@@ -10,8 +10,11 @@ class RemoteDoc {
 }
 
 class RemoteChange {
-  RemoteChange(this.doc, {this.removed = false});
+  RemoteChange(this.doc, {this.removed = false, this.pending = false});
   final RemoteDoc doc;
+
+  /// This device's own write, not yet confirmed by the server.
+  final bool pending;
 
   /// Left the filtered query. NOT the same as deleted.
   final bool removed;
@@ -43,10 +46,16 @@ abstract class RemoteSource {
   Stream<RemoteSnapshot> watchSince(String collection, int sinceMs);
 
   Stream<Json?> watchDoc(String collection, String id);
+
+  /// Server read of invoices: one user's own, or the newest [limit] of all.
+  Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300});
 }
 
 abstract class AuthSource {
   Stream<String?> get uidChanges;
+
+  /// Signed-in e-mail (the web's activity log names people by it).
+  String? get email;
   Future<void> signIn(String email, String password);
   Future<void> signOut();
 }
