@@ -1046,6 +1046,7 @@ async function cnStorageCheck() {
         ['حماية التخزين من المسح', d.persisted === true ? 'مفعّلة' : d.persisted === false ? 'غير مفعّلة' : 'غير معروفة'],
         ['آخر تحميل للقوائم من السحابة', lsGet('diwanCnLoadedAt') ? new Date(+lsGet('diwanCnLoadedAt')).toLocaleString('en-GB') : 'لم يُسجَّل بعد']
     ];
+    (d.top || []).slice(0, 5).forEach(t => rows.push(['أكبر مفتاح: ' + t[0], kb(t[1])]));   // أكبر ما يشغل ذاكرة الجهاز
     Swal.fire({ title: 'فحص تخزين الجهاز', confirmButtonText: 'إغلاق', html: '<div class="sw-form">' + rows.map(r => `<div class="cn-stl"><span>${cnEsc(r[0])}</span><b>${cnEsc(r[1])}</b></div>`).join('') + '</div>' });
 }
 // ---------- إعدادات القائمة ----------
