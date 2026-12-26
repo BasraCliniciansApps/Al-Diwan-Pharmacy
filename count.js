@@ -160,6 +160,7 @@ function cnHubRender() {
         ${(() => { const m = cnMkPanelHtml(); return m ? `<div class="cn-sthead">${m}</div>` : ''; })()}
         ${cnAllowed() ? `<button type="button" class="cn-card" onclick="cnIndex()"><i>📋</i><span><b>قوائم الجرد</b><small>قوائم بمجموعات (رفوف)، إدخال سريع، طباعة وExcel. الأعداد تحدّث المخزن.</small></span></button>` : ''}
         ${cnAllowed() ? `<button type="button" class="cn-card" onclick="cnPending()"><i>🗃️</i><span><b>مواد لم تدخل قوائم الجرد</b><small>مواد المخزن غير الموجودة في أي قائمة: حذف، ضم، أو إضافة إلى قائمة جرد.</small></span></button>` : ''}
+        ${own ? `<button type="button" class="cn-card" onclick="cnSnapOpen()"><i>${ICONS.folder}</i><span><b>لقطات المخزن</b><small>قيمة المخزن بالكلفة وبسعر البيع محفوظة بتاريخها (نهاية الشهر أو السنة)، لا تتغير بعد حفظها.</small></span></button>` : ''}
         ${can('stockEdit') ? `<button type="button" class="cn-card" onclick="cnLegacy()"><i>🧮</i><span><b>الجرد الشامل</b><small>جرد كل المواد دفعة واحدة (الطريقة السابقة).</small></span></button>` : ''}
         ${own ? `<div class="cn-card cn-set"><i>⚙️</i><span><b>الإعدادات</b>
             <label class="cn-sw"><input type="checkbox" ${setupMode ? 'checked' : ''} onchange="cnToggleSetup(this)"><span>وضع التأسيس (المواد غير المجرودة لا تتأثر بالحركة)</span></label>
@@ -899,6 +900,73 @@ function cnAlGroups() {
     g.innerHTML = '<option value="">بدون مجموعة</option>' + (l.groups || []).map(x => `<option value="${x.id}">${cnEsc(x.name)}</option>`).join('');
 }
 
+
+// ---------- لقطات المخزن (قيمة المخزن بتاريخ محدد، للمالك فقط) ----------
+const cnToast = t => { try { Swal.fire({ icon: 'info', title: t, toast: true, position: 'bottom', showConfirmButton: false, timer: 3500 }); } catch (e) { /* تجاهل */ } };
+const CN_SN = 'diwanStockSnaps'; let cnSnaps = [];
+function cnSnapLocal() { try { return JSON.parse(lsGet(CN_SN)) || []; } catch (e) { return []; } }
+function cnSnapCalc() {   // من المخزن الحالي: المواد الموجودة غير المؤرشفة
+    const live = products.filter(p => !p.arch && ((parseInt(p.qty) || 0) > 0 || (parseInt(p.loose) || 0) > 0));
+    let cost = 0, saleC = 0, saleAll = 0, noCost = 0;
+    live.forEach(p => {
+        const v = typeof exMkVal === 'function' ? exMkVal(p) : null;
+        const price = parseFloat(p.price) || 0, q = parseInt(p.qty) || 0, lo = parseInt(p.loose) || 0, sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0;
+        saleAll += q * price + (sc > 1 ? lo * (parseFloat(p.subPrice) || price / sc) : 0);
+        if (v) { cost += v.cost; saleC += v.sale; } else noCost++;
+    });
+    return { n: live.length, counted: live.filter(p => p.counted === true).length, noCost, cost: Math.round(cost), saleCosted: Math.round(saleC), saleAll: Math.round(saleAll) };
+}
+async function cnSnapLoad() {
+    cnSnaps = cnSnapLocal();
+    if (cloudReady() && navigator.onLine) {
+        try {
+            const snap = await db.collection('pharmacy_snaps').get(), m = new Map(cnSnaps.map(x => [x.id, x]));
+            snap.forEach(d => { const x = d.data(); if (x && x.id) m.set(x.id, x); });
+            cnSnaps = [...m.values()]; lsSet(CN_SN, JSON.stringify(cnSnaps));
+        } catch (e) { /* القواعد غير منشورة بعد أو لا اتصال: تبقى النسخة المحلية */ }
+    }
+    cnSnaps.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+}
+async function cnSnapOpen() {
+    if (userRole !== 'owner') return;
+    cnScr = 'snaps';
+    await cnBusy('تحميل اللقطات', cnSnapLoad, { after: 400 });
+    cnSnapRender();
+}
+function cnSnapRender() {
+    const sg = v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtNum(Math.abs(v));
+    const rows = cnSnaps.map((x, i) => {
+        const pv = cnSnaps[i + 1], d = pv ? x.cost - pv.cost : null;
+        return `<div class="cn-li"><div><b>${cnEsc(x.label || fmtDateDMY(x.date))}</b><small>${cnEsc(fmtDateDMY(x.date))} • ${fmtNum(x.n)} مادة • مجرودة ${fmtNum(x.counted)} • بلا كلفة ${fmtNum(x.noCost)}</small>
+            <small>بالكلفة ${fmtNum(x.cost)} • بسعر البيع ${fmtNum(x.saleAll)}${d === null ? '' : ' • الفرق عن السابقة ' + sg(d)}</small></div>
+            <button type="button" class="cn-del" aria-label="حذف اللقطة" onclick="cnSnapDel('${x.id}')">${typeof ICONS !== 'undefined' && ICONS.trash ? ICONS.trash : '×'}</button></div>`;
+    }).join('');
+    document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>لقطات المخزن</b><span></span></div>
+        <div class="cn-body"><button type="button" class="cn-new" onclick="cnSnapTake()">أخذ لقطة الآن</button>
+        ${rows || '<small class="cn-stn">لا توجد لقطات بعد.</small>'}
+        <small class="cn-stn">تُحسب القيمة من المخزن الحالي (العلب والأجزاء)، وتُحفظ بتاريخها ولا تتغير بعد ذلك.<br>«بالكلفة» تشمل المواد التي لها سعر شراء وسعر بيع فقط.<br>«بسعر البيع» تشمل كل المواد الموجودة.</small></div>`;
+}
+async function cnSnapTake() {
+    if (userRole !== 'owner') return;
+    if (cnStale()) { cnToast('انتظر اكتمال تحديث المخزن ثم أعد المحاولة'); return; }
+    const r = await Swal.fire({ title: 'أخذ لقطة للمخزن', showCancelButton: true, confirmButtonText: 'حفظ اللقطة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
+        html: `<div class="sw-form"><label>الاسم<input id="cnSnN" class="swal2-input" placeholder="مثال: نهاية كانون الأول 2026"></label><label>التاريخ<input id="cnSnD" type="date" class="swal2-input" value="${todayLocalISO()}"></label></div>`,
+        preConfirm: () => ({ n: document.getElementById('cnSnN').value.trim(), d: document.getElementById('cnSnD').value || todayLocalISO() }) });
+    if (!r.isConfirmed || !r.value) return;
+    const c = cnSnapCalc(), ts = new Date().toISOString();
+    const rec = Object.assign({ id: 's' + ts.replace(/\D/g, '').slice(0, 14) + Math.random().toString(36).slice(2, 5), date: r.value.d, label: r.value.n, ts, by: typeof actorName === 'function' ? actorName() : '' }, c);
+    await cnBusy('حفظ اللقطة', async () => {
+        cnSnaps = cnSnapLocal(); cnSnaps.unshift(rec); lsSet(CN_SN, JSON.stringify(cnSnaps));
+        if (cloudReady()) { try { await db.collection('pharmacy_snaps').doc(rec.id).set(rec); } catch (e) { cnToast('حُفظت اللقطة على هذا الجهاز فقط. انشر قواعد Firestore الجديدة لحفظها بالسحابة'); } }
+    }, { heavy: true, text: 'جاري الحفظ...' });
+    cnSnaps.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || ''))); cnSnapRender();
+}
+async function cnSnapDel(id) {
+    if (!(await askSure('حذف اللقطة؟', 'تُحذف هذه اللقطة نهائياً ولا يتأثر المخزن.', 'حذف'))) return;
+    cnSnaps = cnSnaps.filter(x => x.id !== id); lsSet(CN_SN, JSON.stringify(cnSnaps));
+    if (cloudReady()) { try { await db.collection('pharmacy_snaps').doc(id).delete(); } catch (e) { /* تجاهل */ } }
+    cnSnapRender();
+}
 // ---------- إعدادات القائمة ----------
 async function cnSettings() {
     const l = cnCur; if (!l) return;

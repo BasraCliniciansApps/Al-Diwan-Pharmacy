@@ -40,6 +40,7 @@ service cloud.firestore {
 
     // ---- قوائم الجرد ----
     match /pharmacy_counts/{id} { allow read, write: if isOwner() || perm('invList'); }
+    match /pharmacy_snaps/{id} { allow read, write: if isOwner(); }   // لقطات قيمة المخزن (المالك فقط)
 
     // ---- سعر الشراء وآخر وارد ----
     match /pharmacy_cost/{id} {

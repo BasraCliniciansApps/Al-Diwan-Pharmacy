@@ -6371,3 +6371,6 @@ body.pu-loan #formModal, body.pu-loan .sheet-backdrop, body.pu-loan .bottom-shee
 .cn-al > summary { cursor: pointer; }
 .cn-alr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--ds-sp-2) 0; border-top: 1px dashed var(--border); }
 .cn-alr b, .cn-alr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cn-del { background: none; border: 0; padding: var(--ds-sp-2); cursor: pointer; color: var(--ds-text-mute); flex: none; }
+.cn-del svg { width: 20px; height: 20px; }
