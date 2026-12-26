@@ -1,0 +1,71 @@
+// The only file that may import cloud_firestore. CI rejects any writing call here.
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../core/js.dart';
+import 'remote_source.dart';
+
+class FirestoreSource implements RemoteSource {
+  FirestoreSource() {
+    // Our SQLite database is the only local store.
+    _db.settings = const Settings(persistenceEnabled: false);
+  }
+
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  static const _server = GetOptions(source: Source.server);
+
+  static Object? _safe(Object? v) {
+    if (v is Timestamp) return v.millisecondsSinceEpoch;
+    if (v is double) return v.isFinite ? v : null;
+    if (v == null || v is num || v is String || v is bool) return v;
+    if (v is Map) return {for (final e in v.entries) '${e.key}': _safe(e.value)};
+    if (v is List) return [for (final x in v) _safe(x)];
+    return v.toString();
+  }
+
+  static Json _json(Map<String, dynamic> m) => {for (final e in m.entries) e.key: _safe(e.value)};
+
+  RemoteError _err(Object e) => e is FirebaseException ? RemoteError(e.code, e.message ?? '') : RemoteError('unknown', '$e');
+
+  @override
+  Future<Json?> getDoc(String collection, String id) async {
+    try {
+      final d = await _db.collection(collection).doc(id).get(_server);
+      final data = d.data();
+      return d.exists && data != null ? _json(data) : null;
+    } catch (e) {
+      throw _err(e);
+    }
+  }
+
+  @override
+  Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit) async {
+    try {
+      var q = _db.collection(collection).orderBy(FieldPath.documentId).limit(limit);
+      if (afterId != null) q = q.startAfter([afterId]);
+      final s = await q.get(_server);
+      return [for (final d in s.docs) RemoteDoc(d.id, _json(d.data()))];
+    } catch (e) {
+      throw _err(e);
+    }
+  }
+
+  @override
+  Stream<RemoteSnapshot> watchSince(String collection, int sinceMs) => _db
+      .collection(collection)
+      .where('_su', isGreaterThan: Timestamp.fromMillisecondsSinceEpoch(sinceMs))
+      .snapshots(includeMetadataChanges: true)
+      .map((s) => RemoteSnapshot(
+            [
+              for (final c in s.docChanges)
+                RemoteChange(RemoteDoc(c.doc.id, _json(c.doc.data() ?? const {})), removed: c.type == DocumentChangeType.removed)
+            ],
+            fromCache: s.metadata.isFromCache,
+          ))
+      .handleError((Object e) => throw _err(e));
+
+  @override
+  Stream<Json?> watchDoc(String collection, String id) => _db.collection(collection).doc(id).snapshots(includeMetadataChanges: true).where((d) => !d.metadata.isFromCache).map((d) {
+        final data = d.data();
+        return data == null ? null : _json(data);
+      }).handleError((Object e) => throw _err(e));
+}
