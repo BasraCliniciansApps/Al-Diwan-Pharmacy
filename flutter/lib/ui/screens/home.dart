@@ -1,0 +1,232 @@
+// app.template.html #homeView: same tiles in the same order.
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'calc.dart';
+import 'scanner.dart';
+import 'settings.dart';
+import 'stock.dart';
+
+class _Tile {
+  const _Tile(this.id, this.icon, this.label, this.visible, {this.sub = '', this.colors = _navyTile, this.onTap, this.dark = false});
+  final String id, icon, label, sub;
+  final bool visible, dark;
+  final List<Color> colors;
+  final VoidCallback? onTap;
+}
+
+const _navyTile = [Color(0xFF2C437A), Color(0xFF172647)];
+const _grey = [Color(0xFF9AA3B5), Color(0xFF747E92)];
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
+  static void _open(BuildContext context, Widget screen) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final r = s.role!;
+    final owner = r.owner;
+    final can = r.can;
+    final scanOn = s.scan['on'] != false;
+    void stock([StockFilter f = StockFilter.all, bool search = false]) => _open(context, StockScreen(filter: f, focusSearch: search));
+
+    final main = [
+      _Tile('pos', 'tile_pos', 'شاشة البيع', can('sell'), sub: 'بيع سريع', colors: const [Color(0xFFFBBF3C), Color(0xFFC9780F)], dark: true),
+      _Tile('bill', 'tile_bill', 'فاتورة', can('sell'), sub: 'إصدار وإدارة الفواتير', colors: const [Color(0xFF26407A), Color(0xFF0E1B3C)]),
+    ];
+    final square = [
+      _Tile('purch', 'tile_purch', 'الوارد', can('purchases'), sub: 'فواتير المذاخر', colors: const [Color(0xFF12968A), Color(0xFF0B5F58)]),
+      _Tile('stock', 'tile_stock', 'مخزن', can('stockView'), sub: 'الأصناف والكميات', colors: const [Color(0xFF34508F), Color(0xFF1B2C52)], onTap: stock),
+    ];
+    final small = [
+      _Tile('scan', 'tile_scan', 'فاحص المادة', scanOn && can('scan'), onTap: () => openInspector(context)),
+      _Tile('cus', 'tile_cus', 'الزبائن', can('customers')),
+      _Tile('rxh', 'tile_rxh', 'ركن الأطباء', owner),
+      _Tile('inv', 'tile_inv', 'الجرد', can('stockEdit') || can('invList')),
+      _Tile('alert', 'tile_alert', 'التنبيهات', can('stockView'), colors: const [Color(0xFFC4504B), Color(0xFF8F2A27)]),
+      _Tile('gear', 'tile_gear', 'الإعدادات', owner, onTap: () => _open(context, const SettingsScreen())),
+      _Tile('calc', 'tile_calc', 'حاسبة الأسعار', can('stockEdit'), onTap: () => showPriceCalc(context)),
+      _Tile('cat', 'tile_cat', 'سجل الأدوية', can('catalog')),
+      _Tile('exp', 'tile_exp', 'المصروفات والأرباح', owner),
+      _Tile('fu', 'tile_fu', 'المتابعات', can('followups')),
+      _Tile('po', 'tile_po', 'النواقص والطلبية', owner),
+      _Tile('lbl', 'tile_lbl', 'الملصقات', can('stockEdit')),
+      _Tile('need', 'tile_need', 'تقدير الاحتياج', owner),
+      _Tile('ndc', 'tile_ndc', 'حاسبة الاحتياج', owner),
+      _Tile('xf', 'tile_xf', 'الصلاحية والمناقلة', owner),
+    ];
+
+    final kpi = s.ready ? s.kpis() : null;
+    final grid = <Widget>[];
+    if (owner) {
+      grid.add(_row([for (final t in main) _TileView(t, height: 146, icon: 60, label: 24, radius: 28)], 14));
+      grid.add(const SizedBox(height: 14));
+      grid.add(_row([for (final t in square) _TileView(t, height: 152, icon: 62, label: 24, radius: 24)], 14));
+      for (var i = 0; i < small.length; i += 3) {
+        grid.add(const SizedBox(height: 10));
+        grid.add(_row([for (final t in small.sublist(i, i + 3)) _TileView(t, height: 104, icon: 42, label: 19, radius: 24)], 10));
+      }
+    } else {
+      // Staff: one square grid of what the role may use.
+      final all = [...main, ...square, ...small].where((t) => t.visible).toList();
+      grid.add(LayoutBuilder(builder: (context, box) {
+        final w = (box.maxWidth - 20) / 3;
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final t in all) SizedBox(width: w, child: _TileView(t, height: w, icon: 48, label: 19, radius: 24, showSub: false)),
+        ]);
+      }));
+    }
+
+    return Scaffold(
+      body: Column(children: [
+        AppHeader(
+          title: owner ? 'الرئيسية' : r.name,
+          icon: owner ? 'lu_house' : 'lu_user',
+          actions: [
+            if (can('stockView')) HeaderButton(icon: 'hd_search', label: 'بحث شامل', onTap: () => stock(StockFilter.all, true)),
+            if (can('scan')) HeaderButton(icon: 'hd_scan', label: 'مسح باركود', onTap: () => openInspector(context)),
+            if (can('stockView')) HeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: kpi?.alerts ?? 0),
+            HeaderButton(icon: 'hd_more', label: 'القائمة', onTap: () => _open(context, const SettingsScreen())),
+          ],
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 28 + MediaQuery.paddingOf(context).bottom),
+            children: [
+              if (can('stockView')) ...[
+                _row([
+                  _Kpi('غير متوفر', kpi?.out, const Color(0xFFB91C1C), () => stock(StockFilter.out)),
+                  _Kpi('كمية قليلة', kpi?.low, const Color(0xFFC2410C), () => stock(StockFilter.low)),
+                  _Kpi('قريب الانتهاء', kpi?.expiring, const Color(0xFFA16207), () => stock(StockFilter.expiring)),
+                  if (owner) const _Kpi('مبيعات اليوم', null, Color(0xFF15803D), null),
+                ], 6),
+                const SizedBox(height: 18),
+              ],
+              ...grid,
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  static Widget _row(List<Widget> children, double gap) => Row(children: [
+        for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(width: gap), Expanded(child: children[i])],
+      ]);
+}
+
+class _Kpi extends StatelessWidget {
+  const _Kpi(this.label, this.value, this.color, this.onTap);
+  final String label;
+  final int? value;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: value == null ? null : onTap,
+        child: Opacity(
+          opacity: onTap == null ? .5 : 1,
+          child: Container(
+            height: 60,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE6EAF3)),
+              boxShadow: const [BoxShadow(color: Color(0x1F0F1C38), blurRadius: 14, offset: Offset(0, 6))],
+            ),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(value == null ? '—' : '$value', maxLines: 1, style: ts(20.8, FontWeight.w800, color, 1.15)),
+              const SizedBox(height: 2),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: ts(12, FontWeight.w700, textSub, 1.2))),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _TileView extends StatelessWidget {
+  const _TileView(this.tile, {required this.height, required this.icon, required this.label, required this.radius, this.showSub = true});
+  final _Tile tile;
+  final double height, icon, label, radius;
+  final bool showSub;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = tile.onTap != null;
+    final colors = on ? tile.colors : _grey;
+    final fg = on && tile.dark ? const Color(0xFF1A1200) : Colors.white;
+    final iconColor = on && tile.colors == _navyTile ? const Color(0xFFF9C14A) : fg;
+    return Semantics(
+      button: true,
+      enabled: on,
+      child: GestureDetector(
+        key: Key('tile-${tile.id}'),
+        onTap: tile.onTap,
+        child: Container(
+          height: height,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: const Alignment(-.4, -1), end: const Alignment(.4, 1), colors: colors),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: Colors.white.withValues(alpha: .16)),
+            boxShadow: [BoxShadow(color: colors.last.withValues(alpha: on ? .55 : .25), blurRadius: 18, spreadRadius: -6, offset: const Offset(0, 12))],
+          ),
+          child: CustomPaint(
+            painter: _StarPattern(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Container(
+                  width: icon,
+                  height: icon,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: tile.dark ? .28 : .2),
+                    border: Border.all(color: (on && tile.dark ? const Color(0xFF1A1200) : Colors.white).withValues(alpha: .35)),
+                  ),
+                  child: Ic(tile.icon, size: icon * .58, color: iconColor),
+                ),
+                const SizedBox(height: 4),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(tile.label, maxLines: 1, style: rq(label, fg))),
+                if (showSub && tile.sub.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, child: Text(tile.sub, maxLines: 1, style: ts(12, FontWeight.w700, fg, 1.3))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quiet eight-point star in two corners (.home-tile::after).
+class _StarPattern extends CustomPainter {
+  static const _pts = [Offset(22, 2), Offset(27.7, 10.3), Offset(38, 8), Offset(35.7, 18.3), Offset(42, 22), Offset(35.7, 25.7), Offset(38, 36), Offset(27.7, 33.7), Offset(22, 42), Offset(16.3, 33.7), Offset(6, 36), Offset(8.3, 25.7), Offset(2, 22), Offset(8.3, 18.3), Offset(6, 8), Offset(16.3, 10.3)];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final star = Path()..addPolygon(_pts, true);
+    for (var x = 0.0; x < size.width; x += 44) {
+      for (var y = 0.0; y < size.height; y += 44) {
+        final c = Offset(x + 22, y + 22);
+        final near = (c - Offset(size.width, 0)).distance < size.width * .7 || (c - Offset(0, size.height)).distance < size.width * .6;
+        if (!near) continue;
+        canvas.drawPath(
+            star.shift(Offset(x, y)),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1
+              ..color = Colors.white.withValues(alpha: .07));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StarPattern oldDelegate) => false;
+}

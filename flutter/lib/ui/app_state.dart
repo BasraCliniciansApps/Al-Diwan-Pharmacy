@@ -1,0 +1,395 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+import '../core/barcode.dart';
+import '../core/discount.dart';
+import '../core/display.dart';
+import '../core/js.dart';
+import '../core/merge.dart';
+import '../core/pricing.dart';
+import '../core/roles.dart';
+import '../core/search.dart';
+import '../core/sort.dart';
+import '../core/stock.dart';
+import '../data/image_store.dart';
+import '../data/local_db.dart';
+import '../data/remote_source.dart';
+import '../data/sync_engine.dart';
+
+enum StockFilter { all, out, low, expiring }
+
+class AppState extends ChangeNotifier {
+  AppState({
+    required this.db,
+    required this.remote,
+    required this.auth,
+    this.images,
+    this.loadDrugJson,
+    DateTime Function()? now,
+    this.version = '',
+  }) : clock = now ?? DateTime.now {
+    engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
+  }
+
+  final LocalDb db;
+  final RemoteSource remote;
+  final AuthSource auth;
+  final ImageStore? images;
+  final Future<String> Function()? loadDrugJson;
+  final DateTime Function() clock;
+  final String version;
+  late final SyncEngine engine;
+
+  Role? role;
+  bool booting = true;
+  bool loginBusy = false;
+  int _busy = 0;
+  String? loginError, loginCode;
+
+  List<Json> products = const [];
+  final Map<String, Json> _byId = {};
+  Forms forms = Forms();
+  Json pricing = defaultPricing();
+  Json scan = scanCfg(null);
+  int lowThreshold = 2;
+  List<int> alertMonths = const [1, 3, 6];
+  BarcodeIndex barcodes = BarcodeIndex(const []);
+  DrugDb? _drugDb;
+  final _index = <String, (String, SearchIndex)>{};
+
+  StreamSubscription<String?>? _authSub;
+  Future<void> _authQueue = Future.value();
+  Timer? _rebuildTimer, _roleTimer, _hourly;
+  Object? _seenPub, _seenStock, _seenCost, _seenSettings;
+  bool _seenReady = false;
+  bool _disposed = false;
+
+  bool can(String p) => role?.can(p) ?? false;
+  bool get isOwner => role?.owner ?? false;
+  bool get seesStock => role?.seesStock ?? false;
+  bool get ready => engine.ready;
+
+  /// Gold line: user-pressed actions and the first load only.
+  bool get showProgress => _busy > 0 || loginBusy || (role != null && !engine.ready && engine.loading);
+
+  DateTime get today => clock();
+
+  void start() {
+    _authSub = auth.uidChanges.listen((uid) {
+      _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
+        booting = false;
+        _notify();
+      });
+    });
+    _startHourly();
+  }
+
+  void _startHourly() {
+    _hourly?.cancel();
+    _hourly = Timer.periodic(const Duration(hours: 1), (_) {
+      if (role != null && !engine.loading && clock().millisecondsSinceEpoch - engine.lastFull > reconcileMs) {
+        unawaited(engine.resume());
+      }
+    });
+  }
+
+  Future<void> loadReference() async {
+    final load = loadDrugJson;
+    if (load == null) return;
+    try {
+      final json = await compute(jsonDecode, await load());
+      _drugDb = DrugDb(json as Map);
+      _index.clear();
+      _warm();
+      _notify();
+    } catch (_) {
+      // search still works without the reference words
+    }
+  }
+
+  Future<void> _onUid(String? uid) async {
+    if (uid == null) {
+      _roleTimer?.cancel();
+      if (await db.getMeta('uid') != null) {
+        await engine.wipe();
+      } else {
+        await engine.stop();
+      }
+      role = null;
+      booting = false;
+      _rebuild();
+      return;
+    }
+    final last = await db.getMeta('uid');
+    if (last != null && last != uid) await engine.wipe();
+    await db.commit(meta: {'uid': uid});
+    final r = await _resolveRole(uid);
+    if (r == null) return;
+    role = r;
+    booting = false;
+    loginError = loginCode = null;
+    _notify();
+    unawaited(engine.start(r));
+  }
+
+  Future<Role?> _resolveRole(String uid) async {
+    if (uid == ownerUid) return Role.owner(uid);
+    try {
+      final doc = await remote.getDoc('pharmacy_users', uid).timeout(const Duration(seconds: 6));
+      if (doc == null || doc['active'] == false) {
+        loginError = doc != null ? 'هذا الحساب معطّل. راجع المدير.' : 'هذا الحساب غير مفعّل في النظام. راجع المدير.';
+        loginCode = null;
+        await engine.wipe();
+        role = null;
+        booting = false;
+        await auth.signOut();
+        _rebuild();
+        return null;
+      }
+      final r = Role.fromDoc(uid, doc);
+      await db.commit(meta: {'role': jsonEncode(r.toJson())});
+      return r;
+    } catch (_) {
+      final saved = await db.getMeta('role');
+      if (saved != null) {
+        final c = jsonDecode(saved) as Map;
+        if (c['uid'] == uid) return Role.fromDoc(uid, c);
+      }
+      _roleTimer?.cancel();
+      _roleTimer = Timer(const Duration(seconds: 20), () => unawaited(recheckRole()));
+      return Role.provisional(uid);
+    }
+  }
+
+  /// Re-reads a staff role; restarts the sync when it changed.
+  Future<bool> recheckRole() async {
+    final current = role;
+    if (current == null || current.owner) return false;
+    final r = await _resolveRole(current.uid);
+    if (r == null || role?.uid != current.uid) return true;
+    if (r.sameAs(current)) return false;
+    role = r;
+    _notify();
+    await engine.start(r);
+    return true;
+  }
+
+  Future<void> resume() async {
+    if (role == null) return;
+    _startHourly();
+    if (!await recheckRole() && role != null) await engine.resume();
+  }
+
+  void pause() => _hourly?.cancel();
+
+  Future<void> login(String user, String password) async {
+    var email = user.trim();
+    loginError = loginCode = null;
+    if (email.isEmpty || password.isEmpty) {
+      loginError = 'أدخل اسم المستخدم (أو البريد) وكلمة المرور';
+      _notify();
+      return;
+    }
+    loginBusy = true;
+    _notify();
+    try {
+      if (!email.contains('@')) {
+        final doc = await remote.getDoc('pharmacy_logins', loginKey(email)).timeout(const Duration(seconds: 15), onTimeout: () => throw RemoteError('timeout'));
+        email = str(doc?['email']);
+        if (email.isEmpty) throw RemoteError('username-not-found');
+      }
+      await auth.signIn(email, password);
+    } on RemoteError catch (e) {
+      loginCode = e.code;
+      if (e.code == 'network-request-failed') {
+        loginError = 'تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.';
+      } else if (const ['unavailable', 'timeout', 'deadline-exceeded'].contains(e.code)) {
+        loginError = 'لا يوجد اتصال بالإنترنت. تسجيل الدخول الجديد يحتاج اتصالاً (لمرة واحدة فقط).';
+      } else {
+        loginError = 'بيانات الدخول غير صحيحة';
+      }
+    } catch (e) {
+      loginError = 'تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.';
+      loginCode = 'unknown';
+    } finally {
+      loginBusy = false;
+      _notify();
+    }
+  }
+
+  Future<void> logout() async {
+    _busy++;
+    _notify();
+    try {
+      _roleTimer?.cancel();
+      await engine.wipe();
+      try {
+        await auth.signOut().timeout(const Duration(seconds: 4));
+      } catch (_) {}
+      role = null;
+      _rebuild();
+    } finally {
+      _busy--;
+      _notify();
+    }
+  }
+
+  Future<bool> fullReload() async {
+    _busy++;
+    _notify();
+    try {
+      return await engine.fullReload();
+    } finally {
+      _busy--;
+      _notify();
+    }
+  }
+
+  // ---- derived data ----
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _schedule() {
+    if (_disposed) return;
+    _rebuildTimer ??= Timer(const Duration(milliseconds: 60), _rebuild);
+  }
+
+  void _rebuild() {
+    _rebuildTimer?.cancel();
+    _rebuildTimer = null;
+    final s = engine.settings;
+    if (!identical(s, _seenSettings)) {
+      pricing = normPricingCfg(s['pricingCfg']);
+      forms = Forms(s['formCfg']);
+      scan = scanCfg(s['scan']);
+      lowThreshold = s['lowStockThreshold'] is num ? (s['lowStockThreshold'] as num).toInt() : 2;
+      final m = s['alertMonths'];
+      alertMonths = m is List && m.length == 3 ? [for (final x in m) intOf(x)] : const [1, 3, 6];
+    }
+    final dataChanged = !identical(engine.pub, _seenPub) ||
+        !identical(engine.stock, _seenStock) ||
+        !identical(engine.cost, _seenCost) ||
+        !identical(s, _seenSettings) ||
+        engine.ready != _seenReady;
+    _seenSettings = s;
+    if (dataChanged) {
+      _seenPub = engine.pub;
+      _seenStock = engine.stock;
+      _seenCost = engine.cost;
+      _seenReady = engine.ready;
+      // Never show partial quantities.
+      products = engine.ready ? mergeProducts(engine.pub, engine.stock, engine.cost) : const [];
+      _byId
+        ..clear()
+        ..addAll({for (final p in products) jsStr(p['id']): p});
+      barcodes = BarcodeIndex(products);
+      _warm();
+    }
+    _notify();
+  }
+
+  Json? product(String id) => _byId[id];
+
+  Future<String?> pref(String key) => db.getMeta('pref_$key');
+  Future<void> setPref(String key, String value) => db.commit(meta: {'pref_$key': value});
+
+  /// Widget tests: show the given documents without a cloud or a database.
+  @visibleForTesting
+  void seed(Role r, {Map<String, Json> pub = const {}, Map<String, Json> stock = const {}, Map<String, Json> cost = const {}, Json? settings}) {
+    role = r;
+    booting = false;
+    engine
+      ..pub = pub
+      ..stock = stock
+      ..cost = cost
+      ..settings = settings ?? {}
+      ..ready = true;
+    _rebuild();
+  }
+
+  SearchIndex indexOf(Json p) {
+    final key = jsStr(p['id']);
+    final sig = '${p['name']}|${p['brand']}|${p['details']}|${p['meta']}|${p['category']}|${p['extraCategories']}|${p['keywords']}|${p['activeIngredient']}|${p['barcode']}|${p['barcodes']}';
+    final hit = _index[key];
+    if (hit != null && hit.$1 == sig) return hit.$2;
+    final x = SearchIndex(p, _drugDb);
+    _index[key] = (sig, x);
+    return x;
+  }
+
+  Timer? _warmTimer;
+
+  /// Builds the search index in small slices so typing is fast.
+  void _warm() {
+    _warmTimer?.cancel();
+    var i = 0;
+    final list = products;
+    void step() {
+      if (_disposed || !identical(list, products)) return;
+      final end = i + 150 < list.length ? i + 150 : list.length;
+      for (; i < end; i++) {
+        indexOf(list[i]);
+      }
+      if (i < list.length) _warmTimer = Timer(const Duration(milliseconds: 8), step);
+    }
+
+    if (list.isNotEmpty) _warmTimer = Timer(const Duration(milliseconds: 100), step);
+  }
+
+  /// data.js getFiltered: non-archived, by score while searching, else by sort.
+  List<Json> search(String query, {StockFilter filter = StockFilter.all, String sort = ''}) {
+    final qNorm = normSearch(query);
+    final qTokens = qNorm.isEmpty ? const <String>[] : qNorm.split(' ');
+    final t = today;
+    final scored = <(Json, int)>[];
+    for (final p in products) {
+      if (truthy(p['arch'])) continue;
+      if (filter == StockFilter.out && isInStock(p)) continue;
+      if (filter == StockFilter.low && !isLowStock(p, lowThreshold)) continue;
+      if (filter == StockFilter.expiring && alertKinds(p, alertMonths, lowThreshold, t)['m6'] != true) continue;
+      final s = qTokens.isEmpty ? 1 : searchScore(indexOf(p), qNorm, qTokens);
+      if (s > 0) scored.add((p, s));
+    }
+    if (qTokens.isNotEmpty) {
+      return [for (final x in stableSorted(scored, (a, b) => b.$2 - a.$2)) x.$1];
+    }
+    final out = [for (final x in scored) x.$1];
+    final f = sorts[sort];
+    return f == null ? out : stableSorted(out, f.cmp);
+  }
+
+  ({int out, int low, int expiring, int alerts}) kpis() {
+    final t = today;
+    var out = 0, low = 0, alerts = 0;
+    for (final p in products) {
+      if (!truthy(p['arch']) && !isInStock(p)) out++;
+      if (isLowStock(p, lowThreshold)) low++;
+      if (alertKinds(p, alertMonths, lowThreshold, t)['any'] == true) alerts++;
+    }
+    return (out: out, low: low, expiring: getExpiringProducts(products, t).length, alerts: alerts);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _authSub?.cancel();
+    _rebuildTimer?.cancel();
+    _roleTimer?.cancel();
+    _hourly?.cancel();
+    _warmTimer?.cancel();
+    unawaited(engine.stop());
+    super.dispose();
+  }
+}
+
+class AppScope extends InheritedNotifier<AppState> {
+  const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
+
+  static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+
+  static AppState read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}
