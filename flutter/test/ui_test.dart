@@ -408,8 +408,9 @@ void main() {
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('tile-bill')));
     await longSettle(tester);
-    final label = tester.widget<Text>(find.text('لم تتزامن'));
-    expect(label.style!.color, danger);
+    final line = find.ancestor(of: find.text('لم تتزامن'), matching: find.byType(Row)).first;
+    final dot = tester.widget<Container>(find.descendant(of: line, matching: find.byType(Container)).first);
+    expect((dot.decoration! as BoxDecoration).color, danger);
     await close(tester, state);
   });
 

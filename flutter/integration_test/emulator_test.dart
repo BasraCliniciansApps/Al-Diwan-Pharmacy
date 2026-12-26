@@ -255,11 +255,13 @@ void main() {
     final bill = billOf(app, [(32, 'pack', 1)]);
     const user = {'name': 'بائع', 'ord': 2, 'active': true};
     await rest('PATCH', 'pharmacy_users/$sellerUid', {...user, 'perms': {'sell': false}});
-    final inv = await app.issue(bill);
+    // refused while the phone still waits: said so, not «issued»
+    await app.issue(bill).then<void>((_) {}, onError: (Object e) => expect(e, isA<SaleNotSynced>()));
     await until(() async => app.outbox.ops.any((o) => o.failed), 'failed');
+    final id = app.outbox.ops.single.inv;
     expect(app.outbox.ops.single.error, 'permission-denied');
     expect(await qtyOf(32), q);
-    expect(await server('pharmacy_invoices/${inv['id']}'), isNull);
+    expect(await server('pharmacy_invoices/$id'), isNull);
     expect(await app.outbox.discard(app.outbox.ops.single.seq, user: sellerUid, owner: false), DiscardState.none);
     await rest('PATCH', 'pharmacy_users/$sellerUid', {...user, 'perms': {'sell': true, 'cancelOwn': true}});
   });
