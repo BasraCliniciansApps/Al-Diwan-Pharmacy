@@ -112,7 +112,7 @@ function cnFollowLocal(l) {
     const keep = cnCur; cnCur = null;
     try {
         const ch = cnWithMaps(() => cnFollow(l)); let pc = false;
-        if (!l.frozen) cnWithMaps(() => l.rows.forEach(r => { if (r.pe) return; const p = cnP(r.pid); if (!p) return; const v = cnDefPrice(p, r.unit) || ''; if (String(r.price) !== String(v)) { r.price = v === '' ? '' : String(v); pc = true; } }));   // قائمة غير مفتوحة: أسعارها تتبع المخزن أيضاً (ما لم يُعدَّل السعر يدوياً)
+        if (!l.frozen) cnWithMaps(() => l.rows.forEach(r => { if (r.pe && l.apply === false) return; const p = cnP(r.pid); if (!p) return; const v = cnDefPrice(p, r.unit) || ''; if (String(r.price) !== String(v)) { r.price = v === '' ? '' : String(v); pc = true; } }));   // قائمة غير مفتوحة: أسعارها تتبع المخزن أيضاً (ما لم يُعدَّل السعر يدوياً)
         if (ch.length || pc) { clearTimeout(cnLocT); cnLocT = setTimeout(cnStoreLocal, 600); }
     } catch (e) { /* تجاهل */ } finally { cnCur = keep; }
 }
@@ -340,7 +340,7 @@ function cnSyncParts(l) {
     let ch = false; const byPid = new Map(), drop = new Set();
     l.rows.forEach(r => {
         let a = byPid.get(r.pid); if (!a) byPid.set(r.pid, a = []); a.push(r);
-        if (r.pe || l.frozen) return; const p = cnP(r.pid); if (!p) return; const v = cnDefPrice(p, r.unit) || ''; if (String(r.price) !== String(v)) { r.price = v === '' ? '' : String(v); ch = true; }   // السعر يُسحب من المادة ما لم يُعدَّل يدوياً
+        if ((r.pe && l.apply === false) || l.frozen) return; const p = cnP(r.pid); if (!p) return; const v = cnDefPrice(p, r.unit) || ''; if (String(r.price) !== String(v)) { r.price = v === '' ? '' : String(v); ch = true; }   // السعر يُسحب من المادة ما لم يُعدَّل يدوياً
     });
     byPid.forEach((mine, pid) => {   // مرور واحد مجمَّع بدل تصفية القائمة كاملة لكل مادة
         const p = cnP(pid); if (!p) return;
@@ -990,7 +990,7 @@ function cnDiffCalc(l) {
         tl += lv; ts += sv;
         const why = [];
         if (!p) why.push('المادة غير موجودة'); else if (!live(p)) why.push('مادة مؤرشفة');
-        else { if (cnt !== sys) why.push('العدد يختلف'); if (Math.abs(pr - cp) > 0.5) why.push(r.pe ? 'سعر معدّل يدوياً بالقائمة' : 'السعر يختلف'); }
+        else { if (cnt !== sys) why.push('العدد يختلف'); if (Math.abs(pr - cp) > 0.5) why.push('السعر يختلف'); }
         if (Math.abs(lv - sv) >= 1) out.push({ p, u, lc: cnt, sc: sys, lp: pr, cp, d: lv - sv, why: why.join(' + ') || 'فرق تقريب' });
     });
     products.forEach(p => { if (!live(p)) return; ['pack', 'part'].forEach(u => {
