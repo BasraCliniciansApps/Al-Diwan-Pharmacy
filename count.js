@@ -196,7 +196,8 @@ function cnBack() {
     if (cnScr === 'list') { cnIndex(); return; }
     if (cnScr === 'index') { cnHubRender(); return; }
     if (cnScr === 'pend') { cnPendClose(); return; }
-    if (cnScr === 'left' || cnScr === 'unc') { cnHubRender(); return; }
+    if (cnScr === 'left' || cnScr === 'unc' || cnScr === 'snaps') { cnHubRender(); return; }
+    if (cnScr === 'diff') { cnSnapRender(); return; }
     cnClose();
 }
 function cnClose() {
@@ -934,6 +935,7 @@ async function cnSnapOpen() {
     cnSnapRender();
 }
 function cnSnapRender() {
+    cnScr = 'snaps';
     const sg = v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtNum(Math.abs(v));
     const rows = cnSnaps.map((x, i) => {
         const pv = cnSnaps[i + 1], d = pv ? x.cost - pv.cost : null;
@@ -1006,8 +1008,9 @@ async function cnDiffOpen() {
 }
 function cnDiffRender(l) {
     if (cnStale()) { cnToast('المخزن لم يكتمل تحديثه بعد، قد تتغير الأرقام'); }
+    cnScr = 'diff';
     const D = cnDiffCalc(l), sg = v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtNum(Math.abs(Math.round(v))), SHOW = 40;
-    const rows = D.rows.slice(0, SHOW).map(x => `<div class="cn-li"><div><b>${cnEsc(x.p ? dispName(x.p, x.u === 'part') : 'مادة محذوفة')}</b>
+    const rows = D.rows.slice(0, SHOW).map(x => `<div class="cn-li"${x.p ? ` role="button" onclick="cnUncOpen('${x.p.id}')"` : ''}><div><b>${cnEsc(x.p ? dispName(x.p, x.u === 'part') : 'مادة محذوفة')}</b>
         <small>القائمة: ${fmtNum(x.lc)} × ${fmtNum(x.lp)} • المخزن: ${fmtNum(x.sc)} × ${fmtNum(x.cp)}</small><small>${cnEsc(x.why)}</small></div><b>${sg(x.d)}</b></div>`).join('');
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnSnapRender()" aria-label="رجوع">→</button><b>تفاصيل الفرق</b><span></span></div>
         <div class="cn-body"><div class="cn-sthead"><small>${cnEsc(l.name)} • ${cnEsc(fmtDateDMY(l.date))}</small></div>
@@ -1016,7 +1019,7 @@ function cnDiffRender(l) {
         <div class="cn-stl"><span>الفرق (القائمة − المخزن)</span><b>${sg(D.tl - D.ts)}</b></div>
         ${rows || '<small class="cn-stn">لا توجد فروقات.</small>'}
         ${D.rows.length > SHOW ? `<small class="cn-stn">يُعرض أكبر ${SHOW} فرقاً من ${fmtNum(D.rows.length)}.</small>` : ''}
-        <small class="cn-stn">الفرق لكل مادة = (عدد القائمة × سعرها) − (عدد المخزن × سعره الحالي).<br>تُحسب المقارنة على المخزن الحالي، فقد تختلف عن لقطة محفوظة بتاريخ سابق.</small></div>`;
+        <small class="cn-stn">اضغط على المادة لفتح بطاقة تعديلها.<br>الفرق لكل مادة = (عدد القائمة × سعرها) − (عدد المخزن × سعره الحالي).<br>تُحسب المقارنة على المخزن الحالي، فقد تختلف عن لقطة محفوظة بتاريخ سابق.</small></div>`;
 }
 // ---------- إعدادات القائمة ----------
 async function cnSettings() {
