@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:diwan_next/core/alternatives.dart';
 import 'package:diwan_next/core/barcode.dart';
 import 'package:diwan_next/core/discount.dart';
 import 'package:diwan_next/core/display.dart';
@@ -12,6 +13,7 @@ import 'package:diwan_next/core/pricing.dart';
 import 'package:diwan_next/core/search.dart';
 import 'package:diwan_next/core/sort.dart';
 import 'package:diwan_next/core/stock.dart';
+import 'package:diwan_next/data/image_store.dart';
 import 'package:diwan_next/ui/screens/calc.dart' show syndBookText;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -204,6 +206,21 @@ void main() {
       final out = mergeProducts(pub, byId(a[1]), byId(a[2]));
       return out;
     });
+  });
+
+  test('alternatives parity', () {
+    final cases = load('alts');
+    final products = [for (final p in cases.firstWhere((c) => c['fn'] == 'products')['out'] as List) obj(p)];
+    check('alts', skip: {'products'}, (fn, a) {
+      if (fn == 'ingredientKey') return ingredientKey(a[0]);
+      final p = products.firstWhere((x) => x['id'] == a[0]);
+      return [for (final x in getAlternatives(p, products)) x['id']];
+    });
+  });
+
+  test('images come from the Pages address with the exact letter case', () {
+    final repo = RegExp(r'GITHUB_REPO = "([^"]+)"').firstMatch(File('../data.js').readAsStringSync())![1];
+    expect(webBase, endsWith('.github.io/$repo/'));
   });
 
   test('search stays fast on 3000 items', () {

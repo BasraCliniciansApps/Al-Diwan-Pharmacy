@@ -19,11 +19,13 @@ void main() {
   final owner = Role.owner(ownerUid);
   const staff = Role(uid: 's1', perms: {'sell': true, 'stockView': true, 'stockEdit': true});
 
+  var clock = base;
+
   SyncEngine make() => SyncEngine(
         db: db,
         remote: remote,
         onChanged: () {},
-        now: () => base,
+        now: () => clock,
         pageSize: 2,
         verifyDelay: const Duration(milliseconds: 1),
         retryDelay: const Duration(hours: 1),
@@ -37,6 +39,7 @@ void main() {
   }
 
   setUp(() async {
+    clock = base;
     db = await tempDb();
     remote = FakeRemote();
     for (var i = 1; i <= 5; i++) {
@@ -84,7 +87,7 @@ void main() {
     await engine.start(owner);
     await settle();
     final cursor = int.parse((await db.getMeta('cur_pub'))!);
-    expect(cursor, ms(5), reason: 'paged load: start - 5 minutes');
+    expect(cursor, ms(65), reason: 'newest server stamp - 5 minutes');
     await engine.stop();
     remote.pageCalls.clear();
     engine = make();
@@ -94,6 +97,31 @@ void main() {
     expect(engine.pub.length, 5);
     expect(remote.pageCalls, isEmpty);
     expect(remote.watchedSince[products], cursor - 120000);
+  });
+
+  test('a phone clock one hour ahead skips no change and no deletion', () async {
+    clock = base.add(const Duration(hours: 1));
+    engine = make();
+    await engine.start(owner);
+    await settle();
+    expect(await db.getMeta('cur_pub'), '${ms(65)}');
+    expect(await db.getMeta('cur_tomb'), '${ms(65)}');
+    // server time is an hour behind the phone
+    remote.emit(products, {'2': {'id': 2, 'name': 'Item 2', 'price': 77, '_su': ms(1)}});
+    remote.emit(tombC, {'4': {'id': '4', '_su': ms(1)}});
+    await settle();
+    expect(engine.pub['2']!['price'], 77);
+    expect(engine.pub.containsKey('4'), isFalse);
+
+    // and after a restart the same day
+    await engine.stop();
+    remote.pageCalls.clear();
+    engine = make();
+    await engine.start(owner);
+    await settle();
+    expect(remote.pageCalls, isEmpty);
+    expect(remote.watchedSince[products], lessThan(ms(1)));
+    expect(remote.watchedSince[tombC], lessThan(ms(1)));
   });
 
   test('tombstone deletes; tombstone older than a re-created item is skipped', () async {

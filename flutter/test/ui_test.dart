@@ -7,6 +7,7 @@ import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/calc.dart';
+import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -180,6 +181,33 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('adminBox')), findsNothing);
     expect(find.byKey(const Key('sheetPrice')), findsOneWidget);
+    await close(tester, state);
+  });
+
+  testWidgets('alternatives open in the same sheet', (tester) async {
+    debugDisableShadows = false;
+    final state = await open(tester, owner);
+    final d = sampleData();
+    d.pub['99']!['activeIngredient'] = 'caffeine / paracetamol';
+    d.pub['98']!['activeIngredient'] = 'Caffeine and Paracetamol 65 mg';
+    state.seed(owner, pub: d.pub, stock: d.stock, cost: d.cost);
+    await openStock(tester);
+    await tester.tap(find.text('Panadol Extra 500mg'));
+    await settle(tester);
+    Future<void> scrollTo(String key) async {
+      final list = find.descendant(of: find.byType(ItemCard), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.byKey(Key(key)), 200, scrollable: list);
+      await settle(tester);
+    }
+
+    await scrollTo('alt-99');
+    expect(find.text('بدائل بنفس المادة الفعالة (2)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'alternatives');
+    await tester.tap(find.byKey(const Key('alt-99')));
+    await settle(tester);
+    await scrollTo('alt-100');
+    expect(find.byKey(const Key('alt-99')), findsNothing);
     await close(tester, state);
   });
 

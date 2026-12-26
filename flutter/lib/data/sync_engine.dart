@@ -10,7 +10,6 @@ import 'remote_source.dart';
 
 const collectionOf = {'pub': 'pharmacy_products', 'stock': 'pharmacy_stock', 'cost': 'pharmacy_cost'};
 const overlapMs = 120000;
-const maxCursorAgeMs = 30 * 86400000;
 const reconcileMs = 48 * 3600000;
 const legacyReloadMs = 6 * 3600000;
 const headMs = 300000;
@@ -153,8 +152,10 @@ class SyncEngine {
 
   Future<bool> _needsFull(String kind) async {
     if (!await _hasBase(kind)) return true;
+    // The cursor is a server stamp: its age says nothing (a quiet week is
+    // normal). The periodic full reload covers purged tombstones.
     final cur = int.tryParse(await db.getMeta('cur_$kind') ?? '') ?? 0;
-    if (cur == 0 || _ms - cur > maxCursorAgeMs) return true;
+    if (cur == 0) return true;
     final full = int.tryParse(await db.getMeta('full_$kind') ?? '') ?? 0;
     return _ms - full > (susyncOn ? reconcileMs : legacyReloadMs);
   }
@@ -247,17 +248,17 @@ class SyncEngine {
           await db.commit(clear: [staging], meta: {'load_$kind': null});
           return;
         }
-        // Over several pages an early page may have changed meanwhile, so the
-        // newest stamp seen is not a safe cursor then.
-        final head = start - headMs;
-        final cursor = pages > 1 || maxSu < head ? head : maxSu;
+        // `_su` is server time and `start` is the phone's clock, which may be
+        // wrong: never put the cursor past the newest stamp actually seen.
+        // The margin covers pages that changed while later ones were loading.
+        final cursor = (maxSu > 0 && maxSu < start ? maxSu : start) - headMs;
         final tombMissing = kind == 'pub' && await db.getMeta('cur_tomb') == null;
         await db.swap(staging, kind, {
           'load_$kind': null,
           'base_$kind': who,
           'cur_$kind': '$cursor',
           'full_$kind': '$_ms',
-          if (tombMissing) 'cur_tomb': '$head',
+          if (tombMissing) 'cur_tomb': '$cursor',
         });
         _setMap(kind, await db.load(kind));
         await _refreshFlags();
@@ -341,7 +342,7 @@ class SyncEngine {
   }
 
   Future<void> _listenTomb(int gen) async {
-    var cur = int.tryParse(await db.getMeta('cur_tomb') ?? '') ?? int.tryParse(await db.getMeta('cur_pub') ?? '') ?? (_ms - headMs);
+    var cur = int.tryParse(await db.getMeta('cur_tomb') ?? '') ?? int.tryParse(await db.getMeta('cur_pub') ?? '') ?? 0;
     if (gen != _gen) return;
     await _subs.remove('tomb')?.cancel();
     _subs['tomb'] = remote.watchSince('pharmacy_tomb', cur > overlapMs ? cur - overlapMs : 0).listen(

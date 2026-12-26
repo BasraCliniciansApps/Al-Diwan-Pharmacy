@@ -45,12 +45,28 @@ function stockProducts(n) {
   return out;
 }
 
+const INGREDIENTS = ['', null, '   ', 'Paracetamol', 'paracetamol 500mg', 'PARACETAMOL  500 MG', 'Paracetamol + Caffeine', 'caffeine/paracetamol', 'Caffeine، Paracetamol', 'caffeine & Paracetamol', 'Paracetamol and Caffeine 65 mg', 'Mandelic acid', 'Amoxicillin + Clavulanic acid', 'clavulanic  acid, amoxicillin 875mg', 'Zinc 2%', 'zinc 2,5 %', 'Vitamin D3 1000 IU', 'vitamin d3', 'B12 500mcg', 'Gentamicin', '+', '500 mg'];
+
+function altProducts(n) {
+  return Array.from({ length: n }, (_, i) => {
+    const p = { id: 600000 + i, name: 'Alt ' + i };
+    const v = pick(INGREDIENTS.slice(3, 15)); if (i % 11) p.activeIngredient = v;
+    maybe(.85, p, 'price', pick([0, 1000, 1000, 2500, '3000', '', null, 750]));
+    maybe(.7, p, 'qty', pick([0, 0, 1, 5, '2', null]));
+    maybe(.2, p, 'loose', pick([0, 3]));
+    maybe(.3, p, 'inStock', rnd() < .5);
+    maybe(.1, p, 'arch', true);
+    return p;
+  });
+}
+
 const PRICING = [null, {}, { rate: 1310, round: 0 }, { rate: '1450', round: '500', boundary: 'lower' }, { rate: -1, round: null, boundary: 'x', bookNo: 5 },
   { brackets: [{ max: 10, pct: 50 }, { max: null, pct: 5 }] }, { brackets: [{ max: 10, pct: 50 }, { max: 5, pct: 20 }, { pct: 5 }] },
   { brackets: [{ max: 1, pct: null }, { pct: 1 }] }, { brackets: [{ pct: 3 }] }, { rate: 1500, round: 1000, bookNo: '9', bookDate: '2024-01-05' }];
 const COSTS = [0, -5, '', null, 'abc', 1, 249, 1000, 4999, 5000, 7500, 7501, 7509, 12000, 22500, 37500, 75000, 75001, 200000, '12000', 3333.33];
 
 const inputs = {
+  ingredients: INGREDIENTS,
   pricing: PRICING, costs: COSTS,
   products: stockProducts(170),
   formCfgs: [null, { added: [{ id: 'cfx1', txt: 'Lozenge Stick', g: 'Oral Care' }, { id: 'cfo2', txt: 'My Device', g: 'Topical', oth: 1 }], ren: { capsr: 'Long Capsule (LC)' }, mov: { ovule: 'Topical' }, hid: ['razor'] }],
@@ -69,6 +85,8 @@ const inputs = {
   codes: ['', ' 6291041500213 ', '5000347000012', '5000347000013', '012345678905', '0012345678905', '96385074', '06291041500213', 'ABC-123', 'a b!c', '1234567', '12345678901234567890123456789012345678901234567890',
     '(01)06291041500213(17)270500(10)AB12(21)999', ']d20106291041500213172712001 0LOT'.replace(' ', ''), '010629104150021317270300' + '10LOT7\x1d21SER9', '01062910415002131799990010X', '0106291041500213', '01062910415002', '(10)x', ']C1010629104150021321abc', '1', '0000000000000'],
 };
+
+inputs.altProducts = altProducts(90);
 
 (async () => {
   const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json' };
@@ -234,6 +252,16 @@ const inputs = {
     const keys = ['newest', 'oldest', 'modified', 'qtyLow', 'qtyHigh', 'priceHigh', 'priceLow', 'expiry'];
     const list = I.products.slice(0, 80).map((p, i) => Object.assign({ mt: [0, 5, 9][i % 3] }, p));
     for (const k of keys) c.push({ fn: 'sort', in: [k, list], out: list.slice().sort(SORTS[k].cmp).map(p => p.id) });
+    return c;
+  });
+
+  files.alts = await run(I => {
+    const c = [], add = (fn, a, out) => c.push({ fn, in: a, out });
+    for (const s of I.ingredients) add('ingredientKey', [s], ingredientKey(s));
+    const set = I.altProducts;
+    add('products', [], set);
+    products = set;
+    for (const p of set) add('getAlternatives', [p.id], getAlternatives(p).map(x => x.id));
     return c;
   });
 

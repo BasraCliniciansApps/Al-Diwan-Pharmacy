@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-const webBase = 'https://basracliniciansapps.github.io/al-diwan-pharmacy/';
+const webBase = 'https://basracliniciansapps.github.io/Al-Diwan-Pharmacy/';
 
 class ImageStore {
   ImageStore(this.dir);

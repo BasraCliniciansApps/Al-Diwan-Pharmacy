@@ -1,6 +1,8 @@
 // data.js openSheet + pricingInfoHtml, without the edit/action buttons.
 import 'package:flutter/material.dart';
 
+import '../../core/alternatives.dart';
+import '../../core/display.dart';
 import '../../core/js.dart';
 import '../../core/pricing.dart';
 import '../../core/stock.dart';
@@ -14,12 +16,28 @@ Future<void> showItemSheet(BuildContext context, String id) => showModalBottomSh
       backgroundColor: Colors.white,
       barrierLabel: 'إغلاق',
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (c) => ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .9), child: ItemCard(id)),
+      builder: (c) => ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .9), child: _SheetBody(id)),
     );
 
-class ItemCard extends StatelessWidget {
-  const ItemCard(this.id, {super.key});
+/// Tapping an alternative shows it in the same sheet, from the top (web).
+class _SheetBody extends StatefulWidget {
+  const _SheetBody(this.id);
   final String id;
+  @override
+  State<_SheetBody> createState() => _SheetBodyState();
+}
+
+class _SheetBodyState extends State<_SheetBody> {
+  late String _id = widget.id;
+
+  @override
+  Widget build(BuildContext context) => ItemCard(_id, key: ValueKey(_id), onOpen: (id) => setState(() => _id = id));
+}
+
+class ItemCard extends StatelessWidget {
+  const ItemCard(this.id, {super.key, required this.onOpen});
+  final String id;
+  final ValueChanged<String> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +50,7 @@ class ItemCard extends StatelessWidget {
     final count = intOf(p['loose']) > 0 && hasRetail(p) ? '${intOf(p['qty'])} + ${intOf(p['loose'])}' : (truthy(p['qty']) ? jsStr(p['qty']) : '0');
     final tag = !s.seesStock ? (inStock ? 'متوفر' : 'غير متوفر') : (inStock ? 'متوفر ($count)' : 'نافذ (0)');
     final pack = s.forms.packLine(p);
+    final alts = getAlternatives(p, s.products);
 
     return ListView(
       shrinkWrap: true,
@@ -110,12 +129,69 @@ class ItemCard extends StatelessWidget {
             ),
           ]),
         ],
+        if (alts.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _Section(children: [
+            _h('بدائل بنفس المادة الفعالة (${alts.length})'),
+            for (final a in alts) Padding(padding: const EdgeInsets.only(top: 8), child: _AltItem(a, onTap: () => onOpen(jsStr(a['id'])))),
+          ]),
+        ],
       ],
     );
   }
 
   static Widget _h(String t) => Align(alignment: AlignmentDirectional.centerStart, child: Text(t, style: ts(12.8, FontWeight.w700, textSub, 1.8)));
   static Widget _ltr(String t) => SizedBox(width: double.infinity, child: Text(t, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(15, FontWeight.w500, textMain, 1.6)));
+}
+
+class _AltItem extends StatelessWidget {
+  const _AltItem(this.a, {required this.onTap});
+  final Json a;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final inStock = isInStock(a);
+    final price = truthy(a['price']) ? '${fmtNum(a['price'])} د.ع' : '';
+    final sub = '${str(a['brand'])}${price.isNotEmpty ? ' | $price' : ''}${inStock ? '' : ' | نافذ'}';
+    final meta = fixMetaOrder(a['meta']);
+    return GestureDetector(
+      key: Key('alt-${jsStr(a['id'])}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Opacity(
+        opacity: inStock ? 1 : .6,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
+          child: LayoutBuilder(
+            builder: (context, box) => Row(children: [
+              Container(width: 9, height: 9, decoration: BoxDecoration(shape: BoxShape.circle, color: hex(inStock ? '#10b981' : '#ef4444'))),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(str(a['name']), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(13.8, FontWeight.w800, navy)),
+                  const SizedBox(height: 2),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, FontWeight.w700, textSub)),
+                ]),
+              ),
+              if (meta.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFFEAEEF6), borderRadius: BorderRadius.circular(6)),
+                    child: Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: ts(12, FontWeight.w700, navy)),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Section extends StatelessWidget {

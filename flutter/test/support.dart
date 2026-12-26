@@ -19,12 +19,18 @@ class FakeRemote implements RemoteSource {
   final Map<String, int> failAfter = {};
   String failCode = 'unavailable';
 
+  /// While set, reading a pharmacy_users document waits for it (slow network).
+  Completer<void>? usersGate;
+
   Map<String, Json> col(String c) => data.putIfAbsent(c, () => {});
 
   void put(String c, String id, Json d) => col(c)[id] = d;
 
   @override
-  Future<Json?> getDoc(String collection, String id) async => col(collection)[id];
+  Future<Json?> getDoc(String collection, String id) async {
+    if (collection == 'pharmacy_users') await usersGate?.future;
+    return col(collection)[id];
+  }
 
   @override
   Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit) async {
@@ -41,8 +47,10 @@ class FakeRemote implements RemoteSource {
     return c.stream;
   }
 
-  void emit(String collection, Map<String, Json> docs, {bool removed = false}) => watchers[collection]!
-      .add(RemoteSnapshot([for (final e in docs.entries) RemoteChange(RemoteDoc(e.key, e.value), removed: removed)]));
+  void emit(String collection, Map<String, Json> docs, {bool removed = false}) => watchers[collection]!.add(RemoteSnapshot([
+        for (final e in docs.entries)
+          if (removed || (e.value['_su'] as int) > watchedSince[collection]!) RemoteChange(RemoteDoc(e.key, e.value), removed: removed)
+      ]));
 
   @override
   Stream<Json?> watchDoc(String collection, String id) => Stream.value(col(collection)[id]);

@@ -63,6 +63,9 @@ class AppState extends ChangeNotifier {
   StreamSubscription<String?>? _authSub;
   Future<void> _authQueue = Future.value();
   Timer? _rebuildTimer, _roleTimer, _hourly;
+
+  /// Changes on every sign in/out: a slow answer for an old account is dropped.
+  int _session = 0;
   Object? _seenPub, _seenStock, _seenCost, _seenSettings;
   bool _seenReady = false;
   bool _disposed = false;
@@ -111,6 +114,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _onUid(String? uid) async {
+    _session++;
     if (uid == null) {
       _roleTimer?.cancel();
       if (await db.getMeta('uid') != null) {
@@ -126,19 +130,33 @@ class AppState extends ChangeNotifier {
     final last = await db.getMeta('uid');
     if (last != null && last != uid) await engine.wipe();
     await db.commit(meta: {'uid': uid});
-    final r = await _resolveRole(uid);
+    final cached = uid == ownerUid ? null : await _cachedRole(uid);
+    final r = cached ?? await _resolveRole(uid);
     if (r == null) return;
     role = r;
     booting = false;
     loginError = loginCode = null;
     _notify();
     unawaited(engine.start(r));
+    // A saved role opens the app at once; a disabled account is still signed
+    // out and wiped when the server answers.
+    if (cached != null) unawaited(recheckRole().catchError((Object _) => false));
   }
 
+  Future<Role?> _cachedRole(String uid) async {
+    final saved = await db.getMeta('role');
+    if (saved == null) return null;
+    final c = jsonDecode(saved) as Map;
+    return c['uid'] == uid ? Role.fromDoc(uid, c) : null;
+  }
+
+  /// Null: the account was refused, or another sign in/out happened meanwhile.
   Future<Role?> _resolveRole(String uid) async {
     if (uid == ownerUid) return Role.owner(uid);
+    final session = _session;
     try {
       final doc = await remote.getDoc('pharmacy_users', uid).timeout(const Duration(seconds: 6));
+      if (session != _session) return null;
       if (doc == null || doc['active'] == false) {
         loginError = doc != null ? 'هذا الحساب معطّل. راجع المدير.' : 'هذا الحساب غير مفعّل في النظام. راجع المدير.';
         loginCode = null;
@@ -153,11 +171,9 @@ class AppState extends ChangeNotifier {
       await db.commit(meta: {'role': jsonEncode(r.toJson())});
       return r;
     } catch (_) {
-      final saved = await db.getMeta('role');
-      if (saved != null) {
-        final c = jsonDecode(saved) as Map;
-        if (c['uid'] == uid) return Role.fromDoc(uid, c);
-      }
+      if (session != _session) return null;
+      final cached = await _cachedRole(uid);
+      if (cached != null) return cached;
       _roleTimer?.cancel();
       _roleTimer = Timer(const Duration(seconds: 20), () => unawaited(recheckRole()));
       return Role.provisional(uid);
@@ -225,6 +241,7 @@ class AppState extends ChangeNotifier {
     _notify();
     try {
       _roleTimer?.cancel();
+      _session++;
       await engine.wipe();
       try {
         await auth.signOut().timeout(const Duration(seconds: 4));
