@@ -49,6 +49,10 @@ sub(manifest, r'^(\s*)<application', r'''\1<uses-permission android:name="androi
 sub(manifest, r'^(\s*)<application', r'\1<application\n\1    android:allowBackup="false"')
 sub(manifest, r'android:name="\.MainActivity"', 'android:name=".MainActivity"\n            android:screenOrientation="portrait"')
 
+# Debug builds only: the Firebase emulators speak plain HTTP.
+debug = android / 'app' / 'src' / 'debug' / 'AndroidManifest.xml'
+sub(debug, r'</manifest>', '    <application android:usesCleartextTraffic="true"/>\n</manifest>')
+
 res = android / 'app' / 'src' / 'main' / 'res'
 for src in sorted((root / 'tool' / 'android_res').glob('mipmap-*/ic_launcher.png')):
     dst = res / src.parent.name / src.name
