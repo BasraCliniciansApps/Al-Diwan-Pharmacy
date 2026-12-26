@@ -24,6 +24,9 @@ class FakeRemote implements RemoteSource {
   /// While set, reading a pharmacy_users document waits for it (slow network).
   Completer<void>? usersGate;
 
+  /// While set, reading a pharmacy_stock document waits for it.
+  Completer<void>? stockGate;
+
   /// No network: single reads fail.
   bool down = false;
 
@@ -35,6 +38,7 @@ class FakeRemote implements RemoteSource {
   Future<Json?> getDoc(String collection, String id) async {
     if (down) throw RemoteError('unavailable');
     if (collection == 'pharmacy_users') await usersGate?.future;
+    if (collection == 'pharmacy_stock') await stockGate?.future;
     return col(collection)[id];
   }
 

@@ -299,6 +299,18 @@ void main() {
     expect(r.outbox.ops, hasLength(1));
   });
 
+  test('a refused operation can be given up at once', () async {
+    final r = await rig();
+    r.writer.mode = Mode.deny;
+    final gate = r.server.stockGate = Completer<void>();
+    final op = await r.sell([1]);
+    unawaited(r.outbox.pump());
+    await until(() => op.failed);
+    expect(r.outbox.isSending(op.seq), isFalse);
+    expect(await r.outbox.probeDiscard(op.seq, user: 'u1', owner: false), DiscardState.none);
+    gate.complete();
+  });
+
   test('giving up: the server is asked first', () async {
     final r = await rig();
     r.writer.mode = Mode.offline;

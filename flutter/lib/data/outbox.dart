@@ -240,7 +240,9 @@ class Outbox {
   /// A cancel of this invoice that the server has not confirmed yet.
   bool cancelPending(String invId) => _ops.any((o) => o.inv == invId && o.kind == 'cancel');
 
-  bool isSending(int seq) => _outstanding.keys.any((k) => k.startsWith('$seq:'));
+  /// A refused operation is not on its way, even while its documents are still
+  /// being re-read.
+  bool isSending(int seq) => _outstanding.keys.any((k) => k.startsWith('$seq:')) && !_ops.any((o) => o.seq == seq && o.failed);
 
   bool isStale(OutboxOp o) => !o.failed && !o.approved && _now().millisecondsSinceEpoch - o.createdMs > staleAfter.inMilliseconds;
 
@@ -376,6 +378,8 @@ class Outbox {
         if (isStale(o) || _discarding.contains(o.seq)) return false;
         running = _outstanding[key] ??= _commit(o, i).whenComplete(() {
           _outstanding.remove(key);
+          // the screens disable «تم حلها يدوياً» while it was on its way
+          if (!_closed) onChanged();
         });
       }
       if (!await running) return false;
