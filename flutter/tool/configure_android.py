@@ -56,5 +56,16 @@ for src in sorted((root / 'tool' / 'android_res').glob('mipmap-*/ic_launcher.png
         sys.exit(f'configure_android: {dst} not found')
     shutil.copyfile(src, dst)
 
+# Android lint crashes inside a plugin (NoSuchMethodError in the lint tool itself,
+# firebase_core:lintVitalAnalyzeRelease). It is a release style check only.
+top = android / 'build.gradle.kts'
+if not top.exists():
+    sys.exit(f'configure_android: {top} not found')
+top.write_text(top.read_text() + '''
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
+''')
+
 print(gradle.read_text())
 print(manifest.read_text())
