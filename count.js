@@ -978,6 +978,7 @@ async function cnSnapDel(id) {
 
 // ---------- تفاصيل الفرق: قائمة الجرد مقابل المخزن الحالي (للمالك) ----------
 function cnDiffCalc(l) {
+    cnFollowLocal(l);   // القائمة غير المفتوحة قد لا تكون لحقت المخزن بعد: نُحدّثها قبل المقارنة
     const unitSys = (p, u) => u === 'part' ? (parseInt(p.loose) || 0) : (parseInt(p.qty) || 0);
     const unitPr = (p, u) => { const pr = parseFloat(p.price) || 0; if (u !== 'part') return pr; const sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0; return sc > 1 ? (parseFloat(p.subPrice) || pr / sc) : 0; };
     const byId = new Map(products.map(p => [p.id, p])), live = p => p && !p.arch;
