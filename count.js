@@ -202,7 +202,7 @@ function cnBack() {
     if (cnScr === 'index') { cnHubRender(); return; }
     if (cnScr === 'pend') { cnPendClose(); return; }
     if (cnScr === 'left' || cnScr === 'unc' || cnScr === 'snaps') { cnHubRender(); return; }
-    if (cnScr === 'diff') { cnSnapRender(); return; }
+    if (cnScr === 'diff' || cnScr === 'var') { cnSnapRender(); return; }
     cnClose();
 }
 function cnClose() {
@@ -954,6 +954,7 @@ function cnSnapRender() {
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>لقطات المخزن</b><span></span></div>
         <div class="cn-body"><button type="button" class="cn-new" onclick="cnSnapTake()">أخذ لقطة الآن</button>
         <button type="button" class="cn-new" onclick="cnDiffOpen()">تفاصيل الفرق عن قائمة الجرد</button>
+        <button type="button" class="cn-new" onclick="cnVarOpen()">تقرير فروقات الجرد (للقوائم المثبّتة)</button>
         ${rows || '<small class="cn-stn">لا توجد لقطات بعد.</small>'}
         <small class="cn-stn">تُحسب القيمة من المخزن الحالي (العلب والأجزاء)، وتُحفظ بتاريخها ولا تتغير بعد ذلك.<br>«بالكلفة» تشمل المواد التي لها سعر شراء وسعر بيع فقط.<br>«بسعر البيع» تشمل كل المواد الموجودة.</small></div>`;
 }
@@ -1054,6 +1055,61 @@ async function cnStorageCheck() {
         Object.entries(sz).sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([k, n]) => rows.push(['حقل المواد: ' + k, kb(n) + ' (' + (tot ? Math.round(n * 100 / tot) : 0) + '%)']));
     } catch (e) { /* تجاهل */ }   // أكبر ما يشغل ذاكرة الجهاز
     Swal.fire({ title: 'فحص تخزين الجهاز', confirmButtonText: 'إغلاق', html: '<div class="sw-form">' + rows.map(r => `<div class="cn-stl"><span>${cnEsc(r[0])}</span><b>${cnEsc(r[1])}</b></div>`).join('') + '</div>' });
+}
+
+// ---------- تقرير فروقات الجرد: المجرود مقابل عدد النظام وقت التثبيت (بالدينار، مع سبب لكل مادة) ----------
+const CN_RSN = ['غير معروف', 'منتهية الصلاحية', 'تالفة', 'خطأ إدخال', 'بيع غير مسجّل'];
+function cnVarCalc(l) {
+    const out = []; let noBase = 0, same = 0;
+    (l.rows || []).forEach(r => {
+        if (r.cnt === '' || r.cnt == null) return;
+        const base = r.fz !== undefined && r.fz !== '' ? r.fz : r.sys;   // عدد النظام وقت التثبيت، أو قبل إدخال الجرد
+        if (base === undefined || base === '' || base === null) { noBase++; return; }
+        const d = cnNum(r.cnt) - cnNum(base);
+        if (!d) { same++; return; }
+        out.push({ r, p: cnP(r.pid), base: cnNum(base), cnt: cnNum(r.cnt), d, v: Math.round(d * cnNum(r.price)) });
+    });
+    out.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    const sh = out.filter(x => x.v < 0), su = out.filter(x => x.v > 0), sum = a => a.reduce((t, x) => t + x.v, 0);
+    return { rows: out, noBase, same, shN: sh.length, suN: su.length, shV: sum(sh), suV: sum(su), net: sum(out) };
+}
+async function cnVarOpen() {
+    if (userRole !== 'owner') return;
+    if (!cnLocal().length) { try { await cnBusy('تحميل قوائم الجرد', cnLoad, { after: 300 }); } catch (e) { /* تجاهل */ } }
+    const ls = cnLocal().filter(x => x.frozen);
+    if (!ls.length) { cnToast('لا توجد قائمة مثبّتة. ثبّت القائمة من إعداداتها قبل بدء الجرد الفعلي'); return; }
+    let l = ls[0];
+    if (ls.length > 1) {
+        const opts = {}; ls.forEach(x => { opts[x.id] = x.name + ' • ' + fmtDateDMY(x.date); });
+        const r = await Swal.fire({ title: 'اختر القائمة', input: 'select', inputOptions: opts, inputValue: ls[0].id, showCancelButton: true, confirmButtonText: 'عرض', cancelButtonText: 'إلغاء' });
+        if (!r.isConfirmed) return; l = ls.find(x => x.id === r.value) || l;
+    }
+    cnVarRender(l.id);
+}
+function cnVarRender(lid) {
+    cnScr = 'var'; const l = cnLocal().find(x => x.id === lid); if (!l) return;
+    const V = cnVarCalc(l), sg = v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtNum(Math.abs(v)), SHOW = 60;
+    const byR = {}; V.rows.forEach(x => { const k = x.r.rs || 'بلا سبب'; byR[k] = (byR[k] || 0) + x.v; });
+    const rows = V.rows.slice(0, SHOW).map(x => `<div class="cn-li"><div role="button" onclick="cnUncOpen('${x.r.pid}')"><b>${cnEsc(x.p ? dispName(x.p, x.r.unit === 'part') : 'مادة محذوفة')}</b>
+        <small>النظام ${fmtNum(x.base)} ← المجرود ${fmtNum(x.cnt)} • ${x.d < 0 ? 'نقص' : 'زيادة'} ${fmtNum(Math.abs(x.d))}</small>
+        <select aria-label="سبب الفرق" onchange="cnVarReason('${l.id}','${x.r.id}',this.value)"><option value="">السبب: غير محدد</option>${CN_RSN.map(z => `<option value="${z}" ${x.r.rs === z ? 'selected' : ''}>${z}</option>`).join('')}</select></div><b>${sg(x.v)}</b></div>`).join('');
+    document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnSnapRender()" aria-label="رجوع">→</button><b>تقرير الفروقات</b><span></span></div>
+        <div class="cn-body"><div class="cn-sthead"><small>${cnEsc(l.name)} • مثبّتة منذ ${cnEsc(fmtDateDMY(l.frozenAt) || '')}</small></div>
+        <div class="cn-stl"><span>النواقص (${fmtNum(V.shN)} مادة)</span><b>${sg(V.shV)}</b></div>
+        <div class="cn-stl"><span>الزيادات (${fmtNum(V.suN)} مادة)</span><b>${sg(V.suV)}</b></div>
+        <div class="cn-stl"><span>الصافي</span><b>${sg(V.net)}</b></div>
+        <div class="cn-stl"><span>مواد مطابقة لعدد النظام</span><b>${fmtNum(V.same)}</b></div>
+        ${Object.keys(byR).map(k => `<div class="cn-stl"><span>${cnEsc(k)}</span><b>${sg(byR[k])}</b></div>`).join('')}
+        ${rows || '<small class="cn-stn">لا توجد فروقات بعد. غيّر أعداد القائمة المثبّتة بحسب الجرد الفعلي.</small>'}
+        ${V.rows.length > SHOW ? `<small class="cn-stn">يُعرض أكبر ${SHOW} فرقاً بالقيمة من ${fmtNum(V.rows.length)}.</small>` : ''}
+        <small class="cn-stn">الفرق = (المجرود − عدد النظام وقت التثبيت) × سعر السطر.<br>اضغط على اسم المادة لفتح بطاقتها.${V.noBase ? '<br>لا يوجد عدد نظام محفوظ لـ ' + fmtNum(V.noBase) + ' مادة، فلم تدخل بالتقرير.' : ''}</small></div>`;
+}
+function cnVarReason(lid, rid, v) {
+    const l = cnLists.find(x => x.id === lid) || cnLocal().find(x => x.id === lid); if (!l) return;
+    const r = (l.rows || []).find(x => x.id === rid); if (!r) return;
+    r.rs = v || ''; if (!r.rs) delete r.rs;
+    const keep = cnCur; cnCur = l; try { cnTouch(); } finally { cnCur = keep; }
+    cnVarRender(lid);
 }
 // ---------- إعدادات القائمة ----------
 async function cnSettings() {
