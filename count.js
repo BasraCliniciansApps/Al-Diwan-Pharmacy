@@ -217,15 +217,18 @@ function cnEnsureDom() {
 
 // ---------- قائمة القوائم ----------
 async function cnIndex() {
-    cnLists = cnLocal(); cnSort(); cnIndexRender();
+    cnLists = cnLocal(); cnSort(); cnIdxLoading = !cnLists.length; cnIndexRender();
     const before = JSON.stringify(cnLists.map(x => x.id + (x.upd || '')));
-    await cnBusy('تحديث قوائم الجرد', cnLoad, { after: 400 }); if (cnOpenFlag && !cnCur && JSON.stringify(cnLists.map(x => x.id + (x.upd || ''))) !== before) cnIndexRender();
+    try { await cnBusy('تحديث قوائم الجرد', cnLoad, { after: 400 }); } finally { cnIdxLoading = false; }
+    if (!cnLists.length && cnOpenFlag && !cnCur && cnScr === 'index') cnIndexRender();
+    if (cnOpenFlag && !cnCur && JSON.stringify(cnLists.map(x => x.id + (x.upd || ''))) !== before) cnIndexRender();
 }
+let cnIdxLoading = false;
 function cnIndexRender() {
     cnCur = null; cnScr = 'index'; cnPendOpen = false;
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>قوائم الجرد</b><span></span></div>
         <div class="cn-body"><button type="button" class="cn-new" onclick="cnNewList()">➕ قائمة جرد جديدة</button>
-        ${cnLists.map(l => `<div class="cn-li" onclick="cnOpen('${l.id}')"><div><b>${cnEsc(l.name)}</b><small>${cnEsc(fmtDateDMY(l.date))} • ${new Set((l.rows || []).map(r => r.pid)).size} مادة • ${(l.groups || []).length} مجموعة</small></div><div class="cn-lt">${fmtNum(cnSum(l.rows || []))}<small>د.ع</small></div></div>`).join('') || '<div class="cn-empty">لا توجد قوائم بعد.</div>'}</div>`;
+        ${cnLists.map(l => `<div class="cn-li" onclick="cnOpen('${l.id}')"><div><b>${cnEsc(l.name)}</b><small>${cnEsc(fmtDateDMY(l.date))} • ${new Set((l.rows || []).map(r => r.pid)).size} مادة • ${(l.groups || []).length} مجموعة</small></div><div class="cn-lt">${fmtNum(cnSum(l.rows || []))}<small>د.ع</small></div></div>`).join('') || (cnIdxLoading ? '<div class="cn-empty">جارٍ تحميل القوائم من السحابة…</div>' : '<div class="cn-empty">لا توجد قوائم بعد.</div>')}</div>`;
 }
 async function cnNewList() {
     const r = await Swal.fire({ title: 'قائمة جرد جديدة', showCancelButton: true, confirmButtonText: 'إنشاء', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38',
