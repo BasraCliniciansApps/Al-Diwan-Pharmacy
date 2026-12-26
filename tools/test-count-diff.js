@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3500);
   const r = await p.evaluate(() => {
     products.length = 0; products.push({ id: 1, name: 'A', price: 1000, qty: 10, loose: 0 }, { id: 2, name: 'B', price: 500, qty: 4, loose: 0 }, { id: 3, name: 'C', price: 300, qty: 2, loose: 0 }, { id: 4, name: 'D', price: 100, qty: 5, loose: 0, arch: true });
-    const l = { id: 'L', name: 'x', date: '2026-12-01', rows: [
+    const l = { id: 'L', name: 'x', date: '2026-12-01', frozen: true, rows: [
       { id: 'a', pid: 1, unit: 'pack', cnt: '10', price: '1000' },   // مطابق
       { id: 'b', pid: 2, unit: 'pack', cnt: '4', price: '600' },     // سعر يختلف: +400
       { id: 'd', pid: 4, unit: 'pack', cnt: '3', price: '100' },     // مؤرشفة: +300
