@@ -844,12 +844,13 @@ async function initFirebase() {
 }
 
 // نسخة المواد الكاملة على الجهاز: تُكتب بعد ثانية من آخر تغيير (بدل كل حفظ)، وفوراً عند إغلاق الصفحة أو إخفائها حتى لا يضيع شيء
-let _plTimer = 0;
+let _plTimer = 0, _plLast = '';
 function flushProductsLocal() {
     if (_plTimer) { clearTimeout(_plTimer); _plTimer = 0; }
     let js = ''; try { js = JSON.stringify(products); } catch (e) { return; }
+    if (js === _plLast && localStorage.getItem('diwanProducts') != null) return;   // لم يتغير شيء منذ آخر حفظ ناجح: لا نعيد كتابة ~1.3 ميغا بالذاكرتين
     let mp = Promise.resolve(false); try { if (window.BigStore) mp = BigStore.mirror('diwanProducts', js); } catch (e) { /* تجاهل */ }   // نسخة احتياطية في IndexedDB تنجو من امتلاء localStorage
-    try { localStorage.setItem('diwanProducts', js); try { if (window.SU) SU.commit(); } catch (e2) { /* تجاهل */ } }
+    try { localStorage.setItem('diwanProducts', js); _plLast = js; try { if (window.SU) SU.commit(); } catch (e2) { /* تجاهل */ } }
     catch (e) {   // ذاكرة ممتلئة: نقرأ من السحابة، ولا نمسح النسخة المحلية القديمة إلا بعد التأكد أن النسخة الاحتياطية (IndexedDB) حُفظت
         try { if (window.SU) SU.invalidate(); } catch (e2) { /* تجاهل */ }
         Promise.resolve(mp).then(ok => { if (ok) { try { localStorage.removeItem('diwanProducts'); } catch (e3) { /* تجاهل */ } } }).catch(() => { });

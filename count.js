@@ -1046,7 +1046,13 @@ async function cnStorageCheck() {
         ['حماية التخزين من المسح', d.persisted === true ? 'مفعّلة' : d.persisted === false ? 'غير مفعّلة' : 'غير معروفة'],
         ['آخر تحميل للقوائم من السحابة', lsGet('diwanCnLoadedAt') ? new Date(+lsGet('diwanCnLoadedAt')).toLocaleString('en-GB') : 'لم يُسجَّل بعد']
     ];
-    (d.top || []).slice(0, 5).forEach(t => rows.push(['أكبر مفتاح: ' + t[0], kb(t[1])]));   // أكبر ما يشغل ذاكرة الجهاز
+    (d.top || []).slice(0, 5).forEach(t => rows.push(['أكبر مفتاح: ' + t[0], kb(t[1])]));
+    try {   // أي حقول المواد تشغل أكبر مساحة (لتقرير التقليل بالأرقام لا بالتخمين)
+        const sz = {}; let tot = 0;
+        products.forEach(p => { for (const k in p) { const n = k.length + JSON.stringify(p[k] === undefined ? null : p[k]).length + 4; sz[k] = (sz[k] || 0) + n; tot += n; } });
+        rows.push(['عدد المواد • متوسط حجم المادة', fmtNum(products.length) + ' • ' + fmtNum(products.length ? Math.round(tot / products.length) : 0) + ' حرف']);
+        Object.entries(sz).sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([k, n]) => rows.push(['حقل المواد: ' + k, kb(n) + ' (' + (tot ? Math.round(n * 100 / tot) : 0) + '%)']));
+    } catch (e) { /* تجاهل */ }   // أكبر ما يشغل ذاكرة الجهاز
     Swal.fire({ title: 'فحص تخزين الجهاز', confirmButtonText: 'إغلاق', html: '<div class="sw-form">' + rows.map(r => `<div class="cn-stl"><span>${cnEsc(r[0])}</span><b>${cnEsc(r[1])}</b></div>`).join('') + '</div>' });
 }
 // ---------- إعدادات القائمة ----------
