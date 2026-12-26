@@ -24,6 +24,9 @@ Future<void> appNotice(BuildContext context, {required String title, String? tex
       ),
     );
 
+/// Arabic count of operations.
+String opsCount(int n) => n == 1 ? 'عملية واحدة' : (n == 2 ? 'عمليتان' : (n <= 10 ? '$n عمليات' : '$n عملية'));
+
 /// «n عمليات بانتظار الإرسال», only when something waits.
 class PendingBar extends StatelessWidget {
   const PendingBar({super.key});
@@ -40,7 +43,7 @@ class PendingBar extends StatelessWidget {
       height: 30,
       alignment: Alignment.center,
       color: failed ? const Color(0xFFFEE2E2) : goldSoft,
-      child: Text(failed ? '$n عمليات لم تتزامن: راجع «الصادرة»' : '$n عمليات بانتظار الإرسال', maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
+      child: Text(failed ? '${opsCount(n)} لم تتزامن: راجع «الصادرة»' : '${opsCount(n)} بانتظار الإرسال', maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
     );
   }
 }
@@ -61,9 +64,9 @@ class ChoiceBox extends StatelessWidget {
           child: Container(
             height: height,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            alignment: Alignment.center,
             decoration: BoxDecoration(color: on ? navy : Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: on ? navy : border)),
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: ts(13.5, FontWeight.w800, on ? Colors.white : navy))),
+            // as wide as its text, unless the parent stretches it
+            child: Center(widthFactor: 1, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: ts(13.5, FontWeight.w800, on ? Colors.white : navy)))),
           ),
         ),
       );

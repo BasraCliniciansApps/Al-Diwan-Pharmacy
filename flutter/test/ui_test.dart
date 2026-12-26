@@ -284,6 +284,52 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('selling: split over two batches, then a credit sale with a name', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final state = await open(tester, owner, own: own);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tester.tap(find.byKey(const Key('tile-pos')));
+    await longSettle(tester);
+    await tester.enterText(find.byType(TextField).first, 'panadol');
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('result-100')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('batch-100-0')));
+    await longSettle(tester);
+    await tester.tap(find.bySemanticsLabel('زيادة').last);
+    await longSettle(tester);
+    await shot(tester, 'sale_split');
+    await tester.tap(find.text('حفظ التعديل'));
+    await longSettle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('qty-100'))).data, '2');
+    expect(state.cart.bill.items.map((i) => i.exp), ['2027-02', '2029-03']);
+
+    Finder toggle(String label) => find.descendant(of: find.widgetWithText(Row, label), matching: find.byType(Switch));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await longSettle(tester);
+    await tester.tap(toggle('بيع آجل'));
+    await longSettle(tester);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await longSettle(tester);
+    await tester.tap(toggle('لم يُدفع شيء (كامل المبلغ آجل)'));
+    await longSettle(tester);
+    await shot(tester, 'sale_credit');
+    await tester.tap(find.byKey(const Key('issue')));
+    await longSettle(tester);
+    await tester.tap(find.text('متابعة'));
+    await longSettle(tester);
+    await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).first, 'زبون تجريبي');
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('إصدار')));
+    await longSettle(tester);
+    await longSettle(tester);
+    expect(find.text('صدرت الفاتورة'), findsOneWidget);
+    final inv = state.outbox.ops.single.invoice;
+    expect(inv['paid'], '0');
+    expect(inv['customer'], 'زبون تجريبي');
+    await close(tester, state);
+  });
+
   testWidgets('settings: the switch is for the manager only and asks first', (tester) async {
     debugDisableShadows = false;
     var state = await open(tester, seller);

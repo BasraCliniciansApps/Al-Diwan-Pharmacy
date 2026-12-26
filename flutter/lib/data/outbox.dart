@@ -268,14 +268,16 @@ class Outbox {
       _again = true;
       return _pumping!;
     }
+    final gen = _gen;
     return _pumping = () async {
       try {
         do {
           _again = false;
-          await _pass(_gen);
-        } while (_again && !_closed);
+          await _pass(gen);
+        } while (_again && !_closed && gen == _gen);
       } finally {
-        _pumping = null;
+        // after a sign in/out another run may already own the field
+        if (gen == _gen) _pumping = null;
       }
     }();
   }
@@ -322,7 +324,7 @@ class Outbox {
           }
         }
         if (isStale(o)) return false;
-        running = _outstanding[key] = _commit(o, i).whenComplete(() {
+        running = _outstanding[key] ??= _commit(o, i).whenComplete(() {
           _outstanding.remove(key);
         });
       }
@@ -412,6 +414,9 @@ class Outbox {
     }
     if (_closed) return false;
     if (sentAt != null) await _learnClock(sentAt, docs.values);
+    // The cache takes the server copies first: if the app dies here the
+    // operation is still stored, and the move confirms it again.
+    await onConfirmed?.call(docs);
     if (!o.done.contains(i)) (o.data['done'] as List).add(i);
     final finished = o.done.length == o.chunks.length;
     await db.raw.transaction((t) async {
@@ -427,7 +432,6 @@ class Outbox {
         await t.update('outbox', {'json': jsonEncode(o.data)}, where: 'seq = ?', whereArgs: [o.seq]);
       }
     });
-    await onConfirmed?.call(docs);
     if (finished) _ops.removeWhere((x) => x.seq == o.seq);
     revision++;
     onChanged();

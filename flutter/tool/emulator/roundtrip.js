@@ -85,6 +85,13 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
     assert(inv && inv.total === total && inv.items >= 2 && !inv.cancelled, 'the phone invoice shows in «الصادرة»: ' + JSON.stringify(inv));
   }
   console.log('web: phone invoices listed');
+  // the batches the phone wrote add up to the quantity, and the web holds the same
+  const two = await get('pharmacy_stock/2');
+  const units = Object.values(two.bt || {}).reduce((s, b) => s + (b.q || 0) * 10 + (b.l || 0), 0);
+  assert(units === two.qty * 10 + (two.loose || 0), 'batches after the phone sales: ' + JSON.stringify(two));
+  const webUnits = await page.evaluate(() => getBatches(products.find(p => p.id === 2)).reduce((s, b) => s + b.q * 10 + b.l, 0));
+  assert(webUnits === units, 'the web sees the same batches');
+  assert(await page.evaluate(async () => { await invCheckUnsent(); return !(window.INV_UNSENT || []).length; }), 'nothing is marked «لم تُزامن»');
   // cancel a
   await page.evaluate(async id => { await cancelInvoiceRun(billAll.find(x => x.id === id)); await new Promise(r => setTimeout(r, 1500)); }, first.a);
   // edit b: item 33 from 3 to 1

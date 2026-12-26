@@ -44,7 +44,7 @@ class SettingsScreen extends StatelessWidget {
   Future<void> _logout(BuildContext context) async {
     final s = AppScope.read(context);
     final n = s.outbox.pendingCount;
-    final text = n == 0 ? null : 'هناك $n عمليات لم تُرسل بعد. ستبقى على هذا الهاتف وتُرسل عندما يسجّل صاحبها الدخول من جديد.';
+    final text = n == 0 ? null : '${opsCount(n)} لم تُرسل بعد. ستبقى على هذا الهاتف وتُرسل عندما يسجّل صاحبها الدخول من جديد.';
     if (!await appConfirm(context, title: 'تسجيل الخروج؟', text: text, confirm: 'نعم، خروج')) return;
     await s.logout();
   }

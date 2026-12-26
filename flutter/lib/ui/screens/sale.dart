@@ -211,10 +211,14 @@ class _SaleScreenState extends State<SaleScreen> {
     // counted items beyond what is on the shelf
     final short = billPlan(bill, env).shortCounted;
     if (short.isNotEmpty) {
-      final list = [
-        for (final p in short)
-          '${app.forms.dispName(p)}: المتوفر ${stockLabel(p)}'
-      ].join('\n');
+      String wanted(Json p) {
+        final lines = bill.items.where((i) => i.pid == intOf(p['id']));
+        final packs = lines.where((i) => unitOf(i, env) == 'pack').fold<num>(0, (s, i) => s + i.qty);
+        final parts = lines.where((i) => unitOf(i, env) == 'part').fold<num>(0, (s, i) => s + i.qty);
+        return [if (packs > 0) '${money(packs)} علبة', if (parts > 0) '${money(parts)} ${subTypeOf(p)}'].join(' + ');
+      }
+
+      final list = [for (final p in short) '${app.forms.dispName(p)}\nالمطلوب ${wanted(p)}، المتوفر ${stockLabel(p)}'].join('\n');
       if (!env.canOverSell) {
         beep(Beep.block);
         return appNotice(context, title: 'لا يمكن البيع فوق المتوفر', text: '$list\nخفّض الكمية إلى المتوفر، أو اطلب من المدير.');
