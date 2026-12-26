@@ -943,6 +943,7 @@ function cnSnapRender() {
     }).join('');
     document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnHubRender()" aria-label="رجوع">→</button><b>لقطات المخزن</b><span></span></div>
         <div class="cn-body"><button type="button" class="cn-new" onclick="cnSnapTake()">أخذ لقطة الآن</button>
+        <button type="button" class="cn-new" onclick="cnDiffOpen()">تفاصيل الفرق عن قائمة الجرد</button>
         ${rows || '<small class="cn-stn">لا توجد لقطات بعد.</small>'}
         <small class="cn-stn">تُحسب القيمة من المخزن الحالي (العلب والأجزاء)، وتُحفظ بتاريخها ولا تتغير بعد ذلك.<br>«بالكلفة» تشمل المواد التي لها سعر شراء وسعر بيع فقط.<br>«بسعر البيع» تشمل كل المواد الموجودة.</small></div>`;
 }
@@ -967,6 +968,55 @@ async function cnSnapDel(id) {
     cnSnaps = cnSnaps.filter(x => x.id !== id); lsSet(CN_SN, JSON.stringify(cnSnaps));
     if (cloudReady()) { try { await db.collection('pharmacy_snaps').doc(id).delete(); } catch (e) { /* تجاهل */ } }
     cnSnapRender();
+}
+
+// ---------- تفاصيل الفرق: قائمة الجرد مقابل المخزن الحالي (للمالك) ----------
+function cnDiffCalc(l) {
+    const unitSys = (p, u) => u === 'part' ? (parseInt(p.loose) || 0) : (parseInt(p.qty) || 0);
+    const unitPr = (p, u) => { const pr = parseFloat(p.price) || 0; if (u !== 'part') return pr; const sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0; return sc > 1 ? (parseFloat(p.subPrice) || pr / sc) : 0; };
+    const byId = new Map(products.map(p => [p.id, p])), live = p => p && !p.arch;
+    const out = [], seen = new Set(); let tl = 0, ts = 0;
+    (l.rows || []).forEach(r => {
+        if (r.cnt === '' || r.cnt == null) return;
+        const p = byId.get(r.pid), u = r.unit === 'part' ? 'part' : 'pack', cnt = cnNum(r.cnt), pr = cnNum(r.price);
+        seen.add(r.pid + '|' + u);
+        const sys = live(p) ? unitSys(p, u) : 0, cp = p ? unitPr(p, u) : 0, lv = cnt * pr, sv = sys * cp;
+        tl += lv; ts += sv;
+        const why = [];
+        if (!p) why.push('المادة غير موجودة'); else if (!live(p)) why.push('مادة مؤرشفة');
+        else { if (cnt !== sys) why.push('العدد يختلف'); if (Math.abs(pr - cp) > 0.5) why.push('السعر يختلف'); }
+        if (Math.abs(lv - sv) >= 1) out.push({ p, u, lc: cnt, sc: sys, lp: pr, cp, d: lv - sv, why: why.join(' + ') || 'فرق تقريب' });
+    });
+    products.forEach(p => { if (!live(p)) return; ['pack', 'part'].forEach(u => {
+        const sys = unitSys(p, u), cp = unitPr(p, u); if (!(sys > 0) || !(cp > 0) || seen.has(p.id + '|' + u)) return;
+        ts += sys * cp; out.push({ p, u, lc: 0, sc: sys, lp: 0, cp, d: -sys * cp, why: 'غير مضافة بالقائمة' });
+    }); });
+    out.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+    return { tl: Math.round(tl), ts: Math.round(ts), rows: out };
+}
+async function cnDiffOpen() {
+    const ls = cnLocal(); if (!ls.length) { cnToast('لا توجد قوائم جرد على هذا الجهاز'); return; }
+    let l = ls[0];
+    if (ls.length > 1) {
+        const opts = {}; ls.forEach(x => { opts[x.id] = x.name + ' • ' + fmtDateDMY(x.date); });
+        const r = await Swal.fire({ title: 'اختر قائمة الجرد', input: 'select', inputOptions: opts, inputValue: ls[0].id, showCancelButton: true, confirmButtonText: 'مقارنة', cancelButtonText: 'إلغاء', confirmButtonColor: '#0f1c38' });
+        if (!r.isConfirmed) return; l = ls.find(x => x.id === r.value) || l;
+    }
+    cnDiffRender(l);
+}
+function cnDiffRender(l) {
+    if (cnStale()) { cnToast('المخزن لم يكتمل تحديثه بعد، قد تتغير الأرقام'); }
+    const D = cnDiffCalc(l), sg = v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtNum(Math.abs(Math.round(v))), SHOW = 40;
+    const rows = D.rows.slice(0, SHOW).map(x => `<div class="cn-li"><div><b>${cnEsc(x.p ? dispName(x.p, x.u === 'part') : 'مادة محذوفة')}</b>
+        <small>القائمة: ${fmtNum(x.lc)} × ${fmtNum(x.lp)} • المخزن: ${fmtNum(x.sc)} × ${fmtNum(x.cp)}</small><small>${cnEsc(x.why)}</small></div><b>${sg(x.d)}</b></div>`).join('');
+    document.getElementById('cnBox').innerHTML = `<div class="cn-head"><button type="button" class="cn-back" onclick="cnSnapRender()" aria-label="رجوع">→</button><b>تفاصيل الفرق</b><span></span></div>
+        <div class="cn-body"><div class="cn-sthead"><small>${cnEsc(l.name)} • ${cnEsc(fmtDateDMY(l.date))}</small></div>
+        <div class="cn-stl"><span>قيمة القائمة</span><b>${fmtNum(D.tl)}</b></div>
+        <div class="cn-stl"><span>قيمة المخزن الحالي (بسعر البيع)</span><b>${fmtNum(D.ts)}</b></div>
+        <div class="cn-stl"><span>الفرق (القائمة − المخزن)</span><b>${sg(D.tl - D.ts)}</b></div>
+        ${rows || '<small class="cn-stn">لا توجد فروقات.</small>'}
+        ${D.rows.length > SHOW ? `<small class="cn-stn">يُعرض أكبر ${SHOW} فرقاً من ${fmtNum(D.rows.length)}.</small>` : ''}
+        <small class="cn-stn">الفرق لكل مادة = (عدد القائمة × سعرها) − (عدد المخزن × سعره الحالي).<br>تُحسب المقارنة على المخزن الحالي، فقد تختلف عن لقطة محفوظة بتاريخ سابق.</small></div>`;
 }
 // ---------- إعدادات القائمة ----------
 async function cnSettings() {
