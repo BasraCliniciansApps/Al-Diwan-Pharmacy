@@ -24,6 +24,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           node flutter/tool/gen_assets.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_golden.js
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_sale_golden.js
           git status --porcelain -- flutter
           git diff --exit-code -- flutter
       - name: No-write guard
