@@ -1002,7 +1002,8 @@ function cnDiffCalc(l) {
     return { tl: Math.round(tl), ts: Math.round(ts), rows: out };
 }
 async function cnDiffOpen() {
-    const ls = cnLocal(); if (!ls.length) { cnToast('لا توجد قوائم جرد على هذا الجهاز'); return; }
+    if (!cnLocal().length) { try { await cnBusy('تحميل قوائم الجرد', cnLoad, { after: 300 }); } catch (e) { /* تجاهل */ } }   // لم تُحمَّل القوائم على هذا الجهاز بعد: نجلبها من السحابة
+    const ls = cnLocal(); if (!ls.length) { cnToast(navigator.onLine ? 'لا توجد قوائم جرد' : 'لا اتصال، تعذّر تحميل قوائم الجرد'); return; }
     let l = ls[0];
     if (ls.length > 1) {
         const opts = {}; ls.forEach(x => { opts[x.id] = x.name + ' • ' + fmtDateDMY(x.date); });
