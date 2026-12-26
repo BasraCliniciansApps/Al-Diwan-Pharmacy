@@ -46,7 +46,7 @@ async function cnLoad() {
             const r1 = await cloudDelta('cn', 'pharmacy_counts', cnLists.length > 0, 3, 24, c => c.limit(500)); if (!r1) throw { skip: 1 };
             const snap = r1.snap, m = new Map(cnLists.map(x => [x.id, x])), pushes = [];
             snap.forEach(d => { const x = d.data(); if (!x || !x.id) return; const l = m.get(x.id); if (!l) { m.set(x.id, x); return; } const g = cnMergeList(l, x); m.set(x.id, g.list); if (g.changed) pushes.push(g.list); });
-            cnLists = [...m.values()]; cnStoreLocal();
+            cnLists = [...m.values()]; cnStoreLocal(); lsSet('diwanCnLoadedAt', String(Date.now()));
             pushes.forEach(l => cnPush(l));   // أسطر أضافها جهاز آخر فاندمجت: تُرفع النسخة المدموجة
         } catch (e) { /* القواعد غير مضافة، أو لا حاجة للقراءة الآن */ }
     }
@@ -169,6 +169,7 @@ function cnHubRender() {
         ${own ? `<div class="cn-card cn-set"><i>⚙️</i><span><b>الإعدادات</b>
             <label class="cn-sw"><input type="checkbox" ${setupMode ? 'checked' : ''} onchange="cnToggleSetup(this)"><span>وضع التأسيس (المواد غير المجرودة لا تتأثر بالحركة)</span></label>
             <label class="cn-sw"><input type="checkbox" ${c.posCount ? 'checked' : ''} onchange="posCountSet(this.checked)"><span>طلب جرد المادة عند أول بيع (شاشة البيع)</span></label>
+            <button type="button" class="cn-new" onclick="cnStorageCheck()">فحص تخزين قوائم الجرد على الجهاز</button>
             <small>يُحدَّد من صفحة المستخدمين من يحق له الدخول إلى قوائم الجرد وتعديلها (الافتراضي: ممنوع).</small></span></div>` : ''}
         </div></div>`;
 }
@@ -1029,6 +1030,23 @@ function cnDiffRender(l) {
         ${rows || '<small class="cn-stn">لا توجد فروقات.</small>'}
         ${D.rows.length > SHOW ? `<small class="cn-stn">يُعرض أكبر ${SHOW} فرقاً من ${fmtNum(D.rows.length)}.</small>` : ''}
         <small class="cn-stn">اضغط على المادة لفتح بطاقة تعديلها.<br>الفرق لكل مادة = (عدد القائمة × سعرها) − (عدد المخزن × سعره الحالي).<br>تُحسب المقارنة على المخزن الحالي، فقد تختلف عن لقطة محفوظة بتاريخ سابق.</small></div>`;
+}
+
+// ---------- فحص تخزين قوائم الجرد على هذا الجهاز ----------
+async function cnStorageCheck() {
+    const kb = n => fmtNum(Math.round(n / 1024)) + ' ك.ب';
+    let d = {}; try { d = await BigStore.diag(); } catch (e) { /* تجاهل */ }
+    const raw = lsGet(CN_LS), lists = (() => { try { return JSON.parse(raw) || []; } catch (e) { return null; } })();
+    let rt = 'لم يُفحص';
+    try { const k = 'diwanCnProbe', v = String(Date.now()); localStorage.setItem(k, v); rt = localStorage.getItem(k) === v ? 'سليم' : 'القراءة لا تطابق الكتابة'; localStorage.removeItem(k); } catch (e) { rt = 'فشلت الكتابة (الذاكرة ممتلئة أو ممنوعة)'; }
+    const rows = [
+        ['نسخة القوائم على الجهاز', raw ? (lists ? fmtNum(lists.length) + ' قائمة، ' + kb(raw.length) : 'تالفة (تعذّرت قراءتها)') : 'غير موجودة'],
+        ['مجموع ذاكرة الجهاز المستعملة', d.lsBytes ? kb(d.lsBytes) + ' من نحو ' + kb(d.lsLimit || 5e6) : '—'],
+        ['اختبار الكتابة والقراءة', rt],
+        ['حماية التخزين من المسح', d.persisted === true ? 'مفعّلة' : d.persisted === false ? 'غير مفعّلة' : 'غير معروفة'],
+        ['آخر تحميل للقوائم من السحابة', lsGet('diwanCnLoadedAt') ? new Date(+lsGet('diwanCnLoadedAt')).toLocaleString('en-GB') : 'لم يُسجَّل بعد']
+    ];
+    Swal.fire({ title: 'فحص تخزين الجهاز', confirmButtonText: 'إغلاق', html: '<div class="sw-form">' + rows.map(r => `<div class="cn-stl"><span>${cnEsc(r[0])}</span><b>${cnEsc(r[1])}</b></div>`).join('') + '</div>' });
 }
 // ---------- إعدادات القائمة ----------
 async function cnSettings() {
