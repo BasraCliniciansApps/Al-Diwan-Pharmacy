@@ -40,7 +40,7 @@ class _SaleScreenState extends State<SaleScreen> {
   final _customer = TextEditingController();
   final _doctor = TextEditingController();
   final _notesField = TextEditingController();
-  bool _credit = false, _zero = false, _calc = false, _info = false, _issuing = false;
+  bool _info = false, _issuing = false, _restored = false;
   Json? _done;
 
   AppState get _app => AppScope.read(context);
@@ -55,6 +55,11 @@ class _SaleScreenState extends State<SaleScreen> {
     if (_doctor.text.isEmpty) _doctor.text = b.doctor;
     if (_notesField.text.isEmpty) _notesField.text = b.notes;
     if (_discount.text.isEmpty) _discount.text = b.discount;
+    if (!_restored) {
+      _restored = true;
+      _paid.text = _cart.paidNow;
+      _received.text = _cart.received;
+    }
   }
 
   @override
@@ -123,6 +128,7 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   Future<void> _add(String id) async {
+    if (_issuing) return;
     final pid = intOf(id);
     final p = _app.product(id);
     if (p == null) return;
@@ -192,6 +198,8 @@ class _SaleScreenState extends State<SaleScreen> {
   // ---- issuing ----
   Future<void> _issue() async {
     if (_issuing) return;
+    // no typing or hardware scanner into a bill that is being issued
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _issuing = true);
     try {
       await _issueChecked();
@@ -238,15 +246,12 @@ class _SaleScreenState extends State<SaleScreen> {
     if (!mounted) return;
     final total = bill.total;
     bill.paid = '';
-    if (_credit) {
-      final pd = _zero ? 0.0 : (_paid.text.trim().isNotEmpty ? floatOf(_paid.text) : (_calc && _received.text.trim().isNotEmpty ? floatOf(_received.text) : -1.0));
-      if (pd >= 0 && pd < total) {
-        bill.paid = jsStr(tidy(pd));
-        if (!await appConfirm(context, title: 'بيع آجل', text: 'المدفوع ${money(pd)} د.ع، والمتبقي ${money(total - pd)} د.ع.\nسيُسجَّل المتبقي ديناً على الزبون، ويلزم إدخال اسمه.', confirm: 'متابعة', cancel: 'رجوع')) return;
-        if (!mounted || !await _customerDialog()) return;
-      } else if (pd < 0) {
-        return appToast(context, 'أدخل المبلغ المدفوع الآن');
-      }
+    if (cart.paymentMissing) return appToast(context, 'أدخل المبلغ المدفوع الآن');
+    final credit = cart.creditState();
+    if (credit.src.isNotEmpty) {
+      bill.paid = jsStr(credit.paid);
+      if (!await appConfirm(context, title: 'بيع آجل', text: 'المدفوع ${money(credit.paid)} د.ع، والمتبقي ${money(total - credit.paid)} د.ع.\nسيُسجَّل المتبقي ديناً على الزبون، ويلزم إدخال اسمه.', confirm: 'متابعة', cancel: 'رجوع')) return;
+      if (!mounted || !await _customerDialog()) return;
     }
     if (!mounted) return;
     bill
@@ -257,11 +262,15 @@ class _SaleScreenState extends State<SaleScreen> {
       final inv = await app.busy(() => app.issue(bill));
       if (!mounted) return;
       beep(Beep.ok);
-      cart.clear();
       _reset();
       setState(() => _done = inv);
     } on Refused catch (e) {
-      if (mounted) await appNotice(context, title: 'لم تصدر الفاتورة', text: e.message);
+      if (!mounted) return;
+      if (e is SaleNotSynced) {
+        beep(Beep.block);
+        setState(_reset);
+      }
+      await appNotice(context, title: e.title, text: e.message);
     }
   }
 
@@ -294,7 +303,7 @@ class _SaleScreenState extends State<SaleScreen> {
     for (final c in [_q, _discount, _percent, _paid, _received, _customer, _doctor, _notesField]) {
       c.clear();
     }
-    _credit = _zero = _calc = _info = false;
+    _info = false;
   }
 
   Future<void> _clear() async {
@@ -585,36 +594,50 @@ class _SaleScreenState extends State<SaleScreen> {
 
   Widget _payBox() {
     final total = _bill.total;
-    final received = _received.text.trim().isEmpty ? null : floatOf(_received.text);
-    final paid = _zero ? 0.0 : (_paid.text.trim().isNotEmpty ? floatOf(_paid.text) : (_calc ? received : null));
+    final cart = _cart;
+    final received = cart.received.trim().isEmpty ? null : floatOf(cart.received);
+    final state = cart.creditState();
+    void receive(String v) => setState(() => _received.text = cart.received = v);
     return _box([
-      _switchRow('بيع آجل', _credit, (v) => setState(() => _credit = v)),
-      if (_credit) ...[
-        _switchRow('لم يُدفع شيء (كامل المبلغ آجل)', _zero, (v) => setState(() => _zero = v)),
-        if (!_zero) AppField(controller: _paid, hint: 'المدفوع الآن (د.ع)', keyboard: TextInputType.number, onChanged: (_) => setState(() {})),
-        if (paid != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              paid < total ? 'المتبقي آجل: ${money(total - paid)} د.ع${_paid.text.trim().isEmpty && !_zero ? ' (من المبلغ المستلم في الحاسبة)' : ''}' : 'المبلغ المدفوع يغطي الصافي كاملاً، فلا يُعدّ البيع آجلاً',
-              style: ts(12.5, FontWeight.w800, goldDark),
-            ),
-          ),
+      _switchRow('بيع آجل', cart.credit, (v) => setState(() {
+            cart.credit = v;
+            if (!v) {
+              cart.zero = false;
+              _paid.text = cart.paidNow = '';
+            }
+          })),
+      if (cart.credit) ...[
+        _switchRow('لم يُدفع شيء (كامل المبلغ آجل)', cart.zero, (v) => setState(() {
+              cart.zero = v;
+              if (v) _paid.text = cart.paidNow = '';
+            })),
+        if (!cart.zero) AppField(controller: _paid, hint: 'المدفوع الآن (د.ع)', keyboard: TextInputType.number, onChanged: (v) => setState(() => cart.paidNow = v)),
       ],
-      _switchRow('حاسبة الباقي', _calc, (v) => setState(() => _calc = v)),
-      if (_calc) ...[
-        AppField(controller: _received, hint: 'المبلغ المستلم', keyboard: TextInputType.number, onChanged: (_) => setState(() {})),
+      if (state.src.isNotEmpty || (cart.credit && cart.paidNow.trim().isNotEmpty))
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            state.src.isNotEmpty ? 'المتبقي آجل: ${money(total - state.paid)} د.ع${state.src == 'calc' ? ' (من المبلغ المستلم في الحاسبة)' : ''}' : 'المبلغ المدفوع يغطي الصافي كاملاً، فلا يُعدّ البيع آجلاً',
+            style: ts(12.5, FontWeight.w800, goldDark),
+          ),
+        ),
+      _switchRow('حاسبة الباقي', cart.calc, (v) => setState(() {
+            cart.calc = v;
+            _received.text = cart.received = '';
+          })),
+      if (cart.calc) ...[
+        AppField(controller: _received, hint: 'المبلغ المستلم', keyboard: TextInputType.number, onChanged: (v) => setState(() => cart.received = v)),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final n in _notes) ChoiceBox(money(n), onTap: () => setState(() => _received.text = jsStr(tidy(floatOf(_received.text) + n)))),
-          ChoiceBox('مطابق', onTap: () => setState(() => _received.text = jsStr(tidy(total)))),
-          ChoiceBox('مسح', onTap: () => setState(() => _received.clear())),
+          for (final n in _notes) ChoiceBox(money(n), onTap: () => receive(jsStr(tidy(floatOf(cart.received) + n)))),
+          ChoiceBox('مطابق', onTap: () => receive(jsStr(tidy(total)))),
+          ChoiceBox('مسح', onTap: () => receive('')),
         ]),
         if (received != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              received >= total ? 'الباقي للزبون: ${money(received - total)} د.ع' : 'ناقص ${money(total - received)} د.ع${_credit ? '، سيُسجَّل المتبقي آجلاً عند الإصدار.' : ''}',
+              received >= total ? 'الباقي للزبون: ${money(received - total)} د.ع' : 'ناقص ${money(total - received)} د.ع، سيُسجَّل المتبقي آجلاً عند الإصدار.',
               style: ts(15, FontWeight.w800, received >= total ? const Color(0xFF15803D) : const Color(0xFFB91C1C)),
             ),
           ),
@@ -655,13 +678,15 @@ class _SaleScreenState extends State<SaleScreen> {
     final searching = _q.text.trim().isNotEmpty;
     final groups = groupsOf(cart.bill, cart.env);
     return PopScope(
-      // back is one step: close the search first
-      canPop: !searching,
+      // back is one step: close the search first; nothing while issuing
+      canPop: !searching && !_issuing,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) setState(_q.clear);
+        if (!popped && !_issuing) setState(_q.clear);
       },
       child: Scaffold(
-        body: Column(children: [
+        body: AbsorbPointer(
+          absorbing: _issuing,
+          child: Column(children: [
           AppHeader(
             title: 'شاشة البيع',
             icon: 'tile_pos',
@@ -721,6 +746,7 @@ class _SaleScreenState extends State<SaleScreen> {
               ),
           ],
         ]),
+        ),
       ),
     );
   }

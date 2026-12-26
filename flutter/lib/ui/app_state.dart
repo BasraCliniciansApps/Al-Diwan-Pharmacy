@@ -105,6 +105,14 @@ class AppState extends ChangeNotifier {
     return c;
   }
 
+  /// A sale is being stored or waited for.
+  bool issuing = false;
+
+  /// The sale is stored on the phone: the bill it came from is finished.
+  void billStored(Bill bill) {
+    if (identical(bill, _cart?.bill)) _cart!.clear();
+  }
+
   /// Runs a user action with the gold progress line.
   Future<T> busy<T>(Future<T> Function() f) async {
     _busy++;

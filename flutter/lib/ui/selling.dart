@@ -11,8 +11,16 @@ import 'app_state.dart';
 class Refused implements Exception {
   Refused(this.message);
   final String message;
+  String get title => 'لم تصدر الفاتورة';
   @override
   String toString() => message;
+}
+
+/// The sale is stored but the server refused it: it waits in «الصادرة».
+class SaleNotSynced extends Refused {
+  SaleNotSynced() : super('رفض الخادم هذه الفاتورة، وهي محفوظة في «الصادرة» ضمن ما لم يتزامن. عالجها من هناك ولا تُدخلها من جديد.');
+  @override
+  String get title => 'لم تتزامن الفاتورة';
 }
 
 extension Selling on AppState {
@@ -53,27 +61,37 @@ extension Selling on AppState {
   Future<Json> issue(Bill bill) async {
     if (!canSell) throw Refused('لا تملك صلاحية البيع');
     if (!ready) throw Refused('لم تكتمل المزامنة بعد');
+    if (issuing) throw Refused('يجري إصدار فاتورة الآن');
+    if (bill.isEmpty) throw Refused('أضف مادة أولاً');
     final r = role!;
+    issuing = true;
     try {
       final op = await outbox.enqueueSale(
         user: r.uid,
         userCode: Outbox.userCode(owner: r.owner, ord: r.ord, uid: r.uid),
         build: (invId, no) => buildSale(bill: bill, env: saleEnv(), actor: actor(), rawStock: rawStock, invId: invId, no: no, now: outbox.serverNow),
       );
+      // stored: the same bill can never be issued again, whatever happens next
+      billStored(bill);
       // the new quantities show at once, before the next sale can be started
       refresh();
       await outbox.settle(op);
+      if (op.failed) throw SaleNotSynced();
       return op.invoice;
     } on SaleBlocked catch (e) {
       throw Refused(e.message);
     } on SellingDisabled catch (e) {
       throw Refused('$e');
+    } finally {
+      issuing = false;
     }
   }
 
   /// Cancels an issued invoice. Needs the server: the fresh invoice decides.
   Future<String> cancelInvoice(String invId) async {
     if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
+    // before the first sync the phone does not know the stock it would restore
+    if (!ready) throw Refused('لم تكتمل المزامنة بعد');
     if (outbox.hasOpFor(invId)) throw Refused('لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.');
     Future<Json?> server(String c, String id) => remote.getDoc(c, id).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
     final Json inv;
@@ -100,6 +118,7 @@ extension Selling on AppState {
         final path = 'pharmacy_stock/${intOf(l['pid'])}';
         if (!docs.containsKey(path)) docs[path] = await server('pharmacy_stock', '${intOf(l['pid'])}');
       }
+      if (inv['deducted'] == true && docs.values.any((d) => d == null)) throw Refused('مادة من هذه الفاتورة لم تعد موجودة في المخزن، فلا يمكن إلغاؤها من هنا');
       await engine.adopt(docs);
       refresh();
     } on RemoteError {
@@ -109,11 +128,15 @@ extension Selling on AppState {
       final op = await outbox.enqueueCancel(
         user: role!.uid,
         invId: invId,
+        before: inv,
         build: () => buildCancel(invoice: inv, product: (id) => product('$id'), actor: actor(), rawStock: rawStock, now: outbox.serverNow),
       );
       refresh();
       await outbox.settle(op, const Duration(seconds: 4));
-      return op.failed ? 'تعذّر إرسال الإلغاء' : 'أُلغيت الفاتورة';
+      if (op.failed) return 'رفض الخادم الإلغاء، ولم تُلغَ الفاتورة';
+      return outbox.hasOpFor(invId) ? 'سُجّل الإلغاء على الهاتف وينتظر الإرسال' : 'أُلغيت الفاتورة';
+    } on SaleBlocked catch (e) {
+      throw Refused(e.message);
     } on SellingDisabled catch (e) {
       throw Refused('$e');
     }

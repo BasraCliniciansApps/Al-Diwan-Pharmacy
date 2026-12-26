@@ -26,6 +26,27 @@ const staleAfter = Duration(hours: 24);
 /// Errors that say nothing about the write itself: try again later.
 const _transient = {'unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted', 'unknown', 'internal', 'unauthenticated', 'timeout', 'network-request-failed'};
 
+/// What giving up an operation («تم حلها يدوياً») would mean.
+enum DiscardState {
+  /// Nothing of it is on the server.
+  none,
+
+  /// Some chunks are on the server, the rest never arrived.
+  partial,
+
+  /// All of it is on the server: there is nothing to give up.
+  arrived,
+
+  /// A commit is still on its way.
+  sending,
+
+  /// The server could not be asked.
+  offline,
+
+  /// Only the manager or whoever issued it may.
+  forbidden,
+}
+
 class OutboxOp {
   OutboxOp({required this.seq, required this.uid, required this.inv, required this.kind, required this.createdMs, required this.data, this.state = 'pending', this.error});
 
@@ -95,6 +116,7 @@ class Outbox {
   int _gen = 0;
   Timer? _retry;
   final _outstanding = <String, Future<bool>>{};
+  final _discarding = <int>{};
   final _waiters = <int, List<Completer<void>>>{};
 
   List<OutboxOp> get ops => List.unmodifiable(_ops);
@@ -141,7 +163,7 @@ class Outbox {
   String _chars(String abc, int n) => [for (var i = 0; i < n; i++) abc[_random.nextInt(abc.length)]].join();
 
   /// The ONE place an operation is created; refused while the switch is off.
-  Future<OutboxOp> _create(String kind, String user, Future<({String inv, SaleDocs docs})> Function(Transaction t) build) async {
+  Future<OutboxOp> _create(String kind, String user, Future<({String inv, SaleDocs docs})> Function(Transaction t) build, {Json? before}) async {
     final created = _now().millisecondsSinceEpoch;
     final op = await db.raw.transaction((t) async {
       final s = await t.query('device', where: 'key = ?', whereArgs: [_sellingKey]);
@@ -153,6 +175,7 @@ class Outbox {
         'chunks': [for (final c in r.docs.chunks) c.toJson()],
         'sent': <int>[],
         'done': <int>[],
+        if (before != null) 'before': before,
       };
       final json = jsonEncode(data);
       for (final c in r.docs.chunks) {
@@ -205,13 +228,19 @@ class Outbox {
       });
 
   /// Stores a cancel. Refused while the invoice still has an unsent operation.
-  Future<OutboxOp> enqueueCancel({required String user, required String invId, required SaleDocs Function() build}) => _create('cancel', user, (t) async {
+  /// [before] is the invoice as it was, put back if the cancel is given up.
+  Future<OutboxOp> enqueueCancel({required String user, required String invId, required SaleDocs Function() build, Json? before}) => _create('cancel', user, before: before, (t) async {
         final r = await t.query('outbox', where: 'inv = ?', whereArgs: [invId]);
         if (r.isNotEmpty) throw StateError('unsent operation for this invoice');
         return (inv: invId, docs: build());
       });
 
   bool hasOpFor(String invId) => _ops.any((o) => o.inv == invId);
+
+  /// A cancel of this invoice that the server has not confirmed yet.
+  bool cancelPending(String invId) => _ops.any((o) => o.inv == invId && o.kind == 'cancel');
+
+  bool isSending(int seq) => _outstanding.keys.any((k) => k.startsWith('$seq:'));
 
   bool isStale(OutboxOp o) => !o.failed && !o.approved && _now().millisecondsSinceEpoch - o.createdMs > staleAfter.inMilliseconds;
 
@@ -295,7 +324,12 @@ class Outbox {
     final held = <String>{};
     for (final o in List.of(_ops)) {
       if (gen != _gen || _closed) return;
-      if (o.uid != user || held.contains(o.inv)) continue;
+      if (o.uid != user) {
+        // never sent from here, but a read may show that it had arrived
+        await _settleArrived(gen, o);
+        continue;
+      }
+      if (held.contains(o.inv)) continue;
       if (o.failed || !await _send(gen, o)) held.add(o.inv);
       if (gen != _gen) return;
     }
@@ -305,12 +339,28 @@ class Outbox {
     }
   }
 
+  /// Confirms the chunks of another account's operation that did arrive.
+  Future<void> _settleArrived(int gen, OutboxOp o) async {
+    for (final i in o.sent.difference(o.done)) {
+      if (_outstanding.containsKey('${o.seq}:$i')) continue;
+      final path = (o.chunks[i]['move'] as String).split('/');
+      try {
+        final move = await remote.getDoc(path[0], path[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+        if (gen != _gen || _closed) return;
+        if (move != null) await _confirm(o, i);
+      } catch (_) {
+        return;
+      }
+    }
+  }
+
   /// True when every chunk of [o] is confirmed.
   Future<bool> _send(int gen, OutboxOp o) async {
     final chunks = o.chunks;
     for (var i = 0; i < chunks.length; i++) {
       if (o.done.contains(i)) continue;
       final key = '${o.seq}:$i';
+      if (_discarding.contains(o.seq)) return false;
       var running = _outstanding[key];
       if (running == null) {
         // sent before (earlier run or failed attempt): the move says whether it arrived
@@ -323,7 +373,7 @@ class Outbox {
             continue;
           }
         }
-        if (isStale(o)) return false;
+        if (isStale(o) || _discarding.contains(o.seq)) return false;
         running = _outstanding[key] ??= _commit(o, i).whenComplete(() {
           _outstanding.remove(key);
         });
@@ -469,20 +519,57 @@ class Outbox {
     await pump();
   }
 
-  /// «تم حلها يدوياً»: forget the operation.
-  Future<void> discard(int seq) async {
+  /// Asks the server what happened to the chunks that were sent. Chunks that
+  /// did arrive are confirmed on the way.
+  Future<DiscardState> probeDiscard(int seq, {required String user, required bool owner}) async {
     final o = _ops.where((x) => x.seq == seq).firstOrNull;
-    if (o == null) return;
-    await db.raw.transaction((t) async {
-      await t.delete('outbox', where: 'seq = ?', whereArgs: [seq]);
-      // a sale that never reached the server has no invoice
-      if (o.kind == 'sale' && o.done.isEmpty) await t.delete('invoices', where: 'id = ?', whereArgs: [o.inv]);
-    });
-    _ops.removeWhere((x) => x.seq == seq);
-    revision++;
-    onChanged();
-    _wake(seq);
-    await _refresh({for (final c in o.chunks) ...OutboxOp.touched(c)});
+    if (o == null) return DiscardState.arrived;
+    if (!owner && o.uid != user) return DiscardState.forbidden;
+    if (isSending(seq)) return DiscardState.sending;
+    for (final i in o.sent.difference(o.done)) {
+      final path = (o.chunks[i]['move'] as String).split('/');
+      final Json? move;
+      try {
+        move = await remote.getDoc(path[0], path[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+      } catch (_) {
+        return DiscardState.offline;
+      }
+      if (move != null && !await _confirm(o, i)) return DiscardState.offline;
+    }
+    if (!_ops.any((x) => x.seq == seq)) return DiscardState.arrived;
+    if (isSending(seq)) return DiscardState.sending;
+    return o.done.isEmpty ? DiscardState.none : DiscardState.partial;
+  }
+
+  /// «تم حلها يدوياً»: forget the operation, if it still is what the user was
+  /// told ([expected]: [DiscardState.none] or [DiscardState.partial]).
+  Future<DiscardState> discard(int seq, {required String user, required bool owner, DiscardState expected = DiscardState.none}) async {
+    _discarding.add(seq);
+    try {
+      final state = await probeDiscard(seq, user: user, owner: owner);
+      if (state != expected) return state;
+      final o = _ops.firstWhere((x) => x.seq == seq);
+      await db.raw.transaction((t) async {
+        await t.delete('outbox', where: 'seq = ?', whereArgs: [seq]);
+        // chunk 0 carries the invoice: without it the phone's copy goes back
+        if (!o.done.contains(0)) {
+          final before = o.data['before'];
+          if (o.kind == 'sale') {
+            await t.delete('invoices', where: 'id = ?', whereArgs: [o.inv]);
+          } else if (before is Map) {
+            await t.insert('invoices', {'id': o.inv, 'su_ms': 0, 'json': jsonEncode(before)}, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+        }
+      });
+      _ops.removeWhere((x) => x.seq == seq);
+      revision++;
+      onChanged();
+      _wake(seq);
+      await _refresh({for (final c in o.chunks) ...OutboxOp.touched(c)});
+      return state;
+    } finally {
+      _discarding.remove(seq);
+    }
   }
 
   void close() {

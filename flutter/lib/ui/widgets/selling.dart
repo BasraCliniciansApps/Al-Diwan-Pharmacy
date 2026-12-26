@@ -36,14 +36,16 @@ class PendingBar extends StatelessWidget {
     final s = AppScope.of(context);
     final n = s.outbox.pendingCount;
     if (n == 0) return const SizedBox.shrink();
-    final failed = s.outbox.ops.any((o) => o.failed);
+    // refused, or waiting for more than a day: needs someone
+    final stuck = s.outbox.ops.where((o) => o.failed || s.outbox.isStale(o)).length;
+    final failed = stuck > 0;
     return Container(
       key: const Key('pending'),
       width: double.infinity,
       height: 30,
       alignment: Alignment.center,
       color: failed ? const Color(0xFFFEE2E2) : goldSoft,
-      child: Text(failed ? '${opsCount(n)} لم تتزامن: راجع «الصادرة»' : '${opsCount(n)} بانتظار الإرسال', maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
+      child: Text(failed ? '${opsCount(stuck)} لم تتزامن: راجع «الصادرة»' : '${opsCount(n)} بانتظار الإرسال', maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
     );
   }
 }

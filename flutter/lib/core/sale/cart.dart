@@ -582,7 +582,34 @@ class Cart {
     _undo = snap;
   }
 
+  // ---- payment (pos2.js p2CrSync); kept here so leaving the screen keeps it ----
+  /// «بيع آجل» and «حاسبة الباقي» switches, «لم يُدفع شيء», and the two fields.
+  bool credit = false, zero = false, calc = false;
+  String paidNow = '', received = '';
+
+  /// Why this sale is on credit: 'zero', 'paid', 'calc' or '' (paid in full).
+  /// Money received below the total in the calculator is a credit sale even
+  /// when «بيع آجل» is off.
+  ({String src, num paid}) creditState() {
+    final total = bill.total;
+    if (credit && zero) return (src: 'zero', paid: 0);
+    if (credit && paidNow.trim().isNotEmpty) {
+      final v = parseFloatJs(paidNow);
+      if (v >= 0 && v < total) return (src: 'paid', paid: tidy(v));
+    }
+    if (calc && received.trim().isNotEmpty) {
+      final v = parseFloatJs(received);
+      if (v >= 0 && v < total) return (src: 'calc', paid: tidy(v));
+    }
+    return (src: '', paid: 0);
+  }
+
+  /// «بيع آجل» is on but nothing says what was paid.
+  bool get paymentMissing => credit && !zero && paidNow.trim().isEmpty && !(calc && received.trim().isNotEmpty);
+
   void clear() {
+    credit = zero = calc = false;
+    paidNow = received = '';
     bill.items.clear();
     bill
       ..discount = ''

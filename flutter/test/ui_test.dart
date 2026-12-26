@@ -5,11 +5,14 @@ import 'dart:ui' as ui;
 
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
+import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/calc.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
+import 'package:diwan_next/ui/screens/sale.dart';
 import 'package:diwan_next/ui/selling.dart';
+import 'package:diwan_next/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,13 +39,13 @@ void main() {
     }
   }
 
-  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own}) async {
+  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now}) async {
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    final state = TestState(own ?? db);
+    final state = TestState(own ?? db, writer: writer, now: now);
     final d = sampleData();
     if (role == null) {
       state.booting = false;
@@ -330,6 +333,86 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('selling: money received below the total becomes a credit sale, kept across screens', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final state = await open(tester, owner, own: own);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tester.tap(find.byKey(const Key('tile-pos')));
+    await longSettle(tester);
+    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('result-99')));
+    await longSettle(tester);
+    Finder toggle(String label) => find.descendant(of: find.widgetWithText(Row, label), matching: find.byType(Switch));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await longSettle(tester);
+    await tester.tap(toggle('حاسبة الباقي'));
+    await longSettle(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'المبلغ المستلم'), '5000');
+    await longSettle(tester);
+    // leave and come back
+    Navigator.of(tester.element(find.byKey(const Key('issue')))).pop();
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-pos')));
+    await longSettle(tester);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await longSettle(tester);
+    expect(tester.widget<Switch>(toggle('حاسبة الباقي')).value, isTrue);
+    expect(find.text('5000'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('issue')));
+    await longSettle(tester);
+    await tester.tap(find.text('متابعة'));
+    await longSettle(tester);
+    await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).first, 'زبون تجريبي');
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('إصدار')));
+    await longSettle(tester);
+    await longSettle(tester);
+    expect(state.outbox.ops.single.invoice['paid'], '5000');
+    expect(state.outbox.ops.single.invoice['customer'], 'زبون تجريبي');
+    await close(tester, state);
+  });
+
+  testWidgets('selling: back does nothing while issuing; a sale stuck for a day turns red', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    var time = DateTime(2026, 12, 26, 12);
+    final state = await open(tester, owner, own: own, writer: FakeWriter(FakeRemote())..mode = Mode.hang, now: () => time);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tester.tap(find.byKey(const Key('tile-pos')));
+    await longSettle(tester);
+    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('result-99')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('issue')));
+    await settle(tester);
+    // stored, still waiting for the server
+    expect(state.outbox.pendingCount, 1);
+    expect(state.cart.bill.isEmpty, isTrue);
+    expect(find.text('صدرت الفاتورة'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(SaleScreen), findsOneWidget);
+    await longSettle(tester);
+    await longSettle(tester);
+    expect(find.text('صدرت الفاتورة'), findsOneWidget);
+    expect(find.textContaining('بانتظار الإرسال'), findsOneWidget);
+
+    time = time.add(const Duration(hours: 25));
+    state.refresh();
+    await longSettle(tester);
+    expect(find.textContaining('لم تتزامن: راجع «الصادرة»'), findsOneWidget);
+    expect(find.textContaining('بانتظار الإرسال'), findsNothing);
+    Navigator.of(tester.element(find.text('صدرت الفاتورة'))).pop();
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-bill')));
+    await longSettle(tester);
+    final label = tester.widget<Text>(find.text('لم تتزامن'));
+    expect(label.style!.color, danger);
+    await close(tester, state);
+  });
+
   testWidgets('settings: the switch is for the manager only and asks first', (tester) async {
     debugDisableShadows = false;
     var state = await open(tester, seller);
@@ -345,7 +428,14 @@ void main() {
     await shot(tester, 'settings');
     await tester.tap(find.byKey(const Key('selling-switch')));
     await longSettle(tester);
-    expect(find.textContaining('سيكتب هذا التطبيق فواتير حقيقية'), findsOneWidget);
+    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب.'), findsOneWidget);
+    expect(
+      find.text('سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\n'
+          'لا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\n'
+          'لا تفعّله على هاتف يعمل بوضع واتساب أو المزامنة عبر الحاسوب، ولا على هاتف بلا إنترنت.\n'
+          'فعّله على هذا الهاتف؟'),
+      findsOneWidget,
+    );
     await shot(tester, 'selling_confirm');
     await tester.tap(find.text('إلغاء'));
     await longSettle(tester);

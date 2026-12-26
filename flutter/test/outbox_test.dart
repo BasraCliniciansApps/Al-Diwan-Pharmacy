@@ -5,7 +5,6 @@ import 'dart:async';
 import 'package:diwan_next/core/display.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/merge.dart';
-import 'package:diwan_next/core/sale/apply.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
 import 'package:diwan_next/core/sale/writes.dart';
@@ -17,43 +16,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support.dart';
-
-enum Mode { ok, offline, hangAfterApply, hang, deny }
-
-/// Applies batches to the fake server the way the rules do: a move is created
-/// once, and a batch that would overwrite one is refused as a whole.
-class FakeWriter implements CloudWriter {
-  FakeWriter(this.server);
-  final FakeRemote server;
-
-  /// Mode per call, then [mode].
-  final List<Mode> script = [];
-  Mode mode = Mode.ok;
-  int calls = 0;
-
-  @override
-  Future<void> commit(List<Map<String, dynamic>> writes) async {
-    calls++;
-    final m = script.isNotEmpty ? script.removeAt(0) : mode;
-    if (m == Mode.offline) throw RemoteError('unavailable');
-    if (m == Mode.deny) throw RemoteError('permission-denied');
-    if (m == Mode.hang) return Completer<void>().future;
-    apply(writes);
-    if (m == Mode.hangAfterApply) return Completer<void>().future;
-  }
-
-  void apply(List<Map<String, dynamic>> writes) {
-    for (final w in writes) {
-      checkWritePath(w['path'] as String);
-      final p = (w['path'] as String).split('/');
-      if (p[0] == 'pharmacy_moves' && server.col(p[0]).containsKey(p[1])) throw RemoteError('permission-denied');
-    }
-    for (final w in writes) {
-      final p = (w['path'] as String).split('/');
-      server.col(p[0])[p[1]] = applyWrite(server.col(p[0])[p[1]], w);
-    }
-  }
-}
 
 class Rig {
   Rig(this.db, this.server) : writer = FakeWriter(server);
@@ -267,7 +229,7 @@ void main() {
     r.writer.mode = Mode.deny;
     final other = await r.sell([3]);
     await r.outbox.pump();
-    await r.outbox.discard(other.seq);
+    expect(await r.outbox.discard(other.seq, user: 'u1', owner: true), DiscardState.none);
     expect(r.outbox.ops, isEmpty);
     expect((await r.db.raw.query('invoices', where: 'id = ?', whereArgs: [other.inv])), isEmpty);
     expect(r.qty(3), 10);
@@ -324,6 +286,59 @@ void main() {
     expect(r.outbox.isStale(r.outbox.ops.single), isTrue);
     await r.outbox.retry(op.seq);
     expect(r.qty(1), 9);
+  });
+
+  test('giving up: only the manager or the issuer, and never while it is on its way', () async {
+    final r = await rig();
+    r.writer.mode = Mode.hang;
+    final op = await r.sell([1]);
+    await r.outbox.settle(op, const Duration(milliseconds: 100));
+    await until(() => r.writer.calls == 1);
+    expect(await r.outbox.discard(op.seq, user: 'u2', owner: false), DiscardState.forbidden);
+    expect(await r.outbox.discard(op.seq, user: 'u1', owner: false), DiscardState.sending);
+    expect(r.outbox.ops, hasLength(1));
+  });
+
+  test('giving up: the server is asked first', () async {
+    final r = await rig();
+    r.writer.mode = Mode.offline;
+    final op = await r.sell([1]);
+    await r.outbox.pump();
+    r.server.down = true;
+    expect(await r.outbox.discard(op.seq, user: 'u1', owner: true), DiscardState.offline);
+    r.server.down = false;
+    // it had arrived after all: confirmed, not thrown away
+    r.writer.apply(OutboxOp.writesOf(op.chunks.first));
+    expect(await r.outbox.discard(op.seq, user: 'u1', owner: true), DiscardState.arrived);
+    expect(r.outbox.ops, isEmpty);
+    expect(await r.db.raw.query('invoices', where: 'id = ?', whereArgs: [op.inv]), hasLength(1));
+  });
+
+  test('giving up a partly applied operation is told apart', () async {
+    final r = await rig();
+    r.writer.script.addAll([Mode.ok, Mode.offline]);
+    final op = await r.sell([for (var i = 1; i <= 16; i++) i]);
+    await r.outbox.pump();
+    expect(await r.outbox.discard(op.seq, user: 'u1', owner: true), DiscardState.partial, reason: 'the user was told nothing was sent');
+    expect(r.outbox.ops, hasLength(1));
+    expect(await r.outbox.discard(op.seq, user: 'u1', owner: true, expected: DiscardState.partial), DiscardState.partial);
+    expect(r.outbox.ops, isEmpty);
+    expect(await r.db.raw.query('invoices', where: 'id = ?', whereArgs: [op.inv]), hasLength(1), reason: 'the first part holds the invoice');
+  });
+
+  test('another account signed in: an arrived sale is settled by reading, not sending', () async {
+    final r = await rig();
+    r.writer.mode = Mode.hangAfterApply;
+    await r.sell([1]);
+    unawaited(r.outbox.pump());
+    await until(() => r.qty(1) == 9);
+    r.writer.mode = Mode.ok;
+    r.user = 'u2';
+    await r.restart();
+    await r.outbox.pump();
+    expect(r.writer.calls, 1);
+    expect(r.outbox.ops, isEmpty);
+    expect(r.outbox.heldPaths, isEmpty);
   });
 
   test('only the five collections, never a settings document', () {

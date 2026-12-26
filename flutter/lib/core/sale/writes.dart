@@ -327,7 +327,10 @@ SaleDocs buildCancel({
     var e = entries[pid];
     if (e == null) {
       final src = product(pid);
-      if (src == null) continue;
+      // half a restore would be recorded as a whole one: refuse instead
+      if (src == null || rawStock(pid) == null) {
+        throw SaleBlocked('مادة من هذه الفاتورة غير موجودة في المخزن المحفوظ على الهاتف، فلا يمكن إلغاؤها من هنا');
+      }
       e = entries[pid] = _Entry(Map<String, dynamic>.of(src), intOf(src['qty']), intOf(src['loose']));
     }
     final p = e.p;

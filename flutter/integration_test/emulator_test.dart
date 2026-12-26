@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
+import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/firebase_source.dart' show FirebaseAuthSource;
 import 'package:diwan_next/data/firestore_source.dart';
 import 'package:diwan_next/data/firestore_writer.dart';
@@ -84,7 +85,20 @@ Future<void> until(Future<bool> Function() ok, String what, [Duration limit = co
 late LocalDb db;
 AppState? current;
 
-AppState newApp() => current = AppState(db: db, remote: FirestoreSource(), auth: FirebaseAuthSource(), writer: FirestoreWriter())..start();
+/// The real writer; keeps what was sent so a test can send it again.
+class Recorder implements CloudWriter {
+  final batches = <List<Map<String, dynamic>>>[];
+  final _real = FirestoreWriter();
+  @override
+  Future<void> commit(List<Map<String, dynamic>> writes) {
+    batches.add(writes);
+    return _real.commit(writes);
+  }
+}
+
+final sent = Recorder();
+
+AppState newApp() => current = AppState(db: db, remote: FirestoreSource(), auth: FirebaseAuthSource(), writer: sent)..start();
 
 Future<AppState> signIn(String who) async {
   final old = current;
@@ -246,7 +260,7 @@ void main() {
     expect(app.outbox.ops.single.error, 'permission-denied');
     expect(await qtyOf(32), q);
     expect(await server('pharmacy_invoices/${inv['id']}'), isNull);
-    await app.outbox.discard(app.outbox.ops.single.seq);
+    expect(await app.outbox.discard(app.outbox.ops.single.seq, user: sellerUid, owner: false), DiscardState.none);
     await rest('PATCH', 'pharmacy_users/$sellerUid', {...user, 'perms': {'sell': true, 'cancelOwn': true}});
   });
 
@@ -259,6 +273,9 @@ void main() {
       expect(await app.cancelInvoice(id), 'أُلغيت الفاتورة');
       await until(() async => !app.outbox.hasOpFor(id), 'cancel sent');
       await expectLater(app.cancelInvoice(id), throwsA(isA<Refused>()));
+      // the rules refuse the same cancel batch a second time
+      final again = sent.batches.lastWhere((b) => b.any((w) => w['path'] == 'pharmacy_moves/$id:cancel'));
+      await expectLater(FirestoreWriter().commit(again), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
       expect(await qtyOf(1), q1);
       expect(await qtyOf(2) * 10 + await looseOf(2), q2);
       expect((await server('pharmacy_invoices/$id'))?['cancelled'], true);

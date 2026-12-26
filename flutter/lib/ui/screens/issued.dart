@@ -22,7 +22,7 @@ bool _credit(Json inv) => str(inv['paid']).isNotEmpty && num0(inv['paid']) < num
 /// The synchronisation state of one invoice, as a label and a colour.
 (String, Color) syncStateOf(AppState s, String id) {
   final ops = s.outbox.ops.where((o) => o.inv == id);
-  if (ops.any((o) => o.failed)) return ('لم تتزامن', danger);
+  if (ops.any((o) => o.failed || s.outbox.isStale(o))) return ('لم تتزامن', danger);
   if (ops.isNotEmpty) return ('بانتظار الإرسال', amber);
   return ('متزامنة', okGreen);
 }
@@ -53,6 +53,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
 
   Widget _problem(AppState s, OutboxOp o) {
     final mine = o.uid == s.role?.uid;
+    final mayDiscard = (mine || s.isOwner) && !s.outbox.isSending(o.seq);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
@@ -65,7 +66,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
         Row(children: [
           Expanded(child: AppButton(o.failed ? 'إعادة المحاولة' : 'إرسال الآن', onTap: mine ? () => _retry(o) : null)),
           const SizedBox(width: 8),
-          Expanded(child: AppButton('تم حلها يدوياً', color: Colors.white, textColor: navy, onTap: () => _discard(o))),
+          Expanded(child: AppButton('تم حلها يدوياً', color: Colors.white, textColor: navy, onTap: mayDiscard ? () => _discard(o) : null)),
         ]),
       ]),
     );
@@ -79,9 +80,36 @@ class _IssuedScreenState extends State<IssuedScreen> {
 
   Future<void> _discard(OutboxOp o) async {
     final s = AppScope.read(context);
-    if (!await appConfirm(context, title: 'حذف العملية من الانتظار؟', text: 'لن تُرسل ${o.no} أبداً، ولن يتغير المخزون في السحابة. تأكد أنك سجّلتها بطريقة أخرى.', confirm: 'نعم، حُلّت')) return;
-    await s.outbox.discard(o.seq);
+    final user = s.role?.uid ?? '', owner = s.isOwner;
+    // first ask the server what really happened to it
+    final state = await s.busy(() => s.outbox.probeDiscard(o.seq, user: user, owner: owner));
+    if (!mounted) return;
+    if (state != DiscardState.none && state != DiscardState.partial) return _explain(state);
+    final ok = await appConfirm(
+      context,
+      title: 'حذف العملية من الانتظار؟',
+      text: state == DiscardState.partial
+          ? 'وصل جزء من ${o.no} إلى السحابة وتغيّر به المخزون. لن يُرسل الباقي أبداً، فصحّحه من التطبيق الحالي.'
+          : 'لن تُرسل ${o.no} أبداً، ولن يتغير المخزون في السحابة. تأكد أنك سجّلتها بطريقة أخرى.',
+      confirm: 'نعم، حُلّت',
+    );
+    if (!ok || !mounted) return;
+    final result = await s.busy(() => s.outbox.discard(o.seq, user: user, owner: owner, expected: state));
     await s.invoices.reload();
+    if (mounted && result != state) await _explain(result);
+  }
+
+  Future<void> _explain(DiscardState state) {
+    unawaited(AppScope.read(context).invoices.reload());
+    return appNotice(context,
+        title: 'لم تُحذف العملية',
+        text: switch (state) {
+          DiscardState.arrived => 'تبيّن أنها وصلت إلى السحابة كاملة.',
+          DiscardState.sending => 'العملية قيد الإرسال الآن، انتظر قليلاً.',
+          DiscardState.offline => 'يلزم اتصال بالإنترنت للتأكد من أنها لم تصل.',
+          DiscardState.forbidden => 'يحذفها المدير أو من أصدرها.',
+          _ => 'تغيّرت حالتها، أعد المحاولة.',
+        });
   }
 
   @override
@@ -126,6 +154,7 @@ class _InvoiceRow extends StatelessWidget {
     final s = AppScope.of(context);
     final id = str(inv['id']);
     final cancelled = inv['cancelled'] == true;
+    final cancelling = s.outbox.cancelPending(id);
     final (label, color) = syncStateOf(s, id);
     final who = str(inv['customer']);
     return GestureDetector(
@@ -143,7 +172,7 @@ class _InvoiceRow extends StatelessWidget {
               Text('${_date(inv['date'])}${who.isEmpty ? '' : '  $who'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, FontWeight.w700, textSub)),
             ]),
           ),
-          if (cancelled) const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: Pill('ملغاة', Color(0xFFFEE2E2), Color(0xFFB91C1C), size: 11)),
+          if (cancelled) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: Pill(cancelling ? 'قيد الإلغاء' : 'ملغاة', const Color(0xFFFEE2E2), const Color(0xFFB91C1C), size: 11)),
           if (!cancelled && _credit(inv)) const Padding(padding: EdgeInsetsDirectional.only(end: 6), child: Pill('آجل', goldSoft, goldDark, size: 11)),
           SizedBox(
             width: 92,
@@ -222,7 +251,7 @@ class InvoiceScreen extends StatelessWidget {
               if (str(inv['customer']).isNotEmpty) _row('الزبون', str(inv['customer'])),
               if (str(inv['doctor']).isNotEmpty) _row('الطبيب', str(inv['doctor'])),
               if (str(inv['notes']).isNotEmpty) _row('ملاحظات', str(inv['notes'])),
-              _row('الحالة', cancelled ? 'ملغاة' : 'صادرة'),
+              _row('الحالة', cancelled ? (s.outbox.cancelPending(id) ? 'قيد الإلغاء' : 'ملغاة') : 'صادرة'),
               _row('المزامنة', label),
             ]),
             _box([

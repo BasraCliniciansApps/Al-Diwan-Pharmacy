@@ -1,0 +1,125 @@
+// Issuing and cancelling through the app state, with a fake server.
+import 'dart:convert';
+
+import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/roles.dart';
+import 'package:diwan_next/core/sale/writes.dart';
+import 'package:diwan_next/data/outbox.dart';
+import 'package:diwan_next/ui/selling.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support.dart';
+
+final owner = Role.owner(ownerUid);
+
+Future<({TestState app, FakeRemote server, FakeWriter writer})> setup() async {
+  final server = FakeRemote();
+  final d = sampleData();
+  for (final e in d.pub.entries) {
+    server.put('pharmacy_products', e.key, e.value);
+    server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+  }
+  final writer = FakeWriter(server);
+  final app = TestState(await tempDb(), server: server, writer: writer);
+  app.seed(owner, pub: d.pub, stock: d.stock, cost: d.cost);
+  await app.outbox.setSelling(true);
+  addTearDown(app.dispose);
+  return (app: app, server: server, writer: writer);
+}
+
+Future<void> until(bool Function() ok) async {
+  for (var i = 0; i < 500 && !ok(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  expect(ok(), isTrue);
+}
+
+Matcher refused(String part) => throwsA(isA<Refused>().having((e) => e.message, 'message', contains(part)));
+
+void main() {
+  test('the bill leaves the cart once stored: it cannot be issued twice', () async {
+    final s = await setup();
+    s.writer.mode = Mode.hang;
+    s.app.cart.add(99, 'pack', 1);
+    final bill = s.app.cart.bill;
+    final first = s.app.issue(bill);
+    await until(() => s.app.outbox.pendingCount == 1);
+    expect(s.app.cart.bill.isEmpty, isTrue);
+    await expectLater(s.app.issue(s.app.cart.bill), refused('يجري إصدار'));
+    await first;
+    await expectLater(s.app.issue(s.app.cart.bill), refused('أضف مادة'));
+    expect(s.app.outbox.pendingCount, 1);
+  });
+
+  test('refused by the server while waiting: not reported as issued', () async {
+    final s = await setup();
+    s.writer.mode = Mode.deny;
+    s.app.cart.add(99, 'pack', 1);
+    await expectLater(s.app.issue(s.app.cart.bill), throwsA(isA<SaleNotSynced>().having((e) => e.title, 'title', 'لم تتزامن الفاتورة')));
+    expect(s.app.cart.bill.isEmpty, isTrue);
+    expect(s.app.outbox.ops.single.failed, isTrue);
+  });
+
+  test('no cancel before the first sync, nor without the stock to restore', () async {
+    final s = await setup();
+    s.app.cart.add(99, 'pack', 1);
+    final inv = await s.app.issue(s.app.cart.bill);
+    s.app.engine.ready = false;
+    await expectLater(s.app.cancelInvoice('${inv['id']}'), refused('لم تكتمل المزامنة بعد'));
+    expect(s.app.outbox.ops, isEmpty);
+    final product = s.server.col('pharmacy_products')['99']!;
+    final stock = s.server.col('pharmacy_stock')['99']!;
+    final stored = {...s.server.col('pharmacy_invoices')['${inv['id']}']!, 'id': inv['id']};
+    for (final missing in ['product', 'stock']) {
+      expect(
+        () => buildCancel(invoice: stored, product: (_) => missing == 'product' ? null : product, rawStock: (_) => missing == 'stock' ? null : stock, actor: s.app.actor(), now: DateTime(2026, 12, 26)),
+        throwsA(isA<SaleBlocked>()),
+        reason: missing,
+      );
+    }
+  });
+
+  test('a queued cancel is not called done', () async {
+    final s = await setup();
+    s.app.cart.add(99, 'pack', 1);
+    final inv = await s.app.issue(s.app.cart.bill);
+    s.writer.mode = Mode.offline;
+    expect(await s.app.cancelInvoice('${inv['id']}'), 'سُجّل الإلغاء على الهاتف وينتظر الإرسال');
+    expect(s.app.outbox.cancelPending('${inv['id']}'), isTrue);
+  });
+
+  test('a refused cancel says so, and giving it up restores the invoice', () async {
+    final s = await setup();
+    s.app.cart.add(99, 'pack', 1);
+    final inv = await s.app.issue(s.app.cart.bill);
+    final id = '${inv['id']}';
+    Future<Json> local() async => (jsonDecode((await s.app.db.raw.query('invoices', where: 'id = ?', whereArgs: [id])).single['json'] as String) as Map).cast<String, dynamic>();
+    s.writer.mode = Mode.deny;
+    expect(await s.app.cancelInvoice(id), 'رفض الخادم الإلغاء، ولم تُلغَ الفاتورة');
+    expect((await local())['cancelled'], true);
+    expect(await s.app.outbox.discard(s.app.outbox.ops.single.seq, user: ownerUid, owner: true), DiscardState.none);
+    expect((await local())['cancelled'], isNot(true));
+  });
+
+  test('received below the total is credit, with the switch off', () async {
+    final s = await setup();
+    s.app.cart.add(99, 'pack', 1);
+    final cart = s.app.cart, total = cart.bill.total;
+    expect(cart.creditState().src, '');
+    cart
+      ..calc = true
+      ..received = '${total - 750}';
+    expect(cart.creditState(), (src: 'calc', paid: total - 750));
+    cart.received = '$total';
+    expect(cart.creditState().src, '');
+    cart
+      ..credit = true
+      ..paidNow = '250'
+      ..received = '500';
+    expect(cart.creditState(), (src: 'paid', paid: 250));
+    cart.zero = true;
+    expect(cart.creditState(), (src: 'zero', paid: 0));
+    cart.clear();
+    expect((cart.credit, cart.zero, cart.calc, cart.paidNow, cart.received), (false, false, false, '', ''));
+  });
+}

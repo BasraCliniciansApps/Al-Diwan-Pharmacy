@@ -312,7 +312,7 @@ Future<bool> appConfirm(BuildContext context, {required String title, String? te
         padding: const EdgeInsets.all(20),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(title, textAlign: TextAlign.center, style: ts(19, FontWeight.w800, navy)),
-          if (text != null) ...[const SizedBox(height: 8), Text(text, textAlign: TextAlign.center, style: ts(14, FontWeight.w500, textSub))],
+          if (text != null) ...[const SizedBox(height: 8), Flexible(child: SingleChildScrollView(child: Text(text, textAlign: TextAlign.center, style: ts(14, FontWeight.w500, textSub))))],
           const SizedBox(height: 18),
           Row(children: [
             Expanded(child: AppButton(confirm, onTap: () => Navigator.pop(c, true))),

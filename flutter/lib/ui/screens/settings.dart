@@ -52,7 +52,7 @@ class SettingsScreen extends StatelessWidget {
   Future<void> _selling(BuildContext context, bool on) async {
     final s = AppScope.read(context);
     final ok = on
-        ? await appConfirm(context, title: 'تفعيل البيع؟', text: 'سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي، وتظهر على كل الأجهزة. فعّله على هذا الهاتف؟', confirm: 'تفعيل')
+        ? await appConfirm(context, title: 'تفعيل البيع؟', text: 'سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\nلا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\nلا تفعّله على هاتف يعمل بوضع واتساب أو المزامنة عبر الحاسوب، ولا على هاتف بلا إنترنت.\nفعّله على هذا الهاتف؟', confirm: 'تفعيل')
         : await appConfirm(context, title: 'إيقاف البيع؟', text: 'لن يُصدر هذا الهاتف فواتير جديدة. ما صدر وينتظر الإرسال يُرسل كالمعتاد.', confirm: 'إيقاف');
     if (!ok) return;
     try {
@@ -93,7 +93,7 @@ class SettingsScreen extends StatelessWidget {
                     Switch(key: const Key('selling-switch'), value: s.sellingOn, onChanged: (v) => _selling(context, v)),
                   ]),
                 ),
-                Text('خاص بهذا الهاتف. لا تفعّله إذا كانت هواتف الصيدلية تعمل بالمزامنة عبر الحاسوب أو واتساب.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
+                Text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
               ]),
             _box([
               Text('تعديل المواد والوارد والجرد يبقى في التطبيق الحالي.', style: ts(13, FontWeight.w700, textSub, 1.6)),

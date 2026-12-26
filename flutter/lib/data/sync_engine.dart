@@ -260,6 +260,17 @@ class SyncEngine {
         // The margin covers pages that changed while later ones were loading.
         final cursor = (maxSu > 0 && maxSu < start ? maxSu : start) - headMs;
         final tombMissing = kind == 'pub' && await db.getMeta('cur_tomb') == null;
+        // A sent, unconfirmed sale is still added on top of the cache: keep the
+        // cached copy of what it touches, or it would be counted twice.
+        final prefix = '${collectionOf[kind]}/';
+        final keep = <DocRow>[];
+        for (final path in held?.call() ?? const <String>{}) {
+          if (!path.startsWith(prefix)) continue;
+          final id = path.substring(prefix.length);
+          final old = _map(kind)[id];
+          if (old != null) keep.add((id: id, su: await db.suOf(kind, id) ?? 0, data: old));
+        }
+        if (keep.isNotEmpty) await db.commit(put: {staging: keep});
         await db.swap(staging, kind, {
           'load_$kind': null,
           'base_$kind': who,

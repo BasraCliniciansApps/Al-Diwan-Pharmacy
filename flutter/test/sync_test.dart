@@ -199,6 +199,19 @@ void main() {
     expect(engine.pub.length, 4);
   });
 
+  test('full reload keeps the cached copy of documents with an unconfirmed sale', () async {
+    await engine.start(owner);
+    await settle();
+    // the server has the sale already, the phone still counts it on top
+    remote.col(stockC)['1']!['qty'] = 0;
+    remote.col(stockC)['2']!['qty'] = 0;
+    engine.held = () => {'$stockC/1'};
+    expect(await engine.fullReload(), isTrue);
+    expect(engine.stock['1']!['qty'], 1, reason: 'taking the server copy would subtract the sale twice');
+    expect(engine.stock['2']!['qty'], 0);
+    expect((await db.load('stock'))['1']!['qty'], 1);
+  });
+
   test('permission error keeps the local data', () async {
     await engine.start(owner);
     await settle();
