@@ -9,6 +9,9 @@ import 'purchases.dart';
 
 const _slack = 1e-6;
 
+/// Lists one payment may touch (one transaction).
+const maxPayLists = 100;
+
 /// One list's share of a payment.
 typedef ListShare = ({String id, String no, double amount});
 

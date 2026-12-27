@@ -1,5 +1,7 @@
 // Sending «تسديد»: once, online, by the manager, with the switch on, never again
 // by itself; and the warning when a payment vanishes from its list.
+import 'dart:convert';
+
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/list_pay.dart';
 import 'package:diwan_next/core/purchases.dart';
@@ -74,6 +76,18 @@ void main() {
     expect(writer.calls, 0);
     expect(pays.pending, isNull);
     expect(doc('a')['paid'], 0);
+  });
+
+  test('over more than 100 lists: refused before anything is stored or read', () async {
+    final many = buildListPay(pid: newPayPid(now), today: now, supplier: 'S', shares: [for (var i = 0; i <= maxPayLists; i++) (id: 'l$i', no: '$i', amount: 1)]);
+    expect(await pays.send(many), ListSent.tooMany);
+    expect((pays.pending, writer.calls), (null, 0));
+    expect(await db.getDevice('list_pay'), anyOf(isNull, ''));
+    // a record left by the build that stored it first is dropped, not resent
+    await db.setDevice('list_pay', jsonEncode(many));
+    await pays.load();
+    expect(await pays.resend(), ListSent.tooMany);
+    expect((pays.pending, writer.calls), (null, 0));
   });
 
   test('refused by the server: not kept', () async {

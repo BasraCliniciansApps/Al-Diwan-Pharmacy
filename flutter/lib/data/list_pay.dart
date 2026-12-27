@@ -28,6 +28,9 @@ enum ListSent {
   missing,
   cancelled,
   tooMuch,
+
+  /// Over more lists than one payment may touch: nothing was sent.
+  tooMany,
 }
 
 class ListPayments {
@@ -77,7 +80,7 @@ class ListPayments {
     final ms = now().millisecondsSinceEpoch;
     await _store([
       ...made,
-      for (final p in listPayParts(pay)) {'pid': pay['pid'], 'id': p['id'], 'no': p['no'], 'amount': p['amount'], 'supplier': pay['supplier'], 'ms': ms},
+      for (final p in listPayParts(pay)) {'pid': pay['pid'], 'id': p['id'], 'no': p['no'], 'amount': p['amount'], 'supplier': pay['supplier'], 'at': pay['at'], 'ms': ms},
     ]);
   }
 
@@ -131,6 +134,11 @@ class ListPayments {
     final why = blocked;
     if (why != null) throw StateError(why);
     if (sending) throw StateError('already sending');
+    // such a payment can never have been sent: a record of one is dropped
+    if (listPayParts(pay).length > maxPayLists) {
+      if (pending != null) await _keep(null);
+      return ListSent.tooMany;
+    }
     sending = true;
     try {
       final Map<String, double> linked;

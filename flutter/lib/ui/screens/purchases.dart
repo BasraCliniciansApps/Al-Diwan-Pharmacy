@@ -248,6 +248,12 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   /// What needs the manager first: an unanswered list payment, and payments
   /// that are no longer on their list.
+  /// The date the payment was recorded with (older records: when it was sent).
+  String _payDate(Json m) {
+    final at = DateTime.tryParse(str(m['at'])) ?? DateTime.fromMillisecondsSinceEpoch(intOf(m['ms']));
+    return '${at.day}/${at.month}/${at.year}';
+  }
+
   List<Widget> _listAlerts(AppState s, PurData d) {
     final pay = s.listPay.pending;
     return [
@@ -255,6 +261,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         _notice(Key('lost-${m['id']}'), 'دفعة اختفت من القائمة', [
           pair(str(m['supplier']), '${money(m['amount'])} د.ع'),
           pair('رقم القائمة', str(m['no']).isEmpty ? '—' : str(m['no']), ltr: true),
+          pair('تاريخ الدفعة', _payDate(m), ltr: true),
+          FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text('راجع القائمة في التطبيق الحالي', maxLines: 1, style: ts(13.5, FontWeight.w800, goldDark, 1.7))),
           const SizedBox(height: 6),
           AppButton('تم الاطلاع', key: Key('lost-ok-${m['id']}'), color: soft, textColor: navy, onTap: () => _forget(s, m)),
         ]),

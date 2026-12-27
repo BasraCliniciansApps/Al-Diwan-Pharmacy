@@ -13,6 +13,8 @@ import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'purchases.dart';
 
+const _tooMany = 'سدّد مبلغاً أصغر (بحدود $maxPayLists قائمة في المرة).';
+
 Future<void> showListPayOutcome(BuildContext context, ListSent sent) async {
   Future<void> nothing(String title, String text) => appNotice(context, title: title, text: text);
   switch (sent) {
@@ -30,6 +32,8 @@ Future<void> showListPayOutcome(BuildContext context, ListSent sent) async {
       await nothing('القائمة ملغاة', 'لم يُحفظ شيء.');
     case ListSent.tooMuch:
       await nothing('المتبقي تغيّر', 'لم يُحفظ شيء.\nراجع المتبقي ثم سجّل من جديد.');
+    case ListSent.tooMany:
+      await nothing('المبلغ يشمل قوائم كثيرة', 'لم يُرسل شيء.\n$_tooMany');
   }
 }
 
@@ -111,6 +115,7 @@ class _ListPayScreenState extends State<ListPayScreen> {
       if (lists.isEmpty) return await _refuse('لا يوجد مبلغ متبقٍ.');
       if (amount > _owed(d) + 1e-6) return await _refuse('المبلغ أكبر من المتبقي.');
       final shares = spreadPayment(d, lists, amount);
+      if (shares.length > maxPayLists) return await _refuse(_tooMany);
       final name = d.names[widget.supplier] ?? str(lists.first['supplier']);
       final on = shares.length == 1 ? 'على القائمة ${shares.first.no}' : 'موزّعاً على ${shares.length} قوائم';
       if (!await appConfirm(context, title: 'تأكيد التسديد', text: '$name\nالتاريخ: ${s.today.day}/${s.today.month}/${s.today.year}\nالمبلغ: ${fmtNum(amount)} د.ع\n$on', confirm: 'حفظ', cancel: 'رجوع') || !mounted) return;

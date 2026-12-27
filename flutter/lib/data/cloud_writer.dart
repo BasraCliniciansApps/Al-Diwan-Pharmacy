@@ -53,7 +53,7 @@ void checkListPay(Role by, Json pay) {
       RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(pay['at'] as String) &&
       parts is List &&
       parts.isNotEmpty &&
-      parts.length <= 100 &&
+      parts.length <= maxPayLists &&
       parts.every((p) =>
           p is Map &&
           p['id'] is String &&

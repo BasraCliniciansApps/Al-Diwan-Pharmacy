@@ -1483,6 +1483,8 @@ void main() {
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await settle(tester);
     expect(find.text('دفعة اختفت من القائمة'), findsOneWidget);
+    expect(find.text('راجع القائمة في التطبيق الحالي'), findsOneWidget);
+    expect(find.text('26/12/2026'), findsWidgets);
     await shot(tester, 'list_pay_lost');
     await tap(tester, find.byKey(const Key('lost-ok-p1')));
     await settle(tester);
@@ -1493,5 +1495,26 @@ void main() {
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });
-}
 
+  testWidgets('list payment over more than 100 lists: a smaller amount is asked for, nothing is kept', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    for (var i = 0; i < 101; i++) {
+      server.put('pharmacy_purchases', 'm$i', {'id': 'm$i', 'no': '$i', 'date': '2026-12-01', 'supplier': 'Many', 'items': [{'qty': 1, 'cost': 10}], 'paid': 0, '_su': i + 1});
+    }
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('lp-sup-many')));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('lp-save')));
+    await longSettle(tester);
+    expect(find.textContaining('سدّد مبلغاً أصغر'), findsOneWidget);
+    expect(find.text('تأكيد التسديد'), findsNothing);
+    expect((writer.calls, state.listPay.pending), (0, null));
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+}
