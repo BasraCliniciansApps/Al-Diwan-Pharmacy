@@ -151,7 +151,7 @@ void main() {
     r.writer.mode = Mode.offline;
     expect(await r.count(100, [row('2027-02', 5)]), isFalse);
     await expectLater(r.receive(100, 1), refused('لم تُرسل'));
-    expect(r.app.product('100')!['qty'], 2, reason: 'the fake engine keeps its copy');
+    r.app.refresh();
     expect(intOf(r.app.rawStock(100)!['qty']), 5, reason: 'the screens show the pending count');
     r.app.cart.add(100, 'pack', 1);
     await r.app.issue(r.app.cart.bill);
@@ -172,6 +172,7 @@ void main() {
     await r.pump();
     expect([r.op.state, r.op.error], ['failed', 'changed']);
     expect(r.stock(99)['qty'], 1);
+    r.app.refresh();
     expect(intOf(r.app.rawStock(99)!['qty']), 2, reason: 'a refused count is not shown as done');
     await r.app.outbox.retry(r.op.seq);
     await r.pump();
@@ -230,21 +231,24 @@ void main() {
     expect([r.stock(99)['qty'], r.stock(98)['qty']], [2, 4]);
   });
 
-  test('a lost answer and a restart: applied once, with and without a move', () async {
-    final r = await setup();
-    r.writer.mode = Mode.hangAfterApply;
-    await r.receive(99, 4);
-    await r.edit(98, {'price': 9000});
-    r.writer.mode = Mode.ok;
-    final calls = r.writer.calls;
-    final o = await r.reopen();
-    await o.pump();
-    expect(o.ops, isEmpty);
-    expect(r.writer.calls, calls, reason: 'found on the server, not sent again');
-    expect(r.stock(99)['qty'], 6);
-    expect(r.moves, 1);
-    expect(r.pub(98)['price'], 9000);
-  }, timeout: slow);
+  // one rig each: a commit that never answers holds the queue behind it
+  for (final (what, save, check) in <(String, Future<bool> Function(Rig), void Function(Rig))>[
+    ('with a move', (r) => r.receive(99, 4), (r) => expect([r.stock(99)['qty'], r.moves], [6, 1])),
+    ('without a move', (r) => r.edit(98, {'price': 9000}), (r) => expect([r.pub(98)['price'], r.moves], [9000, 0])),
+  ]) {
+    test('a lost answer and a restart, $what: applied once, not sent again', () async {
+      final r = await setup();
+      r.writer.mode = Mode.hangAfterApply;
+      expect(await save(r), isFalse);
+      r.writer.mode = Mode.ok;
+      final calls = r.writer.calls;
+      final o = await r.reopen();
+      await o.pump();
+      expect(o.ops, isEmpty);
+      expect(r.writer.calls, calls, reason: 'found on the server, not sent again');
+      check(r);
+    }, timeout: slow);
+  }
 
   test('the switch off: the outbox itself refuses a stock change', () async {
     final r = await setup();
