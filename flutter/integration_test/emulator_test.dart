@@ -91,7 +91,7 @@ class Flaky extends FirestoreSource {
   int? pagesLeft;
   @override
   Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit) {
-    if (collection == 'pharmacy_invoices' && pagesLeft != null && pagesLeft!-- <= 0) throw RemoteError('unavailable');
+    if (collection == 'pharmacy_invoices' && pagesLeft != null && (pagesLeft = pagesLeft! - 1) < 0) throw RemoteError('unavailable');
     return super.fetchPage(collection, afterId, limit);
   }
 }

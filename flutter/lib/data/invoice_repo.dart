@@ -72,7 +72,9 @@ class InvoiceRepo {
     onChanged();
   }
 
-  Future<void> _put(Iterable<RemoteDoc> docs) async {
+  Future<void> _put(Iterable<RemoteDoc> docs, {Map<String, String?> meta = const {}}) async {
+    // the phone's own unsent cancel or sale is not overwritten
+    final changing = keep?.call().changing ?? const <String>{};
     await db.raw.transaction((t) async {
       for (final e in meta.entries) {
         if (e.value == null) {

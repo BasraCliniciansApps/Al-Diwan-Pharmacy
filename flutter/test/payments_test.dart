@@ -79,7 +79,7 @@ void main() {
   test('a down payment stored as text is added to, not replaced', () async {
     final s = await setup();
     expect(s.app.customers.values.single.owed, 8000);
-    final r = await s.app.pay('x', [(invoice: s.shown('a'), take: 2000)], wait: quick);
+    final r = await s.app.pay('x', [(invoice: s.shown('a'), take: 2000.0)], wait: quick);
     expect(r.message, 'تم تسجيل الدفعة');
     expect(s.cloud('a')['paid'], 7000);
     expect(s.cloud('a')['paid'], isA<num>());
@@ -111,7 +111,7 @@ void main() {
     final db = await tempDb();
     final s = await setup(db: db);
     s.writer.mode = Mode.hangAfterApply;
-    await s.app.pay('x', [(invoice: s.shown('a'), take: 2000)], wait: quick);
+    await s.app.pay('x', [(invoice: s.shown('a'), take: 2000.0)], wait: quick);
     final pid = s.app.outbox.pendingPays('a').single['pid'];
     expect(s.remaining('a'), 3000);
     s.writer.mode = Mode.ok;
@@ -141,7 +141,7 @@ void main() {
     expect(s.app.outbox.pendingPays('a'), isEmpty, reason: 'a refused payment is not shown as paid');
 
     final gone = await setup(invoices: [invoice('a')]);
-    final line = (invoice: gone.shown('a'), take: 100);
+    final line = (invoice: gone.shown('a'), take: 100.0);
     gone.server.col('pharmacy_invoices').clear();
     final r = await gone.app.pay('x', [line], wait: quick);
     expect(r.failed, isTrue);
