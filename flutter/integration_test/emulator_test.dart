@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/new_item.dart';
 import 'package:diwan_next/core/print/document.dart';
 import 'package:diwan_next/core/print/escpos.dart';
 import 'package:diwan_next/ui/print/job.dart';
@@ -677,6 +678,54 @@ void main() {
     expect(await batchUnits(23), 39);
   }, timeout: const Timeout(Duration(minutes: 5)));
 
+  Json newItem(String name, {List<String> barcodes = const [], int packs = 6}) => {
+        'name': name,
+        'department': 'Sample',
+        'category': 'Sample cat',
+        'price': 4000,
+        'pricing': 'manual',
+        'barcodes': barcodes,
+        'rows': [
+          {'e': '2028-05', 'q': packs, 'l': 0, 'pr': 0}
+        ],
+      };
+  int freshId(AppState app) => app.outbox.serverNow.millisecondsSinceEpoch;
+
+  test('new item: the rules accept the manager and «stockEdit», once', () async {
+    for (final who in ['owner', 'editor']) {
+      final app = await signIn(who);
+      expect(app.canEditStock, isTrue, reason: who);
+      final done = await app.saveNewItem(id: freshId(app), item: newItem('Sample New $who'));
+      expect(done.sent, isTrue, reason: who);
+      final id = done.id;
+      expect((await server('pharmacy_products/$id'))?['name'], 'Sample New $who');
+      expect((await server('pharmacy_products/$id'))?.containsKey('dlim'), isFalse);
+      expect(await qtyOf(id), 6);
+      expect((await server('pharmacy_moves/n$id'))?['kind'], 'count');
+      expect((await server('pharmacy_log/n$id'))?['action'], 'add');
+      expect(await server('pharmacy_cost/$id'), isNull);
+      await until(() async => app.product('$id') != null, 'the new item is in the catalogue');
+      // the same batch again is refused as a whole
+      await expectLater(FirestoreWriter().commit(sent.batches.last), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('new item: a seller and «invList» are refused and nothing is left', () async {
+    var n = 0;
+    for (final who in ['seller', 'invlist']) {
+      final app = await signIn(who);
+      expect(app.canEditStock, isFalse, reason: who);
+      final id = freshId(app) + ++n;
+      await expectLater(app.saveNewItem(id: id, item: newItem('No $who')), throwsA(isA<Refused>()));
+      // and by the rules, with the very writes the app would send
+      final chunk = buildNewItem({'type': 'new', 'pid': id, 'ts': '2026-12-26T09:00:00.000Z', 'mt': id, 'by': who, 'uid': app.role!.uid, 'email': '$who@demo.invalid', 'item': newItem('No $who')});
+      await expectLater(FirestoreWriter().commit(chunk.writes), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')), reason: who);
+      for (final c in ['pharmacy_products/$id', 'pharmacy_stock/$id', 'pharmacy_moves/n$id', 'pharmacy_log/n$id']) {
+        expect(await server(c), isNull, reason: '$who $c');
+      }
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('round trip with the web app', () async {
     final app = await signIn('owner');
     Future<void> say(String step, Map<String, Object?> data) async => rest('PATCH', 'rt_signal/$step', data);
@@ -758,6 +807,14 @@ void main() {
     });
     final sold = await hear('stock2');
     await mirrors((sold['stock'] as Map).cast<String, dynamic>());
+    // 8: an item added on the phone, then used by the web
+    final added = await app.saveNewItem(id: freshId(app), item: newItem('Phone Added Item', barcodes: ['6291041500237']));
+    expect(added.sent, isTrue);
+    await say('new1', {'id': added.id});
+    final after = await hear('new2');
+    await mirrors((after['stock'] as Map).cast<String, dynamic>());
+    await until(() async => app.product('${added.id}')?['price'] == 4500, 'the web edit arrives');
+    expect(app.product('${added.id}')?['dlim'], isNotNull);
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

@@ -140,6 +140,33 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   await say('stock2', { stock: await stockOf([24, 25, 26]) });
   console.log('web: read the phone\'s batches and price, sold from the new batch, no recon gap');
 
+  // an item added on the phone: listed, found by its barcode, sold and edited
+  const nid = (await hear('new1')).id;
+  await synced({ [nid]: { qty: 6, loose: 0 } });
+  const found = await page.evaluate(() => { const p = findByBarcode('6291041500237'); return p && { id: p.id, name: p.name, listed: products.some(x => x.id === p.id) }; });
+  assert(found && found.id === nid && found.listed && found.name === 'Phone Added Item', 'the web finds the new item: ' + JSON.stringify(found));
+  assert((await get('pharmacy_products/' + nid)).dlim === undefined, 'no dlim without a cost');
+  assert(await webSell([[nid, 'pack', 2]]), 'web sale of the new item');
+  for (let i = 0; (await stockOf([nid]))[nid].qty !== 4; i++) { assert(i < 120, 'sold from the new item'); await new Promise(r => setTimeout(r, 500)); }
+  await synced({ [nid]: { qty: 4, loose: 0 } });
+  // the owner enters the cost (and a new price) in the web form
+  await page.evaluate(async id => {
+    const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true });
+    openFormModal(id);
+    document.getElementById('fPrice').value = 4500;
+    document.getElementById('fCost').value = 3000;
+    await saveFormProduct();
+    await new Promise(r => setTimeout(r, 1500));
+    Swal.fire = old;
+  }, nid);
+  for (let i = 0; (await get('pharmacy_products/' + nid)).price !== 4500; i++) { assert(i < 120, 'web edit'); await new Promise(r => setTimeout(r, 500)); }
+  const edited = await get('pharmacy_products/' + nid);
+  assert(typeof edited.dlim === 'number' && edited.barcode === '6291041500237', 'dlim after the cost, barcode kept: ' + JSON.stringify(edited));
+  const newReport = await page.evaluate(async id => { const old = Swal.fire; let html = ''; Swal.fire = async o => { if (o && o.html) html += o.html; return { isConfirmed: true }; }; await openRecon(); Swal.fire = old; return { html, name: dispName(products.find(p => p.id === id)) }; }, nid);
+  assert(newReport.html.includes('آخر') && !newReport.html.includes(newReport.name), 'recon gap for the new item: ' + newReport.html);
+  await say('new2', { stock: await stockOf([nid]) });
+  console.log('web: listed, found, sold and edited the phone\'s new item, no recon gap');
+
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));

@@ -24,7 +24,7 @@ const db = getFirestore(), auth = getAuth();
   }
   await batch.commit();
   await db.collection('pharmacy').doc('susync').set({ on: true });
-  await db.collection('pharmacy').doc('metadata').set({ lowStockThreshold: 2 });
+  await db.collection('pharmacy').doc('metadata').set({ lowStockThreshold: 2, departments: ['Sample'], subCategories: ['Sample cat'] });
   await db.collection('pharmacy').doc('sentinel').set({ tag: 'emulator-ok' });
   console.log('seeded', products.length, 'products');
 })().catch(e => { console.error(e); process.exit(1); });
