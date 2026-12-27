@@ -26,6 +26,8 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_golden.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_sale_golden.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_customers_golden.js
+          # also saves the web's own receipt images, to compare with ours by eye
+          WEB_SHOTS="$GITHUB_WORKSPACE/flutter/build/screenshots/web" NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_receipt_golden.js
           git status --porcelain -- flutter
           git diff --exit-code -- flutter
       - name: No-write guard
