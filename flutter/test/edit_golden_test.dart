@@ -111,25 +111,7 @@ void main() {
       final edit = buildItemEdit(invoice: {...invoice, 'id': '<inv>'}, bill: bill, env: env, actor: actor, rawStock: (id) => stocks[id], now: now);
       sameRecord(edit.change);
 
-      // The web shares the batch map between the product and its copy of the
-      // server's stock, so it also deletes keys that are only in the restore
-      // hints and not on the server: a delete of nothing. We leave those out.
-      final expected = [
-        for (final w in (c['writes'] as List).cast<Map>())
-          if ((w['path'] as String).startsWith('pharmacy_stock/') && (w['data'] as Map)['bt'] is Map)
-            {
-              ...w,
-              'data': {
-                ...w['data'] as Map,
-                'bt': {
-                  for (final b in ((w['data'] as Map)['bt'] as Map).entries)
-                    if (!(b.value is Map && (b.value as Map).containsKey(r'$del')) || (stocks[intOf((w['path'] as String).split('/')[1])]!['bt'] as Map?)?.containsKey(b.key) == true) b.key: b.value
-                }
-              }
-            }
-          else
-            w
-      ];
+      final expected = (c['writes'] as List).cast<Map>();
       final hasMove = expected.any((w) => (w['path'] as String).startsWith('pharmacy_moves/'));
       final got = <Map>[];
       expect(edit.writes.first['path'], 'pharmacy_invoices/<inv>');

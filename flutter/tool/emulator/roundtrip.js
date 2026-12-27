@@ -259,7 +259,6 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   const rewritten = await get('pharmacy_purchases/' + buy.id);
   assert((await get('pharmacy_stock/37')).qty === lineA.prevQty + 6 && rewritten.items[0].qty === 6 && rewritten.items[0].prevQty === lineA.prevQty && rewritten.seq === 1, 'the web edits the phone list: ' + JSON.stringify(rewritten));
   await synced(await stockOf([37, 38]));
-  const before = { a: (await item(37)).s, b: (await item(38)).s };   // what the web's edit left
   await page.evaluate(async id => {
     const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true });
     await puCancel(id);
@@ -267,20 +266,12 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   }, buy.id);
   for (let i = 0; i < 60; i++) { if ((await get('pharmacy_purchases/' + buy.id)).cancelled && (await get('pharmacy_stock/37')).qty === lineA.prevQty) break; await new Promise(r => setTimeout(r, 500)); }
   const back = { a: await item(37), b: await item(38) };
-  // A defect of the web itself (btPrepare deletes a removed date from an object
-  // the stock copy shares, so no delete is sent): the dated batches its own
-  // cancel should remove stay in pharmacy_stock, the same for a list typed on
-  // the web. Until the web is fixed, either nothing dated is left, or exactly
-  // what stood before the cancel. Everything else must come back exactly.
-  const sorted = s => JSON.stringify(dated(s).map(([k, b]) => [k, b.q || 0, b.l || 0]).sort());
   for (const [name, x, line] of [['a', back.a, lineA], ['b', back.b, lineB]]) {
-    assert(x.s.qty === line.prevQty && !(x.s.expiryDates || []).length && !(x.s.costPrice > 0) && !x.s.lastPurchase && x.p.price === 1000, name + ' returns as it was: ' + JSON.stringify(x));
-    assert(!dated(x.s).length || sorted(x.s) === sorted(before[name]), name + ' batches: ' + JSON.stringify([before[name], x.s]));
-    if (dated(x.s).length) console.log('WEB DEFECT: dated batches left after the web cancel, item ' + name + ': ' + sorted(x.s));
+    assert(x.s.qty === line.prevQty && !dated(x.s).length && !(x.s.expiryDates || []).length && !(x.s.costPrice > 0) && !x.s.lastPurchase && x.p.price === 1000, name + ' returns as it was: ' + JSON.stringify(x));
   }
   assert((await get('pharmacy_purchases/' + buy.id)).cancelled === true, 'cancelled');
   await say('buy2', { ok: true });
-  console.log('web: edited and cancelled a list typed on the phone; quantity, cost, price and expiry dates came back');
+  console.log('web: edited and cancelled a list typed on the phone; stock, batches, cost and price came back');
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));
