@@ -235,6 +235,41 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   assert(list.stmt === true && list.paid === 5000 && list.payments.filter(p => p.pid === phone.pid).length === 1 && list.payments.length === 2, 'the phone payment survives the web: ' + JSON.stringify(list));
   await say('lpay2', { ok: true });
   console.log('web: an old copy ticked and paid the list; the phone payment survived once');
+  // a list typed on the phone: the web edits it, cancels it, and everything it
+  // changed comes back
+  const buy = await hear('buy1');
+  const item = async id => ({ s: await get('pharmacy_stock/' + id), p: await get('pharmacy_products/' + id) });
+  const dated = s => Object.entries(s.bt || {}).filter(([k, b]) => !k.startsWith('none') && ((b.q || 0) > 0 || (b.l || 0) > 0));
+  const bought = { a: await item(37), b: await item(38) };
+  assert(bought.a.s.qty === 34 && bought.b.s.qty === 32 && bought.a.p.price === 1500 && bought.a.s.costPrice === 600, 'the phone list arrived: ' + JSON.stringify(bought));
+  await synced(await stockOf([37, 38]));
+  await page.evaluate(async id => {
+    window.__forceFull = 1; window.__forceCloud = 1;
+    try { await puLoad(); await lgLoad(); } finally { window.__forceFull = 0; window.__forceCloud = 0; }
+    showView('purch'); puEdit(id);
+    await new Promise(r => setTimeout(r, 2000));
+    pu.items[0].qty = 6; puRenderItems();
+    const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true, value: [] });
+    await puSave();
+    Swal.fire = old;
+  }, buy.id);
+  for (let i = 0; i < 60; i++) { if ((await get('pharmacy_stock/37')).qty === 36 && ((await get('pharmacy_purchases/' + buy.id)).items[0] || {}).qty === 6) break; await new Promise(r => setTimeout(r, 500)); }
+  const rewritten = await get('pharmacy_purchases/' + buy.id);
+  assert((await get('pharmacy_stock/37')).qty === 36 && rewritten.items[0].qty === 6 && rewritten.items[0].prevQty === 30 && rewritten.seq === 1, 'the web edits the phone list: ' + JSON.stringify(rewritten));
+  await synced(await stockOf([37, 38]));
+  await page.evaluate(async id => {
+    const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true });
+    await puCancel(id);
+    Swal.fire = old;
+  }, buy.id);
+  for (let i = 0; i < 60; i++) { if ((await get('pharmacy_purchases/' + buy.id)).cancelled && (await get('pharmacy_stock/37')).qty === 30) break; await new Promise(r => setTimeout(r, 500)); }
+  const back = { a: await item(37), b: await item(38) };
+  for (const [name, x] of Object.entries(back)) {
+    assert(x.s.qty === 30 && !dated(x.s).length && !(x.s.expiryDates || []).length && !(x.s.costPrice > 0) && !x.s.lastPurchase && x.p.price === 1000, name + ' returns as it was: ' + JSON.stringify(x));
+  }
+  assert((await get('pharmacy_purchases/' + buy.id)).cancelled === true, 'cancelled');
+  await say('buy2', { ok: true });
+  console.log('web: edited and cancelled a list typed on the phone; stock, batches, cost and price came back');
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));

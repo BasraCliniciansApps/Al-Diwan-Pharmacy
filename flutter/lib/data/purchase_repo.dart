@@ -3,6 +3,7 @@
 // it is deleted when that right goes, and logout or an account change deletes it
 // with the rest of the database. Nothing else in the app reads it. Read only.
 import 'dart:async';
+import 'dart:convert';
 
 import '../core/js.dart';
 import '../core/purchases.dart';
@@ -69,8 +70,18 @@ class PurchaseRepo {
   }
 
   Future<void> _delete() => _locked(() => db.commit(clear: [...collections.keys], meta: {
-        for (final k in ['pu_full', 'pu_at', for (final c in collections.keys) 'pu_cur_$c']) k: null,
+        for (final k in ['pu_full', 'pu_at', 'pu_draft', for (final c in collections.keys) 'pu_cur_$c']) k: null,
       }));
+
+  /// The list being typed in. It holds cost prices: it goes with the cache.
+  Future<Json?> readDraft() => _locked(() async {
+        final v = allowed ? await db.getMeta('pu_draft') : null;
+        return v == null ? null : (jsonDecode(v) as Map).cast<String, dynamic>();
+      });
+
+  Future<void> writeDraft(Json? draft) => _locked(() async {
+        if (allowed) await db.commit(meta: {'pu_draft': draft == null ? null : jsonEncode(draft)});
+      });
 
   Future<void> setRole(Role role) async {
     // a guessed role (offline, never seen) decides nothing and reads nothing

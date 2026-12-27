@@ -33,6 +33,9 @@ const staleAfter = Duration(hours: 24);
 const editGrace = Duration(minutes: 3);
 const editTimeout = Duration(seconds: 25);
 
+/// A long list reads three documents per item.
+const purchaseTimeout = Duration(seconds: 70);
+
 /// Errors of a transaction that say nothing was written.
 const _editRefused = {'permission-denied', 'failed-precondition', 'aborted', 'not-found', 'invalid-argument', 'already-exists', 'out-of-range', 'unimplemented'};
 
@@ -66,13 +69,15 @@ class OutboxOp {
   final int seq, createdMs;
   final String uid, inv;
 
-  /// 'sale', 'cancel', 'payment', 'stock' or 'edit'.
+  /// 'sale', 'cancel', 'payment', 'stock', 'edit' or 'purchase'.
   final String kind;
 
   /// A record of an edit that is being made in a transaction. It is never sent
   /// again and has no writes; it blocks the invoice and its items until the
   /// server says what happened. Failed: it was not saved, only a notice.
-  bool get isEdit => kind == 'edit';
+  /// A new purchase list is kept the same way ('purchase').
+  bool get isEdit => kind == 'edit' || kind == 'purchase';
+  bool get isPurchase => kind == 'purchase';
   List<int> get editItems => [for (final x in data['items'] as List) intOf(x)];
 
   bool get isStock => kind == 'stock';
@@ -239,7 +244,7 @@ class Outbox {
       final unsure = written.where((id) => _ops.any((o) => o.isEdit && o.touchesItem(id))).toSet();
       if (unsure.isNotEmpty) {
         final names = [for (final l in (r.docs.invoice['items'] as List).cast<Map>()) if (unsure.contains(intOf(l['pid']))) str(l['name'])];
-        throw SaleBlocked('يجري التأكد من تعديل فاتورة فيها: ${names.join('، ')}. انتظر قليلاً ثم أعد المحاولة.');
+        throw SaleBlocked('يجري التأكد من تعديل أو قائمة شراء فيها: ${names.join('، ')}. انتظر قليلاً ثم أعد المحاولة.');
       }
       // built on top of an operation whose stored batches will be worked out
       // again: so must this one be
@@ -307,7 +312,7 @@ class Outbox {
         // a payment op is filed under its first invoice: its unsent parts are
         // what matter, and hasOpFor knows them
         // an edit record blocks only while unconfirmed, which hasOpFor knows
-        final r = await t.query('outbox', where: "inv = ? AND kind NOT IN ('payment', 'edit')", whereArgs: [invId]);
+        final r = await t.query('outbox', where: "inv = ? AND kind NOT IN ('payment', 'edit', 'purchase')", whereArgs: [invId]);
         if (r.isNotEmpty || hasOpFor(invId)) throw StateError('unsent operation for this invoice');
         return (inv: invId, docs: build());
       });
@@ -427,6 +432,57 @@ class Outbox {
         rethrow;
       }
       await _refresh(reads.toSet());
+      await _drop(op);
+      return true;
+    } finally {
+      _editing.remove(seq);
+      if (!_closed) onChanged();
+    }
+  }
+
+  /// A new purchase list: one online transaction, made once. Like an edit, a
+  /// record is stored first; a lost answer is looked up by the move and never
+  /// sent again by itself. The record holds no prices.
+  /// True: saved. False: no answer, the record stays. Throws the refusal of
+  /// [plan] or RemoteError when nothing was written.
+  Future<bool> purchase({
+    required Role by,
+    required String listId,
+    required String no,
+    required String move,
+    required Set<int> items,
+    required List<String> reads,
+    /// What is read again afterwards to bring the catalogue up to date.
+    required List<String> refresh,
+    required EditPlan plan,
+  }) async {
+    final created = _now().millisecondsSinceEpoch;
+    final json = jsonEncode({'no': no, 'move': move, 'items': items.toList(), 'reads': refresh, 'chunks': <Object>[], 'sent': <int>[], 'done': <int>[]});
+    final seq = await db.raw.transaction((t) async {
+      await _requireSelling(t);
+      if (_ops.any((o) => o.isPurchase && !o.failed) || items.any(hasOpForItem)) throw StateError('unsent operation for a list or its items');
+      return t.insert('outbox', {'uid': by.uid, 'inv': listId, 'kind': 'purchase', 'state': 'pending', 'created_ms': created, 'json': json});
+    });
+    final op = OutboxOp(seq: seq, uid: by.uid, inv: listId, kind: 'purchase', createdMs: created, data: (jsonDecode(json) as Map).cast<String, dynamic>());
+    _editing.add(seq);
+    _ops.add(op);
+    revision++;
+    onChanged();
+    try {
+      try {
+        await writer.commitPurchase(by, reads, plan).timeout(purchaseTimeout);
+      } catch (e) {
+        final refused = e is SaleBlocked || e is ArgumentError || (e is RemoteError && _editRefused.contains(e.code));
+        if (!refused) {
+          _retry?.cancel();
+          _retry = Timer(retryDelay, () => unawaited(pump()));
+          return false;
+        }
+        await _drop(op);
+        await _refresh(refresh.toSet());
+        rethrow;
+      }
+      await _refresh(refresh.toSet());
       await _drop(op);
       return true;
     } finally {

@@ -41,7 +41,7 @@ class PendingBar extends StatelessWidget {
     final stuck = s.outbox.ops.where((o) => o.failed || s.outbox.isStale(o)).length;
     final failed = stuck > 0;
     // stock changes open their own list: not everyone has «الصادرة»
-    final stock = s.outbox.ops.any((o) => o.isStock);
+    final stock = s.outbox.ops.any((o) => o.isStock || o.isPurchase);
     // an edit is never sent again: only its answer is waited for
     final checking = s.outbox.ops.every((o) => o.isEdit);
     final where = stock ? 'اضغط للمراجعة' : 'راجع «الصادرة»';
@@ -53,7 +53,7 @@ class PendingBar extends StatelessWidget {
         height: 30,
         alignment: Alignment.center,
         color: failed ? const Color(0xFFFEE2E2) : goldSoft,
-        child: Text(failed ? '${opsCount(stuck)} لم تتزامن: $where' : (checking ? 'تعديل فاتورة قيد التأكد' : '${opsCount(n)} بانتظار الإرسال'), maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
+        child: Text(failed ? '${opsCount(stuck)} لم تتزامن: $where' : (checking ? (s.outbox.ops.every((o) => o.isPurchase) ? 'قائمة شراء قيد التأكد' : 'تعديل فاتورة قيد التأكد') : '${opsCount(n)} بانتظار الإرسال'), maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
       ),
     );
   }

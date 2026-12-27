@@ -232,6 +232,38 @@ class FakeWriter implements CloudWriter {
     return created;
   }
 
+  /// New purchase lists written.
+  int purchased = 0;
+
+  @override
+  Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan) async {
+    calls++;
+    onCommit?.call();
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<void>().future;
+    final docs = <String, Json?>{};
+    for (final path in reads) {
+      final p = path.split('/');
+      final d = server.col(p[0])[p[1]];
+      docs[path] = d == null ? null : (Map<String, dynamic>.of(d)..remove('_su'));
+    }
+    final writes = plan(docs);
+    checkPurchaseWrites(by, reads, writes);
+    for (final w in writes) {
+      final p = (w['path'] as String).split('/');
+      final old = server.col(p[0])[p[1]];
+      final next = applyWrite(old ?? <String, dynamic>{}, w);
+      // the server's clock runs ahead of what the phone has read
+      next['_su'] = (old?['_su'] as int? ?? 0) + 10000000;
+      server.col(p[0])[p[1]] = next;
+    }
+    purchased++;
+    if (m == Mode.lost) throw RemoteError('unavailable');
+    if (m == Mode.hangAfterApply) return Completer<void>().future;
+  }
+
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async {
     calls++;

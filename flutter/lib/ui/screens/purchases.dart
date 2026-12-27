@@ -1,6 +1,7 @@
 // «الوارد»: the suppliers' two balances, the purchase lists and one list, read
 // only; cost prices stay inside this screen. Written from here: a new
-// «مسدَّد للمذاخر» record (supplier_pay.dart) and «تسديد» on lists (list_pay.dart).
+// «مسدَّد للمذاخر» record (supplier_pay.dart), «تسديد» on lists (list_pay.dart)
+// and a new list (purchase_entry.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,6 +15,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'list_pay_form.dart';
+import 'purchase_entry.dart';
 import 'supplier_pay_form.dart';
 
 const _red = Color(0xFFB91C1C);
@@ -418,6 +420,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Column(children: [
+              if (s.isOwner) ...[
+                SizedBox(width: double.infinity, child: AppButton('قائمة شراء جديدة', key: const Key('pu-new'), onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PurchaseEntryScreen())))),
+                const SizedBox(height: 8),
+              ],
               Row(children: [
                 Expanded(child: PickField(key: const Key('pu-month'), label: month.isEmpty ? 'كل الأشهر' : _month(month), options: [('', 'كل الأشهر'), for (final m in months) (m, _month(m))], value: month, onPicked: (v) => setState(() => _monthPick = v ?? ''))),
                 const SizedBox(width: 8),

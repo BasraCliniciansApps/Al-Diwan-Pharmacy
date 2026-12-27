@@ -751,11 +751,11 @@ void main() {
     await shot(tester, 'settings');
     await tester.tap(find.byKey(const Key('selling-switch')));
     await longSettle(tester);
-    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل وتسديد القوائم والمذاخر واستلام الكميات وتصحيح الأرصدة.'), findsOneWidget);
+    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل وتسديد القوائم والمذاخر وإدخال القوائم واستلام الكميات وتصحيح الأرصدة.'), findsOneWidget);
     expect(find.text('البيع وتعديل المخزون'), findsOneWidget);
     expect(
       find.text('سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\n'
-          'ويسمح للمدير ولمن يملك تعديل المخزون باستلام الكميات وتصحيح الأرصدة وتعديل السعر والباركود، ويسمح للمدير بتسديد المذاخر.\n'
+          'ويسمح للمدير ولمن يملك تعديل المخزون باستلام الكميات وتصحيح الأرصدة وتعديل السعر والباركود، ويسمح للمدير بتسديد المذاخر وإدخال قوائم الشراء.\n'
           'لا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\n'
           'لا تفعّله على هاتف يعمل بوضع واتساب أو المزامنة عبر الحاسوب، ولا على هاتف بلا إنترنت.\n'
           'فعّله على هذا الهاتف؟'),
@@ -1516,6 +1516,85 @@ void main() {
     expect(find.textContaining('سدّد مبلغاً أصغر'), findsOneWidget);
     expect(find.text('تأكيد التسديد'), findsNothing);
     expect((writer.calls, state.listPay.pending), (0, null));
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('new purchase list: typed, price reviewed, confirmed, saved once; the draft survives leaving', (tester) async {
+    debugDisableShadows = false;
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Future<void> type(String key, String v) async {
+      await tester.enterText(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField)), v);
+      await settle(tester);
+    }
+
+    Future<void> reach(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: find.byType(Scrollable).first, maxScrolls: 60);
+      await tap(tester, f);
+      await settle(tester);
+    }
+
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-lists')));
+    await tap(tester, find.byKey(const Key('pu-new')));
+    await longSettle(tester);
+    await type('pe-supplier', 'Sample Store');
+    await type('pe-no', '77');
+    await tester.scrollUntilVisible(find.byKey(const Key('pe-find')), 250, scrollable: find.byType(Scrollable).first);
+    await type('pe-find', 'Augmentin');
+    await reach(find.byKey(const Key('found-99')));
+    await tester.scrollUntilVisible(find.byKey(const Key('price-99')), 200, scrollable: find.byType(Scrollable).first);
+    await type('qty-99', '٤');
+    await type('cost-99', '3000');
+    await type('price-99', '7000');
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'entry_line');
+
+    // leaving keeps the draft
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-new')));
+    await longSettle(tester);
+    expect(find.text('77'), findsOneWidget);
+    await reach(find.byKey(const Key('pe-save')));
+    await longSettle(tester);
+    // no expiry date on the line
+    expect(find.text('مواد بلا تاريخ نفاذ'), findsOneWidget);
+    await tap(tester, find.text('متابعة'));
+    await longSettle(tester);
+    expect(find.text('مراجعة أسعار الوارد'), findsOneWidget);
+    await shot(tester, 'entry_review');
+    await tap(tester, find.byKey(const Key('review-ok')));
+    await longSettle(tester);
+    expect(find.text('حفظ القائمة؟'), findsOneWidget);
+    expect(writer.calls, 0);
+    await shot(tester, 'entry_confirm');
+    await tap(tester, find.text('حفظ').last);
+    await waitFor(tester, () => writer.purchased == 1);
+    await longSettle(tester);
+    expect(find.text('لا تُدخل هذه الكميات أيضاً عبر «استلام كمية».'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await longSettle(tester);
+    expect(server.col('pharmacy_stock')['99']!['qty'], (d.stock['99']!['qty'] as int) + 4);
+    expect(server.col('pharmacy_products')['99']!['price'], 7000);
+    final list = server.col('pharmacy_purchases').values.singleWhere((r) => r['no'] == '77');
+    expect((list['supplier'], list['seq'], list['paid']), ('Sample Store', 1, 0));
+    expect(state.outbox.ops, isEmpty);
+    // a new one starts empty
+    await tap(tester, find.byKey(const Key('pu-new')));
+    await longSettle(tester);
+    expect(find.text('77'), findsNothing);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });

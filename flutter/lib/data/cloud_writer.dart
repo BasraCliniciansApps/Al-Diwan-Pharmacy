@@ -67,6 +67,41 @@ void checkListPay(Role by, Json pay) {
   if (!ok) throw ArgumentError('write refused: list payment');
 }
 
+const _purchaseProductFields = {'price', 'pricing', 'subPrice', 'subManual', 'subType', 'inStock', 'dlim', 'noExp', 'mt', '_su'};
+const _purchaseStockFields = {'id', 'qty', 'costPrice', 'markupPct', 'lastPurchase', 'expiryDates', 'expiryDate', 'bt', '_su'};
+const _purchaseCostFields = {'id', 'costPrice', 'lastPurchase', 'markupPct', '_su'};
+const _listFields = {'id', 'seq', 'stmt', 'useEntry', 'cash', 'supplier', 'no', 'date', 'items', 'returnAmt', 'paid', 'payments', 'notes', 'cancelled', 'createdTs', '_u', '_su'};
+
+/// Everything a NEW purchase list may write: the manager, the list and a new
+/// supplier created whole, and named fields of its items. [reads] are the
+/// documents the transaction looked at: what is created must be among them.
+void checkPurchaseWrites(Role by, List<String> reads, List<Map<String, dynamic>> writes) {
+  Never no(String what) => throw ArgumentError('write refused: purchase $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  final lists = <String>{};
+  for (final w in writes) {
+    final path = w['path'] as String, m = w['m'];
+    final data = (w['data'] as Map).cast<String, dynamic>();
+    final parts = path.split('/');
+    if (parts.length != 2) no(path);
+    final collection = parts[0], id = parts[1];
+    bool only(Set<String> fields) => data.keys.every(fields.contains);
+    final number = RegExp(r'^\d+$').hasMatch(id);
+    final ok = switch (collection) {
+      'pharmacy_purchases' => m == 'set' && RegExp(r'^pu[a-z0-9]{6,}$').hasMatch(id) && data['id'] == id && only(_listFields) && reads.contains(path) && lists.add(id),
+      'pharmacy_suppliers' => m == 'set' && RegExp(r'^s\d{10,20}$').hasMatch(id) && data['id'] == id && only(const {'id', 'name', 'phone', '_su'}) && reads.contains(path),
+      'pharmacy_products' => m == 'update' && number && only(_purchaseProductFields),
+      'pharmacy_stock' => m == 'setMerge' && number && '${data['id']}' == id && only(_purchaseStockFields),
+      'pharmacy_cost' => m == 'setMerge' && number && '${data['id']}' == id && only(_purchaseCostFields),
+      'pharmacy_moves' => m == 'set' && id.startsWith('pu:pu') && data['kind'] == 'purchase' && id.split('#')[0] == data['key'],
+      'pharmacy_log' => m == 'set' && id.startsWith('pu_'),
+      _ => false,
+    };
+    if (!ok) no(path);
+  }
+  if (lists.length != 1) no('without exactly one list');
+}
+
 /// What happened to one debt payment.
 enum PayOutcome { applied, duplicate, cancelled, missing }
 
@@ -109,6 +144,11 @@ abstract class CloudWriter {
   /// gets `paid`, `payments`, `_u` and `_su` changed and nothing else, or none
   /// does. Throws RemoteError.
   Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked);
+
+  /// A new purchase list in ONE transaction: [reads] are read, then what
+  /// [plan] returns is written (checked by [checkPurchaseWrites]), or nothing.
+  /// Throws what [plan] throws, or RemoteError.
+  Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan);
 
   /// One WriteBatch. Completes when the server has accepted it, which may be
   /// long after the call when there is no network. Throws RemoteError.

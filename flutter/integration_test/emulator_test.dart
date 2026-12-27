@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:diwan_next/core/purchase_entry.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/list_pay.dart';
@@ -126,6 +127,12 @@ class Recorder implements CloudWriter {
   Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) => _real.commitListPay(by, pay, linked);
   @override
   Future<PayResult> commitPayment(String invId, Json pay) => offline ? Future.error(RemoteError('unavailable')) : _real.commitPayment(invId, pay);
+  @override
+  Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan) async {
+    await _real.commitPurchase(by, reads, plan);
+    if (loseAnswer) throw RemoteError('unavailable');
+  }
+
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async {
     await _real.commitEdit(reads, (docs) {
@@ -1088,6 +1095,44 @@ void main() {
     final list = app.purchases.data!.list('rtpay')!;
     expect([list['paid'], list['stmt'], app.purchases.data!.remaining(list)], [5000, true, 5000]);
     expect(app.listPay.lost(app.purchases.data!, app.clock().add(const Duration(hours: 1))).where((m) => m['id'] == 'rtpay'), isEmpty);
+    // 12: a new purchase list typed on the phone; the web edits and cancels it
+    await seen(app, 37);
+    await seen(app, 38);
+    Future<Json> saveList(String uid, List<Json> items) async {
+      final draft = <String, dynamic>{'uid': uid, 'supplier': 'Phone Store', 'no': uid, 'date': '2026-10-22', 'items': items};
+      final review = priceCandidates(draft, (id) => app.product('$id'), app.pricing, false);
+      final ids = [for (final it in items) it['pid'] as int];
+      final at = app.outbox.serverNow;
+      final saved = await app.outbox.purchase(
+        by: app.role!,
+        listId: purchaseId(draft),
+        no: uid,
+        move: purchaseMove(draft),
+        items: ids.toSet(),
+        reads: entryReads(draft, supplierId: 's${at.millisecondsSinceEpoch}'),
+        refresh: entryItemPaths(draft),
+        plan: (docs) => buildPurchase(draft: draft, docs: docs, keepOrReplace: {for (final r in review) r.pid: 'replace'}, seq: 1, supplierId: 's${at.millisecondsSinceEpoch}', createdTs: DateTime.fromMillisecondsSinceEpoch(at.millisecondsSinceEpoch, isUtc: true).toIso8601String(), mt: at.millisecondsSinceEpoch, actor: app.actor(), dispName: (p) => app.forms.dispName(p)),
+      );
+      expect(saved, isTrue);
+      expect(app.outbox.ops, isEmpty);
+      return draft;
+    }
+
+    final bought = await saveList('urtbuy1', [
+      {'pid': 37, 'qty': '4', 'cost': '600', 'pprice': '1500', 'expiry': '2028-01'},
+      {'pid': 38, 'q0': '1', 'bonus': '1', 'cost': '500', 'expiry': '2028-02', 'xb': [{'q': '1', 'expiry': '2029-02'}]},
+    ]);
+    // created once
+    await expectLater(saveList('urtbuy1', draftItems(bought)), throwsA(isA<EntryExists>()));
+    expect(app.outbox.ops, isEmpty);
+    await say('buy1', {'id': purchaseId(bought)});
+    await hear('buy2');
+    // with cost kept apart, under the same rules
+    await rest('PATCH', 'pharmacy_cost/_meta', {'on': true});
+    await seen(app, 39);
+    await saveList('urtbuy2', [{'pid': 39, 'qty': '2', 'cost': '700'}]);
+    final cost = await FirestoreSource().getDoc('pharmacy_cost', '39');
+    expect([cost?['costPrice'], (cost?['lastPurchase'] as Map?)?['supplier']], [700, 'Phone Store']);
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

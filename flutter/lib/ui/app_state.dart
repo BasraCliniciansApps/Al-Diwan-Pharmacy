@@ -44,6 +44,8 @@ class _NoWriter implements CloudWriter {
 
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async => throw RemoteError('unavailable');
+  @override
+  Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan) async => throw RemoteError('unavailable');
 
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) async => throw RemoteError('unavailable');

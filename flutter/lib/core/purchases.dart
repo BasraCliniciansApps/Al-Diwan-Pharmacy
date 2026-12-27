@@ -64,11 +64,15 @@ class PurData {
   PurData({required List<Json> purchases, required this.suppliers, required List<Json> ledger})
       : purchases = _sorted(purchases),
         returns = [for (final e in ledger) if (e['kind'] == 'ret' && !truthy(e['del'])) e],
-        pays = [for (final e in ledger) if (e['kind'] == 'pay' && !truthy(e['del'])) e];
+        pays = [for (final e in ledger) if (e['kind'] == 'pay' && !truthy(e['del'])) e],
+        closed = {for (final e in ledger) if (e['kind'] == 'close' && !truthy(e['del'])) jsStr(e['month'])};
 
   /// Newest first, as the web keeps them.
   final List<Json> purchases;
   final List<Json> suppliers, returns, pays;
+
+  /// Months already sent to the accounts.
+  final Set<String> closed;
 
   static List<Json> _sorted(List<Json> list) {
     final at = List.generate(list.length, (i) => i);

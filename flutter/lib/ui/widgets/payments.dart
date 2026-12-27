@@ -159,6 +159,7 @@ class ProblemCard extends StatelessWidget {
         'cancel' => 'إلغاء فاتورة ${op.no}',
         'payment' => 'دفعة ${str(op.data['customer'])}',
         'edit' => 'تعديل فاتورة ${op.no}',
+        'purchase' => 'قائمة شراء ${op.no}',
         _ => 'فاتورة ${op.no}',
       };
 
@@ -284,7 +285,7 @@ class ProblemCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(_title(), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy)),
           if (op.failed) ...[
-            Text(op.data['move'] == null ? 'لم يتأكد حفظ التعديل. راجِع الفاتورة.' : 'لم يُحفظ التعديل. أعده إن لزم.', style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
+            Text(op.isPurchase ? 'لم تُحفظ القائمة. المسودة باقية.' : (op.data['move'] == null ? 'لم يتأكد حفظ التعديل. راجِع الفاتورة.' : 'لم يُحفظ التعديل. أعده إن لزم.'), style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
             const SizedBox(height: 8),
             AppButton('حسناً', key: Key('edit-seen-${op.seq}'), color: Colors.white, textColor: navy, onTap: () => s.outbox.dismissEdit(op.seq)),
           ] else

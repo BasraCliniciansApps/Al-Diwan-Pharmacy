@@ -1,5 +1,6 @@
 // The only file that writes to the cloud: one batch, one invoice edit, one debt
-// payment, one new supplier payment, or one payment on purchase lists.
+// payment, one new supplier payment, one payment on purchase lists, or one new
+// purchase list.
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/customers.dart';
@@ -51,7 +52,7 @@ class FirestoreWriter implements CloudWriter {
     }
   }
 
-  // Keep these four last, in this order: the guard allows a transaction in each
+  // Keep these five last, in this order: the guard allows a transaction in each
   // and nowhere else.
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async {
@@ -164,5 +165,52 @@ class FirestoreWriter implements CloudWriter {
     } on FirebaseException catch (e) {
       throw RemoteError(e.code, e.message ?? '');
     }
+  }
+
+  @override
+  Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan) async {
+    Object? refused;
+    StackTrace? where;
+    try {
+      await _db.runTransaction((t) async {
+        refused = null;
+        final docs = <String, Json?>{};
+        for (final read in reads) {
+          final data = (await t.get(_db.doc(read))).data();
+          docs[read] = data == null ? null : (FirestoreSource.jsonOf(data)..remove('_su'));
+        }
+        final List<Map<String, dynamic>> writes;
+        try {
+          writes = plan(docs);
+          checkPurchaseWrites(by, reads, writes);
+          // what is created must not be there
+          for (final w in writes) {
+            final path = w['path'] as String;
+            if (w['m'] == 'set' && reads.contains(path) && docs[path] != null) throw ArgumentError('write refused: $path exists');
+          }
+        } catch (e, s) {
+          refused = e;
+          where = s;
+          return;
+        }
+        for (final w in writes) {
+          final ref = _db.doc(w['path'] as String);
+          final data = _value(w['data']) as Map<String, dynamic>;
+          switch (w['m']) {
+            case 'set':
+              t.set(ref, data);
+            case 'setMerge':
+              t.set(ref, data, SetOptions(merge: true));
+            case 'update':
+              t.update(ref, data);
+            default:
+              throw ArgumentError('unknown write ${w['m']}');
+          }
+        }
+      }, timeout: const Duration(seconds: 60));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    if (refused != null) Error.throwWithStackTrace(refused!, where!);
   }
 }

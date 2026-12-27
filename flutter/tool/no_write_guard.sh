@@ -37,7 +37,11 @@ batchpart=$(head -n "$((edit - 1))" "$writer")
 editpart=$(sed -n "${edit},$((pay - 1))p" "$writer")
 paypart=$(sed -n "${pay},$((supplier - 1))p" "$writer")
 supplierpart=$(sed -n "${supplier},$((listpay - 1))p" "$writer")
-listpart=$(tail -n +"$listpay" "$writer")
+purchase=$(grep -n 'Future<void> commitPurchase(' "$writer" | cut -d: -f1)
+[ -n "$purchase" ] || fail "commitPurchase is missing"
+[ "$listpay" -lt "$purchase" ] || fail "commitListPay comes before commitPurchase"
+listpart=$(sed -n "${listpay},$((purchase - 1))p" "$writer")
+purchasepart=$(tail -n +"$purchase" "$writer")
 for word in 'runTransaction' 'arrayUnion' '.update(ref, {' 't.set(' 't.update('; do
   if grep -nF -- "$word" <<<"$batchpart"; then fail "outside the transactions: $word"; fi
 done
@@ -79,6 +83,14 @@ for word in 't.set(' '.set(' '.delete(' 'batch' '.increment(' '.commit(' '.colle
   if grep -nF -- "$word" <<<"$listpart"; then fail "forbidden in commitListPay: $word"; fi
 done
 [ "$(grep -c 'pharmacy_purchases' "$writer")" = 1 ] || fail "purchases are named once in the writer"
+# a new purchase list: one transaction, every write checked, nothing deleted
+[ "$(grep -o 'runTransaction' <<<"$purchasepart" | wc -l)" = 1 ] || fail "one transaction in commitPurchase"
+grep -q 'checkPurchaseWrites(by, reads, writes);' <<<"$purchasepart" || fail "a new list must be checked"
+for word in 'arrayUnion' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' '.update(ref, {'; do
+  if grep -nF -- "$word" <<<"$purchasepart"; then fail "forbidden in commitPurchase: $word"; fi
+done
+[ "$(grep -c 'Future<' <<<"$purchasepart")" = 1 ] || fail "nothing after commitPurchase"
+if grep -rn "\.commitPurchase(" lib | grep -v "^lib/data/outbox.dart"; then fail "purchase sent elsewhere"; fi
 if grep -rn "\.commitListPay(" lib | grep -v "^lib/data/list_pay.dart"; then fail "list payment sent elsewhere"; fi
 if grep -rn "\.commitSupplierPay(" lib | grep -v "^lib/data/supplier_pay.dart"; then fail "supplier payment sent elsewhere"; fi
 # and nowhere else in the app
