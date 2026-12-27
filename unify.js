@@ -91,7 +91,7 @@ async function unApply() {
         lsSet(PU_LS.list, JSON.stringify(puAll)); lsSet(LG_LS.list, JSON.stringify(lgAll));
         if (cloudReady()) {
             const jobs = [...recs.values()].map(x => ['pharmacy_purchases', x]).concat(led.map(x => ['pharmacy_ledger', x]));
-            for (let i = 0; i < jobs.length; i += 20) { await Promise.all(jobs.slice(i, i + 20).map(([c, x]) => fsSet(db.collection(c).doc(String(x.id)), JSON.parse(JSON.stringify(x))))); progTick(Math.min(i + 20, jobs.length), jobs.length, 'حُفظ ' + fmtNum(Math.min(i + 20, jobs.length)) + ' من ' + fmtNum(jobs.length)); }
+            for (let i = 0; i < jobs.length; i += 20) { await Promise.all(jobs.slice(i, i + 20).map(([c, x]) => c === 'pharmacy_purchases' ? puCloudSet(x) : fsSet(db.collection(c).doc(String(x.id)), JSON.parse(JSON.stringify(x))))); progTick(Math.min(i + 20, jobs.length), jobs.length, 'حُفظ ' + fmtNum(Math.min(i + 20, jobs.length)) + ' من ' + fmtNum(jobs.length)); }
         }
         unSel.clear(); renderAll(); lgRenderUnify(); h.ok('تم التوحيد');
         Swal.fire({ icon: skipped ? 'warning' : 'success', title: 'تم التوحيد', text: `${fmtNum(sel.length)} مادة ← «${p.name}» (${fmtNum(recs.size)} فاتورة)` + (skipped ? ` — تُرك ${fmtNum(skipped)} سطر مرتبط بمادة أخرى أُضيفت كميته لها، لتجنّب خطأ المخزن عند إلغائه. لدمج المادتين استخدم «ضم» من سجل الأدوية.` : ''), confirmButtonColor: '#0f1c38' });

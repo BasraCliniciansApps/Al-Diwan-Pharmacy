@@ -103,7 +103,8 @@ async function puLoad(ttl) {   // ttl: مهلة إعادة الجلب بالدق
             const ck = r => puKey(r.supplier) + '|' + puKey(r.no) + '|' + String(r.date || '') + '|' + puTotalOf(r);   // الرقم والمبلغ معاً: قائمتان بلا رقم أو بمبلغين مختلفين لا تُعدّان نسخة مكررة
             const ckeys = new Set([...cloud.values()].filter(r => puKey(r.no)).map(ck));
             [...map.values()].forEach(x => { if (!cloud.has(x.id) && puKey(x.no) && ckeys.has(ck(x))) map.delete(x.id); });
-            cloud.forEach((x, id) => map.set(id, x));
+            const pend = new Set(puQ());
+            cloud.forEach((x, id) => { if (!(pend.has(id) && map.has(id))) map.set(id, x); });
         } catch (e) { /* القواعد غير مضافة، أو لا حاجة للقراءة الآن */ }
         try { const r2 = await cloudDelta('pus', 'pharmacy_suppliers', smap.size > 0, TT, 24, c => c.limit(500)); if (r2) r2.snap.forEach(d => { const x = d.data(); if (x && x.id) smap.set(x.id, x); }); } catch (e) { /* القواعد غير مضافة */ }
     }
@@ -113,6 +114,59 @@ async function puLoad(ttl) {   // ttl: مهلة إعادة الجلب بالدق
     lsSet(PU_LS.sup, JSON.stringify(puSuppliers));
     return puAll;
 }
+// ---------- الكتابة السحابية لقوائم الشراء ----------
+// كل كتابة لقائمة تمر من هنا: تسديدات الهاتف (src:'m') التي لا تعرفها هذه النسخة تُدمج من نسخة السحابة قبل الكتابة، فلا تمسحها نسخة قديمة.
+// المعاملة لا تعمل بلا اتصال: يبقى معرّف القائمة في طابور (diwanPuQ) وترسَل لاحقاً بالدالة نفسها.
+const PU_Q_K = 'diwanPuQ', puSending = new Map();
+function puQ() { try { return JSON.parse(lsGet(PU_Q_K)) || []; } catch (e) { return []; } }
+function puQSet(id, on) { const q = puQ().filter(x => x !== id); if (on) q.push(id); try { lsSet(PU_Q_K, JSON.stringify(q)); } catch (e) { /* تجاهل */ } }
+async function puTxWrite(rec) {
+    const ref = db.collection('pharmacy_purchases').doc(rec.id);
+    if (typeof db.runTransaction !== 'function') return fsSet(ref, JSON.parse(JSON.stringify(rec)));
+    const run = stamp => db.runTransaction(async tx => {
+        const s = await tx.get(ref), c = s.exists ? (s.data() || {}) : {};
+        const have = new Set((rec.payments || []).map(p => p && p.pid).filter(Boolean));
+        const miss = (c.payments || []).filter(p => p && p.src === 'm' && p.pid && !have.has(p.pid));
+        if (miss.length) { rec.payments = (rec.payments || []).concat(miss); rec.paid = puNum(rec.paid) + miss.reduce((a, p) => a + puNum(p.amount), 0); }
+        const out = JSON.parse(JSON.stringify(rec)); delete out._su; out._u = trustedISO();
+        if (stamp) out._su = firebase.firestore.FieldValue.serverTimestamp();
+        tx.set(ref, out);
+        return miss.length;
+    });
+    const first = lsGet('diwanNoStamp') !== '1';
+    const n = await run(first).catch(e => { if (first && e && e.code === 'permission-denied') return run(false); throw e; });
+    if (n) puKeepMerged(rec);
+}
+function puKeepMerged(rec) {   // النسخة المحلية تأخذ ما دُمج من السحابة
+    const put = list => list.map(x => x && x.id === rec.id ? Object.assign(x, { payments: rec.payments, paid: rec.paid }) : x);
+    try { puAll = put(puAll || []); lsSet(PU_LS.list, JSON.stringify(put(puLocalList()))); } catch (e) { /* تجاهل */ }
+}
+function puCloudSet(rec) {   // 'ok' أو 'queued'؛ الكتابات لنفس القائمة بالترتيب
+    const id = rec.id; puQSet(id, true);
+    if (!navigator.onLine) return Promise.resolve('queued');
+    const prev = puSending.get(id) || Promise.resolve();
+    const job = prev.catch(() => {}).then(() => puTxWrite(rec)).then(
+        () => { if (puSending.get(id) === job) { puSending.delete(id); puQSet(id, false); } return 'ok'; },
+        e => { const last = puSending.get(id) === job; if (last) puSending.delete(id); if (isTimeoutErr(e) || isQuotaErr(e)) return 'queued'; if (last) puQSet(id, false); throw e; });
+    puSending.set(id, job);
+    return fsWrite(job).then(r => r === 'ok' ? job : r);
+}
+let puFlushBusy = false;
+async function puFlush() {
+    if (puFlushBusy || !puQ().length || !navigator.onLine || typeof cloudReady !== 'function' || !cloudReady()) return;
+    if (typeof recvOnly === 'function' && recvOnly()) return;
+    puFlushBusy = true;
+    try {
+        for (const id of puQ()) {
+            if (puSending.has(id)) continue;
+            const r = (puAll || []).find(x => x.id === id) || puLocalList().find(x => x && x.id === id);
+            if (!r) { puQSet(id, false); continue; }
+            try { await puCloudSet(r); } catch (e) { lsSet('diwanNeedsPush', '1'); }
+        }
+    } finally { puFlushBusy = false; }
+}
+window.addEventListener('online', () => setTimeout(puFlush, 4000));
+setTimeout(puFlush, 12000); setInterval(puFlush, 2 * 60000);
 async function puSaveRecord(r) {
     puAll = puAll.filter(x => x.id !== r.id); puAll.unshift(r);
     lsSet(PU_LS.list, JSON.stringify(puAll));
@@ -120,8 +174,7 @@ async function puSaveRecord(r) {
     if (window.LAN && LAN.active()) { LAN.captureRecord('purchase', r); return; }
     if (cloudReady() && (navigator.onLine || persistenceOn)) {
         // محلي أولاً: النسخة المحلية كُتبت أعلاه، والسحابة تُرفع بالخلفية فلا تنتظرها الشاشة (الفشل يُعلَّم للإعادة التلقائية ويُنبَّه عليه)
-        const _payload = JSON.parse(JSON.stringify(r));
-        fsSet(db.collection('pharmacy_purchases').doc(r.id), _payload).catch(e => { lsSet('diwanNeedsPush', '1'); Swal.fire({ icon: 'warning', title: 'حُفظ الوارد على هذا الجهاز فقط', text: 'أضف قاعدة pharmacy_purchases إلى قواعد Firestore لتُحفظ في السحابة أيضاً. ستُعاد المحاولة تلقائياً.', confirmButtonColor: '#0f1c38' }); });
+        puCloudSet(r).catch(e => { lsSet('diwanNeedsPush', '1'); Swal.fire({ icon: 'warning', title: 'حُفظ الوارد على هذا الجهاز فقط', text: 'أضف قاعدة pharmacy_purchases إلى قواعد Firestore لتُحفظ في السحابة أيضاً. ستُعاد المحاولة تلقائياً.', confirmButtonColor: '#0f1c38' }); });
     } else lsSet('diwanNeedsPush', '1');
 }
 async function puSaveSupplierRec(s) {
@@ -953,7 +1006,7 @@ async function syncLocalRecords(auto) {
             const snap = await fsGetAllPaged('pharmacy_purchases'); const have = new Map(); snap.forEach(d => have.set(d.id, d.data()));
             const dk = c => puKey(c.supplier) + '|' + puKey(c.no) + '|' + String(c.date || '') + '|' + puTotalOf(c);   // نفس معيار puLoad: الرقم والمبلغ معاً
             const hk = new Set([...have.values()].filter(c => puKey(c.no)).map(dk));
-            for (const r of puLocalList()) { const c = have.get(r.id); if (!c && puKey(r.no) && hk.has(dk(r))) continue; /* نسخة مكررة: لا تُرسل للسحابة */ if (!c || (!!r.cancelled && !c.cancelled) || String(r.editedAt || '') > String(c.editedAt || '') || (r.payments || []).length > (c.payments || []).length) { await fsSet(db.collection('pharmacy_purchases').doc(r.id), JSON.parse(JSON.stringify(r))); n++; } }
+            for (const r of puLocalList()) { const c = have.get(r.id); if (!c && puKey(r.no) && hk.has(dk(r))) continue; /* نسخة مكررة: لا تُرسل للسحابة */ if (!c || (!!r.cancelled && !c.cancelled) || String(r.editedAt || '') > String(c.editedAt || '') || (r.payments || []).length > (c.payments || []).length) { await puCloudSet(r); n++; } }
             const ss = await db.collection('pharmacy_suppliers').limit(500).get(); const sh = new Map(); ss.forEach(d => sh.set(d.id, d.data() || {}));
             let sup = []; try { sup = JSON.parse(lsGet(PU_LS.sup)) || []; } catch (e) { sup = []; }
             for (const s of sup) { const c = sh.get(s.id); if (!c || c.name !== s.name || (c.phone || '') !== (s.phone || '') || !!c.closed !== !!s.closed) { await fsSet(db.collection('pharmacy_suppliers').doc(s.id), s); n++; } }   // المفقود أو المعدَّل
