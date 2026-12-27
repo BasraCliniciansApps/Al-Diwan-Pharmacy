@@ -58,8 +58,6 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
     super.dispose();
   }
 
-  bool get _dirty => _supplier != null || [_net, _pct, _disc, _no, _note].any((c) => c.text.isNotEmpty);
-
   PayMath? get _math => supplierPayMath(net: _net.text, pct: _pct.text, disc: _disc.text, manual: _manual);
 
   /// lgPayCalc: the discount field follows the percent until typed by hand.
@@ -81,7 +79,9 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
   }
 
   Future<void> _cancel() async {
-    if (_dirty && !await appConfirm(context, title: 'إلغاء التسديد؟', text: 'لم يُحفظ شيء بعد.', confirm: 'نعم، إلغاء', cancel: 'رجوع')) return;
+    // Back while the payment is being sent must not look like a cancel
+    if (_saving) return;
+    if (!await appConfirm(context, title: 'إلغاء التسديد؟', text: 'لم يُحفظ شيء بعد.', confirm: 'نعم، إلغاء', cancel: 'رجوع')) return;
     if (!mounted) return;
     setState(() => _done = true);
     Navigator.pop(context);
@@ -109,7 +109,7 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
       if (samePaymentExists(data, pay)) {
         if (!await appConfirm(context, title: 'تسديد مشابه موجود', text: 'يوجد تسديد للمذخر والتاريخ\nوالمبلغ نفسه. هل تسجّل تسديداً آخر؟', confirm: 'تسجيل آخر', cancel: 'رجوع') || !mounted) return;
       }
-      if (!await appConfirm(context, title: 'تأكيد التسديد', text: '$supplier\nالمدفوع: ${fmtNum(pay['net'])} د.ع\nالخصم: ${fmtNum(pay['disc'])} د.ع\nينقص «الرصيد التقديري» فقط.', confirm: 'حفظ', cancel: 'رجوع') || !mounted) return;
+      if (!await appConfirm(context, title: 'تأكيد التسديد', text: '$supplier\nالتاريخ: ${_date.day}/${_date.month}/${_date.year}\nالمدفوع: ${fmtNum(pay['net'])} د.ع\nالخصم: ${fmtNum(pay['disc'])} د.ع\nقبل الخصم: ${fmtNum(pay['gross'])} د.ع\nينقص «الرصيد التقديري» فقط.', confirm: 'حفظ', cancel: 'رجوع') || !mounted) return;
       final sent = await s.busy(() => s.supplierPay.send(pay));
       if (!mounted) return;
       // nothing went: the form stays as it is
@@ -140,7 +140,7 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
     final math = _math;
     final years = [for (var y = s.today.year; y >= s.today.year - 2; y--) y];
     return PopScope(
-      canPop: _done || !_dirty,
+      canPop: _done,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _cancel();
       },

@@ -94,8 +94,9 @@ class SupplierPayments {
           await _keep(null);
           return PaySent.saved;
         }
-      } on RemoteError catch (e) {
-        return e.isPermission ? PaySent.denied : PaySent.notSent;
+      } catch (e) {
+        // nothing was sent yet
+        return e is RemoteError && e.isPermission ? PaySent.denied : PaySent.notSent;
       }
       final r = role();
       if (r == null || !enabled()) return PaySent.notSent;
@@ -105,8 +106,9 @@ class SupplierPayments {
         await writer.commitSupplierPay(r, pay).timeout(timeout, onTimeout: () => throw RemoteError('timeout'));
         await _keep(null);
         return PaySent.saved;
-      } on RemoteError catch (e) {
-        if (!e.isPermission) return PaySent.unclear;
+      } catch (e) {
+        // whatever it was, it may have been written
+        if (e is! RemoteError || !e.isPermission) return PaySent.unclear;
         await _keep(null);
         return PaySent.denied;
       }
@@ -130,7 +132,7 @@ class SupplierPayments {
       missing = true;
       onChanged();
       return PayCheck.missing;
-    } on RemoteError {
+    } catch (_) {
       return PayCheck.unknown;
     }
   }

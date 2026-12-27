@@ -38,6 +38,9 @@ class PurchaseRepo {
   Future<void> _queue = Future.value();
   Future<void>? _running;
 
+  /// When the last read was tried: automatic reloads wait after a failure too.
+  int? _tried;
+
   bool get allowed {
     final r = _role;
     return r != null && !r.provisional && r.can('purchases');
@@ -52,6 +55,7 @@ class PurchaseRepo {
   void _reset() {
     _gen++;
     _running = null;
+    _tried = null;
     data = null;
     updated = null;
     loading = offline = failed = denied = false;
@@ -137,13 +141,17 @@ class PurchaseRepo {
     final fullAt = int.tryParse(await db.getMeta('pu_full') ?? '');
     if (gen != _gen) return;
     final t = now().millisecondsSinceEpoch;
+    final tried = _tried;
+    if (!force && !soon && (offline || failed) && tried != null && t >= tried && t - tried < every.inMilliseconds) return;
     final full = force || fullAt == null || t < fullAt || t - fullAt >= fullEvery.inMilliseconds;
     if (!full && !soon && !offline && !failed && at != null && t >= at && t - at < every.inMilliseconds) return;
+    _tried = t;
     loading = true;
     denied = false;
     onChanged();
     try {
-      full ? await _full(gen) : await _delta(gen);
+      // «آخر تحديث» is when the read BEGAN: it holds everything before that
+      full ? await _full(gen, t) : await _delta(gen, t);
       if (gen != _gen) return;
       offline = failed = false;
       await _locked(() => _load(gen));
@@ -166,7 +174,7 @@ class PurchaseRepo {
     onChanged();
   }
 
-  Future<void> _full(int gen) async {
+  Future<void> _full(int gen, int started) async {
     final put = <String, List<DocRow>>{};
     final meta = <String, String?>{};
     for (final e in collections.entries) {
@@ -187,14 +195,14 @@ class PurchaseRepo {
       }
       meta['pu_cur_${e.key}'] = '$cur';
     }
-    final t = '${now().millisecondsSinceEpoch}';
+    final t = '$started';
     await _locked(() async {
       if (gen != _gen) return;
       await db.commit(clear: [...collections.keys], put: put, meta: {...meta, 'pu_full': t, 'pu_at': t});
     });
   }
 
-  Future<void> _delta(int gen) async {
+  Future<void> _delta(int gen, int started) async {
     final put = <String, List<DocRow>>{}, remove = <String, List<String>>{};
     final meta = <String, String?>{};
     for (final e in collections.entries) {
@@ -211,7 +219,7 @@ class PurchaseRepo {
     }
     await _locked(() async {
       if (gen != _gen) return;
-      await db.commit(put: put, remove: remove, meta: {...meta, 'pu_at': '${now().millisecondsSinceEpoch}'});
+      await db.commit(put: put, remove: remove, meta: {...meta, 'pu_at': '$started'});
     });
   }
 }

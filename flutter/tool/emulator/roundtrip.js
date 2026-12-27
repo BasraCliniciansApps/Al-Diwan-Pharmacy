@@ -212,6 +212,29 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   assert(onWeb.there && onWeb.owed === paid.owed && onWeb.estimate === paid.estimate, 'the phone payment on the web: ' + JSON.stringify([paid, onWeb]));
   await say('supayweb', { ok: true });
   console.log('web: counts the supplier payment recorded on the phone');
+  // the phone pays a list the web still holds as it was; the web ticks it and
+  // pays it from that old copy: the phone payment is merged, once
+  await hear('lpay0');
+  await page.evaluate(async () => { window.__forceFull = 1; window.__forceCloud = 1; try { await puLoad(); await lgLoad(); } finally { window.__forceFull = 0; window.__forceCloud = 0; } });
+  assert(await page.evaluate(() => (puAll.find(r => r.id === 'rtpay') || {}).paid === 0), 'the web holds the unpaid copy');
+  await say('lpay0web', { ok: true });
+  const phone = await hear('lpay1');
+  assert(await page.evaluate(() => (puAll.find(r => r.id === 'rtpay').payments || []).length === 0), 'the web copy is the old one');
+  await page.evaluate(async () => {
+    await lgToggleStmt('inv', 'rtpay');
+    const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true, value: '1000' });
+    await puPay('rtpay');
+    Swal.fire = old;
+  });
+  let list;
+  for (let i = 0; i < 120; i++) {
+    list = await get('pharmacy_purchases/rtpay');
+    if (list.stmt && (list.payments || []).length === 2) break;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  assert(list.stmt === true && list.paid === 5000 && list.payments.filter(p => p.pid === phone.pid).length === 1 && list.payments.length === 2, 'the phone payment survives the web: ' + JSON.stringify(list));
+  await say('lpay2', { ok: true });
+  console.log('web: an old copy ticked and paid the list; the phone payment survived once');
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));

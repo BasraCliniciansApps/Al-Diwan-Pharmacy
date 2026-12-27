@@ -67,6 +67,18 @@ void main() {
     expect(await guard({'lib/data/supplier_pay.dart': '// writer.commitPayment(a, b)'}), isNot(0));
   });
 
+  // and one for payments on purchase lists: four fields, nothing else
+  const lists = 'Future<ListPayOutcome> commitListPay(';
+  test('the list payment can only update its four fields', () async {
+    expect(await guard({}, before: (marker: lists, text: '// _db.$transaction')), isNot(0));
+    for (final word in ['t.set(ref, data)', 't.update(ref, data)', 't.delete(ref)', 'FieldValue.$union([x])', '_db.batch()', 'pharmacy_purchases']) {
+      expect(await guard({'lib/data/firestore_writer.dart': '// $word'}), isNot(0), reason: word);
+    }
+    expect(await guard({}, before: (marker: "'payments': FieldValue.$union([e.value.entry]),", text: "            'items': const [],")), isNot(0));
+    expect(await guard({'lib/ui/selling.dart': '// x.commitListPay(a, b, c)'}), isNot(0));
+    expect(await guard({'lib/data/list_pay.dart': '// writer.commit(writes)'}), isNot(0));
+  });
+
   test('a method slipped in between, or an edit sent elsewhere, fails', () async {
     expect(await guard({}, before: (marker: pay, text: 'Future<void> other() async {}')), isNot(0));
     expect(await guard({'lib/ui/selling.dart': '// writer.commitEdit(a, b)'}), isNot(0));

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The cloud is written through ONE door: lib/data/firestore_writer.dart, used by
-# the outbox and, for one new supplier payment, by supplier_pay.dart. Both
-# refuse while the write switch is off.
+# the outbox and, for supplier payments, by supplier_pay.dart and
+# list_pay.dart. All refuse while the write switch is off.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 src=lib/data/firestore_source.dart
@@ -27,13 +27,17 @@ pay=$(grep -n 'Future<PayResult> commitPayment(' "$writer" | cut -d: -f1)
 [ -n "$edit" ] || fail "commitEdit is missing"
 supplier=$(grep -n 'Future<bool> commitSupplierPay(' "$writer" | cut -d: -f1)
 [ -n "$pay" ] || fail "commitPayment is missing"
+listpay=$(grep -n 'Future<ListPayOutcome> commitListPay(' "$writer" | cut -d: -f1)
 [ -n "$supplier" ] || fail "commitSupplierPay is missing"
+[ -n "$listpay" ] || fail "commitListPay is missing"
+[ "$supplier" -lt "$listpay" ] || fail "commitSupplierPay comes before commitListPay"
 [ "$pay" -lt "$supplier" ] || fail "commitPayment comes before commitSupplierPay"
 [ "$edit" -lt "$pay" ] || fail "commitEdit comes before commitPayment"
 batchpart=$(head -n "$((edit - 1))" "$writer")
 editpart=$(sed -n "${edit},$((pay - 1))p" "$writer")
 paypart=$(sed -n "${pay},$((supplier - 1))p" "$writer")
-supplierpart=$(tail -n +"$supplier" "$writer")
+supplierpart=$(sed -n "${supplier},$((listpay - 1))p" "$writer")
+listpart=$(tail -n +"$listpay" "$writer")
 for word in 'runTransaction' 'arrayUnion' '.update(ref, {' 't.set(' 't.update('; do
   if grep -nF -- "$word" <<<"$batchpart"; then fail "outside the transactions: $word"; fi
 done
@@ -62,6 +66,20 @@ for word in 'arrayUnion' '.update(' '.delete(' 'batch' '.increment(' '.commit(' 
   if grep -nF -- "$word" <<<"$supplierpart"; then fail "forbidden in commitSupplierPay: $word"; fi
 done
 [ "$(grep -c 'pharmacy_ledger' "$writer")" = 1 ] || fail "the ledger is named once in the writer"
+[ "$(grep -c 'Future<' <<<"$supplierpart")" = 1 ] || fail "nothing else between the last transactions"
+# payments on purchase lists: one transaction that only updates four fields
+[ "$(grep -o 'runTransaction' <<<"$listpart" | wc -l)" = 1 ] || fail "one transaction in commitListPay"
+[ "$(grep -o 't\.update(' <<<"$listpart" | wc -l)" = 1 ] || fail "one update in commitListPay"
+[ "$(grep -c 'arrayUnion' <<<"$listpart")" = 1 ] || fail "one arrayUnion in commitListPay"
+grep -q 'checkListPay(by, pay);' <<<"$listpart" || fail "the list payment must be checked"
+grep -q 'listPayDecision(docs, pay, linked)' <<<"$listpart" || fail "the list payment is decided on the server copies"
+fields=$(sed -n '/t\.update(/,/});/p' <<<"$listpart" | grep -oE "^ *'[A-Za-z_]+':" | tr -d " ':" | tr '\n' ' ')
+[ "$fields" = "payments paid _u _su " ] || fail "a list payment changes paid, payments, _u, _su only: $fields"
+for word in 't.set(' '.set(' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
+  if grep -nF -- "$word" <<<"$listpart"; then fail "forbidden in commitListPay: $word"; fi
+done
+[ "$(grep -c 'pharmacy_purchases' "$writer")" = 1 ] || fail "purchases are named once in the writer"
+if grep -rn "\.commitListPay(" lib | grep -v "^lib/data/list_pay.dart"; then fail "list payment sent elsewhere"; fi
 if grep -rn "\.commitSupplierPay(" lib | grep -v "^lib/data/supplier_pay.dart"; then fail "supplier payment sent elsewhere"; fi
 # and nowhere else in the app
 if grep -rnE "runTransaction|arrayUnion" lib | grep -v "^$writer:"; then fail "transaction or arrayUnion outside the writer"; fi
@@ -76,7 +94,7 @@ others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "
 [ "$(grep -c 'FirestoreWriter()' lib/main.dart)" = 1 ] || fail "main.dart must build the writer once"
 # only the outbox commits
 if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart"; then fail "commit outside the outbox"; fi
-if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay("; then fail "writer used outside the outbox"; fi
+if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay("; then fail "writer used outside the outbox"; fi
 
 # Firebase Auth: sign in, sign out, the state stream and the signed-in user.
 if grep -rn "FirebaseAuth\b\|\b_auth\." lib | grep -v "^lib/data/firebase_source.dart"; then fail "Firebase Auth used outside firebase_source.dart"; fi

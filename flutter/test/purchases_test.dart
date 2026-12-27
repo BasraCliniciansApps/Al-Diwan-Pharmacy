@@ -123,6 +123,29 @@ void main() {
     expect(repo.updated, at);
   });
 
+  test('after a failure the next automatic read waits three minutes; «تحديث» does not', () async {
+    remote.down = true;
+    await repo.setRole(buyer);
+    await repo.open();
+    expect(repo.offline, isTrue);
+    remote.down = false;
+    await repo.open();
+    await repo.refresh();
+    expect(reads(), 0, reason: 'too soon');
+    now = now.add(const Duration(minutes: 3));
+    await repo.open();
+    expect(repo.data!.purchases.length, 3);
+
+    remote.down = true;
+    await repo.refresh(full: true);
+    remote.down = false;
+    final before = reads();
+    await repo.refresh();
+    expect(reads(), before);
+    await repo.refresh(full: true);
+    expect(reads(), greaterThan(before));
+  });
+
   test('other roles never receive it, whatever they call', () async {
     for (final role in const [
       Role(uid: 'u1', perms: {'sell': true, 'stockView': true, 'customers': true}),

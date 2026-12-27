@@ -1,9 +1,10 @@
 // The only file that writes to the cloud: one batch, one invoice edit, one debt
-// payment, or one new supplier payment.
+// payment, one new supplier payment, or one payment on purchase lists.
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/list_pay.dart';
 import '../core/roles.dart';
 import 'cloud_writer.dart';
 import 'firestore_source.dart';
@@ -50,7 +51,7 @@ class FirestoreWriter implements CloudWriter {
     }
   }
 
-  // Keep these three last, in this order: the guard allows a transaction in each
+  // Keep these four last, in this order: the guard allows a transaction in each
   // and nowhere else.
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async {
@@ -131,6 +132,34 @@ class FirestoreWriter implements CloudWriter {
         if ((await t.get(ref)).exists) return false;
         t.set(ref, {...pay, '_su': FieldValue.serverTimestamp()});
         return true;
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) async {
+    checkListPay(by, pay);
+    final refs = {for (final p in listPayParts(pay)) p['id'] as String: _db.doc('pharmacy_purchases/${p['id']}')};
+    try {
+      return await _db.runTransaction((t) async {
+        final docs = <String, Json?>{};
+        for (final e in refs.entries) {
+          final data = (await t.get(e.value)).data();
+          docs[e.key] = data == null ? null : (FirestoreSource.jsonOf(data)..remove('_su'));
+        }
+        final d = listPayDecision(docs, pay, linked);
+        final at = DateTime.now().toUtc().toIso8601String();
+        for (final e in d.updates.entries) {
+          t.update(refs[e.key]!, {
+            'payments': FieldValue.arrayUnion([e.value.entry]),
+            'paid': e.value.paid,
+            '_u': at,
+            '_su': FieldValue.serverTimestamp(),
+          });
+        }
+        return d.outcome;
       }, timeout: const Duration(seconds: 15));
     } on FirebaseException catch (e) {
       throw RemoteError(e.code, e.message ?? '');

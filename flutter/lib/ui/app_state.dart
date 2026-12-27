@@ -11,6 +11,7 @@ import 'print/job.dart';
 import '../core/discount.dart';
 import '../core/display.dart';
 import '../core/js.dart';
+import '../core/list_pay.dart';
 import '../core/merge.dart';
 import '../core/pricing.dart';
 import '../core/roles.dart';
@@ -22,6 +23,7 @@ import '../core/stock.dart';
 import '../data/cloud_writer.dart';
 import '../data/image_store.dart';
 import '../data/invoice_repo.dart';
+import '../data/list_pay.dart';
 import '../data/local_db.dart';
 import '../data/outbox.dart';
 import '../data/purchase_repo.dart';
@@ -45,6 +47,9 @@ class _NoWriter implements CloudWriter {
 
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) async => throw RemoteError('unavailable');
+
+  @override
+  Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) async => throw RemoteError('unavailable');
 }
 
 class AppState extends ChangeNotifier {
@@ -67,6 +72,7 @@ class AppState extends ChangeNotifier {
     engine.held = () => outbox.heldPaths;
     purchases = PurchaseRepo(db: db, remote: remote, onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
     supplierPay = SupplierPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
+    listPay = ListPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, now: clock, onChanged: _schedule);
     invoices = InvoiceRepo(
       db: db,
       remote: remote,
@@ -95,6 +101,9 @@ class AppState extends ChangeNotifier {
 
   /// «مسدَّد للمذاخر» (manager only).
   late final SupplierPayments supplierPay;
+
+  /// «تسديد» on purchase lists (manager only).
+  late final ListPayments listPay;
   Map<String, Json> _stockNow = const {};
   int _seenOutbox = -1;
 
@@ -204,7 +213,7 @@ class AppState extends ChangeNotifier {
   DateTime get today => clock();
 
   void start() {
-    _authQueue = outbox.load().then((_) => supplierPay.load()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -334,6 +343,7 @@ class AppState extends ChangeNotifier {
     unawaited(outbox.pump());
     unawaited(invoices.resume());
     unawaited(supplierPay.check().then((_) {}, onError: (Object _) {}));
+    unawaited(listPay.check().then((_) {}, onError: (Object _) {}));
     if (!await recheckRole() && role != null) await engine.resume();
   }
 

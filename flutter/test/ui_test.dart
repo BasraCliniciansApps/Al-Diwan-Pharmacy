@@ -751,11 +751,11 @@ void main() {
     await shot(tester, 'settings');
     await tester.tap(find.byKey(const Key('selling-switch')));
     await longSettle(tester);
-    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل وتسديد المذاخر واستلام الكميات وتصحيح الأرصدة.'), findsOneWidget);
+    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل وتسديد القوائم والمذاخر واستلام الكميات وتصحيح الأرصدة.'), findsOneWidget);
     expect(find.text('البيع وتعديل المخزون'), findsOneWidget);
     expect(
       find.text('سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\n'
-          'ويسمح للمدير ولمن يملك تعديل المخزون باستلام الكميات وتصحيح الأرصدة وتعديل السعر والباركود، ويسمح للمدير بتسجيل تسديد المذاخر.\n'
+          'ويسمح للمدير ولمن يملك تعديل المخزون باستلام الكميات وتصحيح الأرصدة وتعديل السعر والباركود، ويسمح للمدير بتسديد المذاخر.\n'
           'لا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\n'
           'لا تفعّله على هاتف يعمل بوضع واتساب أو المزامنة عبر الحاسوب، ولا على هاتف بلا إنترنت.\n'
           'فعّله على هذا الهاتف؟'),
@@ -1205,7 +1205,7 @@ void main() {
     // 9700 + 500 + 700 + (102000 - 8500 - 5000)
     expect(text('pu-owed-all'), '99,400 د.ع');
     expect(text('pu-est-all'), '97,400 د.ع');
-    expect(find.text('الرصيد التقديري (تقديري)'), findsWidgets);
+    expect(find.text('الرصيد التقديري'), findsWidgets);
     expect(text('pu-updated'), 'آخر تحديث: 26/12/2026 12:00');
     expect(tester.takeException(), isNull);
     await shot(tester, 'purchases_suppliers');
@@ -1328,7 +1328,7 @@ void main() {
     String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
     // «المستحقات» stays, the estimate drops by the amount before discount
     expect(text('pu-owed-all'), '10,900 د.ع');
-    expect(text('pu-est-all'), '-91,100 د.ع');
+    expect(text('pu-est-all'), '\u2066-91,100\u2069 د.ع');
     final saved = server.col('pharmacy_ledger').values.firstWhere((e) => e['gross'] == 100000);
     expect(saved['supplier'], 'Sample Store');
     expect(saved['net'], 97000);
@@ -1370,6 +1370,128 @@ void main() {
     expect(find.byKey(const Key('pay-supplier')), findsNothing);
     await close(tester, buying);
     await tester.runAsync(() => other!.close());
+  });
+
+  testWidgets('system Back while a payment is being sent does nothing', (tester) async {
+    debugDisableShadows = false;
+    for (final list in [false, true]) {
+      final own = await tester.runAsync(() => tempDb(noIsolate: true));
+      final server = FakeRemote();
+      seedPurchases(server);
+      final writer = FakeWriter(server)..mode = Mode.hang;
+      final state = await open(tester, owner, own: own, server: server, writer: writer);
+      await tester.runAsync(() => state.outbox.setSelling(true));
+      await tap(tester, find.byKey(const Key('tile-purch')));
+      await longSettle(tester);
+      final save = find.byKey(Key(list ? 'lp-save' : 'pay-save'));
+      if (list) {
+        await tap(tester, find.byKey(const Key('lp-sup-sample store')));
+        await settle(tester);
+      } else {
+        await tap(tester, find.byKey(const Key('pay-supplier')));
+        await settle(tester);
+        await tap(tester, find.byKey(const Key('pay-who')));
+        await settle(tester);
+        await tap(tester, find.text('Sample Store').last);
+        await tester.enterText(find.descendant(of: find.byKey(const Key('pay-net')), matching: find.byType(TextField)), '500');
+        await settle(tester);
+      }
+      await tap(tester, save);
+      await longSettle(tester);
+      await tap(tester, find.text('حفظ').last);
+      await waitFor(tester, () => writer.calls == 1);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('إلغاء التسديد؟'), findsNothing);
+      expect(save, findsOneWidget);
+      // the send gives up: the form closes and says it is not known
+      await tester.pump(const Duration(seconds: 25));
+      await longSettle(tester);
+      expect(find.text('لم يتأكد وصول التسديد'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.text('حسناً'));
+      expect(save, findsNothing);
+      await close(tester, state);
+      await tester.runAsync(() => own!.close());
+    }
+  });
+
+  testWidgets('list payment: from a supplier, from one list, and a vanished one is reported', (tester) async {
+    debugDisableShadows = false;
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final writer = FakeWriter(server);
+    var clock = DateTime(2026, 12, 26, 12);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => clock);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    final older = Map<String, dynamic>.of(server.col('pharmacy_purchases')['p1']!);
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+    await tap(tester, find.byKey(const Key('lp-sup-sample store')));
+    await settle(tester);
+    Future<void> amount(String v) async {
+      await tester.enterText(find.descendant(of: find.byKey(const Key('lp-amount')), matching: find.byType(TextField)), v);
+      await settle(tester);
+    }
+
+    expect(text('lp-owed'), '10,200 د.ع');
+    await amount('10000');
+    expect(find.text('حدّث التطبيق على بقية الأجهزة أولاً.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'list_pay_form');
+    await tap(tester, find.byKey(const Key('lp-save')));
+    await longSettle(tester);
+    expect(find.text('تأكيد التسديد'), findsOneWidget);
+    expect(writer.calls, 0);
+    await shot(tester, 'list_pay_confirm');
+    await tap(tester, find.text('حفظ').last);
+    await waitFor(tester, () => find.byKey(const Key('lp-save')).evaluate().isEmpty && writer.listPaid == 1);
+    clock = clock.add(const Duration(minutes: 5));
+    await longSettle(tester);
+    // oldest first: p1 (9,700 after its return) and then 300 of p2
+    expect([server.col('pharmacy_purchases')['p1']!['paid'], server.col('pharmacy_purchases')['p2']!['paid']], [9700, 300]);
+    expect(text('pu-owed-all'), '900 د.ع');
+
+    // one list
+    await tap(tester, find.byKey(const Key('pu-tab-lists')));
+    await tap(tester, find.byKey(const Key('list-p2')));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.byKey(const Key('lp-list')), 200, scrollable: find.byType(Scrollable).last);
+    await tap(tester, find.byKey(const Key('lp-list')));
+    await settle(tester);
+    expect(text('lp-owed'), '200 د.ع');
+    await amount('201');
+    await tap(tester, find.byKey(const Key('lp-save')));
+    await longSettle(tester);
+    expect(find.text('المبلغ أكبر من المتبقي.'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    // cancelling asks first
+    await tap(tester, find.byKey(const Key('lp-cancel')));
+    await settle(tester);
+    await tap(tester, find.text('نعم، إلغاء'));
+    await longSettle(tester);
+    expect(writer.calls, 1);
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+
+    // an old web copy saves p1 over the payment
+    server.put('pharmacy_purchases', 'p1', {...older, '_su': 99000000});
+    await tap(tester, find.byKey(const Key('pu-reload')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
+    await settle(tester);
+    expect(find.text('دفعة اختفت من القائمة'), findsOneWidget);
+    await shot(tester, 'list_pay_lost');
+    await tap(tester, find.byKey(const Key('lost-ok-p1')));
+    await settle(tester);
+    await tap(tester, find.text('إخفاء'));
+    await longSettle(tester);
+    expect(find.text('دفعة اختفت من القائمة'), findsNothing);
+    expect(writer.calls, 1, reason: 'nothing is rewritten');
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
   });
 }
 

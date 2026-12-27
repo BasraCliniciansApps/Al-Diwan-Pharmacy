@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/list_pay.dart';
+import 'package:diwan_next/core/purchases.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/core/sale/apply.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
@@ -75,6 +77,13 @@ class FakeRemote implements RemoteSource {
   Future<int> latestSu(String collection) async {
     if (down) throw RemoteError('unavailable');
     return col(collection).values.fold<int>(0, (m, d) => d['_su'] is int && (d['_su'] as int) > m ? d['_su'] as int : m);
+  }
+
+  @override
+  Future<List<RemoteDoc>> fetchWhere(String collection, String field, Object value) async {
+    if (down) throw RemoteError('unavailable');
+    if (denied.contains(collection)) throw RemoteError('permission-denied');
+    return [for (final e in col(collection).entries) if (e.value[field] == value) RemoteDoc(e.key, e.value)];
   }
 
   /// Collection name -> delta reads.
@@ -177,6 +186,32 @@ class FakeWriter implements CloudWriter {
 
   /// Supplier payments created.
   int ledgered = 0;
+
+  /// List payments written.
+  int listPaid = 0;
+
+  @override
+  Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) async {
+    calls++;
+    onCommit?.call();
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<ListPayOutcome>().future;
+    checkListPay(by, pay);
+    final lists = server.col('pharmacy_purchases');
+    final d = listPayDecision({for (final p in listPayParts(pay)) p['id'] as String: lists[p['id']]}, pay, linked);
+    if (d.outcome == ListPayOutcome.applied) {
+      for (final e in d.updates.entries) {
+        final old = lists[e.key]!;
+        lists[e.key] = {...old, 'paid': e.value.paid, 'payments': [...puPayments(old), e.value.entry], '_su': (old['_su'] as int? ?? 0) + 10000000};
+      }
+      listPaid++;
+    }
+    if (m == Mode.lost) throw RemoteError('unavailable');
+    if (m == Mode.hangAfterApply) return Completer<ListPayOutcome>().future;
+    return d.outcome;
+  }
 
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) async {

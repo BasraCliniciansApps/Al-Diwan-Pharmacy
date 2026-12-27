@@ -42,6 +42,9 @@ abstract class RemoteSource {
   /// Server read of one page ordered by document id.
   Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit);
 
+  /// Server read of the documents whose [field] equals [value].
+  Future<List<RemoteDoc>> fetchWhere(String collection, String field, Object value);
+
   /// Server read of documents with `_su` greater than [sinceMs].
   Future<List<RemoteDoc>> fetchSince(String collection, int sinceMs);
 

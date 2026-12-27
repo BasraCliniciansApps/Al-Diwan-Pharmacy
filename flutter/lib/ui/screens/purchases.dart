@@ -1,19 +1,28 @@
 // «الوارد»: the suppliers' two balances, the purchase lists and one list, read
-// only; cost prices stay inside this screen. The one thing written from here is
-// a new «مسدَّد للمذاخر» record (supplier_pay.dart).
+// only; cost prices stay inside this screen. Written from here: a new
+// «مسدَّد للمذاخر» record (supplier_pay.dart) and «تسديد» on lists (list_pay.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/js.dart';
 import '../../core/purchases.dart';
+import '../../data/list_pay.dart';
 import '../../data/supplier_pay.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
+import 'list_pay_form.dart';
 import 'supplier_pay_form.dart';
 
 const _red = Color(0xFFB91C1C);
+
+/// An amount as shown. A negative one is kept left to right, or the minus sign
+/// lands on the wrong side of the digits in Arabic text.
+String money(Object? v) {
+  final n = fmtNum(v);
+  return n.startsWith('-') ? '\u2066$n\u2069' : n;
+}
 
 String _date(Object? iso) {
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(str(iso));
@@ -33,7 +42,7 @@ String _stamp(DateTime d) {
 BoxDecoration _card([Color color = Colors.white]) => BoxDecoration(color: color, borderRadius: BorderRadius.circular(14), border: Border.all(color: border));
 
 /// A label on one side, its value in a fixed column on the other.
-Widget _pair(String label, String value, {Color color = navy, Color labelColor = textSub, Key? key, double size = 13.5, bool ltr = false}) => SizedBox(
+Widget pair(String label, String value, {Color color = navy, Color labelColor = textSub, Key? key, double size = 13.5, bool ltr = false}) => SizedBox(
       height: 24,
       child: Row(children: [
         Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, FontWeight.w700, labelColor))),
@@ -118,6 +127,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => s.busy(() async {
           await s.purchases.open();
           await s.supplierPay.check();
+          await s.listPay.check();
         }));
   }
 
@@ -156,7 +166,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   Future<void> _discard(AppState s) async {
-    if (!await appConfirm(context, title: 'حذف التسديد المعلّق؟', text: 'راجع تسديدات المذخر قبل تسجيله من جديد.', confirm: 'حذف') || !mounted) return;
+    if (!await appConfirm(context, title: 'حذف التسديد المعلّق؟', text: 'راجع تسديدات المذخر في التطبيق الحالي\nقبل تسجيله من جديد.', confirm: 'حذف') || !mounted) return;
     await s.busy(s.supplierPay.discard);
   }
 
@@ -171,8 +181,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         decoration: _card(const Color(0xFFFFF7E6)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(p.missing ? 'لم يصل هذا التسديد إلى الخادم.' : 'تسديد لم يتأكد وصوله.', maxLines: 1, style: ts(14, FontWeight.w800, _red)),
-          _pair(str(pay['supplier']), '${fmtNum(pay['gross'])} د.ع'),
-          _pair('التاريخ', _date(pay['date']), ltr: true),
+          pair(str(pay['supplier']), '${money(pay['gross'])} د.ع'),
+          pair('التاريخ', _date(pay['date']), ltr: true),
           const SizedBox(height: 6),
           if (!p.missing)
             AppButton('تحقّق الآن', key: const Key('pay-check'), onTap: () => _check(s))
@@ -193,6 +203,74 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         if (why != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: ts(12.5, FontWeight.w700, textSub))),
       ]),
     );
+  }
+
+  Future<void> _checkList(AppState s) async {
+    final found = await s.busy(s.listPay.check);
+    if (!mounted) return;
+    if (found == PayCheck.saved) {
+      appToast(context, 'التسديد محفوظ في الخادم');
+      await s.busy(() => s.purchases.refresh(soon: true));
+    } else if (found == PayCheck.unknown) {
+      appToast(context, 'تعذّر الفحص. حاول لاحقاً.');
+    }
+  }
+
+  Future<void> _resendList(AppState s) async {
+    if (!await appConfirm(context, title: 'إعادة إرسال التسديد؟', text: 'يُرسل التسديد نفسه، فلا يتكرر.', confirm: 'إرسال') || !mounted) return;
+    final sent = await s.busy(s.listPay.resend);
+    if (!mounted) return;
+    await showListPayOutcome(context, sent);
+    if (sent != ListSent.unclear) await s.busy(() => s.purchases.refresh(soon: true));
+  }
+
+  Future<void> _discardList(AppState s) async {
+    if (!await appConfirm(context, title: 'حذف التسديد المعلّق؟', text: 'راجع قوائم المذخر في التطبيق الحالي\nقبل تسجيله من جديد.', confirm: 'حذف') || !mounted) return;
+    await s.busy(s.listPay.discard);
+  }
+
+  Future<void> _forget(AppState s, Json m) async {
+    if (!await appConfirm(context, title: 'إخفاء التنبيه؟', text: 'لن يظهر هذا التنبيه مرة أخرى.', confirm: 'إخفاء') || !mounted) return;
+    await s.busy(() => s.listPay.forget(m));
+  }
+
+  Widget _notice(Key key, String title, List<Widget> children) => Container(
+        key: key,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: _card(const Color(0xFFFFF7E6)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, _red)),
+          ...children,
+        ]),
+      );
+
+  /// What needs the manager first: an unanswered list payment, and payments
+  /// that are no longer on their list.
+  List<Widget> _listAlerts(AppState s, PurData d) {
+    final pay = s.listPay.pending;
+    return [
+      for (final m in s.listPay.lost(d, s.purchases.updated))
+        _notice(Key('lost-${m['id']}'), 'دفعة اختفت من القائمة', [
+          pair(str(m['supplier']), '${money(m['amount'])} د.ع'),
+          pair('رقم القائمة', str(m['no']).isEmpty ? '—' : str(m['no']), ltr: true),
+          const SizedBox(height: 6),
+          AppButton('تم الاطلاع', key: Key('lost-ok-${m['id']}'), color: soft, textColor: navy, onTap: () => _forget(s, m)),
+        ]),
+      if (pay != null)
+        _notice(const Key('lp-pending'), s.listPay.missing ? 'لم يصل هذا التسديد إلى الخادم.' : 'تسديد لم يتأكد وصوله.', [
+          pair(str(pay['supplier']), '${money(listPayParts(pay).fold(0.0, (t, p) => t + puNum(p['amount'])))} د.ع'),
+          const SizedBox(height: 6),
+          if (!s.listPay.missing)
+            AppButton('تحقّق الآن', key: const Key('lp-check'), onTap: () => _checkList(s))
+          else
+            Row(children: [
+              Expanded(child: AppButton('إعادة الإرسال', key: const Key('lp-resend'), onTap: s.listPay.blocked == null ? () => _resendList(s) : null)),
+              const SizedBox(width: 8),
+              Expanded(child: AppButton('حذف', key: const Key('lp-discard'), color: soft, textColor: navy, onTap: () => _discardList(s))),
+            ]),
+        ]),
+    ];
   }
 
   Widget _message(String text, [Widget? action]) => Center(
@@ -229,12 +307,12 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(16)),
         child: Column(children: [
-          _pair('المستحقات', '${fmtNum(d.owedTotal)} د.ع', color: gold, labelColor: titleGrey, key: const Key('pu-owed-all'), size: 17),
-          _pair('الرصيد التقديري (تقديري)', '${fmtNum(d.estimateTotal)} د.ع', color: titleGrey, labelColor: titleGrey, key: const Key('pu-est-all'), size: 12.5),
+          pair('المستحقات', '${money(d.owedTotal)} د.ع', color: gold, labelColor: titleGrey, key: const Key('pu-owed-all'), size: 17),
+          pair('الرصيد التقديري', '${money(d.estimateTotal)} د.ع', color: titleGrey, labelColor: titleGrey, key: const Key('pu-est-all'), size: 12.5),
         ]),
       );
 
-  Widget _supplierCard(SupplierRow r) => Container(
+  Widget _supplierCard(SupplierRow r, AppState s) => Container(
         key: Key('sup-${r.key}'),
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -259,8 +337,12 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               ],
             ]),
           ),
-          _pair('المستحقات', fmtNum(r.owed), color: r.owed > 0 ? _red : okGreen, key: Key('owed-${r.key}'), size: 15),
-          _pair('الرصيد التقديري (تقديري)', fmtNum(r.estimate), color: textSub, key: Key('est-${r.key}'), size: 12),
+          pair('المستحقات', money(r.owed), color: r.owed > 0 ? _red : okGreen, key: Key('owed-${r.key}'), size: 15),
+          pair('الرصيد التقديري', money(r.estimate), color: textSub, key: Key('est-${r.key}'), size: 12),
+          if (s.isOwner && r.owed > 0 && !s.purchases.failed) ...[
+            const SizedBox(height: 6),
+            ChoiceBox('تسديد القوائم', key: Key('lp-sup-${r.key}'), onTap: s.listPay.blocked == null && s.listPay.pending == null ? () => openListPay(context, supplier: r.key) : null),
+          ],
         ]),
       );
 
@@ -281,9 +363,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               if (cancelled) const Pill('ملغاة', Color(0xFFFEE2E2), _red),
             ]),
           ),
-          _pair('رقم ${str(r['no']).isEmpty ? '—' : str(r['no'])}', _date(r['date']), color: textSub, ltr: true),
-          _pair('الصافي', fmtNum(d.netOf(r))),
-          _pair('المتبقي', fmtNum(d.remaining(r)), color: d.remaining(r) > 0 ? _red : okGreen),
+          pair('رقم ${str(r['no']).isEmpty ? '—' : str(r['no'])}', _date(r['date']), color: textSub, ltr: true),
+          pair('الصافي', money(d.netOf(r))),
+          pair('المتبقي', money(d.remaining(r)), color: d.remaining(r) > 0 ? _red : okGreen),
         ]),
       ),
     );
@@ -304,7 +386,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     } else if (!_lists) {
       final rows = d.supplierRows;
       // a read that failed for another reason than no network: no totals
-      final head = [if (!p.failed) _totals(d), if (s.isOwner) _payBox(s)];
+      final head = [if (s.isOwner) ..._listAlerts(s, d), if (!p.failed) _totals(d), if (s.isOwner) _payBox(s)];
       body = Expanded(
         child: ListView.builder(
           padding: EdgeInsets.fromLTRB(16, 10, 16, 20 + MediaQuery.paddingOf(context).bottom),
@@ -312,7 +394,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
           itemBuilder: (c, i) {
             if (i < head.length) return head[i];
             if (rows.isEmpty) return _message('لا توجد مذاخر بعد.');
-            return _supplierCard(rows[i - head.length]);
+            return _supplierCard(rows[i - head.length], s);
           },
         ),
       );
@@ -383,14 +465,17 @@ class PurchaseScreen extends StatelessWidget {
     final extra = puExtraBatches(it);
     String text(Object? v) => str(v).isEmpty ? '—' : str(v);
     return _box(key: Key('line-$i'), [
-      Text(str(it['name']), maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(14, FontWeight.w800, navy)),
-      _pair('الكمية', fmtNum(it['qty'])),
-      if (truthy(it['bonus'])) _pair('البونص', fmtNum(it['bonus'])),
-      _pair('الكلفة', fmtNum(it['cost'])),
-      _pair('المجموع', fmtNum(puNum(it['qty']) * puNum(it['cost']))),
-      _pair('الانتهاء', text(it['expiry']), ltr: true),
-      _pair('الدفعة', text(it['batch']), ltr: true),
-      for (final b in extra) _pair('دفعة إضافية (${fmtNum(b['q'])})', text(b['expiry']), ltr: true),
+      Text(str(it['name']), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(14, FontWeight.w800, navy)),
+      pair('الكمية', money(it['qty'])),
+      if (truthy(it['bonus'])) pair('البونص', money(it['bonus'])),
+      pair('الكلفة', money(it['cost'])),
+      pair('المجموع', money(puNum(it['qty']) * puNum(it['cost']))),
+      pair('الانتهاء', text(it['expiry']), ltr: true),
+      pair('الدفعة', text(it['batch']), ltr: true),
+      for (final b in extra) ...[
+        pair('دفعة إضافية (${money(b['q'])})', text(b['expiry']), ltr: true),
+        if (str(b['batch']).isNotEmpty) pair('رقم دفعتها', str(b['batch']), ltr: true),
+      ],
     ]);
   }
 
@@ -410,33 +495,42 @@ class PurchaseScreen extends StatelessWidget {
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 10, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             _box([
-              _pair('رقم القائمة', str(r['no']).isEmpty ? '—' : str(r['no']), ltr: true),
-              _pair('التاريخ', _date(r['date']), ltr: true),
-              if (cancelled) _pair('الحالة', 'ملغاة', color: _red),
-              if (s.purchases.updated != null) _pair('آخر تحديث', _stamp(s.purchases.updated!), color: textSub, ltr: true),
+              pair('رقم القائمة', str(r['no']).isEmpty ? '—' : str(r['no']), ltr: true),
+              pair('التاريخ', _date(r['date']), ltr: true),
+              if (cancelled) pair('الحالة', 'ملغاة', color: _red),
+              if (s.purchases.updated != null) pair('آخر تحديث', _stamp(s.purchases.updated!), color: textSub, ltr: true),
             ]),
             _heading('المواد'),
             for (var i = 0; i < lines.length; i++) _line(i, lines[i]),
             _box([
-              _pair('المجموع', fmtNum(puTotalOf(r)), key: const Key('pu-total')),
-              _pair('المردود', fmtNum(d.returnsOf(r)), key: const Key('pu-returns')),
-              _pair('الصافي', fmtNum(d.netOf(r)), key: const Key('pu-net')),
-              _pair('المدفوع', fmtNum(r['paid']), key: const Key('pu-paid')),
-              _pair('المتبقي', fmtNum(d.remaining(r)), color: d.remaining(r) > 0 ? _red : okGreen, key: const Key('pu-remaining')),
+              pair('المجموع', money(puTotalOf(r)), key: const Key('pu-total')),
+              pair('المردود', money(d.returnsOf(r)), key: const Key('pu-returns')),
+              pair('الصافي', money(d.netOf(r)), key: const Key('pu-net')),
+              pair('المدفوع', money(r['paid']), key: const Key('pu-paid')),
+              pair('المتبقي', money(d.remaining(r)), color: d.remaining(r) > 0 ? _red : okGreen, key: const Key('pu-remaining')),
             ]),
+            if (s.isOwner && d.remaining(r) > 0) ...[
+              AppButton('تسديد', key: const Key('lp-list'), onTap: s.listPay.blocked == null && s.listPay.pending == null ? () => openListPay(context, supplier: puKey(r['supplier']), listId: id) : null),
+              if (s.listPay.blocked != null || s.listPay.pending != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(s.listPay.pending != null ? 'يوجد تسديد معلّق. تحقّق منه أولاً.' : s.listPay.blocked!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: ts(12.5, FontWeight.w700, textSub)),
+                ),
+              const SizedBox(height: 8),
+            ],
             _heading('الدفعات'),
             _box([
               if (pays.isEmpty) Text('لا توجد دفعات.', maxLines: 1, style: ts(12.5, FontWeight.w700, textSub)),
-              for (final x in pays) _pair(_date(x['at']), fmtNum(x['amount'])),
+              for (final x in pays) pair(_date(x['at']), money(x['amount'])),
             ]),
             if (linked.isNotEmpty) ...[
               _heading('مردود مرتبط بهذه القائمة'),
               for (final e in linked)
                 _box([
-                  _pair(_date(e['date']), fmtNum(e['amount'])),
-                  if (str(e['reason']).isNotEmpty) _pair('السبب', str(e['reason'])),
-                  if (e['mode'] == 'unrec') _pair('النوع', 'غير مقطوع', color: goldDark),
-                  _pair('فاتورة المردود', str(e['cnNo']).isEmpty ? 'بانتظارها' : str(e['cnNo'])),
+                  pair(_date(e['date']), money(e['amount'])),
+                  if (str(e['reason']).isNotEmpty) pair('السبب', str(e['reason'])),
+                  if (e['mode'] == 'unrec') pair('النوع', 'غير مقطوع', color: goldDark),
+                  pair('فاتورة المردود', str(e['cnNo']).isEmpty ? 'بانتظارها' : str(e['cnNo'])),
                 ]),
             ],
             if (notes.isNotEmpty) ...[

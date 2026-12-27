@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/list_pay.dart';
 import 'package:diwan_next/core/new_item.dart';
 import 'package:diwan_next/core/print/document.dart';
 import 'package:diwan_next/core/print/escpos.dart';
@@ -22,6 +23,7 @@ import 'package:diwan_next/data/firebase_source.dart' show FirebaseAuthSource;
 import 'package:diwan_next/data/firestore_source.dart';
 import 'package:diwan_next/data/firestore_writer.dart';
 import 'package:diwan_next/data/invoice_repo.dart';
+import 'package:diwan_next/data/list_pay.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
 import 'package:diwan_next/data/purchase_repo.dart';
@@ -120,6 +122,8 @@ class Flaky extends FirestoreSource {
 class Recorder implements CloudWriter {
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) => _real.commitSupplierPay(by, pay);
+  @override
+  Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) => _real.commitListPay(by, pay, linked);
   @override
   Future<PayResult> commitPayment(String invId, Json pay) => offline ? Future.error(RemoteError('unavailable')) : _real.commitPayment(invId, pay);
   @override
@@ -924,6 +928,39 @@ void main() {
     expect(await server('pharmacy_ledger/${second['id']}'), isNull);
   }, timeout: const Timeout(Duration(minutes: 4)));
 
+  test('list payment: one transaction, four fields, once; only the manager', () async {
+    for (final (id, amount) in [('lp1', 3000), ('lp2', 2000)]) {
+      await rest('PATCH', 'pharmacy_purchases/$id', {'id': id, 'supplier': 'Payable', 'no': id, 'date': '2026-10-11', 'items': [{'qty': 1, 'cost': amount}], 'paid': 0, 'notes': 'kept', '_su': DateTime.now()});
+    }
+    var app = await signIn('owner');
+    await app.purchases.open();
+    await app.purchases.refresh(full: true);
+    final d = app.purchases.data!;
+    final shares = spreadPayment(d, owingLists(d, 'payable'), 3500);
+    final pay = buildListPay(pid: newPayPid(app.outbox.serverNow), today: app.today, supplier: 'Payable', shares: shares);
+    expect(await app.listPay.send(pay), ListSent.saved);
+    Future<List<Object?>> paid() async => [(await server('pharmacy_purchases/lp1'))!['paid'], (await server('pharmacy_purchases/lp2'))!['paid']];
+    final after = await paid();
+    expect((after[0] as int) + (after[1] as int), 3500);
+    final one = (await server('pharmacy_purchases/lp1'))!;
+    expect([one['notes'], one['no'], (one['items'] as List).length], ['kept', 'lp1', 1]);
+    expect((one['payments'] as List).single, containsPair('src', 'm'));
+    // again, straight to the writer: nothing is added
+    expect(await FirestoreWriter().commitListPay(app.role!, pay, const {}), ListPayOutcome.duplicate);
+    expect(await paid(), after);
+    // more than is left: refused, nothing written
+    final big = buildListPay(pid: newPayPid(app.outbox.serverNow), today: app.today, supplier: 'Payable', shares: [(id: 'lp2', no: 'lp2', amount: 1600)]);
+    expect(await app.listPay.send(big), ListSent.tooMuch);
+    expect(await paid(), after);
+
+    app = await signIn('buyer');
+    await expectLater(app.listPay.send(pay), throwsStateError);
+    await signIn('seller');
+    final fresh = {...pay, 'pid': newPayPid(DateTime.now())};
+    await expectLater(FirestoreWriter().commitListPay(Role.owner(ownerUid), fresh, const {}), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+    expect(await paid(), after);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
   test('round trip with the web app', () async {
     final app = await signIn('owner');
     Future<void> say(String step, Map<String, Object?> data) async => rest('PATCH', 'rt_signal/$step', data);
@@ -1037,6 +1074,20 @@ void main() {
     final numbers = app.purchases.data!;
     await say('supay', {'id': supplierPaid['id'], 'owed': numbers.debt[puKey('Sample Store')]!.owed.round(), 'estimate': numbers.balances[puKey('Sample Store')]!.bal.round()});
     await hear('supayweb');
+    // 11: the web holds a copy of the lists from before; the phone pays one; the
+    // web then changes and pays that list: the phone payment survives, once
+    await rest('PATCH', 'pharmacy_purchases/rtpay', {'id': 'rtpay', 'supplier': 'Round Trip', 'no': 'RT-1', 'date': '2026-10-12', 'items': [{'qty': 1, 'cost': 10000}], 'paid': 0, 'cancelled': false, '_su': DateTime.now()});
+    await say('lpay0', {'ok': true});
+    await hear('lpay0web');
+    await app.purchases.refresh(full: true);
+    final onList = buildListPay(pid: newPayPid(app.outbox.serverNow), today: app.today, supplier: 'Round Trip', shares: [(id: 'rtpay', no: 'RT-1', amount: 4000)]);
+    expect(await app.listPay.send(onList), ListSent.saved);
+    await say('lpay1', {'pid': onList['pid']});
+    await hear('lpay2');
+    await app.purchases.refresh(full: true);
+    final list = app.purchases.data!.list('rtpay')!;
+    expect([list['paid'], list['stmt'], app.purchases.data!.remaining(list)], [5000, true, 5000]);
+    expect(app.listPay.lost(app.purchases.data!, app.clock().add(const Duration(hours: 1))).where((m) => m['id'] == 'rtpay'), isEmpty);
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

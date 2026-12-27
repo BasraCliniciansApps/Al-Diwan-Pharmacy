@@ -1,6 +1,7 @@
 // The write side of the cloud, and what it is allowed to touch.
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/list_pay.dart';
 import '../core/roles.dart';
 
 const writableCollections = {'pharmacy_invoices', 'pharmacy_moves', 'pharmacy_stock', 'pharmacy_products', 'pharmacy_log'};
@@ -37,6 +38,33 @@ void checkSupplierPay(Role by, Json pay) {
       const ['accounts', 'me'].contains(pay['by']) &&
       pay['stmt'] is bool;
   if (!ok) throw ArgumentError('write refused: supplier payment');
+}
+
+/// «تسديد» on purchase lists: the manager, one payment id, positive amounts on
+/// named lists. What is written is decided by [listPayDecision].
+void checkListPay(Role by, Json pay) {
+  final parts = pay['parts'];
+  final ids = <String>{};
+  final ok = by.owner &&
+      by.uid == ownerUid &&
+      pay['pid'] is String &&
+      RegExp(r'^m-\d{10,16}-[a-z0-9]{4,}$').hasMatch(pay['pid'] as String) &&
+      pay['at'] is String &&
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(pay['at'] as String) &&
+      parts is List &&
+      parts.isNotEmpty &&
+      parts.length <= 100 &&
+      parts.every((p) =>
+          p is Map &&
+          p['id'] is String &&
+          (p['id'] as String).isNotEmpty &&
+          !(p['id'] as String).contains('/') &&
+          !(p['id'] as String).startsWith('_') &&
+          ids.add(p['id'] as String) &&
+          p['amount'] is num &&
+          (p['amount'] as num).isFinite &&
+          (p['amount'] as num) > 0);
+  if (!ok) throw ArgumentError('write refused: list payment');
 }
 
 /// What happened to one debt payment.
@@ -76,6 +104,11 @@ abstract class CloudWriter {
   /// Creates one supplier payment in the ledger, in one transaction, only if
   /// no document has its id. False: it was already there. Throws RemoteError.
   Future<bool> commitSupplierPay(Role by, Json pay);
+
+  /// One payment over one or more purchase lists, in one transaction: each
+  /// gets `paid`, `payments`, `_u` and `_su` changed and nothing else, or none
+  /// does. Throws RemoteError.
+  Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked);
 
   /// One WriteBatch. Completes when the server has accepted it, which may be
   /// long after the call when there is no network. Throws RemoteError.
