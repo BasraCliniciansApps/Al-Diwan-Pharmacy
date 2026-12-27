@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../app_state.dart';
 import '../icons.g.dart';
 import '../theme.dart';
+import '../web/header.dart';
 
 class Ic extends StatelessWidget {
   const Ic(this.name, {super.key, this.size = 20, this.color = navy});
@@ -156,60 +157,7 @@ class AppHeader extends StatelessWidget {
   final Widget? below, trailing;
 
   @override
-  Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    final titleRow = SizedBox(
-      height: 30,
-      child: Row(children: [
-        Ic(icon, size: 18, color: titleGrey),
-        const SizedBox(width: 6),
-        Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: rq(17, titleGrey))),
-        if (trailing != null) trailing!,
-      ]),
-    );
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        color: navy,
-        child: CustomPaint(
-          painter: Ornament(),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 11, 16, 6),
-            child: Column(children: [
-              if (brand) ...[
-                SizedBox(
-                  height: 40,
-                  child: Row(children: [
-                    SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: Stack(clipBehavior: Clip.none, children: [
-                        ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset('assets/images/logo.jpg', width: 38, height: 38, fit: BoxFit.cover)),
-                        const Positioned(left: -3, bottom: -1, child: SyncDot()),
-                      ]),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text('صيدلية الديوان', maxLines: 1, style: rq(21, gold))),
-                    ),
-                    for (final a in actions) Padding(padding: const EdgeInsetsDirectional.only(start: 5), child: a),
-                  ]),
-                ),
-                const SizedBox(height: 4),
-              ],
-              titleRow,
-              if (below != null) ...[const SizedBox(height: 8), below!],
-            ]),
-          ),
-        ),
-      ),
-      Container(height: 1.5, color: const Color(0xD9F4B73F)),
-      SizedBox(
-        height: 3,
-        width: double.infinity,
-        child: s.showProgress ? const LinearProgressIndicator(key: Key('progress'), color: gold, backgroundColor: navy, minHeight: 3) : const ColoredBox(color: navy),
-      ),
-    ]);
-  }
+  Widget build(BuildContext context) => WebHeader(title: title, icon: Ic(icon, size: 20.16, color: titleGrey), brand: brand, actions: actions, below: below, trailing: trailing);
 }
 
 class HeaderButton extends StatelessWidget {
@@ -219,44 +167,7 @@ class HeaderButton extends StatelessWidget {
   final int badge;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        enabled: onTap != null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Opacity(
-            opacity: onTap == null ? .45 : 1,
-            child: Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: 36,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: gold.withValues(alpha: .5)),
-                ),
-                child: Ic(icon, color: Colors.white),
-              ),
-              if (badge > 0)
-                Positioned(
-                  top: -4,
-                  left: -2,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    constraints: const BoxConstraints(minWidth: 17),
-                    height: 17,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: danger, borderRadius: BorderRadius.circular(9)),
-                    child: Text('$badge', style: ts(11, FontWeight.w800, Colors.white, 1.2)),
-                  ),
-                ),
-            ]),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => Opacity(opacity: onTap == null ? .45 : 1, child: WebHeaderButton(icon: icon, label: label, onTap: onTap, badge: badge));
 }
 
 class Pill extends StatelessWidget {

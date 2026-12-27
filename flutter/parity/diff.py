@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Compares the web's pictures of the sale screen with the app's.
+
+  python3 flutter/parity/diff.py WEB_DIR APP_DIR OUT_DIR
+
+Per state and width: the share of pixels that differ in each region, how far
+the main controls are from their web boxes (in CSS px), and a picture
+web | app | difference. Exit code 1 when a header element is more than
+2 px off, or a picture is missing.
+"""
+import json
+import os
+import sys
+
+from PIL import Image, ImageChops, ImageDraw
+
+WEB, APP, OUT = sys.argv[1:4]
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIX = json.load(open(os.path.join(HERE, 'fixtures.json'), encoding='utf-8'))
+THRESHOLD = 40   # a channel further apart than this counts as a different pixel
+HEADER = ['logo', 'sync-dot', 'brand-name', 'bell', 'more', 'title', 'invoice-no']
+
+# app label -> how to find the web element
+def first(els, pred):
+    return next((e for e in els if pred(e)), None)
+
+def has(*parts):
+    def p(e):
+        return all(x in e['el'] for x in parts)
+    return p
+
+def starts(tag, txt=None):
+    def p(e):
+        return e['el'].startswith(tag) and (txt is None or e.get('text') == txt)
+    return p
+
+FIND = {
+    'logo': starts('img'), 'sync-dot': has('i.sync-dot'), 'brand-name': has('.brand-name'),
+    'bell': has('.bell-btn'), 'more': has('.hdt-m'), 'title': has('#p2Title'), 'invoice-no': has('#p2No'),
+    'hold-bar': has('#p2HBar'), 'search': has('#p2Q'), 'eye': has('#p2Eye'), 'auto-cam': has('#p2Auto'),
+    'camera': has('.p2-cam'), 'card': has('.pos-card'), 'delete': has('.pos-x'), 'batch': has('.p2-chip'),
+    'plus': lambda e: e['el'] == 'button' and e.get('text') == '+', 'minus': lambda e: e['el'] == 'button' and e.get('text') == '\u2212',
+    'total': has('#p2NetBar2'), 'section': has('.p2-acc-b.open'), 'issue': has('.pos-big.alt'),
+    'issue-print': has('.pos-big.go'), 'cancel': has('.pos-big.cx'),
+}
+# text boxes: the web reports the glyph run, the app the line box; compare the
+# edges that both define the same way
+TEXT_EDGES = {'brand-name': ('right', 'cy'), 'title': ('cy',), 'invoice-no': ('left', 'cy'), 'total': ('left', 'cy')}
+
+def edges(box, label):
+    x, y, w, h = box
+    all_ = {'left': x, 'top': y, 'right': x + w, 'bottom': y + h, 'cy': y + h / 2}
+    keys = TEXT_EDGES.get(label, ('left', 'top', 'right', 'bottom'))
+    return [all_[k] for k in keys]
+
+def regions(els, size):
+    w, h = size
+    out = {}
+    def add(name, pred):
+        e = first(els, pred)
+        if e:
+            x, y, bw, bh = e['box']
+            box = (max(0, x), max(0, y), min(w, x + bw), min(h, y + bh))
+            if box[2] > box[0] and box[3] > box[1]:
+                out[name] = box
+    add('header: brand bar', has('.brand-bar'))
+    add('header: title', has('.page-title'))
+    add('hold bar', has('#p2HBar'))
+    add('search bar', has('div.p2-bar'))
+    add('total bar', has('.p2-sumbar'))
+    add('buttons', has('.p2-act'))
+    add('open section', has('.p2-acc-b.open'))
+    add('list of held bills', has('#p2Held'))
+    add('search results', has('#p2Res'))
+    add('issued view', has('#p2Done'))
+    add('pop-up', has('.swal2-popup'))
+    add('menu', has('.hm-sheet'))
+    top = out.get('search bar', out.get('header: title', (0, 0, 0, 0)))[3]
+    bottom = (out.get('open section') or out.get('total bar') or (0, h))[1]
+    if 'total bar' in out:
+        bottom = out['total bar'][1]
+        if bottom > top:
+            out['items'] = (0, top, w, bottom)
+    return out
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    report, failures = {}, []
+    for size in FIX['sizes']:
+        for st in FIX['states']:
+            name = f"{size['id']}_{st['name']}"
+            wp, ap = os.path.join(WEB, name + '.png'), os.path.join(APP, name + '.png')
+            if not (os.path.exists(wp) and os.path.exists(ap)):
+                failures.append(f'{name}: picture missing')
+                continue
+            els = json.load(open(os.path.join(WEB, name + '.json'), encoding='utf-8'))['elements']
+            boxes = json.load(open(os.path.join(APP, name + '.json'), encoding='utf-8'))
+            web, app = Image.open(wp).convert('RGB'), Image.open(ap).convert('RGB')
+            if app.size != web.size:
+                if abs(app.size[0] - web.size[0]) > 2 or abs(app.size[1] - web.size[1]) > 2:
+                    failures.append(f'{name}: size {app.size} against {web.size}')
+                app = app.resize(web.size)
+            dpr = size['dpr']
+            d = ImageChops.difference(web, app)
+            r, g, b = d.split()
+            mask = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > THRESHOLD else 0)
+            def share(img):
+                hist = img.histogram()
+                return round(100 * hist[255] / max(1, sum(hist)), 2)
+            entry = {'all': share(mask), 'regions': {}, 'geometry': {}, 'missing': []}
+            for rn, (x0, y0, x1, y1) in regions(els, (size['width'], size['height'])).items():
+                entry['regions'][rn] = share(mask.crop((round(x0 * dpr), round(y0 * dpr), round(x1 * dpr), round(y1 * dpr))))
+            # while a pop-up or menu covers the screen the header boxes are still there
+            for label, pred in FIND.items():
+                e = first(els, pred)
+                if not e:
+                    continue
+                if label not in boxes:
+                    if label not in ('search',):
+                        entry['missing'].append(label)
+                    continue
+                delta = round(max(abs(a - b) for a, b in zip(edges(e['box'], label), edges(boxes[label], label))), 2)
+                entry['geometry'][label] = delta
+                if label in HEADER and delta > 2:
+                    failures.append(f'{name}: header {label} is {delta}px off (web {e["box"]}, app {boxes[label]})')
+            report[name] = entry
+            # web | app | differences in red over a faded web picture
+            faded = Image.blend(web, Image.new('RGB', web.size, 'white'), 0.6)
+            faded.paste((230, 0, 90), mask=mask)
+            gap = 24
+            sheet = Image.new('RGB', (web.width * 3 + gap * 2, web.height + 60), (60, 60, 60))
+            draw = ImageDraw.Draw(sheet)
+            for i, (title, img) in enumerate((('WEB', web), ('APP', app), (f'DIFF {entry["all"]}%', faded))):
+                sheet.paste(img, (i * (web.width + gap), 60))
+                draw.text((i * (web.width + gap) + 16, 20), f'{title}  {name}', fill='white')
+            sheet.resize((sheet.width // 2, sheet.height // 2), Image.LANCZOS).save(os.path.join(OUT, name + '.png'), optimize=True)
+    json.dump({'threshold': THRESHOLD, 'states': report, 'failures': failures}, open(os.path.join(OUT, 'report.json'), 'w'), ensure_ascii=False, indent=1)
+    lines = ['| state | all % | ' + 'brand | title | items | total | buttons | pop-up/section | worst control (px) | missing |', '|---|---|---|---|---|---|---|---|---|---|']
+    for name, e in sorted(report.items()):
+        g = e['regions']
+        worst = max(e['geometry'].items(), key=lambda kv: kv[1], default=('-', 0))
+        extra = g.get('pop-up', g.get('menu', g.get('open section', g.get('issued view', g.get('search results', g.get('list of held bills', '-'))))))
+        lines.append(f"| {name} | {e['all']} | {g.get('header: brand bar', '-')} | {g.get('header: title', '-')} | {g.get('items', '-')} | {g.get('total bar', '-')} | {g.get('buttons', '-')} | {extra} | {worst[0]} {worst[1]} | {' '.join(e['missing'])} |")
+    open(os.path.join(OUT, 'report.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+    for f in failures:
+        print('FAIL', f)
+    return 1 if failures else 0
+
+sys.exit(main())

@@ -1,0 +1,233 @@
+// The web's header: the brand bar (logo with the sync dot, name, bell, «⋯»)
+// and the page title bar with the gold line (style.css .brand-bar, .page-title,
+// hdtools.js).
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../theme.dart';
+import 'css.dart';
+
+/// style.css --orn: a 56px tile, a square, the same turned 45°, and diamonds on
+/// the tile corners. [shift] moves the pattern down (CSS background-position).
+class WebOrnament extends CustomPainter {
+  const WebOrnament({this.shift = 0});
+  final double shift;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = wGold.withValues(alpha: .13);
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final top = shift % 56 - 56;
+    for (var x = size.width - 56; x > -56; x -= 56) {
+      for (var y = top; y < size.height; y += 56) {
+        final c = Offset(x + 28, y + 28);
+        final r = Rect.fromCenter(center: c, width: 28, height: 28);
+        canvas.drawRect(r, paint);
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(pi / 4);
+        canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 28, height: 28), paint);
+        canvas.restore();
+      }
+    }
+    for (var x = size.width; x > -56; x -= 56) {
+      for (var y = top; y < size.height + 56; y += 56) {
+        canvas.drawPath(Path()..addPolygon([Offset(x, y - 7), Offset(x + 7, y), Offset(x, y + 7), Offset(x - 7, y)], true), paint);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(WebOrnament old) => old.shift != shift;
+}
+
+/// .sync-dot: 12px, navy ring.
+class WebSyncDot extends StatelessWidget {
+  const WebSyncDot({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final e = AppScope.of(context).engine;
+    final color = e.errors.isNotEmpty ? const Color(0xFFEF4444) : (e.offline ? const Color(0xFF94A3B8) : (e.loading ? const Color(0xFFF59E0B) : const Color(0xFF22C55E)));
+    return Container(
+      key: const Key('syncDot'),
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: wNavy, width: 2)),
+    );
+  }
+}
+
+/// .hdt: the square header button.
+class WebHeaderButton extends StatelessWidget {
+  const WebHeaderButton({super.key, required this.icon, required this.label, this.onTap, this.badge = 0});
+  final String icon, label;
+  final VoidCallback? onTap;
+  final int badge;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        enabled: onTap != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Stack(clipBehavior: Clip.none, children: [
+              Box(width: 34, height: 34, color: Colors.white.withValues(alpha: .14), radius: 10, border: const Color(0x8CF4B73F), child: WebIc(icon, size: 20, color: Colors.white)),
+              if (badge > 0)
+                Positioned(
+                  top: -3,
+                  right: -5,
+                  child: Container(
+                    height: 16,
+                    constraints: const BoxConstraints(minWidth: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(color: const Color(0xFFE5484D), borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(color: wNavy, spreadRadius: 2)]),
+                    child: Center(widthFactor: 1, child: Text('$badge', style: css(12, FontWeight.w700, Colors.white, 16))),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Height of the header without the status bar: 50 brand bar + 45.19 title.
+const webBrandHeight = 50.0;
+const webTitleHeight = 45.19;
+
+class WebHeader extends StatelessWidget {
+  const WebHeader({super.key, required this.title, required this.icon, this.brand = true, this.actions = const [], this.below, this.trailing});
+  final String title;
+
+  /// A web icon name (web_icons.g.dart), or a widget given by the screen.
+  final Widget icon;
+  final bool brand;
+  final List<Widget> actions;
+  final Widget? below, trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final top = MediaQuery.paddingOf(context).top;
+    final barHeight = top + (brand ? webBrandHeight : 0);
+    final bar = Container(
+      color: wNavy,
+      height: barHeight,
+      child: CustomPaint(
+        painter: const WebOrnament(),
+        child: !brand
+            ? null
+            : Padding(
+                padding: EdgeInsets.fromLTRB(16, top + 12, 16, 0),
+                // right to left: logo, name, …, bell, menu
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset('assets/images/logo.jpg', width: 38, height: 38, fit: BoxFit.cover, filterQuality: FilterQuality.medium)),
+                      const Positioned(left: -3, bottom: -3, child: WebSyncDot()),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 3.41),
+                      child: Text('صيدلية الديوان', maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: cssRuqaa(20.8, wGold, 31.2)),
+                    ),
+                  ),
+                  for (var i = 0; i < actions.length; i++) Padding(padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : 5, top: 2), child: actions[i]),
+                ]),
+              ),
+      ),
+    );
+    final titleBar = CustomPaint(
+      // box-shadow 0 8px 14px -10px under the bar
+      painter: const _DropShadow(),
+      child: Container(
+        color: wNavy,
+        child: CustomPaint(
+          painter: WebOrnament(shift: -(brand ? barHeight : 62)),
+          foregroundPainter: const _GoldLine(),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000F1C38), Color(0x990F1C38)])),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 6, 18, below == null ? 14 : 10),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(
+                  height: 25.19,
+                  child: Row(children: [
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 1.344), child: icon),
+                    Expanded(child: Text(' $title', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: cssRuqaa(16.8, wTitle, 25.2))),
+                    if (trailing != null) trailing!,
+                  ]),
+                ),
+                if (below != null) ...[const SizedBox(height: 8), below!, const SizedBox(height: 4)],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Stack(clipBehavior: Clip.none, children: [
+      Column(mainAxisSize: MainAxisSize.min, children: [bar, titleBar]),
+      // the progress line lies over the bottom edge: it moves nothing
+      if (s.showProgress)
+        const Positioned(left: 0, right: 0, bottom: 0, height: 3, child: LinearProgressIndicator(key: Key('progress'), color: gold, backgroundColor: wNavy, minHeight: 3)),
+    ]);
+  }
+}
+
+/// inset 0 -3px navy, inset 0 -4.5px gold.
+class _GoldLine extends CustomPainter {
+  const _GoldLine();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Rect.fromLTWH(0, size.height - 4.5, size.width, 1.5), Paint()..color = const Color(0xD9F4B73F));
+    canvas.drawRect(Rect.fromLTWH(0, size.height - 3, size.width, 3), Paint()..color = wNavy);
+  }
+
+  @override
+  bool shouldRepaint(_GoldLine old) => false;
+}
+
+class _DropShadow extends CustomPainter {
+  const _DropShadow();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // drawn outside the bar only, so it never tints the bar itself
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, size.height, size.width, 16));
+    canvas.drawRect(
+      Rect.fromLTRB(10, size.height - 2, size.width - 10, size.height - 2),
+      Paint()
+        ..color = const Color(0x8C0F1C38)
+        ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(10, 10, size.width - 10, size.height - 2),
+      Paint()
+        ..color = const Color(0x8C0F1C38)
+        ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_DropShadow old) => false;
+}

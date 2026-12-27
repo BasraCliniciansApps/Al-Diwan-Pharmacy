@@ -313,6 +313,19 @@ class Outbox {
         return (inv: invId, docs: docs);
       });
 
+  /// The number the next sale of [userCode] will get, as the sale screen's
+  /// header shows it (web nextInvoiceNumber). Nothing is consumed.
+  Future<String> peekSaleNo(String userCode) async {
+    var tag = await db.getDevice('dev_tag');
+    if (tag == null) {
+      tag = _chars('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 3);
+      await db.setDevice('dev_tag', tag);
+    }
+    final prefix = 'INV-$userCode$tag-';
+    final n = (int.tryParse(await db.getDevice('seq:$prefix') ?? '') ?? 0) + 1;
+    return '$prefix${'$n'.padLeft(4, '0')}';
+  }
+
   /// Stores a cancel. Refused while the invoice still has an unsent operation.
   /// [before] is the invoice as it was, put back if the cancel is given up.
   Future<OutboxOp> enqueueCancel({required String user, required String invId, required SaleDocs Function() build, Json? before}) => _create('cancel', user, before: before, (t) async {

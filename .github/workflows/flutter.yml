@@ -23,6 +23,8 @@ jobs:
           npx playwright install --with-deps chromium
           cd "$GITHUB_WORKSPACE"
           node flutter/tool/gen_assets.js
+          node flutter/tool/gen_web_icons.js
+          node flutter/tool/gen_parity_fixtures.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_golden.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_sale_golden.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_customers_golden.js
@@ -128,6 +130,49 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: bash flutter/tool/emulator/run.sh
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The web's sale screen, from the web files of this commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+          cd "$GITHUB_WORKSPACE"
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/parity/extract.js flutter/build/parity/web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+          cache: true
+      - name: The app's sale screen in the same states
+        working-directory: flutter
+        run: |
+          flutter create --platforms=android --org iq.aldiwan .
+          rm -f test/widget_test.dart
+          python3 tool/configure_android.py
+          flutter pub get --enforce-lockfile
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev python3-pil
+          flutter test test/parity_test.dart
+      - name: Compare (header elements must be within 2px)
+        if: always()
+        run: /usr/bin/python3 flutter/parity/diff.py flutter/build/parity/web flutter/build/parity/flutter flutter/build/parity/diff
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity
+          path: flutter/build/parity
+          if-no-files-found: ignore
+          retention-days: 14
   apk:
     needs: [unit, emulator]
     runs-on: ubuntu-latest

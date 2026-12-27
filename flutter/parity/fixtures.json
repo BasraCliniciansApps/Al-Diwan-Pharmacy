@@ -1,0 +1,686 @@
+{
+ "products": [
+  {
+   "id": 1,
+   "name": "FiSH baby Clean wipes Perfume Free",
+   "brand": "FiSH",
+   "meta": "80 | Wipes",
+   "price": 3000,
+   "pricing": "free",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": []
+  },
+  {
+   "id": 2,
+   "name": "Sample Retail 500mg",
+   "brand": "SAMPLE",
+   "meta": "30 | Tablet",
+   "price": 6000,
+   "pricing": "free",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": [],
+   "subCount": 10,
+   "subType": "شريط",
+   "subPrice": 750,
+   "subManual": false,
+   "sellPri": "pack"
+  },
+  {
+   "id": 3,
+   "name": "Sample Two Dates Syrup",
+   "brand": "SAMPLE",
+   "meta": "100 ml | Syrup",
+   "price": 4500,
+   "pricing": "manual",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": []
+  },
+  {
+   "id": 4,
+   "name": "Sample Expired Cream",
+   "brand": "SAMPLE",
+   "meta": "30 g | Cream",
+   "price": 2500,
+   "pricing": "manual",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": []
+  },
+  {
+   "id": 5,
+   "name": "Sample Label Price 1g",
+   "brand": "SAMPLE",
+   "meta": "30 | Tablet",
+   "price": 7250,
+   "pricing": "syndicate",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": []
+  }
+ ],
+ "stock": {
+  "1": {
+   "id": 1,
+   "qty": 18,
+   "loose": 0,
+   "counted": true,
+   "bt": {
+    "2029_03": {
+     "q": 18,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2029-03"
+   ],
+   "expiryDate": "2029-03"
+  },
+  "2": {
+   "id": 2,
+   "qty": 3,
+   "loose": 4,
+   "counted": true,
+   "bt": {
+    "2028_05": {
+     "q": 3,
+     "l": 4
+    }
+   },
+   "expiryDates": [
+    "2028-05"
+   ],
+   "expiryDate": "2028-05"
+  },
+  "3": {
+   "id": 3,
+   "qty": 5,
+   "loose": 0,
+   "counted": true,
+   "bt": {
+    "2027_02": {
+     "q": 2,
+     "l": 0
+    },
+    "2028_09": {
+     "q": 3,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2027-02",
+    "2028-09"
+   ],
+   "expiryDate": "2027-02"
+  },
+  "4": {
+   "id": 4,
+   "qty": 2,
+   "loose": 0,
+   "counted": true,
+   "bt": {
+    "2026_03": {
+     "q": 2,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2026-03"
+   ],
+   "expiryDate": "2026-03"
+  },
+  "5": {
+   "id": 5,
+   "qty": 1,
+   "loose": 0,
+   "counted": false,
+   "bt": {
+    "2028_01": {
+     "q": 1,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2028-01"
+   ],
+   "expiryDate": "2028-01"
+  }
+ },
+ "cost": {
+  "1": {
+   "id": 1,
+   "costPrice": 2000
+  },
+  "2": {
+   "id": 2,
+   "costPrice": 4000
+  },
+  "3": {
+   "id": 3,
+   "costPrice": 3000
+  },
+  "4": {
+   "id": 4,
+   "costPrice": 1500
+  },
+  "5": {
+   "id": 5,
+   "costPrice": 5000
+  }
+ },
+ "OWNER": {
+  "role": "owner",
+  "name": "المدير",
+  "perms": {}
+ },
+ "SELLER": {
+  "role": "staff",
+  "name": "بائع",
+  "perms": {
+   "sell": true,
+   "stockView": true
+  }
+ },
+ "NOW": "2026-12-26T09:00:00Z",
+ "states": [
+  {
+   "name": "empty",
+   "steps": []
+  },
+  {
+   "name": "one",
+   "steps": [
+    [
+     "add",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "several",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "add",
+     2
+    ],
+    [
+     "add",
+     3
+    ],
+    [
+     "add",
+     5
+    ]
+   ]
+  },
+  {
+   "name": "retail_part",
+   "steps": [
+    [
+     "add",
+     2
+    ],
+    [
+     "unit",
+     2,
+     "part"
+    ]
+   ]
+  },
+  {
+   "name": "two_batches",
+   "steps": [
+    [
+     "add",
+     3
+    ],
+    [
+     "qty",
+     3,
+     4
+    ]
+   ]
+  },
+  {
+   "name": "short",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "qty",
+     1,
+     40
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "expired_dialog",
+   "steps": [
+    [
+     "add",
+     4
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "held_open_first",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "held"
+    ]
+   ]
+  },
+  {
+   "name": "held_closed",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "hold"
+    ],
+    [
+     "add",
+     3
+    ],
+    [
+     "hold"
+    ],
+    [
+     "add",
+     2
+    ]
+   ]
+  },
+  {
+   "name": "held_open",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "hold"
+    ],
+    [
+     "add",
+     3
+    ],
+    [
+     "hold"
+    ],
+    [
+     "add",
+     2
+    ],
+    [
+     "held"
+    ]
+   ]
+  },
+  {
+   "name": "search",
+   "steps": [
+    [
+     "type",
+     "sample"
+    ]
+   ]
+  },
+  {
+   "name": "search_none",
+   "steps": [
+    [
+     "type",
+     "zzzz"
+    ]
+   ]
+  },
+  {
+   "name": "auto_cam_on",
+   "steps": [
+    [
+     "autocam"
+    ]
+   ]
+  },
+  {
+   "name": "disc_sheet",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "pill",
+     "disc"
+    ]
+   ]
+  },
+  {
+   "name": "disc_applied",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "add",
+     3
+    ],
+    [
+     "pill",
+     "disc"
+    ],
+    [
+     "chip",
+     "10"
+    ],
+    [
+     "pill",
+     "disc"
+    ]
+   ]
+  },
+  {
+   "name": "credit_sheet",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "pill",
+     "cr"
+    ]
+   ]
+  },
+  {
+   "name": "credit_on",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "pill",
+     "cr"
+    ],
+    [
+     "crzero"
+    ],
+    [
+     "pill",
+     "cr"
+    ]
+   ]
+  },
+  {
+   "name": "calc_sheet",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "pill",
+     "calc"
+    ]
+   ]
+  },
+  {
+   "name": "calc_change",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "pill",
+     "calc"
+    ],
+    [
+     "note",
+     5000
+    ]
+   ]
+  },
+  {
+   "name": "rounding_offered",
+   "steps": [
+    [
+     "add",
+     2
+    ],
+    [
+     "add",
+     3
+    ]
+   ]
+  },
+  {
+   "name": "rounding_applied",
+   "steps": [
+    [
+     "add",
+     2
+    ],
+    [
+     "add",
+     3
+    ],
+    [
+     "round"
+    ]
+   ]
+  },
+  {
+   "name": "delete_dialog",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "del"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "cancel_dialog",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "cancel"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "empty_issue_toast",
+   "steps": [
+    [
+     "issue"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "info_dialog",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "issueprint"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "credit_warn",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "pill",
+     "cr"
+    ],
+    [
+     "crzero"
+    ],
+    [
+     "pill",
+     "cr"
+    ],
+    [
+     "issue"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "done",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "done"
+    ]
+   ]
+  },
+  {
+   "name": "held_drop_dialog",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "hold"
+    ],
+    [
+     "held"
+    ],
+    [
+     "drop"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "menu",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "menu"
+    ]
+   ]
+  },
+  {
+   "name": "seller_one",
+   "who": {
+    "role": "staff",
+    "name": "بائع",
+    "perms": {
+     "sell": true,
+     "stockView": true
+    }
+   },
+   "steps": [
+    [
+     "add",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "seller_disc",
+   "who": {
+    "role": "staff",
+    "name": "بائع",
+    "perms": {
+     "sell": true,
+     "stockView": true
+    }
+   },
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "pill",
+     "disc"
+    ]
+   ]
+  },
+  {
+   "name": "offline",
+   "steps": [
+    [
+     "add",
+     1
+    ]
+   ],
+   "offline": true
+  },
+  {
+   "name": "alerts_badge",
+   "steps": [
+    [
+     "add",
+     1
+    ]
+   ],
+   "alerts": 789
+  }
+ ],
+ "sizes": [
+  {
+   "id": "w360",
+   "width": 360,
+   "height": 740,
+   "dpr": 3
+  },
+  {
+   "id": "w400",
+   "width": 400,
+   "height": 800,
+   "dpr": 2.7
+  },
+  {
+   "id": "w411",
+   "width": 411.43,
+   "height": 806,
+   "dpr": 2.625
+  }
+ ]
+}

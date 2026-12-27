@@ -257,7 +257,7 @@ void main() {
     await tester.tap(find.byKey(const Key('result-99')));
     await longSettle(tester);
     expect(find.byKey(const Key('line-99-pack')), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('total'))).data, '5,750 د.ع');
+    expect(tester.widget<Text>(find.byKey(const Key('total'))).data, '5,750');
     // the switch is off: practice only
     expect(find.text('البيع غير مفعّل على هذا الهاتف (للتجربة فقط)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('issue')));
@@ -269,9 +269,10 @@ void main() {
     await longSettle(tester);
     await tester.tap(find.bySemanticsLabel('زيادة'));
     await longSettle(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('total'))).data, '11,500 د.ع');
+    expect(tester.widget<Text>(find.byKey(const Key('total'))).data, '11,500');
     await shot(tester, 'sale');
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.tap(find.text('خصم'));
+    await longSettle(tester);
     await shot(tester, 'sale_discount');
     await tester.tap(find.byKey(const Key('issue')));
     await longSettle(tester);
@@ -315,25 +316,25 @@ void main() {
     await shot(tester, 'sale_split');
     await tester.tap(find.text('حفظ التعديل'));
     await longSettle(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('qty-100'))).data, '2');
+    expect(tester.widget<TextField>(find.descendant(of: find.byKey(const Key('qty-100')), matching: find.byType(TextField))).controller!.text, '2');
     expect(state.cart.bill.items.map((i) => i.exp), ['2027-02', '2029-03']);
 
-    Finder toggle(String label) => find.descendant(of: find.widgetWithText(Row, label), matching: find.byType(Switch));
-    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.tap(find.text('بيع آجل'));
     await longSettle(tester);
-    await tester.tap(toggle('بيع آجل'));
-    await longSettle(tester);
-    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
-    await longSettle(tester);
-    await tester.tap(toggle('لم يُدفع شيء (كامل المبلغ آجل)'));
+    await tester.tap(find.byKey(const Key('credit-zero')));
     await longSettle(tester);
     await shot(tester, 'sale_credit');
     await tester.tap(find.byKey(const Key('issue')));
     await longSettle(tester);
     await tester.tap(find.text('متابعة'));
     await longSettle(tester);
-    await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).first, 'زبون تجريبي');
-    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('إصدار')));
+    // the web's full page: no skipping on a credit sale, and the name is needed
+    expect(find.byKey(const Key('info-skip')), findsNothing);
+    await tester.tap(find.byKey(const Key('info-ok')));
+    await longSettle(tester);
+    expect(find.text('اسم الزبون مطلوب للبيع الآجل'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('info-customer')), 'زبون تجريبي');
+    await tester.tap(find.byKey(const Key('info-ok')));
     await longSettle(tester);
     await longSettle(tester);
     expect(find.text('صدرت الفاتورة'), findsOneWidget);
@@ -354,28 +355,25 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const Key('result-99')));
     await longSettle(tester);
-    Finder toggle(String label) => find.descendant(of: find.widgetWithText(Row, label), matching: find.byType(Switch));
-    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    // «حاسبة الباقي» is on by default, as in the web
+    await tester.tap(find.text('حاسبة الباقي'));
     await longSettle(tester);
-    await tester.tap(toggle('حاسبة الباقي'));
-    await longSettle(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'المبلغ المستلم'), '5000');
+    await tester.enterText(find.byKey(const Key('received')), '5000');
     await longSettle(tester);
     // leave and come back
     Navigator.of(tester.element(find.byKey(const Key('issue')))).pop();
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('tile-pos')));
     await longSettle(tester);
-    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.tap(find.text('حاسبة الباقي'));
     await longSettle(tester);
-    expect(tester.widget<Switch>(toggle('حاسبة الباقي')).value, isTrue);
     expect(find.text('5000'), findsOneWidget);
     await tester.tap(find.byKey(const Key('issue')));
     await longSettle(tester);
     await tester.tap(find.text('متابعة'));
     await longSettle(tester);
-    await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).first, 'زبون تجريبي');
-    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('إصدار')));
+    await tester.enterText(find.byKey(const Key('info-customer')), 'زبون تجريبي');
+    await tester.tap(find.byKey(const Key('info-ok')));
     await longSettle(tester);
     await longSettle(tester);
     expect(state.outbox.ops.single.invoice['paid'], 5000);

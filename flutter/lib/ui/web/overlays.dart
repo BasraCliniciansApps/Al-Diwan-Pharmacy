@@ -1,0 +1,219 @@
+// The web's pop-ups as they look on a phone: the bottom question sheet and the
+// top toast (swal-skin.js, style.css .dw-*), and the «⋯» menu (hdtools.js).
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'css.dart';
+
+enum SheetKind { danger, warning, info }
+
+/// The bottom sheet of every question. Returns 'ok', 'deny' or null.
+Future<String?> webSheet(BuildContext context, {required SheetKind kind, required String title, String? text, Widget? body, required String confirm, String? cancel, String? deny, String? denyIcon}) =>
+    showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: const Color(0x66000000),
+      transitionDuration: const Duration(milliseconds: 180),
+      transitionBuilder: (c, a, _, child) => SlideTransition(position: Tween(begin: const Offset(0, .15), end: Offset.zero).animate(a), child: FadeTransition(opacity: a, child: child)),
+      pageBuilder: (c, _, _) {
+        final (soft, ink, icon) = switch (kind) {
+          SheetKind.danger => (wRedSoft, wRed, 'lu_triangle_alert'),
+          SheetKind.warning => (wAmberSoft, const Color(0xFFB45309), 'lu_triangle_alert'),
+          SheetKind.info => (const Color(0xFFCCFBF1), const Color(0xFF0F766E), 'lu_info'),
+        };
+        Widget button(String label, Color bg, Color fg, String result, {String? lead}) => Box(
+              height: 48,
+              color: bg,
+              radius: 12,
+              onTap: () => Navigator.pop(c, result),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                if (lead != null) ...[WebIc(lead, size: 18.23, color: fg), const SizedBox(width: 6)],
+                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(15.2, FontWeight.w800, fg, 22.8))),
+              ]),
+            );
+        final main = button(confirm, kind == SheetKind.danger ? wRed : wPop, Colors.white, 'ok');
+        final ghost = cancel == null ? null : button(cancel, const Color(0xFFEEF1F6), wSec, '');
+        final denied = deny == null ? null : button(deny, wRedSoft, wRed, 'deny', lead: denyIcon);
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              width: MediaQuery.sizeOf(c).width * .9392,
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .9),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+                boxShadow: [cssShadow(const Color(0x610A1428), 0, 22, 60)],
+              ),
+              child: Stack(children: [
+                Positioned(top: 8, left: 0, right: 0, child: Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: wSoftLine, borderRadius: BorderRadius.circular(2))))),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(10, 14, 10, 14 + MediaQuery.paddingOf(c).bottom),
+                  child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(children: [
+                        Box(width: 44, height: 44, color: soft, radius: 12, child: WebIc(icon, size: 24, color: ink)),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(title, style: css(16.8, FontWeight.w800, wPop, 25.2))),
+                      ]),
+                      if (text != null || body != null)
+                        Padding(padding: const EdgeInsets.only(top: 12), child: body ?? Text(text!, style: css(14, FontWeight.w400, wSub, 24.5))),
+                      const SizedBox(height: 16),
+                      if (deny == null)
+                        Row(children: [
+                          Expanded(flex: 207, child: main),
+                          if (ghost != null) ...[const SizedBox(width: 12), Expanded(flex: 148, child: ghost)],
+                        ])
+                      else ...[
+                        main,
+                        const SizedBox(height: 12),
+                        Row(children: [Expanded(child: denied!), const SizedBox(width: 12), Expanded(child: ghost ?? const SizedBox())]),
+                      ],
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
+    ).then((v) => v == '' ? null : v);
+
+OverlayEntry? _toast;
+Timer? _toastTimer;
+
+void _dropToast() {
+  _toastTimer?.cancel();
+  _toastTimer = null;
+  final e = _toast;
+  _toast = null;
+  if (e != null && e.mounted) e.remove();
+}
+
+/// The white notice under the status bar.
+void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.info, int ms = 2600}) {
+  _dropToast();
+  final long = text.length > 34;
+  final (icon, ink) = switch (kind) {
+    SheetKind.danger => ('lu_circle_x', wRed),
+    SheetKind.warning => ('lu_triangle_alert', const Color(0xFFB45309)),
+    SheetKind.info => ('lu_info', const Color(0xFF0F766E)),
+  };
+  final entry = OverlayEntry(
+    builder: (c) => Positioned(
+      top: MediaQuery.paddingOf(c).top + 8,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        child: Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              width: long ? 340 : null,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(long ? 16 : 999),
+                border: Border.all(color: wLine),
+                boxShadow: [cssShadow(const Color(0x0F0F1C38), 0, 1, 2)],
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                WebIc(icon, size: 24, color: ink),
+                const SizedBox(width: 8),
+                Flexible(child: Text(text, style: css(16.8, FontWeight.w700, wText, 25.2))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  _toast = entry;
+  Overlay.of(context, rootOverlay: true).insert(entry);
+  _toastTimer = Timer(Duration(milliseconds: ms), _dropToast);
+}
+
+/// Called when the screen that showed a toast goes away.
+void webToastClear() => _dropToast();
+
+class MenuItem {
+  const MenuItem(this.label, this.icon, this.onTap);
+  final String label, icon;
+  final VoidCallback onTap;
+}
+
+/// «⋯»: the grid of pages, and signing out.
+Future<void> webMenu(BuildContext context, List<MenuItem> items, {required VoidCallback onSignOut}) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: const Color(0x73000000),
+      transitionDuration: const Duration(milliseconds: 180),
+      transitionBuilder: (c, a, _, child) => SlideTransition(position: Tween(begin: const Offset(0, .2), end: Offset.zero).animate(a), child: FadeTransition(opacity: a, child: child)),
+      pageBuilder: (c, _, _) {
+        void run(VoidCallback f) {
+          Navigator.pop(c);
+          f();
+        }
+
+        final rows = <List<MenuItem>>[for (var i = 0; i < items.length; i += 4) items.sublist(i, i + 4 > items.length ? items.length : i + 4)];
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              width: double.infinity,
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .85),
+              decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(16)), border: Border(top: BorderSide(color: Color(0x99D4AF37)))),
+              padding: EdgeInsets.fromLTRB(14, 7, 14, 14 + MediaQuery.paddingOf(c).bottom),
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Padding(padding: const EdgeInsets.only(top: 2, bottom: 10), child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFDDDDDD), borderRadius: BorderRadius.circular(2)))),
+                  for (var r = 0; r < rows.length; r++)
+                    Padding(
+                      padding: EdgeInsets.only(top: r == 0 ? 0 : 8),
+                      child: Row(children: [
+                        for (var i = 0; i < 4; i++) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Expanded(
+                            child: i >= rows[r].length
+                                ? const SizedBox()
+                                : Box(
+                                    height: 64,
+                                    color: const Color(0xFFF7F5EE),
+                                    radius: 12,
+                                    alignment: Alignment.topCenter,
+                                    padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
+                                    onTap: () => run(rows[r][i].onTap),
+                                    child: Column(children: [
+                                      WebIc(rows[r][i].icon, size: 20, color: const Color(0xFF8A6D1A)),
+                                      const SizedBox(height: 10),
+                                      Text(rows[r][i].label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: css(12, FontWeight.w500, const Color(0xFF333333), 14)),
+                                    ]),
+                                  ),
+                          ),
+                        ],
+                      ]),
+                    ),
+                  const SizedBox(height: 10),
+                  Box(
+                    height: 44,
+                    color: const Color(0xFFFDECEC),
+                    radius: 12,
+                    onTap: () => run(onSignOut),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const WebIc('hd_out', size: 20, color: wRed),
+                      const SizedBox(width: 8),
+                      Text('تسجيل الخروج', style: css(12.8, FontWeight.w700, wRed)),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
+    );

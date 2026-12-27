@@ -1,0 +1,180 @@
+// Renders the sale screen in the states of parity/states.js at the web's sizes,
+// with the app's real fonts, into build/parity/flutter: a picture and the boxes
+// of the main controls. parity/diff.py compares them with the web's.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/roles.dart';
+import 'package:diwan_next/ui/app.dart';
+import 'package:diwan_next/ui/screens/sale.dart';
+import 'package:diwan_next/ui/screens/scanner.dart';
+import 'package:diwan_next/ui/web/overlays.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support.dart';
+
+void main() {
+  final fx = jsonDecode(File('parity/fixtures.json').readAsStringSync()) as Map<String, dynamic>;
+  setUpAll(loadAppFonts);
+  final shotKey = GlobalKey();
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+  }
+
+  Map<String, Json> byId(Object list) => {for (final e in list is Map ? list.values : list as List) '${(e as Map)['id']}': e.cast<String, dynamic>()};
+
+  for (final size in (fx['sizes'] as List).cast<Map>()) {
+    for (final st in (fx['states'] as List).cast<Map>()) {
+      final name = '${size['id']}_${st['name']}';
+      testWidgets('parity $name', (tester) async {
+        debugDisableShadows = false;
+        ScannerScreen.camera = false;
+        final dpr = numberOf(size['dpr']).toDouble();
+        tester.view.physicalSize = Size((numberOf(size['width']) * dpr).roundToDouble(), (numberOf(size['height']) * dpr).roundToDouble());
+        tester.view.devicePixelRatio = dpr;
+        addTearDown(tester.view.reset);
+        final who = (st['who'] ?? fx['OWNER']) as Map;
+        final role = who['role'] == 'owner'
+            ? Role.owner(ownerUid)
+            : Role(uid: 'u1', name: str(who['name']), perms: (who['perms'] as Map).cast<String, bool>());
+        final db = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+        await tester.runAsync(() => db.setDevice('dev_tag', 'ABC'));
+        final state = TestState(db);
+        state.seed(role, pub: byId(fx['products']), stock: byId(fx['stock']), cost: role.owner ? byId(fx['cost']) : const {});
+        state.engine.offline = st['offline'] == true;
+        SaleScreen.alertsForTest = (st['alerts'] ?? 0) as int;
+        await tester.pumpWidget(RepaintBoundary(key: shotKey, child: DiwanApp(state)));
+        await tester.runAsync(() => state.outbox.setSelling(true));
+        await settle(tester);
+        Navigator.of(tester.element(find.byKey(const Key('tile-pos')))).push(MaterialPageRoute<void>(builder: (_) => const SaleScreen()));
+        await settle(tester);
+
+        final products = byId(fx['products']);
+        Future<void> tap(Finder f) async {
+          await tester.tap(f);
+          await settle(tester);
+        }
+
+        Finder line(Object id) => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('line-$id-'));
+        final search = find.byType(TextField).first;
+        for (final step in (st['steps'] as List).cast<List>()) {
+          final a = step.length > 1 ? step[1] : null, b = step.length > 2 ? step[2] : null;
+          // notices of the step before are gone, as in the web run
+          webToastClear();
+          switch (step[0] as String) {
+            case 'add':
+              await tester.enterText(search, str(products['$a']!['name']));
+              await settle(tester);
+              await tap(find.byKey(Key('result-$a')));
+            case 'unit':
+              await tap(find.descendant(of: line(a!), matching: find.text(b == 'part' ? str(products['$a']!['subType']) : 'علبة')));
+            case 'qty':
+              await tester.enterText(find.descendant(of: find.byKey(Key('qty-$a')), matching: find.byType(TextField)), '$b');
+              await tester.testTextInput.receiveAction(TextInputAction.done);
+              await settle(tester);
+            case 'held':
+              await tap(find.byKey(const Key('hold-bar')));
+            case 'hold':
+              await tap(find.byKey(const Key('hold-bar')));
+              await tap(find.text('تعليق الفاتورة').last);
+            case 'type':
+              await tester.enterText(search, str(a));
+              await settle(tester);
+            case 'autocam':
+              await tap(find.bySemanticsLabel('فتح الكاميرا تلقائياً'));
+            case 'pill':
+              await tap(find.text(a == 'disc' ? 'خصم' : (a == 'cr' ? 'بيع آجل' : 'حاسبة الباقي')).last);
+            case 'chip':
+              await tap(find.text('$a٪'));
+            case 'crzero':
+              await tap(find.byKey(const Key('credit-zero')));
+            case 'note':
+              await tap(find.bySemanticsLabel(money(a as int)));
+            case 'round':
+              await tap(find.text('تسوية السعر'));
+            case 'del':
+              await tap(find.bySemanticsLabel('حذف المادة').first);
+            case 'cancel':
+              await tap(find.byKey(const Key('cancel-sale')));
+            case 'issue':
+              await tap(find.byKey(const Key('issue')));
+            case 'issueprint':
+              await tap(find.byKey(const Key('issue-print')));
+            case 'done':
+              await tap(find.byKey(const Key('issue')));
+              await settle(tester);
+            case 'drop':
+              await tap(find.bySemanticsLabel('حذف الفاتورة المعلّقة').first);
+            case 'menu':
+              await tap(find.bySemanticsLabel('القائمة'));
+            default:
+              fail('unknown step ${step[0]}');
+          }
+        }
+        if (st['keepToast'] != true) webToastClear();
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        // where the main controls are, in logical px
+        final boxes = <String, List<double>>{};
+        void box(String label, Finder f) {
+          if (f.evaluate().isEmpty) return;
+          final r = tester.getRect(f.first);
+          boxes[label] = [r.left, r.top, r.width, r.height].map((v) => (v * 100).round() / 100).toList();
+        }
+
+        box('logo', find.byWidgetPredicate((w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName.endsWith('logo.jpg')));
+        box('sync-dot', find.byKey(const Key('syncDot')));
+        box('brand-name', find.text('صيدلية الديوان'));
+        box('bell', find.bySemanticsLabel('التنبيهات'));
+        box('more', find.bySemanticsLabel('القائمة'));
+        box('title', find.text(' شاشة البيع'));
+        box('invoice-no', find.textContaining(RegExp(r'^INV-')));
+        box('hold-bar', find.byKey(const Key('hold-bar')));
+        box('search', find.byType(TextField));
+        box('eye', find.bySemanticsLabel('معاينة الفاتورة'));
+        box('auto-cam', find.bySemanticsLabel('فتح الكاميرا تلقائياً'));
+        box('camera', find.bySemanticsLabel('مسح باركود'));
+        box('card', find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('line-')));
+        box('delete', find.bySemanticsLabel('حذف المادة'));
+        box('batch', find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('batch-')));
+        box('plus', find.bySemanticsLabel('زيادة'));
+        box('minus', find.bySemanticsLabel('إنقاص'));
+        box('total', find.byKey(const Key('total')));
+        box('section', find.byKey(const Key('section')));
+        box('issue', find.byKey(const Key('issue')));
+        box('issue-print', find.byKey(const Key('issue-print')));
+        box('cancel', find.byKey(const Key('cancel-sale')));
+
+        await tester.runAsync(() async {
+          final boundary = shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: dpr);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          File('build/parity/flutter/$name.png')
+            ..createSync(recursive: true)
+            ..writeAsBytesSync(bytes!.buffer.asUint8List());
+          File('build/parity/flutter/$name.json').writeAsStringSync(jsonEncode(boxes));
+          image.dispose();
+        });
+
+        webToastClear();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 5));
+        state.dispose();
+        await tester.pump(const Duration(seconds: 1));
+        SaleScreen.alertsForTest = null;
+        ScannerScreen.camera = true;
+        debugDisableShadows = true;
+      });
+    }
+  }
+}

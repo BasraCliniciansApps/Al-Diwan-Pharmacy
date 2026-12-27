@@ -1,7 +1,11 @@
 // The sale screen (web pos2.js): search or scan, the bill, discount, credit,
-// «إصدار». The rules live in core/sale; this file only shows and asks.
+// «إصدار». The rules live in core/sale; this file shows and asks. The sizes,
+// colours and texts are the web's: parity/spec holds what was measured there,
+// and parity/diff.py compares the two pictures.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -11,14 +15,28 @@ import '../../core/sale/bill.dart';
 import '../../core/sale/cart.dart';
 import '../../core/sale/writes.dart';
 import '../../core/stock.dart';
+import '../../data/outbox.dart';
 import '../app_state.dart';
 import '../beep.dart';
+import '../print/job.dart';
 import '../selling.dart';
 import '../theme.dart';
+import '../web/css.dart';
+import '../web/header.dart';
+import '../web/overlays.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
-import 'scanner.dart';
+import 'customers.dart';
+import 'issued.dart';
+import 'item_sheet.dart';
 import 'print.dart';
+import 'purchases.dart';
+import 'scanner.dart';
+import 'settings.dart';
+import 'stock.dart';
+import 'calc.dart';
+
+part 'sale_parts.dart';
 
 String money(num n) => fmtNum(tidy(n));
 String expLabel(String e) {
@@ -27,12 +45,17 @@ String expLabel(String e) {
 }
 
 const _notes = [250, 500, 1000, 5000, 10000, 25000, 50000];
+const _heldMax = 5;
 
 class SaleScreen extends StatefulWidget {
   const SaleScreen({super.key, this.editing});
 
   /// The issued invoice being edited (the server's copy); null: a new sale.
   final Json? editing;
+
+  /// The parity pictures fix the bell's badge, as the web run does.
+  @visibleForTesting
+  static int? alertsForTest;
 
   @override
   State<SaleScreen> createState() => _SaleScreenState();
@@ -47,8 +70,15 @@ class _SaleScreenState extends State<SaleScreen> {
   final _customer = TextEditingController();
   final _doctor = TextEditingController();
   final _notesField = TextEditingController();
-  bool _info = false, _issuing = false, _restored = false;
+  final _company = TextEditingController();
+  final _qty = <String, TextEditingController>{};
+  bool _issuing = false, _restored = false, _auto = false, _calcOn = true, _heldOpen = false;
   Json? _done;
+
+  /// The open bottom section: 'disc', 'cr', 'calc' or null.
+  String? _acc;
+  String _no = '';
+  List<Map<String, dynamic>> _held = [];
 
   AppState get _app => AppScope.read(context);
   Json? get _edit => widget.editing;
@@ -100,50 +130,109 @@ class _SaleScreenState extends State<SaleScreen> {
       _discount.text = b.discount;
       _paid.text = _cart.paidNow;
       _received.text = _cart.received;
+      _syncPercent();
+      unawaited(_load());
     }
+  }
+
+  String get _userKey => _app.role?.uid ?? '';
+
+  /// What this phone remembers for the screen (web localStorage).
+  Future<void> _load() async {
+    final app = _app;
+    final auto = await app.pref('p2AutoCam') == '1';
+    final calc = await app.pref('p2Calc') != '0';
+    var held = <Map<String, dynamic>>[];
+    try {
+      held = [for (final h in jsonDecode(await app.pref('held_$_userKey') ?? '[]') as List) (h as Map).cast<String, dynamic>()];
+    } catch (_) {
+      // a list this version cannot read holds nothing it could resume
+    }
+    if (!mounted) return;
+    setState(() {
+      _auto = auto;
+      _calcOn = calc;
+      _held = held;
+      if (_edit == null) _cart.calc = calc;
+    });
+    await _loadNo();
+    if (auto && _edit == null && ScannerScreen.camera && mounted) unawaited(_scan());
+  }
+
+  Future<void> _loadNo() async {
+    final app = _app;
+    final r = app.role;
+    if (r == null) return;
+    final no = _edit != null ? str(_edit!['no']) : await app.outbox.peekSaleNo(Outbox.userCode(owner: r.owner, ord: r.ord, uid: r.uid));
+    if (mounted) setState(() => _no = no);
   }
 
   @override
   void dispose() {
-    for (final c in [_q, _discount, _percent, _paid, _received, _customer, _doctor, _notesField]) {
+    for (final c in [_q, _discount, _percent, _paid, _received, _customer, _doctor, _notesField, _company, ..._qty.values]) {
       c.dispose();
     }
+    webToastClear();
     super.dispose();
   }
+
+  void _say(String text) => webToast(context, text);
+  void _warn(String text) => webToast(context, text, kind: SheetKind.warning);
 
   void _changed() {
     if (_bill.isEmpty && _edit == null) _bill.discount = '';
     if (_discount.text != _bill.discount && floatOf(_discount.text) != floatOf(_bill.discount)) _discount.text = _bill.discount;
+    if (_edit == null) _cart.calc = _calcOn;
+    _syncPercent();
     setState(() {});
+  }
+
+  Future<void> _expiredSheet(Json p, String text) async {
+    final today = _app.today;
+    final gone = [for (final b in expiredBatches(p, today)) '${expLabel(str(b['e']))} × ${money(intOf(b['q']))} علبة'];
+    await webSheet(context,
+        kind: SheetKind.warning,
+        title: 'دفعة منتهية الصلاحية',
+        body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_app.forms.dispName(p), textDirection: TextDirection.ltr, style: css(14, FontWeight.w700, wSub, 24.5)),
+          for (final g in gone) Text(g, style: css(14, FontWeight.w400, wSub, 24.5)),
+          Text(text, style: css(12.48, FontWeight.w500, wMute, 21.216)),
+        ]),
+        confirm: 'موافق، انتبهت',
+        deny: 'تسجيل المنتهي',
+        denyIcon: 'lu_trash')
+        .then((v) {
+      if (v == 'deny' && mounted) _warn('«تسجيل المنتهي» لم يُبنَ في التطبيق بعد: استعمل الموقع');
+    });
   }
 
   // ---- adding ----
   Future<void> _report(AddResult? r, int pid) async {
     if (r == null) return;
     final p = _app.product('$pid');
+    if (p == null) return;
     if (r.expiredOnly) {
       beep(Beep.block);
-      await appNotice(context, title: 'دفعة منتهية الصلاحية', text: 'جميع المتوفر من هذه المادة منتهي الصلاحية، فلا يمكن بيعها ولم تُضف للفاتورة.', button: 'موافق، انتبهت');
+      await _expiredSheet(p, 'جميع المتوفر من هذه المادة منتهي الصلاحية، فلا يمكن بيعها ولم تُضف للفاتورة.');
       return;
     }
-    if (p == null) return;
     if (r.blocked > 0) {
       beep(Beep.block);
-      appToast(context, 'المتوفر ${stockLabel(p)} فقط، لا يمكن إضافة المزيد (نقص ${money(r.blocked)})');
+      _warn('المتوفر ${stockLabel(p)} فقط، لا يمكن إضافة المزيد (نقص ${money(r.blocked)})');
     } else if (r.over > 0) {
       beep(Beep.ok);
-      appToast(context, 'المطلوب أكبر من المتوفر بـ ${money(r.over)}');
+      _warn('المطلوب أكبر من المتوفر بـ ${money(r.over)}');
     } else if (r.added > 0) {
       if (expiredBatches(p, _app.today).isNotEmpty) {
         beep(Beep.low);
-        await appNotice(context, title: 'دفعة منتهية الصلاحية', text: 'الدفعة المنتهية لا تُباع، وقد أُضيفت دفعة أخرى للفاتورة.', button: 'موافق، انتبهت');
+        await _expiredSheet(p, 'الدفعة المنتهية لا تُباع، وقد أُضيفت دفعة أخرى للفاتورة.');
       } else {
         _lowNote(p, pid);
       }
     }
     if (!mounted) return;
-    if (r.companions.isNotEmpty) appToast(context, 'أُضيف المرافق: ${r.companions.join(' + ')}');
-    if (r.companionsFailed.isNotEmpty) appToast(context, 'تعذّر إضافة المرافق: ${r.companionsFailed.join(' + ')}');
+    if (r.companions.isNotEmpty) _say('أُضيف المرافق: ${r.companions.join(' + ')}');
+    if (r.companionsFailed.isNotEmpty) _warn('تعذّر إضافة المرافق: ${r.companionsFailed.join(' + ')}');
   }
 
   /// stockguard.js sgLowNote: two packs or fewer left after this bill.
@@ -166,7 +255,7 @@ class _SaleScreenState extends State<SaleScreen> {
       return;
     }
     beep(Beep.low);
-    appToast(context, sgBlock(p, env) && rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ${hasRetail(p) && lo != 0 ? '$q+$lo' : '$q'} فقط من هذه المادة');
+    _warn(sgBlock(p, env) && rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ${hasRetail(p) && lo != 0 ? '$q+$lo' : '$q'} فقط من هذه المادة');
   }
 
   Future<void> _add(String id) async {
@@ -205,6 +294,25 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 
+  Future<num?> _askPrice(Json p) {
+    final c = TextEditingController();
+    return showDialog<num>(
+      context: context,
+      barrierLabel: 'إغلاق',
+      builder: (d) => _FormDialog(
+        title: 'أدخل سعر المادة أولاً',
+        confirm: 'إضافة للفاتورة',
+        fields: [Text(_app.forms.dispName(p), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w700, navy)), AppField(controller: c, hint: 'السعر (د.ع)', keyboard: TextInputType.number, autofocus: true)],
+        onConfirm: () {
+          final v = floatOf(c.text);
+          if (v <= 0) return false;
+          Navigator.pop(d, tidy(v));
+          return true;
+        },
+      ),
+    );
+  }
+
   Future<void> _scan() async {
     final id = await scanProduct(context);
     if (id != null && mounted) await _add(id);
@@ -218,7 +326,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final found = _app.search(q);
     if (found.isEmpty) {
       beep(Beep.unknown);
-      appToast(context, 'لا توجد مادة بهذا الاسم أو الباركود');
+      _warn('لا توجد مادة بهذا الاسم أو الباركود');
       return;
     }
     await _add(jsStr(found.first['id']));
@@ -238,25 +346,35 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   // ---- issuing ----
-  Future<void> _issue() async {
+  Future<void> _issue({bool print = false}) async {
     if (_issuing) return;
     // no typing or hardware scanner into a bill that is being issued
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _issuing = true);
+    setState(() {
+      _issuing = true;
+      _heldOpen = false;
+    });
     try {
-      await _issueChecked();
+      await _issueChecked(print);
     } finally {
       if (mounted) setState(() => _issuing = false);
     }
   }
 
-  Future<void> _issueChecked() async {
+  Future<void> _refuse(String title, [String? text]) async {
+    await webSheet(context, kind: SheetKind.warning, title: title, text: text, confirm: 'حسناً');
+  }
+
+  Future<bool> _ask(SheetKind kind, String title, String? text, String confirm, {Widget? body}) async =>
+      await webSheet(context, kind: kind, title: title, text: text, body: body, confirm: confirm, cancel: 'رجوع') == 'ok';
+
+  Future<void> _issueChecked(bool print) async {
     final app = _app, cart = _cart, bill = _bill, env = cart.env;
-    if (bill.isEmpty) return appToast(context, 'أضف مادة أولاً');
+    if (bill.isEmpty) return webToast(context, 'أضف مادة أولاً', ms: 1500);
     final expired = cart.expiredLines();
     if (expired.isNotEmpty) {
       beep(Beep.block);
-      return appNotice(context, title: 'دفعة منتهية الصلاحية', text: 'لا يمكن بيع دفعة منتهية:\n${[for (final it in expired) '${it.name} (${expLabel(it.exp)})'].join('\n')}\nاحذف السطر أو غيّر الدفعة.');
+      return _refuse('دفعة منتهية الصلاحية', 'لا يمكن بيع دفعة منتهية:\n${[for (final it in expired) '${it.name} (${expLabel(it.exp)})'].join('\n')}\nاحذف السطر أو غيّر الدفعة.');
     }
     // counted items beyond what is on the shelf
     final short = billPlan(bill, env).shortCounted;
@@ -271,30 +389,42 @@ class _SaleScreenState extends State<SaleScreen> {
       final list = [for (final p in short) '${app.forms.dispName(p)}\nالمطلوب ${wanted(p)}، المتوفر ${stockLabel(p)}'].join('\n');
       if (!env.canOverSell) {
         beep(Beep.block);
-        return appNotice(context, title: 'لا يمكن البيع فوق المتوفر', text: '$list\nخفّض الكمية إلى المتوفر، أو اطلب من المدير.');
+        return _refuse('لا يمكن البيع فوق المتوفر', '$list\nخفّض الكمية إلى المتوفر، أو اطلب من المدير.');
       }
-      if (!await appConfirm(context, title: 'تجاوز المخزون', text: 'الكميات التالية أكبر من المتوفر بعد الجرد:\n$list\nسيصبح رصيدها 0 ويُسجَّل التجاوز.', confirm: 'تجاوز وإصدار')) return;
+      if (!await _ask(SheetKind.warning, 'تجاوز المخزون', 'الكميات التالية أكبر من المتوفر بعد الجرد:\n$list\nسيصبح رصيدها 0 ويُسجَّل التجاوز.', 'تجاوز وإصدار')) return;
     }
     if (!mounted) return;
     final limits = cart.limits();
     final d = bill.disc;
     if (!env.owner && d > limits.allow) {
       beep(Beep.block);
-      return appNotice(context, title: limits.allow > 0 ? 'الخصم يتجاوز الحد المسموح' : 'لا يُسمح بخصم على هذه المواد', text: limits.allow > 0 ? 'أعلى خصم مسموح ${money(limits.allow)} د.ع' : null);
+      return _refuse(limits.allow > 0 ? 'الخصم يتجاوز الحد المسموح' : 'لا يُسمح بخصم على هذه المواد', limits.allow > 0 ? 'أعلى خصم مسموح ${money(limits.allow)} د.ع' : null);
     }
     if (env.owner && d > 0 && !limits.unknown && d > limits.allow) {
-      if (!await appConfirm(context, title: 'تحذير: بيع بخسارة', text: 'الخصم أعلى من الحد الآمن (${money(limits.allow)} د.ع).', confirm: 'نعم، إصدار بخسارة', cancel: 'رجوع')) return;
+      if (!await _ask(SheetKind.danger, 'تحذير: بيع بخسارة', 'الخصم ${money(d)} د.ع أعلى من الحد الآمن ${money(limits.allow)} د.ع.\nهذه الفاتورة ستُباع بخسارة تقارب ${money(d - limits.allow)} د.ع.\nهل تريد إصدارها رغم ذلك؟', 'نعم، إصدار بخسارة')) return;
     }
     if (!mounted) return;
     final total = bill.total;
     bill.paid = '';
-    if (cart.paymentMissing) return appToast(context, 'أدخل المبلغ المدفوع الآن');
     final credit = cart.creditState();
     if (credit.src.isNotEmpty) {
       bill.paid = jsStr(credit.paid);
-      if (!await appConfirm(context, title: 'بيع آجل', text: 'المدفوع ${money(credit.paid)} د.ع، والمتبقي ${money(total - credit.paid)} د.ع.\nسيُسجَّل المتبقي ديناً على الزبون، ويلزم إدخال اسمه.', confirm: 'متابعة', cancel: 'رجوع')) return;
-      if (!mounted || !await _customerDialog()) return;
+      final rest = total - credit.paid;
+      final ink = css(14, FontWeight.w400, wSub, 24.5);
+      if (!await _ask(SheetKind.warning, 'بيع آجل', null, 'متابعة',
+          body: Text.rich(TextSpan(style: ink, children: [
+            const TextSpan(text: 'المبلغ المدفوع: '),
+            TextSpan(text: '${money(credit.paid)} د.ع', style: css(14, FontWeight.w700, wSub, 24.5)),
+            const TextSpan(text: '\nالمتبقي غير المدفوع: '),
+            TextSpan(text: '${money(rest)} د.ع', style: css(14, FontWeight.w700, wRed, 24.5)),
+            const TextSpan(text: '\nسيُسجَّل المتبقي ديناً على الزبون، ويلزم إدخال اسمه.'),
+          ])))) {
+        return;
+      }
     }
+    if (!mounted) return;
+    // credit or printing: the bill's data is shown first (web p2AskInfo)
+    if ((print || credit.src.isNotEmpty) && !await _askInfo(credit.src.isNotEmpty && _customer.text.trim().isEmpty)) return;
     if (!mounted) return;
     bill
       ..customer = _customer.text.trim()
@@ -306,14 +436,25 @@ class _SaleScreenState extends State<SaleScreen> {
       beep(Beep.ok);
       _reset();
       setState(() => _done = inv);
+      unawaited(_loadNo());
+      if (print) unawaited(printInvoice(context, inv));
     } on Refused catch (e) {
       if (!mounted) return;
       if (e is SaleNotSynced) {
         beep(Beep.block);
         setState(_reset);
+        unawaited(_loadNo());
       }
-      await appNotice(context, title: e.title, text: e.message);
+      await _refuse(e.title, e.message);
     }
+  }
+
+  /// The full page of the web for «بيانات الفاتورة». False: given up.
+  Future<bool> _askInfo(bool needCustomer) async {
+    final r = await Navigator.push<bool>(context, PageRouteBuilder<bool>(
+      pageBuilder: (c, _, _) => _InfoPage(needCustomer: needCustomer, date: _app.today, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
+    ));
+    return r == true;
   }
 
   // ---- saving an edit ----
@@ -366,7 +507,7 @@ class _SaleScreenState extends State<SaleScreen> {
     if (!mounted) return;
     if (saved) {
       beep(Beep.ok);
-      appToast(context, 'حُفظ تعديل الفاتورة');
+      _say('حُفظ تعديل الفاتورة');
     } else {
       await appNotice(context, title: 'لم يصل ردّ الخادم', text: 'سيتأكد التطبيق من حفظ التعديل ويخبرك. لا تُعِده الآن.');
     }
@@ -378,232 +519,120 @@ class _SaleScreenState extends State<SaleScreen> {
     _leave();
   }
 
-  Widget _labelled(String label, TextEditingController c) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(label, maxLines: 1, style: ts(13, FontWeight.w800, textSub)),
-          const SizedBox(height: 4),
-          AppField(controller: c, hint: label),
-        ]),
-      );
-
-  /// Instead of the payment box: the paid amount is not changed here.
-  Widget _editBox() {
-    final inv = _edit!;
-    final paid = inv['paid'];
-    final credit = !(paid == null || paid == '');
-    return _box([
-      _labelled('اسم الزبون', _customer),
-      _labelled('اسم الطبيب المعالج', _doctor),
-      _labelled('ملاحظات', _notesField),
-      if (credit) Text('المدفوع ${money(floatOf(paid))} • المتبقي ${money(max<num>(0, _bill.total - floatOf(paid)))} د.ع', maxLines: 1, style: ts(13, FontWeight.w800, goldDark)),
-      Text('المدفوع يُغيَّر من «تعديل بيانات الفاتورة»', maxLines: 1, style: ts(12.5, FontWeight.w700, textSub)),
-    ]);
-  }
-
-  /// A line typed by hand on the web: shown, kept as it is.
-  Widget _fixedCard(Map line) => Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),
-        child: Row(children: [
-          Expanded(child: Text(str(line['name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy))),
-          const SizedBox(width: 8),
-          Text('${money(num0(line['qty']))} × ${money(num0(line['price']))}', style: ts(12.5, FontWeight.w700, textSub)),
-        ]),
-      );
-
-  Future<bool> _customerDialog() async {
-    final r = await showDialog<bool>(
-      context: context,
-      barrierLabel: 'إغلاق',
-      builder: (d) => _FormDialog(
-        title: 'بيانات الزبون (بيع آجل)',
-        confirm: 'إصدار',
-        fields: [
-          AppField(controller: _customer, hint: 'اسم الزبون', autofocus: true),
-          AppField(controller: _doctor, hint: 'اسم الطبيب المعالج'),
-          AppField(controller: _notesField, hint: 'ملاحظات'),
-        ],
-        onConfirm: () {
-          if (_customer.text.trim().isEmpty) {
-            appToast(d, 'اسم الزبون مطلوب للبيع الآجل');
-            return false;
-          }
-          Navigator.pop(d, true);
-          return true;
-        },
-      ),
-    );
-    return r == true;
-  }
 
   void _reset() {
-    for (final c in [_q, _discount, _percent, _paid, _received, _customer, _doctor, _notesField]) {
+    for (final c in [_q, _discount, _percent, _paid, _received, _customer, _doctor, _notesField, _company]) {
       c.clear();
     }
-    _info = false;
+    _acc = null;
+    if (_edit == null) _cart.calc = _calcOn;
   }
 
+  /// «إلغاء»: the current bill is emptied (asked first when it holds something).
   Future<void> _clear() async {
-    if (!await appConfirm(context, title: 'إلغاء هذه الفاتورة؟', text: 'ستُمسح كل المواد والخصم من الفاتورة الحالية.', confirm: 'نعم، امسح', cancel: 'رجوع')) return;
+    if (!_bill.isEmpty &&
+        await webSheet(context, kind: SheetKind.danger, title: 'إلغاء هذه الفاتورة؟', text: 'ستُمسح كل المواد والخصم من الفاتورة الحالية.', confirm: 'إلغاء الفاتورة', cancel: 'رجوع') != 'ok') {
+      return;
+    }
     if (!mounted) return;
     _cart.clear();
     _reset();
     setState(() {});
   }
 
-  // ---- widgets ----
-  Widget _results(AppState s) {
-    final q = _q.text.trim();
-    final found = s.search(q).take(8).toList();
-    if (found.isEmpty) return Padding(padding: const EdgeInsets.all(14), child: Text('لا توجد نتائج', textAlign: TextAlign.center, style: ts(14, FontWeight.w700, textSub)));
-    return Column(children: [
-      for (final p in found) _result(s, p),
-    ]);
-  }
+  // ---- held bills (web p2Hold, p2Resume, p2HeldDrop) ----
+  bool get _canHold => _edit == null && _done == null && !_bill.isEmpty;
 
-  Widget _result(AppState s, Json p) {
-    final dates = [for (final b in getBatches(p)) if (truthy(b['e']) && !billExpired(b['e'], s.today)) str(b['e'])]..sort();
-    final price = floatOf(p['price']);
-    return InkWell(
-      key: Key('result-${p['id']}'),
-      onTap: () => _add(jsStr(p['id'])),
-      child: Container(
-        height: 58,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: border))),
-        child: Row(children: [
-          Expanded(
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.forms.dispName(p), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: ts(14.5, FontWeight.w800, navy)),
-              Text('${isInStock(p) ? 'المتوفر ${stockLabel(p)}' : 'غير متوفر'}${dates.isEmpty ? '' : '  ينتهي ${expLabel(dates.first)}'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, FontWeight.w700, textSub)),
-            ]),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(width: 72, child: Text(price > 0 ? money(price) : 'بلا سعر', textAlign: TextAlign.end, maxLines: 1, style: ts(14, FontWeight.w800, priceColor))),
-        ]),
-      ),
-    );
-  }
+  Future<void> _storeHeld() => _app.setPref('held_$_userKey', jsonEncode(_held));
 
-  Widget _card(AppState s, Group g) {
-    final cart = _cart;
-    final p = s.product('${g.pid}');
-    final retail = p != null && hasRetail(p);
-    final batches = p == null ? const <({String e, num pr, int av})>[] : cart.batchesFor(p, g.unit);
-    final single = g.lines.length == 1;
-    Future<void> act(AddResult? r) async {
-      _changed();
-      await _report(r, g.pid);
-      if (mounted) _changed();
+  Map<String, dynamic> _snapshot() => {
+        'id': 'h${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+        'tot': _bill.total,
+        'items': [for (final it in _bill.items) it.toJson()],
+        'discount': _bill.discount,
+        'customer': _customer.text,
+        'doctor': _doctor.text,
+        'notes': _notesField.text,
+        'company': _company.text,
+        'zero': _cart.zero,
+        'paid': _cart.paidNow,
+        'received': _cart.received,
+      };
+
+  Future<void> _hold() async {
+    if (!_canHold) return;
+    if (_held.length >= _heldMax) {
+      await webSheet(context, kind: SheetKind.info, title: 'بلغت الحد الأقصى', text: 'يمكن تعليق $_heldMax فواتير فقط. أصدر إحداها أو احذفها أولاً.', confirm: 'حسناً');
+      return;
     }
-
-    return Container(
-      key: Key('line-${g.pid}-${g.unit}'),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(child: Text(g.lines.first.name, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(15, FontWeight.w800, navy))),
-          const SizedBox(width: 8),
-          RoundButton('lu_trash', label: 'حذف المادة', color: danger, size: 34, onTap: () async {
-            if (!await appConfirm(context, title: 'حذف المادة من الفاتورة؟', text: g.lines.first.name, confirm: 'حذف')) return;
-            cart.remove(g.pid, g.unit);
-            _changed();
-          }),
-        ]),
-        if (p != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text('بالمخزن: ${stockLabel(p)}${setupSkip(p, cart.env) ? ' (غير مجرودة)' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, FontWeight.w700, textSub)),
-          ),
-        for (var i = 0; i < g.lines.length; i++) _batchRow(s, g, i, batches),
-        const SizedBox(height: 8),
-        Row(children: [
-          if (retail && !sellLocked(p)) ...[
-            for (final u in const ['pack', 'part']) ...[
-              ChoiceBox(u == 'pack' ? 'علبة' : subTypeOf(p), on: g.unit == u, onTap: g.unit == u ? () {} : () => act(cart.setUnit(g.pid, g.unit, u))),
-              const SizedBox(width: 4),
-            ],
-          ],
-          const Spacer(),
-          RoundButton('lu_minus', label: 'إنقاص', size: 36, onTap: g.qty > 1 ? () => act(cart.step(g.pid, g.unit, -1)) : null),
-          GestureDetector(
-            onTap: () => _askQty(g, act),
-            child: SizedBox(width: 44, child: Text(money(g.qty), key: Key('qty-${g.pid}'), textAlign: TextAlign.center, style: ts(17, FontWeight.w800, navy))),
-          ),
-          RoundButton('lu_plus', label: 'زيادة', size: 36, onTap: () => act(cart.step(g.pid, g.unit, 1))),
-        ]),
-        const SizedBox(height: 8),
-        // the price keeps its place
-        Row(children: [
-          Text(single ? '${money(g.lines.first.price)} × ${money(g.qty)}' : '', style: ts(12.5, FontWeight.w700, textSub)),
-          const Spacer(),
-          Text('${money(g.total)} د.ع', style: ts(16, FontWeight.w800, priceColor)),
-        ]),
-      ]),
-    );
+    _held = [..._held, _snapshot()];
+    _cart.clear();
+    _reset();
+    setState(() => _heldOpen = false);
+    await _storeHeld();
+    if (mounted) webToast(context, 'عُلّقت الفاتورة', ms: 1400);
   }
 
-  Widget _batchRow(AppState s, Group g, int i, List<({String e, num pr, int av})> batches) {
-    final it = g.lines[i];
-    final at = batches.indexWhere((b) => b.e == it.exp && b.pr == it.bpr);
-    if (batches.isEmpty || (batches.length == 1 && it.exp.isEmpty && it.bpr == 0 && g.lines.length == 1)) return const SizedBox.shrink();
-    final days = it.exp.isEmpty ? null : expiryDaysOf(it.exp, s.today);
-    final warn = days != null && days <= 90;
-    void move(int d) {
-      if (!_cart.batchStep(g.pid, g.unit, i, d)) appToast(context, 'لا يوجد متاح في هذه الدفعة');
-      _changed();
+  /// The held bill comes back; the current one, if any, takes its place.
+  Future<void> _resume(Map<String, dynamic> h) async {
+    final rest = [..._held];
+    final at = rest.indexWhere((x) => x['id'] == h['id']);
+    if (at < 0) return;
+    if (_canHold) {
+      rest[at] = _snapshot();
+    } else {
+      rest.removeAt(at);
     }
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(children: [
-        if (batches.length > 1) RoundButton('lu_chevron_right', label: 'الدفعة السابقة', size: 32, onTap: at > 0 ? () => move(-1) : null),
-        const SizedBox(width: 4),
-        Expanded(
-          child: GestureDetector(
-            key: Key('batch-${g.pid}-$i'),
-            onTap: () => _split(g),
-            child: Container(
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: warn ? const Color(0xFFFEF3C7) : soft, borderRadius: BorderRadius.circular(8), border: Border.all(color: warn ? amber : border)),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '${expLabel(it.exp)}   ${g.lines.length == 1 && at >= 0 ? 'متاح ${batches[at].av}' : '× ${money(it.qty)}'}${it.bpr > 0 ? '   ${money(it.price)} د.ع' : ''}',
-                  maxLines: 1,
-                  style: ts(13, FontWeight.w800, warn ? const Color(0xFF92400E) : navy),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 4),
-        if (batches.length > 1) RoundButton('lu_chevron_left', label: 'الدفعة التالية', size: 32, onTap: at >= 0 && at < batches.length - 1 ? () => move(1) : null),
-      ]),
-    );
+    _cart.clear();
+    _reset();
+    final b = _bill;
+    b.items.addAll([for (final it in h['items'] as List) BillLine.fromJson(it as Map)]);
+    b.discount = str(h['discount']);
+    _customer.text = str(h['customer']);
+    _doctor.text = str(h['doctor']);
+    _notesField.text = str(h['notes']);
+    _company.text = str(h['company']);
+    _cart
+      ..zero = h['zero'] == true
+      ..paidNow = str(h['paid'])
+      ..received = str(h['received']);
+    _cart.credit = _cart.zero || _cart.paidNow.isNotEmpty;
+    _paid.text = _cart.paidNow;
+    _received.text = _cart.received;
+    _discount.text = b.discount;
+    _held = rest;
+    _heldOpen = false;
+    _changed();
+    await _storeHeld();
   }
 
-  Future<void> _askQty(Group g, Future<void> Function(AddResult?) act) async {
-    final c = TextEditingController(text: money(g.qty).replaceAll(',', ''));
-    final v = await showDialog<String>(
-      context: context,
-      barrierLabel: 'إغلاق',
-      builder: (d) => _FormDialog(
-        title: 'العدد',
-        confirm: 'حفظ',
-        fields: [AppField(controller: c, hint: 'العدد', keyboard: TextInputType.number, autofocus: true)],
-        onConfirm: () {
-          Navigator.pop(d, c.text);
-          return true;
-        },
-      ),
-    );
-    if (v != null && mounted) await act(_cart.setQty(g.pid, g.unit, v));
+  Future<void> _drop(Map<String, dynamic> h) async {
+    final n = (h['items'] as List).length;
+    if (await webSheet(context, kind: SheetKind.danger, title: 'حذف الفاتورة المعلّقة؟', text: '$n مادة • ${money(num0(h['tot']))} د.ع — ستُمسح ولا تُسترجع.', confirm: 'حذف', cancel: 'رجوع') != 'ok') return;
+    if (!mounted) return;
+    setState(() {
+      _held = [for (final x in _held) if (x['id'] != h['id']) x];
+      if (_held.isEmpty) _heldOpen = false;
+    });
+    await _storeHeld();
+  }
+
+  Future<void> _toggleAuto() async {
+    final on = !_auto;
+    setState(() => _auto = on);
+    await _app.setPref('p2AutoCam', on ? '1' : '0');
+    if (on && mounted && _edit == null && ScannerScreen.camera) await _scan();
+  }
+
+  Future<void> _toggleCalc() async {
+    final on = !_calcOn;
+    setState(() {
+      _calcOn = on;
+      _cart.calc = on;
+      _cart.received = '';
+      _received.clear();
+    });
+    await _app.setPref('p2Calc', on ? '1' : '0');
   }
 
   Future<void> _split(Group g) async {
@@ -652,168 +681,813 @@ class _SaleScreenState extends State<SaleScreen> {
     _changed();
   }
 
-  Widget _box(List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  // ---- header, menu ----
+  void _open(Widget screen) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+
+  void _home() => Navigator.of(context).popUntil((r) => r.isFirst);
+
+  void _notBuilt(String name) => _warn('«$name» لم تُبنَ بعد في التطبيق');
+
+  void _menu() {
+    final s = _app;
+    final owner = s.isOwner;
+    bool can(String p) => s.can(p);
+    void go(Widget w) => _open(w);
+    webMenu(context, [
+      MenuItem('الرئيسية', 'hd_home', _home),
+      if (can('sell')) MenuItem('الفواتير', 'hd_bill', () => go(const IssuedScreen())),
+      if (can('stockView')) MenuItem('المخزن', 'hd_box', () => go(const StockScreen())),
+      if (can('purchases')) MenuItem('الوارد', 'hd_cart', () => go(const PurchasesScreen())),
+      if (can('catalog')) MenuItem('سجل الأدوية', 'hd_list', () => _notBuilt('سجل الأدوية')),
+      if (can('sell')) MenuItem('بيع سريع', 'hd_flash', () {}),
+      if (can('sell') || owner) MenuItem('تبادل واتساب', 'hd_share', () => _notBuilt('تبادل واتساب')),
+      if (owner || can('invList')) MenuItem('الجرد', 'hd_inv', () => _notBuilt('الجرد')),
+      MenuItem('حاسبة الأسعار', 'hd_calc', () => go(const CalcScreen())),
+      if (owner || can('doseCalc')) MenuItem('حاسبة الجرعات', 'hd_calc', () => _notBuilt('حاسبة الجرعات')),
+      if (can('sell')) MenuItem('طلب غير متوفر', 'hd_search', () => _notBuilt('طلب غير متوفر')),
+      if (owner) MenuItem('لوحة المبيعات', 'hd_bill', () => _notBuilt('لوحة المبيعات')),
+      if (owner) MenuItem('الإعدادات', 'hd_gear', () => go(const SettingsScreen())),
+      MenuItem('مركز المعلومات', 'hd_info', () => _notBuilt('مركز المعلومات')),
+    ], onSignOut: () async {
+      if (await webSheet(context, kind: SheetKind.danger, title: 'تسجيل الخروج؟', confirm: 'تسجيل الخروج', cancel: 'رجوع') != 'ok' || !mounted) return;
+      _home();
+      await s.logout();
+    });
+  }
+
+  Object? _alertsFor;
+  int _alerts = 0;
+
+  int _alertCount(AppState s) {
+    final fixed = SaleScreen.alertsForTest;
+    if (fixed != null) return fixed;
+    final list = s.products;
+    if (!identical(list, _alertsFor)) {
+      _alertsFor = list;
+      _alerts = s.kpis().alerts;
+    }
+    return _alerts;
+  }
+
+  Widget _header(AppState s) => WebHeader(
+        title: _edit == null ? 'شاشة البيع' : 'تعديل الفاتورة',
+        icon: const WebIc('lu_shopping_cart', size: 20.16, color: wTitle),
+        actions: [
+          if (s.can('stockView')) WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: _alertCount(s), onTap: () => _notBuilt('شاشة التنبيهات')),
+          WebHeaderButton(icon: 'hd_more', label: 'القائمة', onTap: _menu),
+        ],
+        trailing: Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Align(alignment: Alignment.topLeft, widthFactor: 1, child: Opacity(opacity: .8, child: Text(_no, textDirection: TextDirection.ltr, maxLines: 1, style: cssRuqaa(12.8, wTitle, 19.2)))),
+        ),
       );
 
-  Widget _discountBox(AppState s) {
+  // ---- hold bar ----
+  bool get _holdVisible => _edit == null && _done == null && (_held.isNotEmpty || _canHold);
+
+  Widget _holdBar() => Semantics(
+        button: true,
+        child: Box(
+          key: const Key('hold-bar'),
+          height: 32,
+          color: wBg,
+          alignment: null,
+          onTap: () => setState(() => _heldOpen = !_heldOpen),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: wLine))),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              RotatedBox(quarterTurns: _heldOpen ? 2 : 0, child: const WebIc('p2_down', size: 16)),
+              const SizedBox(width: 6),
+              if (_held.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  height: 18,
+                  decoration: BoxDecoration(color: wGold, borderRadius: BorderRadius.circular(12)),
+                  child: Center(widthFactor: 1, child: Text('${_held.length}', style: css(12, FontWeight.w800, wNavy, 18))),
+                ),
+                Text(' معلّقة', style: css(12, FontWeight.w800, wNavy, 18)),
+              ] else
+                Text('تعليق الفاتورة', style: css(12, FontWeight.w800, wNavy, 18)),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _heldList() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: Colors.white, border: const Border(bottom: BorderSide(color: wControl)), boxShadow: [cssShadow(const Color(0x1A0F1C38), 0, 6, 18)]),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .5),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (_canHold) Box(height: 48, color: Colors.white, radius: 12, border: wNavy, onTap: _hold, child: Text('تعليق الفاتورة', style: css(16, FontWeight.w800, wNavy, 24))),
+            for (var i = 0; i < _held.length; i++)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 && !_canHold ? 0 : 6),
+                child: Container(
+                  height: 50,
+                  decoration: BoxDecoration(color: wBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: wControl)),
+                  child: Row(children: [
+                    Expanded(
+                      child: GestureDetector(
+                        key: Key('held-$i'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _resume(_held[i]),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Text('معلّقة ${i + 1}', style: css(14, FontWeight.w700, Colors.black, 21)),
+                            const SizedBox(height: 1),
+                            Text('${(_held[i]['items'] as List).length} مادة • ${money(num0(_held[i]['tot']))}', style: css(12, FontWeight.w400, wMute, 18)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                    Box(width: 36, height: 48, label: 'حذف الفاتورة المعلّقة', onTap: () => _drop(_held[i]), child: const WebIc('lu_x', size: 16, color: wRed)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      );
+
+  // ---- search bar and results ----
+  Widget _searchBar() {
+    Widget square({required String label, required String icon, required double size, required Color bg, Color? line, required Color ink, required double radius, required VoidCallback onTap}) =>
+        Box(width: 48, height: 48, color: bg, radius: radius, border: line, borderWidth: 2, label: label, onTap: onTap, child: WebIc(icon, size: size, color: ink));
+    final ltr = _q.text.isNotEmpty && !RegExp(r'[\u0600-\u06FF]').hasMatch(_q.text);
+    return Container(
+      color: wBarBg,
+      height: 64,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      child: Row(children: [
+        Expanded(child: _field(_q, hint: 'باركود أو اسم', ltr: ltr, padding: 14, onChanged: (_) => setState(() => _heldOpen = false), onSubmitted: _enter)),
+        const SizedBox(width: 8),
+        square(label: 'معاينة الفاتورة', icon: 'p2_eye', size: 22, bg: Colors.white, line: wControl, ink: wNavy, radius: 12, onTap: _peek),
+        const SizedBox(width: 8),
+        square(label: 'فتح الكاميرا تلقائياً', icon: 'p2_auto', size: 22, bg: _auto ? wNavy : Colors.white, line: _auto ? wNavy : wSoftLine, ink: _auto ? Colors.white : wMute, radius: 14, onTap: _toggleAuto),
+        const SizedBox(width: 8),
+        square(label: 'مسح باركود', icon: 'p2_cam', size: 24, bg: wNavy, ink: Colors.white, radius: 14, onTap: _scan),
+      ]),
+    );
+  }
+
+  /// The web's input: 48 high, 2px border, 12 radius.
+  Widget _field(TextEditingController c,
+      {Key? key, String? hint, bool ltr = false, double padding = 12, TextAlign? align, TextInputType? keyboard, ValueChanged<String>? onChanged, ValueChanged<String>? onSubmitted, double hintSize = 16}) {
+    OutlineInputBorder line(Color color) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: color, width: 2));
+    return SizedBox(
+      key: key,
+      height: 48,
+      child: TextField(
+        controller: c,
+        keyboardType: keyboard,
+        textDirection: ltr ? TextDirection.ltr : null,
+        textAlign: align ?? TextAlign.start,
+        textAlignVertical: TextAlignVertical.center,
+        expands: true,
+        maxLines: null,
+        minLines: null,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        textInputAction: onSubmitted == null ? TextInputAction.done : TextInputAction.search,
+        style: css(16, FontWeight.w400, Colors.black),
+        contextMenuBuilder: arabicMenu,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintMaxLines: 1,
+          hintStyle: css(hintSize, FontWeight.w400, const Color(0xFF757575)),
+          filled: true,
+          fillColor: Colors.white,
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: padding),
+          enabledBorder: line(wControl),
+          focusedBorder: line(wNavy),
+        ),
+      ),
+    );
+  }
+
+  Widget _results(AppState s) {
+    final found = s.search(_q.text.trim()).take(8).toList();
+    final miss = Padding(
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 2),
+      child: GestureDetector(
+        onTap: () => _notBuilt('تسجيل مادة مطلوبة'),
+        child: CustomPaint(
+          foregroundPainter: const _Dashed(),
+          child: SizedBox(height: 39.5, child: Center(child: Text('لم تجد المادة؟ سجّل أنها مطلوبة وغير متوفرة', maxLines: 1, style: css(13, FontWeight.w400, wSec, 19.5)))),
+        ),
+      ),
+    );
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 320),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: wSoftLine), boxShadow: [cssShadow(const Color(0x240F1C38), 0, 6, 18)]),
+      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.all(1),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (found.isEmpty) SizedBox(height: 56, child: Center(child: Text('لا توجد نتائج', style: css(16, FontWeight.w400, wMute, 24)))),
+          for (final p in found) _result(s, p),
+          miss,
+        ]),
+      ),
+    );
+  }
+
+  Widget _result(AppState s, Json p) {
+    final dates = [for (final b in getBatches(p)) if (truthy(b['e']) && !billExpired(b['e'], s.today)) str(b['e'])]..sort();
+    final price = floatOf(p['price']);
+    final here = isInStock(p);
+    final parts = s.forms.dispName(p).split(' | ');
+    return InkWell(
+      key: Key('result-${p['id']}'),
+      onTap: () => _add(jsStr(p['id'])),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEF2F6)))),
+        child: Row(children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                for (var i = 0; i < parts.length; i++) ...[
+                  if (i > 0) TextSpan(text: ' | ', style: css(16, FontWeight.w700, wMute, 19)),
+                  TextSpan(text: parts[i]),
+                ],
+              ]),
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.left,
+              style: css(16, FontWeight.w800, Colors.black, 19),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(price > 0 ? '${money(price)} د.ع' : 'بلا سعر', style: css(15.2, FontWeight.w700, wNavy, 18)),
+            const SizedBox(height: 2),
+            Text(here ? 'المتوفر ${stockLabel(p)}' : 'غير متوفر', style: css(12.48, here ? FontWeight.w400 : FontWeight.w700, here ? wSec : wRed, 14)),
+            if (dates.isNotEmpty) ...[const SizedBox(height: 2), Text('ينتهي ${expLabel(dates.first)}', style: css(12.48, FontWeight.w400, wSec, 14))],
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  // ---- cards ----
+  Widget _card(AppState s, Group g) {
+    final cart = _cart;
+    final p = s.product('${g.pid}');
+    final unit = p != null && hasRetail(p) && !sellLocked(p);
+    final batches = p == null ? const <({String e, num pr, int av})>[] : cart.batchesFor(p, g.unit);
+    final prices = {for (final l in g.lines) l.price};
+    final canStock = s.isOwner || s.can('stockEdit') || s.can('invList');
+    final showStock = canStock || s.can('stockView');
+    Future<void> act(AddResult? r) async {
+      _changed();
+      await _report(r, g.pid);
+      if (mounted) _changed();
+    }
+
+    final qtyKey = '${g.pid}-${g.unit}';
+    final qty = _qty.putIfAbsent(qtyKey, TextEditingController.new);
+    final shown = money(g.qty).replaceAll(',', '');
+    if (qty.text != shown) qty.text = shown;
+    void typed(String v) {
+      if (v == shown) return;
+      act(cart.setQty(g.pid, g.unit, v));
+    }
+
+    Widget step(String icon, String label, int d) => Box(width: 44, height: 48, color: wNavy, radius: 12, label: label, onTap: () => act(cart.step(g.pid, g.unit, d)), child: Text(icon, style: css(27.2, FontWeight.w400, Colors.white, 27.2)));
+    Widget unitButton(String u, String label) => GestureDetector(
+          onTap: g.unit == u ? null : () => act(cart.setUnit(g.pid, g.unit, u)),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            color: g.unit == u ? wNavy : Colors.white,
+            child: Center(widthFactor: 1, child: Text(label, style: css(13.3333, FontWeight.w400, g.unit == u ? Colors.white : wNavy))),
+          ),
+        );
+
+    return Container(
+      key: Key('line-${g.pid}-${g.unit}'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), boxShadow: [cssShadow(const Color(0x1A0F1C38), 0, 1, 4)]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // name (left to right, wraps) and ✕ on its left
+        Row(textDirection: TextDirection.ltr, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Box(
+            width: 40,
+            height: 40,
+            color: wRedSoft,
+            radius: 10,
+            label: 'حذف المادة',
+            onTap: () async {
+              if (await webSheet(context, kind: SheetKind.danger, title: 'حذف هذه المادة من الفاتورة؟', text: g.lines.first.name, confirm: 'حذف', cancel: 'رجوع') != 'ok' || !mounted) return;
+              cart.remove(g.pid, g.unit);
+              _changed();
+            },
+            child: const WebIc('lu_x', size: 19.19, color: wRed),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(g.lines.first.name, textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: css(16.8, FontWeight.w700, wText, 25.2))),
+        ]),
+        if (p != null && showStock)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: GestureDetector(
+              key: Key('stock-${g.pid}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: canStock ? () => showItemSheet(context, '${g.pid}') : null,
+              child: SizedBox(
+                height: 18.52,
+                child: Row(children: [
+                  const Padding(padding: EdgeInsets.symmetric(horizontal: .96), child: WebIc('lu_package', size: 14.39, color: wMute)),
+                  Text(' بالمخزن: ', style: css(12, FontWeight.w400, wMute, 18)),
+                  Flexible(child: Text(stockLabel(p), maxLines: 1, overflow: TextOverflow.ellipsis, style: css(12, FontWeight.w700, wNavy, 18))),
+                  if (setupSkip(p, cart.env)) Text(' (غير مجرودة)', style: css(12, FontWeight.w400, const Color(0xFFB45309), 18)),
+                  if (canStock) ...[Text(' ', style: css(12, FontWeight.w400, wMute, 18)), const Padding(padding: EdgeInsets.symmetric(horizontal: .96), child: WebIc('lu_pencil', size: 14.39, color: wMute))],
+                ]),
+              ),
+            ),
+          ),
+        if (p != null)
+          for (var i = 0; i < g.lines.length; i++) _batchRow(s, g, i, batches),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 48,
+          child: Row(children: [
+            if (unit) ...[
+              Container(
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: wNavy, width: 2)),
+                padding: const EdgeInsets.all(2),
+                child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Row(mainAxisSize: MainAxisSize.min, children: [unitButton('pack', 'علبة'), unitButton('part', subTypeOf(p))])),
+              ),
+              const SizedBox(width: 10),
+            ],
+            step('−', 'إنقاص', -1),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 64,
+              child: Focus(
+                onFocusChange: (on) {
+                  if (!on && mounted) typed(qty.text);
+                },
+                child: _field(qty, key: Key('qty-${g.pid}'), padding: 4, align: TextAlign.center, keyboard: TextInputType.number, onSubmitted: typed),
+              ),
+            ),
+            const SizedBox(width: 6),
+            step('+', 'زيادة', 1),
+            const SizedBox(width: 10),
+            // price × and the line's total, at the left
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: prices.length == 1 && prices.first != 0 ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
+                if (prices.length == 1 && prices.first != 0) Text('${money(prices.first)} ×', maxLines: 1, style: css(12, FontWeight.w400, wMute, 18)),
+                Text(money(g.total), maxLines: 1, style: css(20, FontWeight.w700, wNavy, 30)),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _batchRow(AppState s, Group g, int i, List<({String e, num pr, int av})> batches) {
+    final it = g.lines[i];
+    final at = batches.indexWhere((b) => b.e == it.exp && b.pr == it.bpr);
+    final days = it.exp.isEmpty ? null : expiryDaysOf(it.exp, s.today);
+    final (bg, ink) = days == null ? (wLine, wLabel) : (days <= 0 ? (wRedSoft, wRed) : (days <= 90 ? (wAmberSoft, wAmber) : (wOkSoft, wOkText)));
+    final warn = days != null && days <= 90;
+    final arrows = batches.length > 1 && at >= 0;
+    void move(int d) {
+      if (!_cart.batchStep(g.pid, g.unit, i, d)) _warn('لا يوجد متاح في هذه الدفعة');
+      _changed();
+    }
+
+    Widget arrow(String icon, String label, bool on, int d) => Box(width: 40, height: 40, color: on ? wNavy : wSoftLine, radius: 10, label: label, onTap: on ? () => move(d) : null, child: WebIc(icon, size: 20, color: on ? Colors.white : const Color(0xFF94A3B8)));
+    Widget icon(String n) => Padding(padding: const EdgeInsets.symmetric(horizontal: 1.408), child: WebIc(n, size: 18, color: ink));
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(children: [
+        if (arrows) ...[arrow('lu_chevron_right', 'الدفعة السابقة', at > 0, -1), const SizedBox(width: 6)],
+        Expanded(
+          child: GestureDetector(
+            key: Key('batch-${g.pid}-$i'),
+            onTap: () => _split(g),
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (warn) ...[icon('lu_triangle_alert'), const SizedBox(width: 6)],
+                  Text(expLabel(it.exp), style: css(18.4, FontWeight.w800, ink, 23, .2)),
+                  const SizedBox(width: 6),
+                  Opacity(opacity: .85, child: Text(g.lines.length == 1 && at >= 0 ? 'متاح ${batches[at].av}' : '× ${money(it.qty)}', style: css(13.6, FontWeight.w700, ink, 17))),
+                  const SizedBox(width: 6),
+                  icon('lu_pencil'),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        if (arrows) ...[const SizedBox(width: 6), arrow('lu_chevron_left', 'الدفعة التالية', at < batches.length - 1, 1)],
+      ]),
+    );
+  }
+
+  /// A line typed by hand on the web: shown, kept as it is.
+  Widget _fixedCard(Map line) => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), boxShadow: [cssShadow(const Color(0x1A0F1C38), 0, 1, 4)]),
+        child: Row(children: [
+          Expanded(child: Text(str(line['name']), maxLines: 2, overflow: TextOverflow.ellipsis, style: css(16.8, FontWeight.w700, wText, 25.2))),
+          const SizedBox(width: 8),
+          Text('${money(num0(line['qty']))} × ${money(num0(line['price']))}', style: css(12, FontWeight.w400, wMute, 18)),
+        ]),
+      );
+
+  /// Editing an issued invoice: its data under the items; the paid amount is
+  /// not changed here.
+  Widget _editBox() {
+    final inv = _edit!;
+    final paid = inv['paid'];
+    final credit = !(paid == null || paid == '');
+    Widget labelled(String label, TextEditingController c) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(label, maxLines: 1, style: css(13.12, FontWeight.w800, wLabel, 22.96)),
+            const SizedBox(height: 4),
+            _field(c, hint: label),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      labelled('اسم الزبون', _customer),
+      labelled('اسم الطبيب المعالج', _doctor),
+      labelled('ملاحظات', _notesField),
+      if (credit) Text('المدفوع ${money(floatOf(paid))} • المتبقي ${money(max<num>(0, _bill.total - floatOf(paid)))} د.ع', maxLines: 1, style: css(13, FontWeight.w800, wAmber)),
+      Text('المدفوع يُغيَّر من «تعديل بيانات الفاتورة»', maxLines: 1, style: css(12.5, FontWeight.w700, wMute)),
+    ]);
+  }
+
+  // ---- the eye: the receipt as it would look, to check only ----
+  Future<void> _peek() async {
+    if (_bill.isEmpty) return webToast(context, 'أضف مادة أولاً', ms: 1500);
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _heldOpen = false);
+    final app = _app, bill = _bill;
+    final draft = <String, dynamic>{
+      'no': _no,
+      'date': dateIso(app.today),
+      'items': [for (final it in bill.items) it.toJson()],
+      'sub': tidy(bill.sub),
+      'discount': bill.discount,
+      'total': tidy(bill.total),
+      'customer': _customer.text.trim(),
+      'doctor': fmtDoctor(_doctor.text),
+      'notes': _notesField.text.trim(),
+    };
+    await showDialog<void>(
+      context: context,
+      barrierLabel: 'إغلاق',
+      builder: (c) => _Peek(() async {
+        final r = await renderInvoice(draft, app.invMeta, (id) => app.product('$id'), a4: false, width: 576, now: app.today);
+        return [for (final p in r.preview) await p.image()];
+      }),
+    );
+  }
+
+  // ---- the bottom: total, section, buttons ----
+  Widget _sumBar() {
+    final bill = _bill;
+    final n = groupsOf(bill, _cart.env).length + (_edit == null ? 0 : fixedLines(_edit!).length);
+    return Container(
+      height: 58.8,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(color: wNavy, border: const Border(top: BorderSide(color: wGoldLine, width: 2)), boxShadow: [cssShadow(const Color(0x2E0F1C38), 0, -6, 14)]),
+      child: Row(children: [
+        Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Text('الصافي ', style: css(16.8, FontWeight.w800, Colors.white, 25.2)),
+            const SizedBox(width: 6),
+            Flexible(child: Text('$n مواد${bill.disc > 0 ? ' · الخصم ${money(bill.disc)} د.ع' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(12.48, FontWeight.w700, wTitle, 18.72))),
+          ]),
+        ),
+        Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Text(money(bill.total), key: const Key('total'), maxLines: 1, style: css(27.2, FontWeight.w800, wGoldLine, 40.8, .3)),
+          Text(' ', style: css(27.2, FontWeight.w800, wGoldLine, 40.8, .3)),
+          Text('د.ع', style: css(12.8, FontWeight.w800, const Color(0xFFF5D98A), 19.2, .3)),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _sheet() {
+    final children = switch (_acc) { 'disc' => _discSection(), 'cr' => _creditSection(), _ => _calcSection() };
+    return Container(
+      key: const Key('section'),
+      constraints: BoxConstraints(maxHeight: max(120, MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom - 330)),
+      decoration: BoxDecoration(color: Colors.white, boxShadow: [cssShadow(const Color(0x2E0F1C38), 0, -8, 24)]),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      ),
+    );
+  }
+
+  List<Widget> _discSection() {
     final cart = _cart, bill = _bill;
     final sub = bill.sub, disc = bill.disc, limits = cart.limits();
     final owner = cart.env.owner;
     final chips = <(String, String, int)>[
-      ('0', 'بلا خصم', 0),
+      ('0', '0٪', 0),
       for (final k in [5, 10, 15, 20]) ('$k', '$k٪', cart.discForPct(sub, k)),
-      if (cart.costChip) ('cost', 'برأس المال', cart.discForCost(sub)),
+      if (cart.costChip) ('cost', 'سعر الكلفة', cart.discForCost(sub)),
     ];
-    final over = disc > limits.allow && !limits.unknown;
-    final eligible = cart.roundEligible().isNotEmpty;
-    return _box([
-      Text('الخصم', style: ts(13, FontWeight.w800, textSub)),
-      const SizedBox(height: 6),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final (k, label, d) in chips)
-          ChoiceBox(label, on: k == '0' ? disc == 0 : (d > 0 && disc == d), onTap: k == '0' || (d > 0 && (owner || d <= limits.allow)) ? () => _setDiscount(d) : null),
-      ]),
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(
-          flex: 3,
-          child: AppField(controller: _discount, hint: 'مبلغ الخصم', keyboard: TextInputType.number, onChanged: (v) {
-            cart.setDiscount(max<num>(0, floatOf(v)));
-            _syncPercent();
-            setState(() {});
-          }),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          flex: 2,
-          child: AppField(controller: _percent, hint: 'نسبة ٪', keyboard: TextInputType.number, onChanged: (v) => _setDiscount(cart.discForPct(bill.sub, floatOf(v)), percentToo: false)),
-        ),
-      ]),
-      if (cart.discountShown) ...[
-        const SizedBox(height: 8),
-        ChoiceBox(
-          limits.unknown
-              ? 'أعلى خصم غير محسوب لبعض المواد (لا كلفة)'
-              : 'أعلى خصم بدون خسارة: ${sub > 0 ? money(jsRound(cart.discForMax(sub, limits.allow) / sub * 1000) / 10) : 0}٪ (${money(cart.discForMax(sub, limits.allow))} د.ع)',
-          onTap: limits.unknown ? null : () => _setDiscount(cart.discForMax(sub, limits.allow)),
-        ),
-      ],
-      if (disc > 0 && !limits.unknown)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(children: [
-            Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: over ? danger : okGreen)),
-            const SizedBox(width: 6),
-            Text(over ? (owner ? 'خسارة: الخصم أعلى من الحد الآمن' : 'يتجاوز الحد المسموح') : 'خصم آمن', style: ts(12.5, FontWeight.w800, over ? const Color(0xFFB91C1C) : const Color(0xFF15803D))),
+    Widget chip(String k, String label, int d) {
+      final enabled = k == '0' || (d > 0 && (owner || d <= limits.allow));
+      final on = k == '0' ? disc == 0 : d > 0 && disc == d;
+      final (bg, line, ink) = k == '0'
+          ? (on ? (const Color(0xFF991B1B), const Color(0xFFFECACA), Colors.white) : (wRedSoft, const Color(0xFFFECACA), const Color(0xFF991B1B)))
+          : on
+              ? (k == 'cost' ? (wAmber, wAmber, Colors.white) : (wNavy, wNavy, Colors.white))
+              : (k == 'cost' ? (wAmberSoft, const Color(0xFFFDE68A), wAmber) : (const Color(0xFFF8FAFC), wSoftLine, wNavy));
+      return Opacity(
+        opacity: enabled ? 1 : .35,
+        child: Box(height: 40, color: bg, radius: 99, border: line, onTap: enabled ? () => _setDiscount(d) : null, child: Text(label, maxLines: 1, style: css(k == 'cost' ? 12.8 : 14.08, FontWeight.w400, ink))),
+      );
+    }
+
+    Widget labelled(String label, Widget field) => Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(label, maxLines: 1, style: css(12.48, FontWeight.w800, wLabel, 18.72)),
+            const SizedBox(height: 3),
+            field,
           ]),
-        ),
-      if (_edit == null && (cart.roundActive || eligible)) ...[
-        const SizedBox(height: 8),
-        ChoiceBox(cart.roundActive ? 'إلغاء التسوية' : 'تسوية السعر', on: cart.roundActive, onTap: () {
-          cart.roundToggle();
-          _discount.text = bill.discount;
+        );
+    final pct = sub > 0 ? (limits.allow / sub * 1000).floor() / 10 : 0;
+    return [
+      Padding(padding: const EdgeInsets.only(bottom: 12), child: Text('الخصم', style: css(13.6, FontWeight.w800, wSec, 20.4))),
+      Row(children: [
+        labelled('نسبة الخصم ٪', _field(_percent, key: const Key('percent'), ltr: true, padding: 10, align: TextAlign.right, keyboard: TextInputType.number, onChanged: (v) => _setDiscount(cart.discForPct(bill.sub, floatOf(v)), percentToo: false))),
+        const SizedBox(width: 8),
+        labelled('مبلغ الخصم (د.ع)', _field(_discount, key: const Key('discount'), ltr: true, padding: 10, align: TextAlign.right, keyboard: TextInputType.number, onChanged: (v) {
+          cart.setDiscount(max<num>(0, floatOf(v)));
           _syncPercent();
           setState(() {});
-        }),
-      ],
-    ]);
+        })),
+      ]),
+      if (cart.discountShown || cart.costChip) const SizedBox(height: 20),
+      Row(children: [
+        for (var i = 0; i < chips.length; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(flex: chips[i].$1 == 'cost' ? 877 : 541, child: chip(chips[i].$1, chips[i].$2, chips[i].$3)),
+        ],
+      ]),
+      const SizedBox(height: 18),
+      if (cart.discountShown)
+        Box(
+          height: 44,
+          color: const Color(0xFFE0F2FE),
+          radius: 10,
+          onTap: () => _setDiscount(cart.discForMax(bill.sub, limits.allow)),
+          child: Text(limits.unknown && owner ? 'أعلى خصم غير محسوب لبعض المواد (لا كلفة)' : 'أعلى خصم بدون خسارة: ${tidy(pct)}٪ (${money(limits.allow)} د.ع)', maxLines: 1, style: css(13.3333, FontWeight.w400, const Color(0xFF075985))),
+        ),
+      const SizedBox(height: 12),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 16.89),
+        child: disc > 0
+            ? Text(disc > limits.allow && !(owner && limits.unknown) ? (owner ? '🔴 خسارة: الخصم أعلى من الحد الآمن' : '🔴 يتجاوز الحد المسموح') : '🟢 خصم آمن',
+                style: css(14.08, FontWeight.w800, disc > limits.allow && !(owner && limits.unknown) ? wRed : wGreen))
+            : null,
+      ),
+    ];
   }
 
-  Widget _switchRow(String label, bool value, ValueChanged<bool> onChanged) => SizedBox(
-        height: 40,
-        child: Row(children: [
-          Expanded(child: Text(label, maxLines: 1, style: ts(14, FontWeight.w800, navy))),
-          Switch(value: value, onChanged: onChanged),
-        ]),
-      );
-
-  Widget _payBox() {
-    final total = _bill.total;
+  List<Widget> _creditSection() {
     final cart = _cart;
-    final received = cart.received.trim().isEmpty ? null : floatOf(cart.received);
+    final total = _bill.total;
     final state = cart.creditState();
-    void receive(String v) => setState(() => _received.text = cart.received = v);
-    return _box([
-      _switchRow('بيع آجل', cart.credit, (v) => setState(() {
-            cart.credit = v;
-            if (!v) {
-              cart.zero = false;
-              _paid.text = cart.paidNow = '';
-            }
+    final paid = floatOf(_paid.text);
+    final info = state.src.isNotEmpty
+        ? 'المتبقي آجل: ${money(total - state.paid)} د.ع${state.src == 'calc' ? ' (من المبلغ المستلم في الحاسبة)' : ''}'
+        : (_paid.text.isNotEmpty && paid >= total ? 'المبلغ المدفوع يغطي الصافي كاملاً، فلا يُعدّ البيع آجلاً' : '');
+    return [
+      Padding(padding: const EdgeInsets.only(bottom: 18), child: Text('بيع آجل', style: css(13.6, FontWeight.w800, wSec, 20.4))),
+      Box(
+        key: const Key('credit-zero'),
+        height: 44,
+        color: cart.zero ? wNavy : Colors.white,
+        radius: 12,
+        border: cart.zero ? wNavy : const Color(0xFFD8DEE9),
+        onTap: () => setState(() {
+          cart.zero = !cart.zero;
+          if (cart.zero) {
+            cart.paidNow = '';
+            _paid.clear();
+          }
+          cart.credit = cart.zero || cart.paidNow.isNotEmpty;
+        }),
+        child: Text('لم يُدفع شيء (كامل المبلغ آجل)', style: css(15.2, FontWeight.w800, cart.zero ? Colors.white : wNavy, 22.8)),
+      ),
+      const SizedBox(height: 22),
+      Text('المبلغ المدفوع (د.ع)', style: css(12.8, FontWeight.w800, wLabel, 19.2)),
+      const SizedBox(height: 8),
+      _field(_paid, key: const Key('paid'), hint: 'اتركه فارغاً إن لم يكن البيع آجلاً', keyboard: TextInputType.number, onChanged: (v) => setState(() {
+            cart.paidNow = v;
+            if (v.isNotEmpty) cart.zero = false;
+            cart.credit = cart.zero || v.isNotEmpty;
           })),
-      if (cart.credit) ...[
-        _switchRow('لم يُدفع شيء (كامل المبلغ آجل)', cart.zero, (v) => setState(() {
-              cart.zero = v;
-              if (v) _paid.text = cart.paidNow = '';
-            })),
-        if (!cart.zero) AppField(controller: _paid, hint: 'المدفوع الآن (د.ع)', keyboard: TextInputType.number, onChanged: (v) => setState(() => cart.paidNow = v)),
-      ],
-      if (state.src.isNotEmpty || (cart.credit && cart.paidNow.trim().isNotEmpty))
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            state.src.isNotEmpty ? 'المتبقي آجل: ${money(total - state.paid)} د.ع${state.src == 'calc' ? ' (من المبلغ المستلم في الحاسبة)' : ''}' : 'المبلغ المدفوع يغطي الصافي كاملاً، فلا يُعدّ البيع آجلاً',
-            style: ts(12.5, FontWeight.w800, goldDark),
-          ),
-        ),
-      _switchRow('حاسبة الباقي', cart.calc, (v) => setState(() {
-            cart.calc = v;
-            _received.text = cart.received = '';
-          })),
-      if (cart.calc) ...[
-        AppField(controller: _received, hint: 'المبلغ المستلم', keyboard: TextInputType.number, onChanged: (v) => setState(() => cart.received = v)),
-        const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final n in _notes) ChoiceBox(money(n), onTap: () => receive(jsStr(tidy(floatOf(cart.received) + n)))),
-          ChoiceBox('مطابق', onTap: () => receive(jsStr(tidy(total)))),
-          ChoiceBox('مسح', onTap: () => receive('')),
+      const SizedBox(height: 12),
+      ConstrainedBox(constraints: const BoxConstraints(minHeight: 6), child: info.isEmpty ? null : Text(info, style: css(13, FontWeight.w800, wAmber))),
+    ];
+  }
+
+  List<Widget> _calcSection() {
+    final cart = _cart;
+    final net = _bill.total;
+    void receive(String v) => setState(() {
+          cart.received = v;
+          _received.text = v;
+        });
+    final r = double.tryParse(cart.received.trim());
+    final (label, value, bg, ink) = r == null || r < 0
+        ? ('الباقي للزبون', '—', wBg, wMute)
+        : r >= net
+            ? ('الباقي للزبون', '${money(r - net)} د.ع', wOkSoft, wGreen)
+            : ('ناقص', '${money(net - r)} د.ع', wRedSoft, wRed);
+    Widget note(int n) => Box(
+          height: 56,
+          color: Colors.white,
+          radius: 12,
+          border: const Color(0xFFD5DBE6),
+          label: money(n),
+          onTap: () => receive(jsStr(tidy((double.tryParse(cart.received) ?? 0) + n))),
+          child: ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset('assets/notes/n$n.jpg', width: double.infinity, height: 54, fit: BoxFit.cover, filterQuality: FilterQuality.medium)),
+        );
+    Widget act(String text, Color fill, Color color, VoidCallback onTap) => Align(alignment: Alignment.topCenter, child: Box(height: 48, color: fill, radius: 12, onTap: onTap, child: Text(text, style: css(16, FontWeight.w400, color))));
+    final cells = <Widget>[for (final n in _notes) note(n), act('مطابق', wOkSoft, wOkText, () => receive(jsStr(tidy(jsRound(net))))), act('مسح', wRedSoft, wRed, () => receive(''))];
+    return [
+      SizedBox(
+        height: 32,
+        child: Row(children: [
+          Expanded(child: Text('حاسبة الباقي (بيع نقدي)', style: css(13.6, FontWeight.w800, wSec, 20.4))),
+          _Switch(key: const Key('calc-switch'), on: _calcOn, onTap: _toggleCalc),
         ]),
-        if (received != null)
+      ),
+      if (_calcOn) ...[
+        const SizedBox(height: 12),
+        Text('المبلغ المستلم (د.ع)', style: css(12.8, FontWeight.w800, wLabel, 19.2)),
+        const SizedBox(height: 8),
+        _field(_received, key: const Key('received'), keyboard: TextInputType.number, onChanged: (v) => setState(() => cart.received = v)),
+        const SizedBox(height: 12),
+        for (var row = 0; row < 3; row++)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              received >= total ? 'الباقي للزبون: ${money(received - total)} د.ع' : 'ناقص ${money(total - received)} د.ع، سيُسجَّل المتبقي آجلاً عند الإصدار.',
-              style: ts(15, FontWeight.w800, received >= total ? const Color(0xFF15803D) : const Color(0xFFB91C1C)),
+            padding: EdgeInsets.only(top: row == 0 ? 0 : 6),
+            child: SizedBox(
+              height: 56,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (var i = 0; i < 3; i++) ...[if (i > 0) const SizedBox(width: 6), Expanded(child: cells[row * 3 + i])],
+              ]),
             ),
           ),
-      ],
-      _switchRow('بيانات الفاتورة', _info, (v) => setState(() => _info = v)),
-      if (_info) ...[
-        AppField(controller: _customer, hint: 'اسم الزبون'),
-        const SizedBox(height: 6),
-        AppField(controller: _doctor, hint: 'اسم الطبيب المعالج'),
-        const SizedBox(height: 6),
-        AppField(controller: _notesField, hint: 'ملاحظات'),
-      ],
-    ]);
-  }
-
-  Widget _doneView(Json inv) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Ic('lu_circle_check', size: 72, color: okGreen),
-            const SizedBox(height: 12),
-            Text('صدرت الفاتورة', style: ts(22, FontWeight.w800, navy)),
-            const SizedBox(height: 6),
-            Text(str(inv['no']), textDirection: TextDirection.ltr, style: ts(15, FontWeight.w800, textSub)),
-            const SizedBox(height: 6),
-            Text('${money(num0(inv['total']))} د.ع', style: ts(26, FontWeight.w800, priceColor)),
-            const SizedBox(height: 22),
+        const SizedBox(height: 14),
+        Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+          child: Column(children: [
             Row(children: [
-              Expanded(child: AppButton('طباعة', key: const Key('done-print'), color: soft, textColor: navy, onTap: () => printInvoice(context, inv))),
-              const SizedBox(width: 10),
-              Expanded(child: AppButton('مشاركة PDF', key: const Key('done-share'), color: okGreen, onTap: () => exportInvoice(context, inv, PrintAction.share))),
+              Expanded(child: Text(label, style: css(16, FontWeight.w800, ink, 24))),
+              Text(value, style: css(24, FontWeight.w800, ink, 36)),
             ]),
-            const SizedBox(height: 10),
-            SizedBox(width: double.infinity, child: AppButton('فاتورة جديدة', onTap: () => setState(() => _done = null))),
+            if (label == 'ناقص') Text('سيُسجَّل المتبقي آجلاً عند الإصدار.', style: css(13, FontWeight.w700, ink)),
           ]),
         ),
-      );
+      ],
+    ];
+  }
+
+  Widget _actions(AppState s) {
+    final cart = _cart, bill = _bill;
+    final edit = _edit;
+    Widget big(String label, Color bg, Color ink, VoidCallback? onTap, {Key? key, Color? line}) => Opacity(
+          opacity: onTap == null || _issuing ? .55 : 1,
+          child: Box(key: key, height: 56, color: bg, radius: 16, border: line, onTap: onTap, child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: css(18.4, FontWeight.w800, ink))),
+        );
+    final canIssue = s.sellingOn && s.canSell && !_issuing;
+    final rnd = cart.roundEligible().isNotEmpty;
+    final pills = <Widget>[
+      _pill('خصم', on: _acc == 'disc', badge: bill.disc > 0 ? money(bill.disc) : null, onTap: () => _toggle('disc')),
+      if (rnd) _pill(cart.roundActive ? 'إلغاء التسوية' : 'تسوية السعر', settled: cart.roundActive, onTap: () {
+        cart.roundToggle();
+        _discount.text = bill.discount;
+        _changed();
+      }),
+      _pill('بيع آجل', on: _acc == 'cr', badge: cart.creditState().src.isNotEmpty ? '' : null, onTap: () => _toggle('cr')),
+      _pill('حاسبة الباقي', on: _acc == 'calc', badge: _calcOn ? '' : null, onTap: () => _toggle('calc')),
+    ];
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + MediaQuery.paddingOf(context).bottom),
+      decoration: BoxDecoration(color: Colors.white, border: const Border(top: BorderSide(color: wLine)), boxShadow: [cssShadow(const Color(0x140F1C38), 0, -4, 14)]),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [for (var i = 0; i < pills.length; i++) ...[if (i > 0) const SizedBox(width: 5), Expanded(child: pills[i])]]),
+        const SizedBox(height: 8),
+        LayoutBuilder(builder: (c, box) {
+          // flex: 1 for print, .8 for issue, .55 (and its border) for cancel
+          final go = (box.maxWidth - 16 - 2) / 2.35;
+          return Row(
+              children: edit == null
+                  ? [
+                      SizedBox(width: go * .8, child: big('إصدار', wLine, wNavy, canIssue ? () => _issue() : null, key: const Key('issue'))),
+                      const SizedBox(width: 8),
+                      SizedBox(width: go, child: big('إصدار وطباعة', wGreen, Colors.white, canIssue ? () => _issue(print: true) : null, key: const Key('issue-print'))),
+                      const SizedBox(width: 8),
+                      SizedBox(width: go * .55 + 2, child: big('إلغاء', Colors.white, wRed, _issuing ? null : _clear, key: const Key('cancel-sale'), line: const Color(0xFFFECACA))),
+                    ]
+                  : [
+                      Expanded(child: big('حفظ التعديل', wGreen, Colors.white, s.ready && s.mayEdit(edit) && !_issuing ? _save : null, key: const Key('save-edit'))),
+                      const SizedBox(width: 8),
+                      Expanded(child: big('رجوع', Colors.white, wRed, () => Navigator.maybePop(context), line: const Color(0xFFFECACA))),
+                    ]);
+        }),
+      ]),
+    );
+  }
+
+  void _toggle(String k) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _acc = _acc == k ? null : k;
+      _heldOpen = false;
+    });
+  }
+
+  /// .p2-pill; [badge] is the green mark: '' a tick, else a number.
+  Widget _pill(String label, {bool on = false, bool settled = false, String? badge, required VoidCallback onTap}) => Stack(clipBehavior: Clip.none, children: [
+        Box(
+          height: 44,
+          color: on ? wNavy : (settled ? wAmberSoft : Colors.white),
+          radius: 12,
+          border: on ? wNavy : (settled ? const Color(0xFFF59E0B) : wPillLine),
+          onTap: onTap,
+          child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: css(12, FontWeight.w800, on ? Colors.white : (settled ? wAmber : wNavy), 18)),
+        ),
+        if (badge != null)
+          Positioned(
+            top: -6,
+            right: -2,
+            child: IgnorePointer(
+              child: Container(
+                height: 18.52,
+                constraints: const BoxConstraints(minWidth: 18.52),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(color: const Color(0xFF16A34A), borderRadius: BorderRadius.circular(999)),
+                child: Center(widthFactor: 1, child: badge.isEmpty ? const Padding(padding: EdgeInsets.symmetric(horizontal: .96), child: WebIc('lu_check', size: 14.39, color: Colors.white)) : Text(badge, style: css(12, FontWeight.w800, Colors.white, 18))),
+              ),
+            ),
+          ),
+      ]);
+
+  // ---- issued ----
+  Widget _doneView(Json inv) {
+    Widget big(String label, Color bg, Color ink, VoidCallback onTap, {Key? key, String? icon}) => Box(
+          key: key,
+          width: 360,
+          height: 56,
+          color: bg,
+          radius: 16,
+          onTap: onTap,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon != null) ...[Padding(padding: const EdgeInsets.symmetric(horizontal: 1.472), child: WebIc(icon, size: 22.08, color: ink)), const SizedBox(width: 5)],
+            Text(label, style: css(18.4, FontWeight.w800, ink)),
+          ]),
+        );
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Box(width: 90, height: 90, color: wOkSoft, radius: 45, child: WebIc('lu_check', size: 57.6, color: wGreen)),
+          const SizedBox(height: 14),
+          Text('صدرت الفاتورة', style: css(24, FontWeight.w700, wText, 36)),
+          const SizedBox(height: 14),
+          Text(str(inv['no']), textDirection: TextDirection.ltr, style: css(19.2, FontWeight.w800, wNavy, 28.8)),
+          const SizedBox(height: 14),
+          Text('${money(num0(inv['total']))} د.ع', style: css(25.6, FontWeight.w800, wText, 38.39)),
+          const SizedBox(height: 14),
+          big('فاتورة جديدة', wGreen, Colors.white, () {
+            setState(() => _done = null);
+            if (_auto && ScannerScreen.camera) unawaited(_scan());
+          }),
+          const SizedBox(height: 14),
+          big('طباعة', wLine, wNavy, () => printInvoice(context, inv), key: const Key('done-print'), icon: 'lu_printer'),
+          const SizedBox(height: 14),
+          big('مشاركة PDF', wLine, wNavy, () => exportInvoice(context, inv, PrintAction.share), key: const Key('done-share'), icon: 'lu_upload'),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -824,88 +1498,93 @@ class _SaleScreenState extends State<SaleScreen> {
     final groups = groupsOf(cart.bill, cart.env);
     final edit = _edit;
     final fixed = edit == null ? const <(int, Map)>[] : fixedLines(edit);
-    final filled = groups.isNotEmpty || fixed.isNotEmpty;
+    final cards = <Widget>[for (final g in groups) _card(s, g), for (final f in fixed) _fixedCard(f.$2)];
+    final held = _holdVisible;
     return PopScope(
-      // back is one step: close the search first; nothing while issuing; an
+      // back is one step: close what is open first; nothing while issuing; an
       // unsaved edit is asked about
-      canPop: !searching && !_issuing && (_leaving || !_dirty),
+      canPop: !searching && !_heldOpen && _acc == null && !_issuing && (_leaving || !_dirty),
       onPopInvokedWithResult: (popped, _) {
         if (popped || _issuing) return;
-        if (searching) {
+        if (_heldOpen || _acc != null) {
+          setState(() {
+            _heldOpen = false;
+            _acc = null;
+          });
+        } else if (searching) {
           setState(_q.clear);
         } else {
           _abandon();
         }
       },
       child: Scaffold(
+        backgroundColor: wBg,
         body: AbsorbPointer(
           absorbing: _issuing,
           child: Column(children: [
-          AppHeader(
-            title: edit == null ? 'شاشة البيع' : 'تعديل الفاتورة',
-            icon: 'tile_pos',
-            brand: false,
-            trailing: edit != null
-                ? GestureDetector(onTap: () => Navigator.maybePop(context), child: Text('رجوع', style: ts(13, FontWeight.w800, const Color(0xFFFCA5A5))))
-                : (groups.isNotEmpty && done == null
-                    ? GestureDetector(onTap: _clear, child: Text('إلغاء الفاتورة', style: ts(13, FontWeight.w800, const Color(0xFFFCA5A5))))
-                    : null),
-          ),
-          const PendingBar(),
-          if (!s.sellingOn)
-            Container(
-              width: double.infinity,
-              height: 30,
-              alignment: Alignment.center,
-              color: const Color(0xFFE2E8F0),
-              child: Text('البيع غير مفعّل على هذا الهاتف (للتجربة فقط)', maxLines: 1, style: ts(13, FontWeight.w800, navy)),
-            ),
-          if (done != null)
-            Expanded(child: _doneView(done))
-          else ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-              child: Row(children: [
-                Expanded(child: AppField(controller: _q, hint: 'باركود أو اسم', onChanged: (_) => setState(() {}), onSubmitted: _enter)),
-                const SizedBox(width: 8),
-                RoundButton('barcode_btn', label: 'مسح باركود', size: 48, onTap: _scan),
-              ]),
-            ),
-            Expanded(
-              child: !s.ready
-                  ? Center(child: Text('بانتظار اكتمال المزامنة', style: ts(14, FontWeight.w700, textSub)))
-                  : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), children: [
-                      if (searching)
-                        _results(s)
-                      else if (!filled)
-                        Padding(padding: const EdgeInsets.all(30), child: Text('امسح باركود أو اكتب اسم المادة للبدء', textAlign: TextAlign.center, style: ts(15, FontWeight.w700, textSub)))
-                      else ...[
-                        for (final g in groups) _card(s, g),
-                        for (final f in fixed) _fixedCard(f.$2),
-                        _discountBox(s),
-                        if (edit == null) _payBox() else _editBox(),
-                      ],
-                    ]),
-            ),
-            if ((filled || edit != null) && !searching)
+            _header(s),
+            const PendingBar(),
+            if (!s.sellingOn)
               Container(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + MediaQuery.paddingOf(context).bottom),
-                decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: border))),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      Text(cart.bill.disc > 0 ? 'الصافي (خصم ${money(cart.bill.disc)})' : 'المجموع', maxLines: 1, style: ts(12, FontWeight.w700, textSub)),
-                      Text('${money(cart.bill.total)} د.ع', key: const Key('total'), maxLines: 1, style: ts(22, FontWeight.w800, priceColor)),
+                width: double.infinity,
+                height: 30,
+                alignment: Alignment.center,
+                color: wLine,
+                child: Text('البيع غير مفعّل على هذا الهاتف (للتجربة فقط)', maxLines: 1, style: css(13, FontWeight.w800, wNavy)),
+              ),
+            if (done != null)
+              Expanded(child: _doneView(done))
+            else
+              Expanded(
+                child: Stack(children: [
+                  Positioned.fill(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      if (held) _holdBar(),
+                      _searchBar(),
+                      Expanded(
+                        child: !s.ready
+                            ? Center(child: Text('بانتظار اكتمال المزامنة', style: css(14, FontWeight.w700, wMute)))
+                            : NotificationListener<ScrollStartNotification>(
+                                onNotification: (_) {
+                                  FocusManager.instance.primaryFocus?.unfocus();
+                                  return false;
+                                },
+                                child: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 210), children: [
+                                  if (searching) ...[_results(s), const SizedBox(height: 10)],
+                                  if (cards.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 12),
+                                      child: Column(children: [
+                                        const SizedBox(height: 75.08, child: Align(alignment: Alignment.topCenter, child: WebIc('lu_shopping_cart', size: 57.6, color: wMute))),
+                                        const SizedBox(height: 8),
+                                        Text('امسح باركود أو اكتب اسم المادة للبدء', textAlign: TextAlign.center, style: css(16.8, FontWeight.w700, wMute, 25.2)),
+                                      ]),
+                                    ),
+                                  for (var i = 0; i < cards.length; i++) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 10), child: cards[i]),
+                                  if (edit != null) Padding(padding: const EdgeInsets.only(top: 10), child: _editBox()),
+                                ]),
+                              ),
+                      ),
                     ]),
                   ),
-                  if (edit == null)
-                    SizedBox(width: 130, child: AppButton('إصدار', key: const Key('issue'), onTap: s.sellingOn && s.canSell && !_issuing ? _issue : null))
-                  else
-                    SizedBox(width: 150, child: AppButton('حفظ التعديل', key: const Key('save-edit'), onTap: s.ready && s.mayEdit(edit) && !_issuing ? _save : null)),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _sumBar(),
+                      if (_acc != null) _sheet(),
+                      _actions(s),
+                    ]),
+                  ),
+                  if (held && _heldOpen) ...[
+                    // a touch outside closes the list
+                    Positioned(top: 32, left: 0, right: 0, bottom: 0, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _heldOpen = false))),
+                    Positioned(top: 32, left: 0, right: 0, child: _heldList()),
+                  ],
                 ]),
               ),
-          ],
-        ]),
+          ]),
         ),
       ),
     );
