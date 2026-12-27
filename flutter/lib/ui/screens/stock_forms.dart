@@ -54,7 +54,9 @@ class StockButtons extends StatelessWidget {
 
 String qtyText(Map p, int q, int l) => hasRetail(p) && l != 0 ? '$q علبة + $l ${subTypeOf(p)}' : '$q علبة';
 
-/// «before ← after» on one line.
+String changeText(Map p, ({int q, int l}) after) => 'الرصيد من ${qtyText(p, intOf(p['qty']), intOf(p['loose']))} إلى ${qtyText(p, after.q, after.l)}';
+
+/// The quantity before and after, on one line (no arrows: the fonts have none).
 class _Change extends StatelessWidget {
   const _Change(this.p, this.after);
   final Json p;
@@ -70,7 +72,7 @@ class _Change extends StatelessWidget {
         decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(12)),
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text('الرصيد: ${qtyText(p, intOf(p['qty']), intOf(p['loose']))} ← ${qtyText(p, after.q, after.l)}', maxLines: 1, style: ts(15, FontWeight.w800, navy)),
+          child: Text(changeText(p, after), maxLines: 1, style: ts(15, FontWeight.w800, navy)),
         ),
       );
 }
@@ -89,8 +91,8 @@ Widget _labelled(String label, Widget field) => Column(crossAxisAlignment: Cross
       field,
     ]);
 
-Widget _number(String label, TextEditingController c, VoidCallback onChanged, String key) =>
-    _labelled(label, AppField(key: Key(key), controller: c, hint: '0', ltr: true, keyboard: TextInputType.number, onChanged: (_) => onChanged()));
+Widget _number(String label, TextEditingController c, VoidCallback onChanged, String key, {String hint = '0'}) =>
+    _labelled(label, AppField(key: Key(key), controller: c, hint: hint, ltr: true, keyboard: TextInputType.number, onChanged: (_) => onChanged()));
 
 String monthLabel(String e) => e.isEmpty ? 'بدون تاريخ' : '${e.substring(5)}/${e.substring(0, 4)}';
 
@@ -260,7 +262,7 @@ class _ReceiveState extends State<ReceiveScreen> {
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Expanded(child: _labelled('تاريخ النفاذ', _MonthButton(_exp, (e) => setState(() => _exp = e), key: const Key('receive-month')))),
         const SizedBox(width: 8),
-        Expanded(child: _number('سعر هذه الدفعة (اختياري)', _price, changed, 'receive-price')),
+        Expanded(child: _number('سعر هذه الدفعة (اختياري)', _price, changed, 'receive-price', hint: 'سعر المادة')),
       ]),
       if (pastMonth(_exp, s.today)) _note(oldMonthNote, key: const Key('past-month')),
       _Change(p, after),
@@ -332,7 +334,7 @@ class _CountState extends State<CountScreen> {
     final rows = _values(p);
     final total = rowsTotal(p, rows);
     FocusScope.of(context).unfocus();
-    final ok = await appConfirm(context, title: 'حفظ الرصيد الجديد؟', text: '${s.forms.dispName(p)}\nالرصيد: ${qtyText(p, intOf(p['qty']), intOf(p['loose']))} ← ${qtyText(p, total.q, total.l)}', confirm: 'حفظ');
+    final ok = await appConfirm(context, title: 'حفظ الرصيد الجديد؟', text: '${s.forms.dispName(p)}\n${changeText(p, total)}', confirm: 'حفظ');
     if (!ok || !mounted) return;
     setState(() => _saving = true);
     final reload = await _save(context, pid: widget.pid, type: 'count', body: {'rows': rows}, shown: _shown);
@@ -380,7 +382,7 @@ class _CountState extends State<CountScreen> {
               Expanded(child: _number('علب', r.packs, changed, 'row-packs-$i')),
               if (hasRetail(p)) ...[const SizedBox(width: 8), Expanded(child: _number('أجزاء', r.parts, changed, 'row-parts-$i'))],
               const SizedBox(width: 8),
-              Expanded(child: _number('سعر الدفعة', r.price, changed, 'row-price-$i')),
+              Expanded(child: _number('سعر الدفعة', r.price, changed, 'row-price-$i', hint: 'سعر المادة')),
             ]),
             if (pastMonth(r.exp, s.today)) _note(oldMonthNote),
           ]),
@@ -484,7 +486,7 @@ class _EditState extends State<EditItemScreen> {
       else
         _note('سعر البيع ${fmtNum(p['price'])} د.ع: يُعدَّل من الموقع.', key: const Key('price-locked')),
       const SizedBox(height: 10),
-      _number('حد التنبيه (فارغ: الحد العام)', _min, changed, 'edit-min'),
+      _number('حد التنبيه (فارغ: الحد العام)', _min, changed, 'edit-min', hint: 'الحد العام'),
       const SizedBox(height: 10),
       _labelled(
         'إضافة باركود',

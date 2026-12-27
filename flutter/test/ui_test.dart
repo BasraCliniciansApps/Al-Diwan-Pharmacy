@@ -801,6 +801,7 @@ void main() {
     await tester.tap(find.byKey(const Key('month-3')));
     await longSettle(tester);
     expect(find.text(oldMonthNote), findsOneWidget, reason: '03/2026 has passed');
+    expect(find.text('الرصيد من 2 علبة + 3 حبة إلى 5 علبة + 3 حبة'), findsOneWidget);
     await shot(tester, 'stock_receive');
     await tester.tap(find.byKey(const Key('stock-save')));
     await waitFor(tester, () => intOf(server.col('pharmacy_stock')['100']!['qty']) == 5);
