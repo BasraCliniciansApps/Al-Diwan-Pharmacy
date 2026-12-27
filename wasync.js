@@ -960,7 +960,7 @@
         if (r0.stale) return;
         const saved = (typeof puAll !== 'undefined' ? puAll : []).find(x => x.id === rec.id) || rec;
         if (L.net()) L.captureRecord('purchase', saved);
-        else if (cloudReady() && (navigator.onLine || persistenceOn)) { try { await fsSet(db.collection('pharmacy_purchases').doc(saved.id), JSON.parse(JSON.stringify(saved))); } catch (e) { lsSet('diwanNeedsPush', '1'); } }
+        else if (cloudReady() && (navigator.onLine || persistenceOn)) { try { await puCloudSet(saved); } catch (e) { lsSet('diwanNeedsPush', '1'); } }
         else lsSet('diwanNeedsPush', '1');
         rep.pur = (rep.pur || 0) + 1;
     }

@@ -472,7 +472,7 @@
         } else if (o.type === 'invoice') {
             if (!cloudReady()) throw new Error('السحابة غير جاهزة بعد'); await fsSet(db.collection('pharmacy_invoices').doc(o.data.rec.id), stripPre(o.data.rec));
         } else if (o.type === 'purchase') {
-            if (!cloudReady()) throw new Error('السحابة غير جاهزة بعد'); await fsSet(db.collection('pharmacy_purchases').doc(o.data.rec.id), stripPre(o.data.rec));
+            if (!cloudReady()) throw new Error('السحابة غير جاهزة بعد'); await puCloudSet(stripPre(o.data.rec));
         }
     }
     function stripPre(r) { const c = JSON.parse(JSON.stringify(r)); delete c.__pre; return c; }
