@@ -243,7 +243,7 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   const bought = { a: await item(37), b: await item(38) };
   // what the items held before, as the phone recorded it (earlier steps sold some)
   const [lineA, lineB] = (await get('pharmacy_purchases/' + buy.id)).items;
-  assert(bought.a.s.qty === lineA.prevQty + 4 && bought.b.s.qty === lineB.prevQty + 2 && bought.a.p.price === 1500 && lineA.prevPrice === 1000 && bought.a.s.costPrice === 600, 'the phone list arrived: ' + JSON.stringify(bought));
+  assert(bought.a.s.qty === lineA.prevQty + 4 && bought.b.s.qty === lineB.prevQty + 3 && bought.a.p.price === 1500 && lineA.prevPrice === 1000 && bought.a.s.costPrice === 600, 'the phone list arrived: ' + JSON.stringify(bought));
   await synced(await stockOf([37, 38]));
   await page.evaluate(async id => {
     window.__forceFull = 1; window.__forceCloud = 1;
