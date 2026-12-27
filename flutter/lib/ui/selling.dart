@@ -1,6 +1,7 @@
 // Selling, as the screens see it: the switch, issuing, cancelling.
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/merge.dart';
 import '../core/sale/bill.dart';
 import '../core/sale/cart.dart';
 import '../core/sale/writes.dart';
@@ -85,8 +86,21 @@ extension Selling on AppState {
     return (failed: false, message: !waiting ? 'تم تسجيل الدفعة' : (behind == null ? 'حُفظت على الهاتف وستُرسل عند توفر الاتصال' : 'حُفظت على الهاتف. $behind'));
   }
 
-  SaleEnv saleEnv() => SaleEnv(
-        product: (id) => product('$id'),
+  /// The catalogue and stock a new sale or cancel is written from: unsent
+  /// operations counted, refused ones not.
+  ({Json? Function(int id) product, Json? Function(int id) rawStock}) writeBase() {
+    final pub = outbox.overlay(engine.pub, 'pharmacy_products', failed: false);
+    final stock = outbox.overlay(engine.stock, 'pharmacy_stock', failed: false);
+    Json? product(int id) {
+      final p = pub['$id'];
+      return p == null || !engine.ready ? null : mergeProduct(p, stock['$id'], engine.cost['$id']);
+    }
+
+    return (product: product, rawStock: (id) => stock['$id']);
+  }
+
+  SaleEnv saleEnv([Json? Function(int id)? from]) => SaleEnv(
+        product: from ?? (id) => product('$id'),
         today: today,
         dispName: (p, part) => forms.dispName(p, part: part),
         owner: isOwner,
@@ -127,7 +141,10 @@ extension Selling on AppState {
       final op = await outbox.enqueueSale(
         user: r.uid,
         userCode: Outbox.userCode(owner: r.owner, ord: r.ord, uid: r.uid),
-        build: (invId, no) => buildSale(bill: bill, env: saleEnv(), actor: actor(), rawStock: rawStock, invId: invId, no: no, now: outbox.serverNow),
+        build: (invId, no) {
+          final base = writeBase();
+          return buildSale(bill: bill, env: saleEnv(base.product), actor: actor(), rawStock: base.rawStock, invId: invId, no: no, now: outbox.serverNow);
+        },
       );
       // stored: the same bill can never be issued again, whatever happens next
       billStored(bill);
@@ -188,7 +205,10 @@ extension Selling on AppState {
         user: role!.uid,
         invId: invId,
         before: inv,
-        build: () => buildCancel(invoice: inv, product: (id) => product('$id'), actor: actor(), rawStock: rawStock, now: outbox.serverNow),
+        build: () {
+          final base = writeBase();
+          return buildCancel(invoice: inv, product: base.product, actor: actor(), rawStock: base.rawStock, now: outbox.serverNow);
+        },
       );
       // the debt and the invoice follow at once, whichever screen asked
       await invoices.reload();

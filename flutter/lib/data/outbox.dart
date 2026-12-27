@@ -301,10 +301,13 @@ class Outbox {
   /// Payments have no stock effect and re-read the server: no approval by age.
   bool isStale(OutboxOp o) => !o.isPayment && !o.failed && !o.approved && _now().millisecondsSinceEpoch - o.createdMs > staleAfter.inMilliseconds;
 
-  /// Cached documents of [collection] with the unconfirmed writes on top.
-  Map<String, Json> overlay(Map<String, Json> docs, String collection) {
+  /// Cached documents of [collection] with the unconfirmed writes on top. The
+  /// screens count refused operations too; what a new sale or cancel is built
+  /// from leaves them out ([failed] false): their writes are not on their way.
+  Map<String, Json> overlay(Map<String, Json> docs, String collection, {bool failed = true}) {
     Map<String, Json>? out;
     for (final o in _ops) {
+      if (!failed && o.failed) continue;
       final done = o.done;
       final chunks = o.chunks;
       for (var i = 0; i < chunks.length; i++) {
