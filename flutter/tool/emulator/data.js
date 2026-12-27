@@ -8,6 +8,7 @@ const users = {
   invlist: { uid: 'invUid0000001', email: 'invlist@demo.invalid', name: 'جرد', perms: { sell: true, invList: true }, ord: 4 },
   cashier: { uid: 'cashUid000001', email: 'cashier@demo.invalid', name: 'محاسب', perms: { customers: true }, ord: 6 },
   editor: { uid: 'edUid00000001', email: 'editor@demo.invalid', name: 'محرر المخزون', perms: { stockEdit: true, stockView: true }, ord: 7 },
+  buyer: { uid: 'buyUid0000001', email: 'buyer@demo.invalid', name: 'مشتريات', perms: { purchases: true }, ord: 8 },
   disabled: { uid: 'offUid0000001', email: 'disabled@demo.invalid', name: 'معطل', perms: { sell: true }, ord: 5, active: false },
 };
 const products = [];

@@ -21,6 +21,7 @@ import 'package:diwan_next/data/firestore_writer.dart';
 import 'package:diwan_next/data/invoice_repo.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
+import 'package:diwan_next/data/purchase_repo.dart';
 import 'package:diwan_next/data/remote_source.dart';
 import 'package:diwan_next/ui/app_state.dart';
 import 'package:diwan_next/ui/selling.dart';
@@ -55,6 +56,7 @@ Object? _decode(Map v) {
 Map<String, dynamic> _fields(Map m) => {for (final e in ((m['fields'] as Map?) ?? const {}).entries) '${e.key}': _decode(e.value as Map)};
 
 Map<String, dynamic> _encode(Object? v) {
+  if (v is DateTime) return {'timestampValue': v.toUtc().toIso8601String()};
   if (v is bool) return {'booleanValue': v};
   if (v is int) return {'integerValue': '$v'};
   if (v is String) return {'stringValue': v};
@@ -829,6 +831,62 @@ void main() {
     );
     expect((await server('pharmacy_invoices/$ownersInvoice'))?['notes'], before['notes']);
     expect(await qtyOf(1), stock);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('purchases: the manager and «purchases» read them; delta, then a full read drops a deleted list', () async {
+    Future<int> cached() async => await db.count('pu') + await db.count('pusup') + await db.count('pulg');
+    for (final who in ['owner', 'buyer']) {
+      final app = await signIn(who);
+      expect(await cached(), 0, reason: '$who: nothing is read at sign in');
+      await app.purchases.open();
+      final d = app.purchases.data!;
+      expect(d.purchases.length, 5, reason: who);
+      expect([for (final e in d.pays) e['id']], ['lgpay']);
+      expect(d.owedTotal, 15000 - 250);
+      expect(d.estimateTotal, 15000 - 250 - 2000);
+    }
+    final app = current!;
+    // the real delta query, a page size under the number of lists
+    var at = DateTime.now();
+    final repo = PurchaseRepo(db: db, remote: FirestoreSource(), onChanged: () {}, now: () => at, pageSize: 2);
+    await repo.setRole(app.role!);
+    await repo.refresh(full: true);
+    expect(repo.data!.purchases.length, 5);
+    await rest('PATCH', 'pharmacy_purchases/pu6', {'id': 'pu6', 'supplier': 'Sample Store', 'date': '2026-10-06', 'items': [{'qty': 1, 'cost': 500}], '_su': DateTime.now()});
+    await rest('DELETE', 'pharmacy_purchases/pu2');
+    at = at.add(const Duration(minutes: 4));
+    await repo.refresh();
+    expect(repo.data!.list('pu6'), isNotNull);
+    expect(repo.data!.list('pu2'), isNotNull);
+    await repo.refresh(full: true);
+    expect(repo.data!.list('pu2'), isNull);
+    expect(repo.data!.purchases.length, 5);
+
+    // the right taken away: the next role check deletes the cache
+    final user = (await server('pharmacy_users/buyUid0000001'))!;
+    await rest('PATCH', 'pharmacy_users/buyUid0000001', {...user, 'perms': {'sell': true}});
+    expect(await app.recheckRole(), isTrue);
+    expect(await cached(), 0);
+    expect(app.purchases.data, isNull);
+    // and the rules refuse a phone that has not heard of it yet
+    await expectLater(FirestoreSource().fetchPage('pharmacy_purchases', null, 2), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+    await rest('PATCH', 'pharmacy_users/buyUid0000001', user);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('purchases: a seller and «stockEdit» are refused and receive nothing', () async {
+    for (final who in ['seller', 'editor']) {
+      final app = await signIn(who);
+      expect(app.can('purchases'), isFalse, reason: who);
+      await app.purchases.open();
+      await app.purchases.refresh(full: true);
+      expect(app.purchases.data, isNull);
+      expect((await db.rawJson()).where((j) => j.contains('Bought ')), isEmpty);
+      for (final c in PurchaseRepo.collections.values) {
+        for (final read in [() => FirestoreSource().fetchPage(c, null, 2), () => FirestoreSource().fetchSince(c, 0), () => FirestoreSource().latestSu(c)]) {
+          await expectLater(read(), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')), reason: '$who $c');
+        }
+      }
+    }
   }, timeout: const Timeout(Duration(minutes: 4)));
 
   test('round trip with the web app', () async {

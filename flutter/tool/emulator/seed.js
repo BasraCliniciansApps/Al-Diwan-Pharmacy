@@ -23,6 +23,11 @@ const db = getFirestore(), auth = getAuth();
     if (i % 200 === 199) { await batch.commit(); batch = db.batch(); }
   }
   await batch.commit();
+  // «الوارد»: synthetic lists over item ids no product has, so no cost of a sale looks at them
+  const su = { _su: FieldValue.serverTimestamp() };
+  for (let i = 1; i <= 5; i++) await db.collection('pharmacy_purchases').doc('pu' + i).set({ id: 'pu' + i, supplier: 'Sample Store', no: 'N-' + i, date: '2026-10-0' + i, createdTs: '2026-10-0' + i + 'T09:00:00.000Z', items: [{ pid: 9000 + i, name: 'Bought ' + i, qty: i, cost: 1000 }], paid: 0, cancelled: false, ...(i === 5 ? {} : su) });
+  await db.collection('pharmacy_suppliers').doc('s1').set({ id: 's1', name: 'Sample Store', phone: '0000', ...su });
+  for (const e of [{ id: 'lgret', kind: 'ret', listId: 'pu1', supplier: 'Sample Store', amount: 250 }, { id: 'lgpay', kind: 'pay', supplier: 'sample store', gross: 2000 }, { id: 'lgdel', kind: 'pay', supplier: 'Sample Store', gross: 999, del: true }, { id: 'lgclose', kind: 'close', month: '2026-09' }]) await db.collection('pharmacy_ledger').doc(e.id).set({ date: '2026-10-09', ...e, ...su });
   await db.collection('pharmacy').doc('susync').set({ on: true });
   await db.collection('pharmacy').doc('metadata').set({ lowStockThreshold: 2, departments: ['Sample'], subCategories: ['Sample cat'] });
   await db.collection('pharmacy').doc('sentinel').set({ tag: 'emulator-ok' });
