@@ -53,6 +53,23 @@ const sum = r => ({ paid: r.paid, n: (r.payments || []).length, pids: (r.payment
     // two quick saves of one list arrive in order
     await p.evaluate(async i => { const x = puAll.find(z => z.id === i); x.notes = 'one'; puSaveRecord(x); x.notes = 'two'; await puSaveRecord(x); await new Promise(r => setTimeout(r, 4000)); }, a);
     check(who + ': quick saves end with the latest', (await get(a)).notes === 'two', (await get(a)).notes);
+    if (who === 'owner') {
+      for (const [id, typed, want] of [['puE1', null, 3000], ['puE2', '1000', 4000]]) {
+        await seed(id);
+        const pid = await p.evaluate(() => products[0].id);
+        const item = { mapValue: { fields: { pid: I(pid), name: S('x'), qty: I(10), cost: I(1000), expiry: S('2030-01'), applied: { booleanValue: false } } } };
+        assert((await fetch(url(id) + '?updateMask.fieldPaths=items', { method: 'PATCH', headers: H, body: JSON.stringify({ fields: { items: { arrayValue: { values: [item] } } } }) })).ok);
+        await load(p);
+        await p.evaluate(i => puEdit(i), id);
+        await sleep(1500);
+        await phonePay(id, 'm-' + id, 3000);
+        await load(p);   // the list refreshes while the form is open
+        await p.evaluate(async t => { if (t !== null) document.getElementById('puPaid').value = t; const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true }); await puSave0(); Swal.fire = old; }, typed);
+        await until(async () => !!(await get(id)).editedAt, 'edit saved ' + id);
+        const r = await get(id);
+        check('edit after a phone payment keeps it' + (typed ? ' and adds what the user typed' : ''), r.paid === want && r.payments.some(x => x.pid === 'm-' + id) && r.paid === r.payments.reduce((a, x) => a + x.amount, 0), sum(r));
+      }
+    }
     check(who + ': no request reached a real backend', !w.bad.length, w.bad);
     await w.browser.close();
   }
