@@ -922,15 +922,20 @@ void main() {
   testWidgets('stock: the pending bar shows a refused sale next to a waiting change', (tester) async {
     debugDisableShadows = false;
     final (state, _, writer) = await stockPhone(tester);
-    await tester.runAsync(() async {
-      writer.mode = Mode.deny;
-      state.cart.add(99, 'pack', 1);
-      await expectLater(state.issue(state.cart.bill), throwsA(isA<Refused>()));
-      writer.mode = Mode.offline;
-      await state.saveStock(pid: 98, type: 'receive', body: {
-        'receive': {'q': 1, 'l': 0, 'e': '', 'pr': 0}
-      });
-    });
+    // no runAsync here: the outbox's work must stay in the test's own zone
+    writer.mode = Mode.deny;
+    state.cart.add(99, 'pack', 1);
+    Object? refused;
+    unawaited(state.issue(state.cart.bill).then<void>((_) {}, onError: (Object e) {
+      refused = e;
+    }));
+    await waitFor(tester, () => refused != null);
+    expect(refused, isA<SaleNotSynced>());
+    writer.mode = Mode.offline;
+    unawaited(state.saveStock(pid: 98, type: 'receive', body: {
+      'receive': {'q': 1, 'l': 0, 'e': '', 'pr': 0}
+    }));
+    await waitFor(tester, () => state.outbox.pendingCount == 2);
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('pending')));
     await longSettle(tester);
