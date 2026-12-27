@@ -122,7 +122,7 @@ Future<Painted> paintInvoice(List<Block> doc, {required ui.Image logo}) async {
   s.y += 36;
   for (final row in all('row')) {
     final dir = directionOf(row.cell(1));
-    final name = s.text(TextSpan(text: row.cell(1), style: _t(14.4)), width: _columns[1] - _columns[2] - 20, direction: dir, align: TextAlign.start);
+    final name = s.text(TextSpan(text: unbroken(row.cell(1)), style: _t(14.4)), width: _columns[1] - _columns[2] - 20, direction: dir, align: TextAlign.start);
     final exp = row.cell(2).isEmpty ? null : s.text(TextSpan(text: ltr(row.cell(2)), style: _t(12, FontWeight.w800, const Color(0xFF5B6B80))), width: 120, shrink: true);
     final nameHeight = name.height;
     final height = math.max(37.0, nameHeight + 12 + (exp == null ? 0 : exp.height + 2));

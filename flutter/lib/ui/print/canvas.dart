@@ -37,6 +37,9 @@ TextDirection directionOf(String s) {
   return TextDirection.ltr;
 }
 
+/// «120mg/5ml» stays on one line, as in the web (no break after the slash).
+String unbroken(String s) => s.replaceAll(RegExp(r'/(?=[A-Za-z0-9])'), '/\u2060');
+
 class Sheet {
   Sheet(this.width, {this.scale = 1}) {
     canvas = Canvas(_recorder)..scale(scale);

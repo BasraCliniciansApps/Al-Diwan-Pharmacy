@@ -136,7 +136,7 @@ Future<Receipt> paintReceipt(List<Block> doc, {required int width, required bool
         final indent = n.width > 32 ? n.width : 32.0;
         // a shrink-wrapped box against the number, aligned by its own direction
         final dir = directionOf(b.cell(1));
-        final name = s.text(span(b.cell(1), ink(23, FontWeight.w700)), width: w - indent - 8, shrink: true, direction: dir, align: TextAlign.start);
+        final name = s.text(span(unbroken(b.cell(1)), ink(23, FontWeight.w700)), width: w - indent - 8, shrink: true, direction: dir, align: TextAlign.start);
         final nh = name.height;
         s.put(n, right - n.width, s.y);
         s.put(name, right - indent - 8 - name.width, s.y);
