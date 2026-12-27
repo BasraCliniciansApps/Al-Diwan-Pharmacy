@@ -524,7 +524,7 @@ void main() {
     expect(message, 'رفض الخادم الإلغاء، ولم تُلغَ الفاتورة');
     await tester.tap(find.byKey(const Key('tile-cus')));
     await longSettle(tester);
-    expect(find.text('إلغاء الفاتورة INV-1ABC-000a'), findsOneWidget);
+    expect(find.text('إلغاء فاتورة INV-1ABC-000a'), findsOneWidget);
     // the debt is still there
     expect(find.byKey(const Key('cu-زبون تجريبي')), findsOneWidget);
     await shot(tester, 'cancel_refused');
