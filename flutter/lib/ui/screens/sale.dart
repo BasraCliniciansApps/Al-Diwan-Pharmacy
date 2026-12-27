@@ -1479,7 +1479,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final edit = _edit;
     Widget big(String label, Color bg, Color ink, VoidCallback? onTap, {Key? key, Color? line, int lines = 1}) => Opacity(
           opacity: onTap == null || _issuing ? .55 : 1,
-          child: Box(key: key, height: lines == 1 ? 56 : 69, color: bg, radius: 16, border: line, onTap: onTap, child: Text(label, maxLines: lines, softWrap: lines > 1, textAlign: TextAlign.center, overflow: TextOverflow.fade, style: css(18.4, FontWeight.w800, ink))),
+          child: Box(key: key, height: 56, color: bg, radius: 16, border: line, onTap: onTap, child: Text(label, maxLines: lines, softWrap: lines > 1, textAlign: TextAlign.center, overflow: TextOverflow.fade, style: css(18.4, FontWeight.w800, ink, lines == 1 ? null : 22))),
         );
     final canIssue = s.sellingOn && s.canSell && !_issuing;
     final rnd = cart.roundEligible().isNotEmpty;

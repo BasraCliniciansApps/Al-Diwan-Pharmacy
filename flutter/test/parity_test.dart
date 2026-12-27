@@ -195,9 +195,9 @@ void main() {
         box('minus', find.bySemanticsLabel('إنقاص'));
         box('total', find.byKey(const Key('total')));
         box('section', find.byKey(const Key('section')));
-        box('issue', find.byKey(const Key('issue')));
-        box('issue-print', find.byKey(const Key('issue-print')));
-        box('cancel', find.byKey(const Key('cancel-sale')));
+        box('issue', find.byKey(Key(st['name'].toString().startsWith('edit') ? 'save-edit' : 'issue')));
+        box('issue-print', find.byKey(Key(st['name'].toString().startsWith('edit') ? 'save-print' : 'issue-print')));
+        box('cancel', find.byKey(Key(st['name'].toString().startsWith('edit') ? 'cancel-invoice-edit' : 'cancel-sale')));
 
         await tester.runAsync(() async {
           final boundary = shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
