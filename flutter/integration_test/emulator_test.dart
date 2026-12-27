@@ -290,7 +290,14 @@ void main() {
     }, 'sent after reconnect');
     expect(await qtyOf(31), q - 3);
     expect(await server('pharmacy_invoices/${inv['id']}'), isNotNull);
-    await until(() async => intOf(app.rawStock(31)?['qty']) == q - 3, 'counted once on the phone');
+    try {
+      await until(() async => intOf(app.rawStock(31)?['qty']) == q - 3, 'counted once on the phone', const Duration(seconds: 20));
+    } catch (_) {
+      // seen failing once (run 43): say which copy of the stock is off
+      // ignore: avoid_print
+      print('DIAG item 31 before=$q phone=${app.rawStock(31)?['qty']} cache=${app.engine.stock['31']?['qty']} server=${await qtyOf(31)} pending=${app.outbox.pendingCount}');
+      rethrow;
+    }
   });
 
   test('the right to sell is revoked: the sale fails and changes nothing', () async {

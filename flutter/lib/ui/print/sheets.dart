@@ -146,6 +146,11 @@ Future<Painted> paintInvoice(List<Block> doc, {required ui.Image logo}) async {
   s.y += 12;
   const boxLeft = sheetWidth - 330;
   final top = s.y;
+  // the navy row stays inside the rounded corners, as in the web
+  final totals = all('trow').length;
+  final foot = top + [for (final r in all('trow')) r.cell(0) == 'المبلغ الكلي' ? 40.0 : 37.0].fold(0.0, (a, b) => a + b);
+  c.save();
+  c.clipRRect(RRect.fromLTRBR(boxLeft, top, sheetWidth, foot, const Radius.circular(8)));
   for (final (i, row) in all('trow').indexed) {
     final grand = row.cell(0) == 'المبلغ الكلي';
     final style = _t(grand ? 16.8 : 15, grand ? FontWeight.w800 : FontWeight.w700, grand ? _white : _text);
@@ -157,8 +162,9 @@ Future<Painted> paintInvoice(List<Block> doc, {required ui.Image logo}) async {
     s.put(l, sheetWidth - 12 - lw, s.y + (height - lh) / 2);
     s.put(v, boxLeft + 16, s.y + (height - lh) / 2);
     s.y += height;
-    if (i + 1 < all('trow').length) s.rule(boxLeft, sheetWidth, s.y - 1, color: const Color(0xFFD5DBE6));
+    if (i + 1 < totals) s.rule(boxLeft, sheetWidth, s.y - 1, color: const Color(0xFFD5DBE6));
   }
+  c.restore();
   c.drawRRect(RRect.fromLTRBR(boxLeft + .75, top, sheetWidth - .75, s.y, const Radius.circular(8)), _stroke(_navy, 1.5));
 
   final words = one('words');
