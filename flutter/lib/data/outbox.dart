@@ -12,6 +12,7 @@ import '../core/js.dart';
 import '../core/merge.dart';
 import '../core/sale/apply.dart';
 import '../core/sale/writes.dart';
+import '../core/stock_edit.dart';
 import 'cloud_writer.dart';
 import 'local_db.dart';
 import 'remote_source.dart';
@@ -55,8 +56,28 @@ class OutboxOp {
   final int seq, createdMs;
   final String uid, inv;
 
-  /// 'sale', 'cancel' or 'payment'.
+  /// 'sale', 'cancel', 'payment' or 'stock'.
   final String kind;
+
+  bool get isStock => kind == 'stock';
+
+  /// A stock change: what was asked for (see core/stock_edit.dart).
+  Json get intent => (data['intent'] as Map).cast<String, dynamic>();
+  int get pid => intOf(intent['pid']);
+
+  /// A received quantity is added onto whatever the stock is by then. A count
+  /// or an edit is about one state of the item and is never sent onto another.
+  bool get isReceive => isStock && intent['type'] == 'receive';
+  bool get isFinalOnce => isStock && !isReceive;
+
+  /// Something of this operation for product [id] has not arrived.
+  bool touchesItem(int id) {
+    final d = done;
+    for (var i = 0; i < chunks.length; i++) {
+      if (!d.contains(i) && touched(chunks[i]).any((p) => p.endsWith('/$id'))) return true;
+    }
+    return false;
+  }
 
   bool get isPayment => kind == 'payment';
 
@@ -252,6 +273,31 @@ class Outbox {
 
   bool hasOpFor(String invId) => _ops.any((o) => o.touches(invId));
 
+  /// Anything unsent or refused on this phone that changes this item.
+  bool hasOpForItem(int pid) => _ops.any((o) => o.touchesItem(pid));
+
+  /// Stores one stock change of one item. Refused while the switch is off or
+  /// the item still has an unsent or refused operation.
+  Future<OutboxOp> enqueueStock({required String user, required String name, required Json intent, required Chunk chunk, required String basis}) async {
+    final pid = intOf(intent['pid']);
+    for (final w in chunk.writes) {
+      checkWritePath(w['path'] as String);
+    }
+    final created = _now().millisecondsSinceEpoch;
+    final json = jsonEncode({'no': '', 'name': name, 'intent': intent, 'basis': basis, 'chunks': [chunk.toJson()], 'sent': <int>[], 'done': <int>[]});
+    final inv = 'stock:$pid';
+    final seq = await db.raw.transaction((t) async {
+      await _requireSelling(t);
+      if (hasOpForItem(pid)) throw StateError('unsent operation for this item');
+      return t.insert('outbox', {'uid': user, 'inv': inv, 'kind': 'stock', 'state': 'pending', 'created_ms': created, 'json': json});
+    });
+    final op = OutboxOp(seq: seq, uid: user, inv: inv, kind: 'stock', createdMs: created, data: (jsonDecode(json) as Map).cast<String, dynamic>());
+    _ops.add(op);
+    revision++;
+    onChanged();
+    return op;
+  }
+
   /// Payments on this invoice that are on the phone and not refused.
   List<Json> pendingPays(String invId) => [
         for (final o in _ops)
@@ -309,6 +355,8 @@ class Outbox {
     Map<String, Json>? out;
     for (final o in _ops) {
       if (!failed && o.failed) continue;
+      // a refused stock change did not happen: the screens show the server's
+      if (o.isStock && !_countsOnStock(o, forWriting: !failed)) continue;
       final done = o.done;
       final chunks = o.chunks;
       for (var i = 0; i < chunks.length; i++) {
@@ -326,11 +374,19 @@ class Outbox {
     return out ?? docs;
   }
 
+  /// Whether a stock change that has not arrived is still to be expected.
+  bool _countsOnStock(OutboxOp o, {bool forWriting = false}) {
+    if (o.failed) return false;
+    if (!isStale(o)) return true;
+    // an old received quantity is still on the shelf; an old count is not sent
+    return o.isReceive && !forWriting;
+  }
+
   /// Documents whose listener updates must wait: a batch touching them was
   /// sent and its effect is still counted by the overlay.
   Set<String> get heldPaths => {
         for (final o in _ops)
-          if (!o.failed)
+          if (!o.failed && !(o.isStock && isStale(o)))
             for (final i in o.sent.difference(o.done)) ...OutboxOp.touched(o.chunks[i])
       };
 
@@ -385,6 +441,9 @@ class Outbox {
     await reread();
     if (gen != _gen || _closed) return;
     final held = <String>{};
+    // items with a stock change still on its way: what was done to them
+    // afterwards on this phone is sent after it
+    final heldItems = <int>{};
     for (final o in List.of(_ops)) {
       if (gen != _gen || _closed) return;
       if (o.uid != user) {
@@ -399,7 +458,16 @@ class Outbox {
         if (gen != _gen) return;
         continue;
       }
+      if (o.isStock) {
+        if (!o.failed && !await _sendStock(gen, o) && !o.failed && !isStale(o)) heldItems.add(o.pid);
+        if (gen != _gen) return;
+        continue;
+      }
       if (held.contains(o.inv)) continue;
+      if (heldItems.any(o.touchesItem)) {
+        held.add(o.inv);
+        continue;
+      }
       if (o.failed || !await _send(gen, o)) held.add(o.inv);
       if (gen != _gen) return;
     }
@@ -423,11 +491,10 @@ class Outbox {
         }
         continue;
       }
-      final path = (o.chunks[i]['move'] as String).split('/');
       try {
-        final move = await remote.getDoc(path[0], path[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+        final there = await _isThere(o, o.chunks[i]);
         if (gen != _gen || _closed) return;
-        if (move != null) await _confirm(o, i);
+        if (there) await _confirm(o, i);
       } catch (_) {
         return;
       }
@@ -607,9 +674,8 @@ class Outbox {
 
   /// Null when the server could not be asked.
   Future<bool?> _moveExists(OutboxOp o, Map chunk) async {
-    final path = (chunk['move'] as String).split('/');
     try {
-      return await remote.getDoc(path[0], path[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout')) != null;
+      return await _isThere(o, chunk);
     } on RemoteError catch (e) {
       // any active account may read a move: a refusal means the account is not allowed
       if (e.isPermission) await _fail(o, e.code);
@@ -617,6 +683,74 @@ class Outbox {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Whether the server has this chunk. A stock change with no quantity has no
+  /// move: the product then carries its time of change.
+  Future<bool> _isThere(OutboxOp o, Map chunk) async {
+    Future<Json?> read(String c, String id) => remote.getDoc(c, id).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+    final move = chunk['move'] as String;
+    if (move.isEmpty) return (await read('pharmacy_products', '${o.pid}'))?['mt'] == o.intent['mt'];
+    final path = move.split('/');
+    return await read(path[0], path[1]) != null;
+  }
+
+  /// One stock change. A received quantity is written anew onto the server's
+  /// stock each time; a count or an edit is sent only onto the stock it was
+  /// made from. True when it is on the server.
+  Future<bool> _sendStock(int gen, OutboxOp o) async {
+    if (o.done.contains(0)) return true;
+    final key = '${o.seq}:0';
+    if (_discarding.contains(o.seq)) return false;
+    var running = _outstanding[key];
+    if (running == null) {
+      if (o.sent.contains(0)) {
+        final there = await _moveExists(o, o.chunks[0]);
+        if (gen != _gen || there == null) return false;
+        if (there) return _confirm(o, 0);
+      }
+      if (isStale(o)) return false;
+      final Map<String, Json?> docs;
+      try {
+        docs = await _fetch(['pharmacy_products/${o.pid}', 'pharmacy_stock/${o.pid}']);
+      } on RemoteError catch (e) {
+        if (e.isPermission) await _fail(o, e.code);
+        return false;
+      } catch (_) {
+        return false;
+      }
+      if (gen != _gen || _closed || _discarding.contains(o.seq)) return false;
+      final pub = docs['pharmacy_products/${o.pid}'], stock = docs['pharmacy_stock/${o.pid}'];
+      if (pub == null || stock == null) {
+        await _fail(o, 'not-found');
+        return false;
+      }
+      if (o.isReceive) {
+        final Chunk built;
+        try {
+          built = buildStockChunk(pub: pub, stock: stock, intent: o.intent);
+          for (final w in built.writes) {
+            checkWritePath(w['path'] as String);
+          }
+        } on SaleBlocked {
+          await _fail(o, 'changed');
+          return false;
+        }
+        o.data['chunks'] = [built.toJson()];
+        await _save(o);
+        revision++;
+        onChanged();
+      } else if (basisOf(o.intent, pub, stock) != o.data['basis']) {
+        await _fail(o, 'changed');
+        return false;
+      }
+      if (_discarding.contains(o.seq)) return false;
+      running = _outstanding[key] ??= _commit(o, 0).whenComplete(() {
+        _outstanding.remove(key);
+        if (!_closed) onChanged();
+      });
+    }
+    return running;
   }
 
   Future<bool> _commit(OutboxOp o, int i) async {
@@ -788,8 +922,10 @@ class Outbox {
   Future<void> retry(int seq) async {
     final o = _ops.where((x) => x.seq == seq).firstOrNull;
     if (o == null) return;
+    // a refused or old count is never sent: it is counted again
+    if (o.isFinalOnce && (o.failed || isStale(o))) return;
     // sent again much later: what it writes is worked out anew (see _rebuild)
-    if (!o.isPayment && (o.failed || isStale(o))) o.data['rebuild'] = true;
+    if (!o.isPayment && !o.isStock && (o.failed || isStale(o))) o.data['rebuild'] = true;
     o
       ..state = 'pending'
       ..error = null;
@@ -819,14 +955,13 @@ class Outbox {
         }
         continue;
       }
-      final path = (o.chunks[i]['move'] as String).split('/');
-      final Json? move;
+      final bool there;
       try {
-        move = await remote.getDoc(path[0], path[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+        there = await _isThere(o, o.chunks[i]);
       } catch (_) {
         return DiscardState.offline;
       }
-      if (move != null && !await _confirm(o, i)) return DiscardState.offline;
+      if (there && !await _confirm(o, i)) return DiscardState.offline;
     }
     if (!_ops.any((x) => x.seq == seq)) return DiscardState.arrived;
     if (isSending(seq)) return DiscardState.sending;
