@@ -192,6 +192,21 @@ Future<void> printInvoice(BuildContext context, Json inv) async {
   }
 }
 
+/// «طباعة» of the sales screen: the way was already chosen (web p2PrintBy).
+Future<void> printInvoiceBy(BuildContext context, Json inv, String mode) async {
+  if (!await _acknowledged(context, str(inv['id'])) || !context.mounted) return;
+  final s = AppScope.read(context);
+  final name = _no(inv), title = 'فاتورة ${_no(inv)}';
+  switch (mode) {
+    case 'thermal':
+      await _sendThermal(context, Link.bt, _invoice(s, inv, a4: false));
+    case 'thermal-usb':
+      await _sendThermal(context, Link.usb, _invoice(s, inv, a4: false));
+    default:
+      await _run(context, mode == 'pdf' ? PrintAction.save : PrintAction.print, _invoice(s, inv, a4: true), name, title);
+  }
+}
+
 /// The share and save buttons of an invoice: always the A4 sheet, as on the web.
 Future<void> exportInvoice(BuildContext context, Json inv, PrintAction action) async {
   if (!await _acknowledged(context, str(inv['id'])) || !context.mounted) return;

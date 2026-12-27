@@ -30,8 +30,11 @@ Future<void> openInspector(BuildContext context) async {
 }
 
 class ScannerScreen extends StatefulWidget {
-  const ScannerScreen({super.key, this.capture = false, this.offerNew = false});
+  const ScannerScreen({super.key, this.capture = false, this.offerNew = false, this.attach});
   final bool capture, offerNew;
+
+  /// An unknown code already read: the next item chosen gets it.
+  final String? attach;
 
   /// Widget tests have no camera: they type the code.
   static bool camera = true;
@@ -47,7 +50,12 @@ class _ScannerScreenState extends State<ScannerScreen> {
   bool _done = false;
 
   /// The code that the next chosen item gets.
-  String? _attach;
+  late String? _attach = widget.attach;
+  @override
+  void initState() {
+    super.initState();
+    _unknown = widget.attach;
+  }
 
   @override
   void dispose() {

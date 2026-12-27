@@ -56,6 +56,13 @@ const states = [
   { name: 'seller_disc', who: SELLER, steps: [['add', 1], ['pill', 'disc']] },
   { name: 'offline', steps: add(1), offline: true },
   { name: 'alerts_badge', steps: add(1), alerts: 789 },
+  { name: 'print_mode', steps: [['native'], ['add', 1], ['issueprint'], ['skip']], keepToast: true },
+  { name: 'unknown_code', steps: [['type', '999999999'], ['enter']], keepToast: true },
+  { name: 'batch_window', steps: [['add', 3], ['batch']], keepToast: true },
+  // recorded from the web; the app has not built this window, so it is not compared
+  { name: 'stock_window', steps: [['add', 3], ['stock']], keepToast: true, specOnly: true },
+  { name: 'dot_error', steps: add(1), dot: 'err' },
+  { name: 'dot_busy', steps: add(1), dot: 'busy' },
 ];
 
 // The owner's phone (1080 px wide, DPR 2.625) and the two asked widths.

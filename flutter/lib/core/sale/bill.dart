@@ -52,6 +52,9 @@ class Bill {
   /// Strings, as the web stores them.
   String discount = '', paid = '', customer = '', doctor = '', notes = '';
 
+  /// «إلى شركة», and a date other than today ('' is today).
+  String to = '', date = '';
+
   /// Editing an issued invoice: the total of its lines without a product (kept
   /// as they are), and the invoice's price of each of its lines: a line that
   /// is there keeps it, and one taken away and added again gets it back.

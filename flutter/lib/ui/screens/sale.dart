@@ -10,8 +10,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../core/barcode.dart';
 import '../../core/customers.dart';
 import '../../core/js.dart';
+import '../../core/pricing.dart';
 import '../../core/sale/bill.dart';
 import '../../core/sale/cart.dart';
 import '../../core/sale/writes.dart';
@@ -35,6 +37,7 @@ import 'purchases.dart';
 import 'scanner.dart';
 import 'settings.dart';
 import 'stock.dart';
+import 'stock_forms.dart';
 import 'calc.dart';
 
 part 'sale_parts.dart';
@@ -300,18 +303,48 @@ class _SaleScreenState extends State<SaleScreen> {
     if (id != null && mounted) await _add(id);
   }
 
+  /// Enter or a hardware scanner (pos2.js p2Enter): a registered barcode is
+  /// added, an unregistered number of six digits or more asks what to do with
+  /// it, anything else takes the first result, and nothing is said when none.
   Future<void> _enter(String text) async {
-    final q = text.trim();
-    if (q.isEmpty) return;
-    final hit = RegExp(r'^\d{6,}$').hasMatch(q) ? _app.barcodes.find(q) : null;
-    if (hit != null) return _add(jsStr(hit['id']));
-    final found = _app.search(q);
-    if (found.isEmpty) {
-      beep(Beep.unknown);
-      _warn('لا توجد مادة بهذا الاسم أو الباركود');
+    final raw = text.trim();
+    setState(() => _heldOpen = false);
+    if (raw.isEmpty || _issuing) return;
+    final code = cleanBarcode(raw);
+    if (code.length >= 4 && RegExp(r'\d').hasMatch(code) && RegExp(r'^[0-9A-Za-z\-]+$').hasMatch(raw)) {
+      final hit = _app.barcodes.find(code);
+      if (hit != null) return _add(jsStr(hit['id']));
+      if (RegExp(r'^\d{6,}$').hasMatch(code)) return _unknownCode(code);
+    }
+    final found = _app.search(raw);
+    if (found.isNotEmpty) await _add(jsStr(found.first['id']));
+  }
+
+  /// data.js offerUnknownBarcode.
+  Future<void> _unknownCode(String code) async {
+    beep(Beep.unknown);
+    FocusManager.instance.primaryFocus?.unfocus();
+    final mayAdd = _app.can('newItem');
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(code, textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: css(14, FontWeight.w800, wSub, 24.5)),
+      const SizedBox(height: 6),
+      Text(mayAdd ? 'لا يوجد صنف بهذا الباركود. ماذا تريد؟' : 'لا يوجد صنف بهذا الباركود في المخزن.', style: css(14.4, FontWeight.w400, wSub, 25.2)),
+    ]);
+    if (!mayAdd) {
+      await webSheet(context, kind: SheetKind.info, title: 'باركود غير مسجّل', body: body, confirm: 'حسناً');
       return;
     }
-    await _add(jsStr(found.first['id']));
+    final v = await webSheet(context,
+        kind: SheetKind.question, title: 'باركود غير مسجّل', body: body, confirm: 'إضافته لمادة موجودة', confirmIcon: 'lu_link', deny: 'صنف جديد', denyIcon: 'lu_plus', cancel: 'إغلاق');
+    if (!mounted || v == null) return;
+    String? id;
+    if (v == 'deny') {
+      final made = await Navigator.push<int>(context, MaterialPageRoute<int>(builder: (_) => NewItemScreen(barcode: code)));
+      id = made == null ? null : '$made';
+    } else {
+      id = await Navigator.push<String>(context, MaterialPageRoute<String>(builder: (_) => ScannerScreen(offerNew: true, attach: code)));
+    }
+    if (id != null && mounted) await _add(id);
   }
 
   // ---- discount ----
@@ -408,7 +441,14 @@ class _SaleScreenState extends State<SaleScreen> {
     // credit or printing: the bill's data is shown first (web p2AskInfo)
     if ((print || credit.src.isNotEmpty) && !await _askInfo(credit.src.isNotEmpty && _customer.text.trim().isEmpty)) return;
     if (!mounted) return;
+    // the way of printing is chosen before anything is saved (web)
+    String? mode;
+    if (print) {
+      mode = await webPrintModes(context);
+      if (mode == null || !mounted) return;
+    }
     bill
+      ..to = _company.text.trim()
       ..customer = _customer.text.trim()
       ..doctor = fmtDoctor(_doctor.text)
       ..notes = _notesField.text.trim();
@@ -419,7 +459,7 @@ class _SaleScreenState extends State<SaleScreen> {
       _reset();
       setState(() => _done = inv);
       unawaited(_loadNo());
-      if (print) unawaited(printInvoice(context, inv));
+      if (mode != null) unawaited(printInvoiceBy(context, inv, mode));
     } on Refused catch (e) {
       if (!mounted) return;
       if (e is SaleNotSynced) {
@@ -433,10 +473,34 @@ class _SaleScreenState extends State<SaleScreen> {
 
   /// The full page of the web for «بيانات الفاتورة». False: given up.
   Future<bool> _askInfo(bool needCustomer) async {
+    final names = await _names();
+    if (!mounted) return false;
     final r = await Navigator.push<bool>(context, PageRouteBuilder<bool>(
-      pageBuilder: (c, _, _) => _InfoPage(actions: _pageActions(_app), needCustomer: needCustomer, date: _app.today, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
+      pageBuilder: (c, _, _) => _InfoPage(
+          actions: _pageActions(_app), needCustomer: needCustomer, today: _app.today, bill: _bill, names: names, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
     ));
-    return r == true;
+    if (r != true) return false;
+    await _remember(names);
+    return true;
+  }
+
+  /// quickinv.js qiNames / qiRemember: the last 60 names typed on this phone.
+  Future<Map<String, List<String>>> _names() async {
+    try {
+      final all = jsonDecode(await _app.pref('qi_names') ?? '{}') as Map;
+      return {for (final e in all.entries) '${e.key}': [for (final v in e.value as List) '$v']};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _remember(Map<String, List<String>> all) async {
+    for (final (k, c) in [('to', _company), ('customer', _customer), ('doctor', _doctor)]) {
+      final v = c.text.trim();
+      if (v.isEmpty) continue;
+      all[k] = [v, ...?all[k]?.where((x) => x != v)].take(60).toList();
+    }
+    await _app.setPref('qi_names', jsonEncode(all));
   }
 
   // ---- saving an edit ----
@@ -618,49 +682,21 @@ class _SaleScreenState extends State<SaleScreen> {
     await _app.setPref('p2Calc', on ? '1' : '0');
   }
 
+  /// sellpop.js spOpen(edit): the batches of one item of the bill.
   Future<void> _split(Group g) async {
-    final s = _app, cart = _cart;
-    final p = s.product('${g.pid}');
+    final cart = _cart;
+    final p = _app.product('${g.pid}');
     if (p == null) return;
-    final available = cart.batchesFor(p, g.unit);
-    final rows = <({String e, num pr}), num>{for (final b in available) (e: b.e, pr: b.pr): 0};
-    for (final l in g.lines) {
-      rows[(e: l.exp, pr: l.bpr)] = (rows[(e: l.exp, pr: l.bpr)] ?? 0) + l.qty;
-    }
-    final avail = {for (final b in available) (e: b.e, pr: b.pr): b.av};
-    final result = await showDialog<bool>(
+    FocusManager.instance.primaryFocus?.unfocus();
+    final result = await showGeneralDialog<_Split>(
       context: context,
+      barrierDismissible: true,
       barrierLabel: 'إغلاق',
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => _FormDialog(
-          title: 'الدفعات (تاريخ النفاذ)',
-          confirm: 'حفظ التعديل',
-          fields: [
-            for (final k in rows.keys)
-              Row(children: [
-                Expanded(
-                  child: Text(
-                    '${expLabel(k.e)}${k.pr > 0 ? '  ${money(k.pr)} د.ع' : ''}  متاح ${avail[k] ?? 0}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ts(13, FontWeight.w700, navy),
-                  ),
-                ),
-                RoundButton('lu_minus', label: 'إنقاص', size: 32, onTap: rows[k]! > 0 ? () => set(() => rows[k] = tidy(max<num>(0, rows[k]! - 1))) : null),
-                SizedBox(width: 34, child: Text(money(rows[k]!), textAlign: TextAlign.center, style: ts(15, FontWeight.w800, navy))),
-                RoundButton('lu_plus', label: 'زيادة', size: 32, onTap: !sgBlock(p, cart.env) || rows[k]! < (avail[k] ?? 0) ? () => set(() => rows[k] = tidy(rows[k]! + 1)) : null),
-              ]),
-          ],
-          onConfirm: () {
-            if (rows.values.every((n) => n <= 0)) return false;
-            Navigator.pop(d, true);
-            return true;
-          },
-        ),
-      ),
+      barrierColor: const Color(0x9E0A1428),
+      pageBuilder: (d, _, _) => _BatchWindow(cart: cart, p: p, unit: g.unit, lines: [for (final l in g.lines) l]),
     );
-    if (result != true || !mounted) return;
-    cart.split(g.pid, g.unit, [for (final e in rows.entries) (e: e.key.e, pr: e.key.pr, n: e.value)]);
+    if (result == null || !mounted) return;
+    cart.split(g.pid, result.unit, result.rows, price: result.price);
     _changed();
   }
 
@@ -1482,7 +1518,10 @@ class _SaleScreenState extends State<SaleScreen> {
             if (_auto && ScannerScreen.camera) unawaited(_scan());
           }),
           const SizedBox(height: 14),
-          big('طباعة', wLine, wNavy, () => printInvoice(context, inv), key: const Key('done-print'), icon: 'lu_printer'),
+          big('طباعة', wLine, wNavy, () async {
+            final mode = await webPrintModes(context);
+            if (mode != null && mounted) await printInvoiceBy(context, inv, mode);
+          }, key: const Key('done-print'), icon: 'lu_printer'),
           const SizedBox(height: 14),
           big('مشاركة PDF', wLine, wNavy, () => exportInvoice(context, inv, PrintAction.share), key: const Key('done-share'), icon: 'lu_upload'),
         ]),

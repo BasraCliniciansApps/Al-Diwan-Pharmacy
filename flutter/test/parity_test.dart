@@ -33,7 +33,7 @@ void main() {
   Map<String, Json> byId(Object list) => {for (final e in list is Map ? list.values : list as List) '${(e as Map)['id']}': e.cast<String, dynamic>()};
 
   for (final size in (fx['sizes'] as List).cast<Map>()) {
-    for (final st in (fx['states'] as List).cast<Map>()) {
+    for (final st in (fx['states'] as List).cast<Map>().where((s) => s['specOnly'] != true)) {
       final name = '${size['id']}_${st['name']}';
       testWidgets('parity $name', (tester) async {
         debugDisableShadows = false;
@@ -52,6 +52,8 @@ void main() {
         final state = TestState(db);
         state.seed(role, pub: byId(fx['products']), stock: byId(fx['stock']), cost: role.owner ? byId(fx['cost']) : const {});
         state.engine.offline = st['offline'] == true;
+        if (st['dot'] == 'err') state.engine.errors.add('pharmacy_products');
+        state.engine.loading = st['dot'] == 'busy';
         SaleScreen.alertsForTest = (st['alerts'] ?? 0) as int;
         await tester.pumpWidget(RepaintBoundary(key: shotKey, child: DiwanApp(state)));
         await tester.runAsync(() => state.outbox.setSelling(true));
@@ -122,6 +124,15 @@ void main() {
               await tap(find.bySemanticsLabel('حذف الفاتورة المعلّقة').first);
             case 'menu':
               await tap(find.bySemanticsLabel('القائمة'));
+            case 'native':
+              break;
+            case 'skip':
+              await tap(find.byKey(const Key('info-skip')));
+            case 'enter':
+              await tester.testTextInput.receiveAction(TextInputAction.search);
+              await settle(tester);
+            case 'batch':
+              await tap(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('batch-')).first);
             default:
               fail('unknown step ${step[0]}');
           }

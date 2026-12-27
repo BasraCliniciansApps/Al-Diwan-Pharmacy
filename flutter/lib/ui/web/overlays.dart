@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 
 import 'css.dart';
 
-enum SheetKind { danger, warning, info }
+enum SheetKind { danger, warning, info, question }
 
 /// The bottom sheet of every question. Returns 'ok', 'deny' or null.
-Future<String?> webSheet(BuildContext context, {required SheetKind kind, required String title, String? text, Widget? body, required String confirm, String? cancel, String? deny, String? denyIcon}) =>
+Future<String?> webSheet(BuildContext context, {required SheetKind kind, required String title, String? text, Widget? body, required String confirm, String? cancel, String? deny, String? denyIcon, String? confirmIcon}) =>
     showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
@@ -22,6 +22,7 @@ Future<String?> webSheet(BuildContext context, {required SheetKind kind, require
           SheetKind.danger => (wRedSoft, wRed, 'lu_triangle_alert'),
           SheetKind.warning => (wAmberSoft, const Color(0xFFB45309), 'lu_triangle_alert'),
           SheetKind.info => (const Color(0xFFCCFBF1), const Color(0xFF0F766E), 'lu_info'),
+          SheetKind.question => (wAmberSoft, const Color(0xFFB45309), 'lu_circle_question_mark'),
         };
         Widget button(String label, Color bg, Color fg, String result, {String? lead}) => Box(
               height: 48,
@@ -33,7 +34,7 @@ Future<String?> webSheet(BuildContext context, {required SheetKind kind, require
                 Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(15.2, FontWeight.w800, fg, 22.8))),
               ]),
             );
-        final main = button(confirm, kind == SheetKind.danger ? wRed : wPop, Colors.white, 'ok');
+        final main = button(confirm, kind == SheetKind.danger ? wRed : wPop, Colors.white, 'ok', lead: confirmIcon);
         final ghost = cancel == null ? null : button(cancel, const Color(0xFFEEF1F6), wSec, '');
         final denied = deny == null ? null : button(deny, wRedSoft, wRed, 'deny', lead: denyIcon);
         return Align(
@@ -101,6 +102,7 @@ void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.inf
     SheetKind.danger => ('lu_circle_x', wRed),
     SheetKind.warning => ('lu_triangle_alert', const Color(0xFFB45309)),
     SheetKind.info => ('lu_info', const Color(0xFF0F766E)),
+    SheetKind.question => ('lu_circle_question_mark', const Color(0xFFB45309)),
   };
   final entry = OverlayEntry(
     builder: (c) => Positioned(
@@ -113,7 +115,7 @@ void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.inf
             type: MaterialType.transparency,
             child: Container(
               width: long ? 340 : null,
-              padding: const EdgeInsets.symmetric(horizontal: 15.5, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(long ? 16 : 999),
@@ -214,6 +216,76 @@ Future<void> webMenu(BuildContext context, List<MenuItem> items, {required VoidC
                   ),
                 ]),
               ),
+            ),
+          ),
+        );
+      },
+    );
+
+/// «طريقة الطباعة» (pos2.js p2AskMode, as inside the Android app): 'pdf',
+/// 'normal', 'thermal', 'thermal-usb', or null when given up.
+Future<String?> webPrintModes(BuildContext context) => showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: const Color(0x66000000),
+      transitionDuration: const Duration(milliseconds: 180),
+      transitionBuilder: (c, a, _, child) => SlideTransition(position: Tween(begin: const Offset(0, .15), end: Offset.zero).animate(a), child: FadeTransition(opacity: a, child: child)),
+      pageBuilder: (c, _, _) {
+        Widget mode(String k, String icon, String title, String about) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: GestureDetector(
+                key: Key('mode-$k'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.pop(c, k),
+                child: Container(
+                  height: 77.22,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFD8DEE9))),
+                  child: Row(children: [
+                    Box(width: 40, height: 40, color: wNavy, radius: 12, child: WebIc(icon, size: 22, color: Colors.white)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(title, maxLines: 1, style: css(16, FontWeight.w800, wNavy, 28)),
+                        const SizedBox(height: 2),
+                        Text(about, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(12.48, FontWeight.w600, wMute, 21.216)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            );
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              width: MediaQuery.sizeOf(c).width * .94,
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .9),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: const BorderRadius.vertical(top: Radius.circular(26)), boxShadow: [cssShadow(const Color(0x610A1428), 0, 22, 60)]),
+              child: Stack(children: [
+                Positioned(top: 8, left: 0, right: 0, child: Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: wSoftLine, borderRadius: BorderRadius.circular(2))))),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(10, 14, 10, 14 + MediaQuery.paddingOf(c).bottom),
+                  child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Padding(padding: const EdgeInsets.only(right: 0, left: 56), child: Text('طريقة الطباعة', style: css(16.8, FontWeight.w800, wPop, 25.2))),
+                      const SizedBox(height: 12),
+                      mode('pdf', 'lu_file_text', 'ملف PDF', 'حفظ الفاتورة كملف PDF'),
+                      mode('normal', 'lu_printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة'),
+                      mode('thermal', 'lu_receipt_text', 'طابعة حرارية — بلوتوث', 'طباعة إيصال عبر البلوتوث'),
+                      mode('thermal-usb', 'lu_receipt_text', 'طابعة حرارية — USB', 'طباعة إيصال عبر كابل OTG'),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Expanded(flex: 207, child: Box(key: const Key('mode-cancel'), height: 48, color: const Color(0xFFEEF1F6), radius: 12, onTap: () => Navigator.pop(c), child: Text('إلغاء', style: css(15.2, FontWeight.w800, wSec, 22.8)))),
+                        const SizedBox(width: 12),
+                        const Expanded(flex: 148, child: SizedBox()),
+                      ]),
+                    ]),
+                  ),
+                ),
+              ]),
             ),
           ),
         );

@@ -292,8 +292,8 @@ SaleDocs buildSale({
   final invoice = tidyDeep(<String, dynamic>{
     'id': invId,
     'no': no,
-    'to': '',
-    'date': today,
+    'to': bill.to,
+    'date': bill.date.isEmpty ? today : bill.date,
     'customer': bill.customer,
     'doctor': fmtDoctor(bill.doctor),
     'notes': bill.notes,

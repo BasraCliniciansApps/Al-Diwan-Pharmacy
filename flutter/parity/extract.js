@@ -74,13 +74,18 @@ async function step(page, [op, a, b]) {
     else if (op === 'issueprint') p2Issue(true);
     else if (op === 'done') { p2.done = true; bill.issued = true; p2Render(); }   // the issued view, without writing anything
     else if (op === 'drop') document.querySelector('.p2-hx').click();
+    else if (op === 'native') window.NAT = { is: true, printBill: () => { } };   // as inside the Android app
+    else if (op === 'skip') document.querySelector('.swal2-deny').click();
+    else if (op === 'enter') p2Enter();
+    else if (op === 'batch') document.querySelector('#p2List .p2-chip').click();
+    else if (op === 'stock') document.querySelector('#p2List .pos-stk').click();
   }, [op, a, b]);
   await page.waitForTimeout(120);
 }
 
 // Every visible element, in document order.
 function collect() {
-  const roots = [document.getElementById('p2Ov'), document.getElementById('hmWrap'), document.querySelector('.swal2-container'), ...[...document.body.children].filter(e => /toast/i.test(e.id + e.className) && !/swal2/.test(e.className))].filter(Boolean);
+  const roots = [document.getElementById('p2Ov'), document.getElementById('hmWrap'), document.getElementById('spModal'), document.querySelector('.swal2-container'), ...[...document.body.children].filter(e => /toast/i.test(e.id + e.className) && !/swal2/.test(e.className))].filter(Boolean);
   const out = [];
   const num = v => Math.round(v * 100) / 100;
   for (const root of roots) for (const e of [root, ...root.querySelectorAll('*')]) {
@@ -112,7 +117,7 @@ function collect() {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--font-render-hinting=none'] });   // glyph widths as on a phone, not rounded to desktop hinting
   for (const size of S.sizes) {
     for (const st of S.states) {
       if (ONLY && !ONLY.includes(st.name)) continue;
@@ -125,7 +130,7 @@ function collect() {
       const name = `${size.id}_${st.name}`;
       const elements = await page.evaluate(collect);
       // the dot follows a connection this run does not have: green, or grey when offline (set last: the page resets it)
-      await page.evaluate(off => document.querySelectorAll('.sync-dot').forEach(d => { d.dataset.state = off ? 'off' : 'ok'; }), !!st.offline);
+      await page.evaluate(v => document.querySelectorAll('.sync-dot').forEach(d => { d.dataset.state = v; delete d.dataset.pend; }), st.dot || (st.offline ? 'off' : 'ok'));
       await page.screenshot({ path: path.join(OUT, name + '.png'), animations: 'disabled' });
       fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify({ state: st.name, size, elements }, null, 1) + '\n');
       if (ANNOTATE) {

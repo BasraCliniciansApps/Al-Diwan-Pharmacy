@@ -458,23 +458,29 @@ class Cart {
 
   /// Manual split (sellpop.js, edit mode): replace the lines of a group with
   /// the chosen batch counts.
-  void split(int pid, String unit, List<({String e, num pr, num n})> rows) {
+  /// [price]: the one typed in the batch window, for lines whose batch has none.
+  void split(int pid, String unit, List<({String e, num pr, num n})> rows, {num? price}) {
     final p = env.product(pid);
+    if (p == null) return;
     final g = group(pid, unit);
-    if (p == null || g == null) return;
-    final base = g.lines.where((l) => !(l.bpr > 0)).firstOrNull?.price ?? (unit == 'part' ? subPriceOf(p) : tidy(floatOf(p['price'])));
+    // another unit chosen in the window: its lines are added beside the first
+    if (g == null && price == null) return;
+    final base = price ?? g?.lines.where((l) => !(l.bpr > 0)).firstOrNull?.price ?? (unit == 'part' ? subPriceOf(p) : tidy(floatOf(p['price'])));
     final keep = rows.where((r) => r.n > 0 && !billExpired(r.e, env.today)).toList();
     if (keep.isEmpty) return;
-    final idx = bill.items.indexOf(g.lines.first);
-    bill.items.removeWhere(g.lines.contains);
+    final idx = g == null ? bill.items.length : bill.items.indexOf(g.lines.first);
+    if (g != null) bill.items.removeWhere(g.lines.contains);
     final fresh = <BillLine>[];
     for (final r in keep) {
-      final price = bill.frozen[lineKey(pid, unit, r.e, r.pr)] ?? (r.pr > 0 ? (unit == 'part' ? btPartPrice(p, r.pr) : tidy(r.pr)) : base);
+      final cost = r.pr > 0 ? (unit == 'part' ? btPartPrice(p, r.pr) : tidy(r.pr)) : base;
+      final kept = bill.frozen[lineKey(pid, unit, r.e, r.pr)];
+      // a price of an issued invoice stays, unless another one was typed
+      final sold = kept != null && (price == null || r.pr > 0 || price == (g?.lines.first.price)) ? kept : cost;
       final ex = fresh.where((l) => l.exp == r.e && l.bpr == r.pr).firstOrNull;
       if (ex != null) {
         ex.qty = tidy(ex.qty + r.n);
       } else {
-        fresh.add(BillLine(pid: pid, name: env.dispName(p, unit == 'part'), qty: tidy(r.n), price: price, unit: unit, partType: unit == 'part' ? subTypeOf(p) : '', exp: r.e, bpr: tidy(r.pr)));
+        fresh.add(BillLine(pid: pid, name: env.dispName(p, unit == 'part'), qty: tidy(r.n), price: sold, unit: unit, partType: unit == 'part' ? subTypeOf(p) : '', exp: r.e, bpr: tidy(r.pr)));
       }
     }
     bill.items.insertAll(min(idx, bill.items.length), fresh);
@@ -648,7 +654,9 @@ class Cart {
       ..paid = ''
       ..customer = ''
       ..doctor = ''
-      ..notes = '';
+      ..notes = ''
+      ..to = ''
+      ..date = '';
     _undo = null;
   }
 
