@@ -24,6 +24,7 @@ import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/ui/screens/stock_forms.dart';
 import 'package:diwan_next/ui/widgets/payments.dart';
 import 'package:diwan_next/ui/stock_changes.dart';
+import 'package:diwan_next/ui/screens/scanner.dart';
 import 'support.dart';
 
 final owner = Role.owner(ownerUid);
@@ -941,6 +942,107 @@ void main() {
     await longSettle(tester);
     expect(find.textContaining('فاتورة INV'), findsOneWidget);
     expect(find.textContaining('استلام كمية: '), findsOneWidget);
+    await close(tester, state);
+  });
+
+
+  const taxonomy = {
+    'departments': ['Sample'],
+    'subCategories': ['Sample cat'],
+  };
+  String typed(WidgetTester tester, String key) =>
+      tester.widget<TextField>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField))).controller!.text;
+  Future<void> tap(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.tap(f);
+    await longSettle(tester);
+  }
+
+  testWidgets('new item: the form, its warnings, one item for two presses', (tester) async {
+    debugDisableShadows = false;
+    final (state, server, writer) = await stockPhone(tester);
+    state.engine.settings = taxonomy;
+    await tap(tester, find.byKey(const Key('tile-stock')));
+    await tap(tester, find.byKey(const Key('new-item')));
+    await shot(tester, 'new_item');
+    // tall enough for the whole list to be built
+    tester.view.physicalSize = const Size(824, 7000);
+    await longSettle(tester);
+    expect(find.text(openingNote), findsOneWidget);
+    expect(find.text(noCostNote), findsOneWidget);
+
+    // leaving asks first
+    await tester.enterText(find.byKey(const Key('new-name')), 'Panadol Extra');
+    await longSettle(tester);
+    expect(find.byKey(const Key('new-open-100')), findsOneWidget, reason: 'a similar name');
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    expect(find.text('تجاهل المادة الجديدة؟'), findsOneWidget);
+    await tap(tester, find.text('متابعة الإدخال'));
+    expect(typed(tester, 'new-name'), 'Panadol Extra');
+
+    await tester.enterText(find.byKey(const Key('new-name')), 'Sample New Syrup');
+    await tap(tester, find.byKey(const Key('new-dept')));
+    await tap(tester, find.byKey(const Key('pick-Sample')));
+    await tap(tester, find.byKey(const Key('new-cat')));
+    await tap(tester, find.byKey(const Key('pick-Sample cat')));
+    await tester.enterText(find.byKey(const Key('new-meta')), '30');
+    await tester.enterText(find.byKey(const Key('new-parts')), '3');
+    await longSettle(tester);
+    expect(typed(tester, 'new-size'), '10');
+    await tester.enterText(find.byKey(const Key('new-price')), '٥٠٠٠');
+    await tester.enterText(find.byKey(const Key('new-packs-0')), '2');
+    await tester.enterText(find.byKey(const Key('new-code')), '6291041500220');
+    await longSettle(tester);
+    await shot(tester, 'new_item_filled');
+    final before = server.col('pharmacy_products').length;
+    server.stockGate = Completer<void>();
+    await tester.tap(find.byKey(const Key('stock-save')));
+    await tester.tap(find.byKey(const Key('stock-save')), warnIfMissed: false);
+    await longSettle(tester);
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    expect(find.byKey(const Key('new-name')), findsOneWidget, reason: 'no leaving while saving');
+    expect(find.text('تجاهل المادة الجديدة؟'), findsNothing);
+    server.stockGate!.complete();
+    server.stockGate = null;
+    await waitFor(tester, () => find.text('أُضيفت المادة').evaluate().isNotEmpty);
+    await shot(tester, 'new_item_saved');
+    await tap(tester, find.text('حسناً'));
+    expect(find.byKey(const Key('new-name')), findsNothing);
+    expect(server.col('pharmacy_products'), hasLength(before + 1));
+    expect(writer.calls, 1);
+    final added = server.col('pharmacy_products').values.singleWhere((p) => p['name'] == 'Sample New Syrup');
+    expect([added['price'], added['subCount'], added['subType'], added['subPrice'], added['barcodes']], [5000, 3, '10', 1750, ['6291041500220']]);
+    await close(tester, state);
+  });
+
+  testWidgets('new item: an unknown code offers a new item or an existing one', (tester) async {
+    debugDisableShadows = false;
+    ScannerScreen.camera = false;
+    addTearDown(() => ScannerScreen.camera = true);
+    final (state, _, _) = await stockPhone(tester);
+    state.engine.settings = taxonomy;
+    Future<void> scan(String code) async {
+      unawaited(scanProduct(tester.element(find.byKey(const Key('tile-stock'), skipOffstage: false)), offerNew: true));
+      await longSettle(tester);
+      await tester.enterText(find.byKey(const Key('scan-code')), code);
+      await tap(tester, find.text('بحث'));
+    }
+
+    await scan('6291041500220');
+    await shot(tester, 'scan_unknown');
+    await tap(tester, find.byKey(const Key('scan-new')));
+    expect(find.text('\u20666291041500220\u2069'), findsOneWidget, reason: 'the form starts with the code');
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    // nothing typed: no question
+    expect(find.byKey(const Key('new-name')), findsNothing);
+    await tap(tester, find.byKey(const Key('scan-attach')));
+    await tester.enterText(find.byKey(const Key('scan-name')), 'brufen');
+    await longSettle(tester);
+    await tap(tester, find.textContaining('Brufen').last);
+    expect(typed(tester, 'edit-barcode'), '6291041500220');
     await close(tester, state);
   });
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/barcode.dart';
 import '../../core/js.dart';
+import '../../core/new_item.dart';
 import '../../core/pricing.dart';
 import '../../core/stock.dart';
 import '../../core/stock_edit.dart';
@@ -14,7 +15,10 @@ import '../stock_changes.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
+import 'item_sheet.dart';
 import 'scanner.dart';
+
+part 'new_item_form.dart';
 
 const receiveNote = 'هذه الشاشة تزيد كمية المخزون فقط. لا تسجّل شراءً ولا ديناً على المذخر ولا كلفة.\nلا تُدخل هذه الكمية مرة ثانية في «الوارد»، وإلا أُضيفت مرتين.';
 const countNote = 'إذا كانت لهذه المادة قائمة وارد لم تُطبَّق بعد، فلا تطبّقها من الموقع بعد هذا التصحيح، وإلا أُضيفت كميتها مرتين.\nاستيراد ملف واتساب في الموقع لا يعلم بهذا الجرد.';
@@ -158,12 +162,13 @@ class _MonthButton extends StatelessWidget {
       });
 }
 
-/// The frame of the three screens: header (with its progress line), a list, and
+/// The frame of the entry screens: header (with its progress line), a list, and
 /// the save button.
 class _Form extends StatelessWidget {
   const _Form({required this.title, required this.p, required this.children, required this.onSave, required this.saving});
   final String title;
-  final Json p;
+  /// The item whose name heads the list; null for a new one.
+  final Json? p;
   final List<Widget> children;
   final VoidCallback onSave;
   final bool saving;
@@ -179,7 +184,7 @@ class _Form extends StatelessWidget {
         AppHeader(title: title, icon: 'tile_stock', brand: false),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
-            Text(s.forms.dispName(p), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(17, FontWeight.w800, navy)),
+            if (p != null) Text(s.forms.dispName(p!), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(17, FontWeight.w800, navy)),
             ...children,
             const SizedBox(height: 14),
             AppButton('حفظ', key: const Key('stock-save'), onTap: saving ? null : onSave),
@@ -399,8 +404,11 @@ class _CountState extends State<CountScreen> {
 }
 
 class EditItemScreen extends StatefulWidget {
-  const EditItemScreen(this.pid, {super.key});
+  const EditItemScreen(this.pid, {super.key, this.barcode});
   final int pid;
+
+  /// A scanned code to add to this item.
+  final String? barcode;
   @override
   State<EditItemScreen> createState() => _EditState();
 }
@@ -488,7 +496,10 @@ class _EditState extends State<EditItemScreen> {
     final s = AppScope.of(context);
     final p = s.product('${widget.pid}');
     if (p == null) return _gone();
-    if (_shown == null) _load(p);
+    if (_shown == null) {
+      _load(p);
+      _barcode.text = widget.barcode ?? '';
+    }
     void changed() => setState(() {});
     final codes = barcodesOf(p);
     return _Form(title: 'السعر والباركود', p: p, onSave: _submit, saving: _saving, children: [

@@ -7,27 +7,34 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/barcode.dart';
 import '../../core/js.dart';
 import '../app_state.dart';
+import '../stock_changes.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/selling.dart';
 import 'inspector.dart';
+import 'stock_forms.dart';
 
-/// Returns the id of the chosen product, or null.
-Future<String?> scanProduct(BuildContext context) => Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScannerScreen()));
+/// Returns the id of the chosen product, or null. [offerNew]: an unknown code
+/// may become a new item, or be added to an existing one.
+Future<String?> scanProduct(BuildContext context, {bool offerNew = false}) => Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ScannerScreen(offerNew: offerNew)));
 
 /// The camera for one code: returns what was read, registered or not.
 Future<String?> scanCode(BuildContext context) => Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScannerScreen(capture: true)));
 
 /// The home tile: camera first; the inspector opens once an item is chosen.
 Future<void> openInspector(BuildContext context) async {
-  final id = await scanProduct(context);
+  final id = await scanProduct(context, offerNew: true);
   if (id != null && context.mounted) {
     await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => InspectorScreen(id)));
   }
 }
 
 class ScannerScreen extends StatefulWidget {
-  const ScannerScreen({super.key, this.capture = false});
-  final bool capture;
+  const ScannerScreen({super.key, this.capture = false, this.offerNew = false});
+  final bool capture, offerNew;
+
+  /// Widget tests have no camera: they type the code.
+  static bool camera = true;
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
@@ -38,6 +45,9 @@ class _ScannerScreenState extends State<ScannerScreen> {
   final _acceptor = BarcodeAcceptor();
   String? _unknown;
   bool _done = false;
+
+  /// The code that the next chosen item gets.
+  String? _attach;
 
   @override
   void dispose() {
@@ -51,6 +61,22 @@ class _ScannerScreenState extends State<ScannerScreen> {
     _done = true;
     HapticFeedback.mediumImpact();
     Navigator.pop(context, id);
+  }
+
+  Future<void> _new(String code) async {
+    final id = await Navigator.push<int>(context, MaterialPageRoute<int>(builder: (_) => NewItemScreen(barcode: code)));
+    if (id != null) _finish('$id');
+  }
+
+  Future<void> _pick(Map<String, dynamic> m) async {
+    final code = _attach;
+    if (code == null) return _finish(jsStr(m['id']));
+    final s = AppScope.read(context);
+    final pid = intOf(m['id']);
+    final held = truthy(m['arch']) ? 'المادة مؤرشفة. تُعدَّل من الموقع.' : s.stockBlock(pid);
+    if (held != null) return appNotice(context, title: 'انتظر', text: held);
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => EditItemScreen(pid, barcode: code)));
+    _finish(jsStr(m['id']));
   }
 
   void _lookup(String code) {
@@ -102,7 +128,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                 height: 260,
                 child: Stack(fit: StackFit.expand, children: [
                   const ColoredBox(color: Colors.black),
-                  MobileScanner(
+                  if (ScannerScreen.camera) MobileScanner(
                     onDetect: _onDetect,
                     errorBuilder: (context, error) => Center(
                       child: Padding(
@@ -124,16 +150,27 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       child: Text('باركود غير مسجّل: \u2066$_unknown\u2069', key: const Key('unknown'), maxLines: 1, style: ts(13.5, FontWeight.w800, const Color(0xFFB91C1C))),
                     ),
             ),
+            if (widget.offerNew && _unknown != null && s.canEditStock) ...[
+              if (_attach == null)
+                Row(children: [
+                  Expanded(child: AppButton('صنف جديد', key: const Key('scan-new'), onTap: () => _new(_unknown!))),
+                  const SizedBox(width: 8),
+                  Expanded(child: AppButton('إضافته لمادة موجودة', key: const Key('scan-attach'), color: soft, textColor: navy, onTap: () => setState(() => _attach = _unknown))),
+                ])
+              else
+                SizedBox(height: 48, child: ChoiceBox('اختر المادة بالبحث بالاسم، أو اضغط للإلغاء', on: true, onTap: () => setState(() => _attach = null))),
+              const SizedBox(height: 8),
+            ],
             Row(children: [
-              Expanded(child: AppField(controller: _code, hint: 'أو اكتب رقم الباركود', keyboard: TextInputType.number, onSubmitted: (_) => _manual())),
+              Expanded(child: AppField(key: const Key('scan-code'), controller: _code, hint: 'أو اكتب رقم الباركود', keyboard: TextInputType.number, onSubmitted: (_) => _manual())),
               const SizedBox(width: 8),
               SizedBox(width: 90, child: AppButton('بحث', onTap: _manual)),
             ]),
             const SizedBox(height: 8),
-            if (!widget.capture) AppField(controller: _name, hint: 'بحث يدوي (اكتب اسم المادة)', onChanged: (_) => setState(() {})),
+            if (!widget.capture) AppField(key: const Key('scan-name'), controller: _name, hint: 'بحث يدوي (اكتب اسم المادة)', onChanged: (_) => setState(() {})),
             for (final m in matches)
               InkWell(
-                onTap: () => _finish(jsStr(m['id'])),
+                onTap: () => _pick(m),
                 child: Container(
                   height: 48,
                   decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: border))),

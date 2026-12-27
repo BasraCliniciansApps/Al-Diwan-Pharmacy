@@ -32,6 +32,7 @@ class _Form {
 class Forms {
   Forms([Object? formCfg]) {
     final cfg = formCfg is Map ? formCfg : const {};
+    _hidden = cfg['hid'] is List ? {for (final x in cfg['hid'] as List) jsStr(x)} : const {};
     final list = [
       for (final f in builtinForms)
         _Form(f.id, f.txt, f.cls, f.group, f.pattern == null ? null : RegExp(f.pattern!, caseSensitive: !f.ignoreCase)),
@@ -65,6 +66,23 @@ class Forms {
   }
 
   late final List<_Form> _list;
+  late final Set<String> _hidden;
+
+  /// The forms a new item may take, (value, label), as the web's list
+  /// (data.js fillFormSelect) without «Other», which creates a new form.
+  List<(String, String)> choices() {
+    final hidden = _hidden;
+    return [
+      for (final f in _list)
+        if (f.id != 'other' && !hidden.contains(f.id)) (f.id, f.txt)
+    ];
+  }
+
+  /// What is stored for a chosen value (data.js formSelRead).
+  ({String form, String other}) read(String value) {
+    final f = _list.where((x) => x.id == value).firstOrNull;
+    return f != null && f.other ? (form: 'other', other: f.txt) : (form: value, other: '');
+  }
 
   /// {txt, cls}
   ({String txt, String cls}) badge(Map item) {

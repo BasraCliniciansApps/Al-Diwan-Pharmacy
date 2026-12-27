@@ -220,7 +220,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
           child: ListView(padding: EdgeInsets.fromLTRB(10, 12, 10, 30 + MediaQuery.paddingOf(context).bottom), children: [
             GestureDetector(
               onTap: () async {
-                final id = await scanProduct(context);
+                final id = await scanProduct(context, offerNew: true);
                 if (id != null && mounted) _pick(id);
               },
               child: Container(

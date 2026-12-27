@@ -7,9 +7,12 @@ import '../../core/stock.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/selling.dart';
 import 'item_sheet.dart';
+import '../stock_changes.dart';
 import 'scanner.dart';
 import 'settings.dart';
+import 'stock_forms.dart';
 
 class StockScreen extends StatefulWidget {
   const StockScreen({super.key, this.filter = StockFilter.all, this.focusSearch = false});
@@ -50,7 +53,7 @@ class _StockScreenState extends State<StockScreen> {
   }
 
   Future<void> _scan() async {
-    final id = await scanProduct(context);
+    final id = await scanProduct(context, offerNew: true);
     if (id != null && mounted) showItemSheet(context, id);
   }
 
@@ -171,7 +174,15 @@ class _StockScreenState extends State<StockScreen> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Row(children: [_tab('كل المواد', StockFilter.all), const SizedBox(width: 8), _tab('غير متوفر', StockFilter.out)]),
+          child: Row(children: [
+            _tab('كل المواد', StockFilter.all),
+            const SizedBox(width: 8),
+            _tab('غير متوفر', StockFilter.out),
+            if (s.canEditStock) ...[
+              const SizedBox(width: 8),
+              Expanded(child: ChoiceBox('إضافة صنف', key: const Key('new-item'), on: true, onTap: () => openNewItem(context))),
+            ],
+          ]),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
