@@ -61,20 +61,20 @@ void main() {
   });
 
   test('a refused sale is shown as sold, but the next sale and cancel are not built on it', () async {
-    final s = await setup();
-    int shown() => intOf(s.app.rawStock(99)!['qty']);
-    final start = intOf(s.server.col('pharmacy_stock')['99']!['qty']);
-    s.app.cart.add(99, 'pack', 1);
+    final s = await setup(); // product 98: three on the shelf
+    int shown() => intOf(s.app.rawStock(98)!['qty']);
+    final start = intOf(s.server.col('pharmacy_stock')['98']!['qty']);
+    s.app.cart.add(98, 'pack', 1);
     final first = await s.app.issue(s.app.cart.bill);
     expect(shown(), start - 1);
     s.writer.mode = Mode.deny;
-    s.app.cart.add(99, 'pack', 2);
+    s.app.cart.add(98, 'pack', 2);
     await expectLater(s.app.issue(s.app.cart.bill), throwsA(isA<SaleNotSynced>()));
     await until(() => shown() == start - 3);
 
     Map line(OutboxOp op) => ((OutboxOp.writesOf(op.chunks.single).firstWhere((w) => w['path'] == op.chunks.single['move'])['data'] as Map)['lines'] as List).single as Map;
     s.writer.mode = Mode.offline;
-    s.app.cart.add(99, 'pack', 1);
+    s.app.cart.add(98, 'pack', 1);
     await s.app.issue(s.app.cart.bill);
     final sale = s.app.outbox.ops.last;
     expect((line(sale)['q'], line(sale)['dq'], line(sale)['systemQtyAtCount']), (start - 2, -1, start - 1));

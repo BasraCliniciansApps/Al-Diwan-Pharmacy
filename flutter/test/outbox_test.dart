@@ -371,7 +371,8 @@ void main() {
     r.writer.script.addAll([Mode.ok, Mode.deny]);
     final op = await r.sell([for (var i = 1; i <= 16; i++) i]);
     await r.outbox.pump();
-    expect((r.outbox.ops.single.failed, r.outbox.ops.single.done), (true, {0}));
+    expect(r.outbox.ops.single.failed, isTrue);
+    expect(r.outbox.ops.single.done, {0});
     final first = op.chunks[0]['move'] as String, second = op.chunks[1]['move'] as String;
     final firstMove = '${move(r, first)}';
     final last = intOf(((OutboxOp.writesOf(op.chunks[1]).firstWhere((w) => w['path'] == second)['data'] as Map)['lines'] as List).single['p']);

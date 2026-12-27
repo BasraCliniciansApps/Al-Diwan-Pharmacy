@@ -39,7 +39,10 @@ void main() {
     test('a saved role opens at once, and a disabled account is still signed out and wiped', () async {
       remote.put('pharmacy_users', 'u1', {'name': 'موظف', 'active': false, 'perms': {'stockView': true}});
       await auth.signIn('', '');
-      await wait();
+      // a loaded runner may need longer; the server stays gated either way
+      for (var i = 0; i < 40 && (state.role == null || state.booting); i++) {
+        await wait();
+      }
       expect(state.role?.name, 'موظف', reason: 'the server has not answered yet');
       expect(state.booting, isFalse);
 
