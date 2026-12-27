@@ -59,11 +59,12 @@ const sum = r => ({ paid: r.paid, n: (r.payments || []).length, pids: (r.payment
         const pid = await p.evaluate(() => products[0].id);
         const item = { mapValue: { fields: { pid: I(pid), name: S('x'), qty: I(10), cost: I(1000), expiry: S('2030-01'), applied: { booleanValue: false } } } };
         assert((await fetch(url(id) + '?updateMask.fieldPaths=items', { method: 'PATCH', headers: H, body: JSON.stringify({ fields: { items: { arrayValue: { values: [item] } } } }) })).ok);
-        await load(p);
-        await p.evaluate(i => puEdit(i), id);
+        const pull = () => p.evaluate(async i => { const d = (await db.collection('pharmacy_purchases').doc(i).get({ source: 'server' })).data(); puAll = puAll.filter(x => x.id !== i); puAll.unshift(d); }, id);
+        await pull();
+        check('the list is there for editing ' + id, await p.evaluate(i => { puEdit(i); return !!pu && pu.editId === i && pu.paidWas === 0; }, id));
         await sleep(1500);
         await phonePay(id, 'm-' + id, 3000);
-        await load(p);   // the list refreshes while the form is open
+        await pull();   // the list refreshes while the form is open
         await p.evaluate(async t => { if (t !== null) document.getElementById('puPaid').value = t; const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true }); await puSave0(); Swal.fire = old; }, typed);
         await until(async () => !!(await get(id)).editedAt, 'edit saved ' + id);
         const r = await get(id);
