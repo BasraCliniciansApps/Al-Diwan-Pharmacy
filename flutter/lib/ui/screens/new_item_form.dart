@@ -2,8 +2,8 @@
 // (ui/stock_changes.dart saveNewItem). Returns the id of the item to open.
 part of 'stock_forms.dart';
 
-const openingNote = 'تُسجَّل الكمية الافتتاحية جرداً لا شراءً: لا دين على المذخر ولا كلفة.\nلا تُدخلها مرة ثانية في «الوارد»، وإلا أُضيفت مرتين.';
-const noCostNote = 'لا يستطيع البائعون منح خصم على هذه المادة حتى تُدخَل كلفتها من الموقع.';
+const openingNote = 'الكمية الافتتاحية تُسجَّل جرداً لا شراءً.\nلا تُدخلها مرة ثانية في «الوارد».';
+const noCostNote = 'لا خصم من البائعين على هذه المادة\nحتى تُدخَل كلفتها من الموقع.';
 
 const _sellPriorities = [('pack', 'العلبة أولاً'), ('part', 'الجزء أولاً'), ('packOnly', 'العلبة فقط'), ('partOnly', 'الجزء فقط')];
 
