@@ -279,6 +279,7 @@ SaleDocs buildSale({
   required String no,
   required DateTime now,
 }) {
+  if (bill.paid.isNotEmpty && numberOf(bill.paid) < bill.total && bill.customer.trim().isEmpty) throw SaleBlocked('اسم الزبون مطلوب للبيع الآجل');
   final plan = billPlan(bill, env);
   for (final e in plan._entries) {
     if (rawStock(intOf(e.p['id'])) == null) {
@@ -293,7 +294,9 @@ SaleDocs buildSale({
     'id': invId,
     'no': no,
     'to': bill.to,
-    'date': bill.date.isEmpty ? today : bill.date,
+    // invoice.js billFreshDate: a new sale is dated the day it is issued,
+    // whatever the data page showed
+    'date': today,
     'customer': bill.customer,
     'doctor': fmtDoctor(bill.doctor),
     'notes': bill.notes,

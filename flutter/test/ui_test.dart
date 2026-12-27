@@ -1230,6 +1230,18 @@ void main() {
     await waitFor(tester, () => printer.saved.isNotEmpty && left());
     expect(stored()['paid'], 1000, reason: 'an untouched paid amount stays');
 
+    // «حاسبة الباقي»: less received than the total is saved as the paid amount
+    await openEdit();
+    await tap(tester, find.text('بيع آجل').last);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('paid')), matching: find.byType(TextField)), '');
+    await tap(tester, find.text('حاسبة الباقي').last);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('received')), matching: find.byType(TextField)), '2000');
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('save-edit')));
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, left);
+    expect(stored()['paid'], 2000);
+
     // «إلغاء الفاتورة» from the edit: asked, then cancelled and the stock returned
     await openEdit();
     await tap(tester, find.byKey(const Key('cancel-invoice-edit')));

@@ -211,7 +211,7 @@ void main() {
     await close(tester, state);
   });
 
-  testWidgets('invoice date: the picker is Arabic and the chosen day is saved on the invoice', (tester) async {
+  testWidgets('invoice date: the picker is Arabic; a new sale is still dated today, as on the web', (tester) async {
     final state = await open(tester);
     state.printer = FakePrinter();
     await add(tester, 99, 'augmentin');
@@ -229,8 +229,61 @@ void main() {
     for (var i = 0; i < 40 && state.outbox.ops.isEmpty; i++) {
       await settle(tester);
     }
-    final iso = '${today.year}-${'${today.month}'.padLeft(2, '0')}-${'$day'.padLeft(2, '0')}';
+    // as the web (billFreshDate): a new sale is dated the day it is issued
+    final iso = '${today.year}-${'${today.month}'.padLeft(2, '0')}-${'${today.day}'.padLeft(2, '0')}';
     expect(state.outbox.ops.single.invoice['date'], iso);
+    await close(tester, state);
+  });
+
+  testWidgets('batch window: a typed count is taken by «حفظ التعديل» without «تم»', (tester) async {
+    final state = await open(tester);
+    await add(tester, 99, 'augmentin');
+    await tap(tester, find.byKey(const Key('batch-99-0')));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('batch-count')), matching: find.byType(EditableText)), '3');
+    await tap(tester, find.byKey(const Key('batch-save')));
+    expect(state.cart.bill.items.fold<num>(0, (s, l) => s + l.qty), 3);
+    await close(tester, state);
+  });
+
+  testWidgets('a quantity typed on the card is what «إصدار» issues', (tester) async {
+    final state = await open(tester);
+    await add(tester, 99, 'augmentin');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('qty-99')), matching: find.byType(EditableText)), '3');
+    await tap(tester, find.byKey(const Key('issue')));
+    for (var i = 0; i < 40 && state.outbox.ops.isEmpty; i++) {
+      await settle(tester);
+    }
+    final items = state.outbox.ops.single.invoice['items'] as List;
+    expect(items.fold<num>(0, (s, l) => s + ((l as Map)['qty'] as num)), 3);
+    await close(tester, state);
+  });
+
+  testWidgets('data page: «إلغاء» and «تخطي» keep nothing typed; a credit sale never goes on without a name', (tester) async {
+    final state = await open(tester);
+    await add(tester, 99, 'augmentin');
+    await tap(tester, find.byKey(const Key('issue-print')));
+    await tester.enterText(find.byKey(const Key('info-customer')), 'زبون ملغى');
+    await tap(tester, find.byKey(const Key('info-cancel')));
+    await tap(tester, find.byKey(const Key('issue-print')));
+    expect(find.text('زبون ملغى'), findsNothing);
+    await tester.enterText(find.byKey(const Key('info-customer')), 'زبون تجريبي');
+    await tap(tester, find.byKey(const Key('info-ok')));
+    await tap(tester, find.byKey(const Key('mode-cancel')));
+    // now the name is prefilled: emptied on a credit sale it is still refused
+    await tap(tester, find.text('بيع آجل').last);
+    await tap(tester, find.byKey(const Key('credit-zero')));
+    await tap(tester, find.byKey(const Key('issue')));
+    await tap(tester, find.text('متابعة'));
+    await tester.enterText(find.byKey(const Key('info-customer')), '');
+    await tap(tester, find.byKey(const Key('info-ok')));
+    expect(find.text('اسم الزبون مطلوب للبيع الآجل'), findsOneWidget);
+    expect(state.outbox.ops, isEmpty);
+    // «تخطي» leaves the name that was there
+    await tap(tester, find.byKey(const Key('info-skip')));
+    for (var i = 0; i < 40 && state.outbox.ops.isEmpty; i++) {
+      await settle(tester);
+    }
+    expect(state.outbox.ops.single.invoice['customer'], 'زبون تجريبي');
     await close(tester, state);
   });
 

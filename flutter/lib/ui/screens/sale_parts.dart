@@ -182,8 +182,10 @@ class _PeekState extends State<_Peek> {
 
 /// «بيانات الفاتورة»: the web shows it as a full page.
 class _InfoPage extends StatefulWidget {
-  const _InfoPage({required this.actions, required this.needCustomer, required this.today, required this.bill, required this.names, required this.company, required this.customer, required this.doctor, required this.notes, this.edit = false});
+  const _InfoPage({required this.actions, required this.needCustomer, required this.today, required this.bill, required this.names, required this.company, required this.customer, required this.doctor, required this.notes, this.edit = false, this.requireName = false});
   final bool edit;
+  /// A credit sale: no going on with an empty name, prefilled or not.
+  final bool requireName;
   final List<Widget> actions;
   final bool needCustomer;
   final DateTime today;
@@ -199,9 +201,15 @@ class _InfoPageState extends State<_InfoPage> {
   String? _error;
   late String _date = widget.bill.date.isEmpty ? dateIso(widget.today) : widget.bill.date;
   final _focus = <TextEditingController, FocusNode>{};
+  // typed here, and copied out only by «متابعة» (web p2AskInfo)
+  late final _to = TextEditingController(text: widget.company.text), _name = TextEditingController(text: widget.customer.text);
+  late final _doc = TextEditingController(text: widget.doctor.text), _note = TextEditingController(text: widget.notes.text);
 
   @override
   void dispose() {
+    for (final c in [_to, _name, _doc, _note]) {
+      c.dispose();
+    }
     for (final f in _focus.values) {
       f.dispose();
     }
@@ -217,10 +225,14 @@ class _InfoPageState extends State<_InfoPage> {
   }
 
   void _confirm() {
-    if (widget.needCustomer && widget.customer.text.trim().isEmpty) {
+    if ((widget.needCustomer || widget.requireName) && _name.text.trim().isEmpty) {
       setState(() => _error = 'اسم الزبون مطلوب للبيع الآجل');
       return;
     }
+    widget.company.text = _to.text;
+    widget.customer.text = _name.text;
+    widget.doctor.text = _doc.text;
+    widget.notes.text = _note.text;
     _keepDate();
     Navigator.pop(context, true);
   }
@@ -296,9 +308,9 @@ class _InfoPageState extends State<_InfoPage> {
         ),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 22, 16, 14), children: [
-            _field('إلى شركة', const Key('info-company'), widget.company, names: widget.names['to'] ?? const []),
-            _field('اسم الزبون', const Key('info-customer'), widget.customer, hint: widget.needCustomer ? 'مطلوب للبيع الآجل' : 'اختياري', focus: true, names: widget.names['customer'] ?? const []),
-            _field('اسم الطبيب المعالج', const Key('info-doctor'), widget.doctor, names: widget.names['doctor'] ?? const []),
+            _field('إلى شركة', const Key('info-company'), _to, names: widget.names['to'] ?? const []),
+            _field('اسم الزبون', const Key('info-customer'), _name, hint: widget.needCustomer ? 'مطلوب للبيع الآجل' : 'اختياري', focus: true, names: widget.names['customer'] ?? const []),
+            _field('اسم الطبيب المعالج', const Key('info-doctor'), _doc, names: widget.names['doctor'] ?? const []),
             if (!widget.edit) ...[
             Text('التاريخ', style: css(13.12, FontWeight.w800, wLabel, 22.96)),
             const SizedBox(height: 4),
@@ -318,7 +330,7 @@ class _InfoPageState extends State<_InfoPage> {
               ]),
             )),
             ],
-            _field('ملاحظات', const Key('info-notes'), widget.notes, hint: '', lines: 2),
+            _field('ملاحظات', const Key('info-notes'), _note, hint: '', lines: 2),
             if (_error != null) Text(_error!, textAlign: TextAlign.center, style: css(14, FontWeight.w700, wRed)),
           ]),
         ),
@@ -329,7 +341,6 @@ class _InfoPageState extends State<_InfoPage> {
             action('متابعة', wPop, Colors.white, _confirm, const Key('info-ok')),
             const SizedBox(width: 8),
             if (!widget.needCustomer) ...[action('تخطي', ghost, wSec, () {
-              _keepDate();
               Navigator.pop(context, true);
             }, const Key('info-skip')), const SizedBox(width: 8)],
             action('إلغاء', ghost, wSec, () => Navigator.pop(context, false), const Key('info-cancel')),
@@ -435,6 +446,7 @@ class _BatchWindowState extends State<_BatchWindow> {
   }
 
   void _save() {
+    setState(_flush);
     final needs = _rows.any((r) => r.n > 0 && !billExpired(r.e, _env.today) && !(r.pr > 0)) || _short > 0;
     if (needs && !(floatOf(_price.text) > 0)) return setState(() => _note = 'أدخل سعر المادة أولاً');
     final rows = [for (final r in _rows) if (r.n > 0 && !billExpired(r.e, _env.today)) (e: r.e, pr: r.pr, n: r.n as num), if (_short > 0) (e: '', pr: 0 as num, n: _short as num)];
@@ -445,28 +457,57 @@ class _BatchWindowState extends State<_BatchWindow> {
   Widget _square(String t, String label, double w, VoidCallback onTap, {Key? key}) =>
       Box(key: key, width: w, height: 48, color: Colors.white, radius: 10, border: wSoftLine, label: label, onTap: onTap, child: Text(t, style: css(19.2, FontWeight.w800, Colors.black)));
 
-  Widget _input(TextEditingController? c, String value, double w, ValueChanged<String> onDone, {Key? key, double size = 16, Color line = wControl}) => SizedBox(
-        width: w,
-        height: 48,
-        child: TextFormField(
-          key: key ?? ValueKey('$w-$value'),
-          controller: c,
-          initialValue: c == null ? value : null,
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.ltr,
-          keyboardType: TextInputType.number,
-          style: css(size, FontWeight.w400, Colors.black),
-          contextMenuBuilder: arabicMenu,
-          onFieldSubmitted: onDone,
-          onChanged: c == null ? null : onDone,
-          decoration: InputDecoration(
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: wNavy)),
-          ),
-        ),
-      );
+  /// What was typed in a count field and not applied yet. The web applies it
+  /// on leaving the field, so every action here applies it first.
+  final _pending = <String, VoidCallback>{};
+  void _flush() {
+    if (_pending.isEmpty) return;
+    final all = _pending.values.toList();
+    _pending.clear();
+    for (final f in all) {
+      f();
+    }
+  }
+
+  void _act(VoidCallback f) => setState(() {
+        _flush();
+        f();
+      });
+
+  Widget _input(TextEditingController? c, String value, double w, ValueChanged<String> onDone, {Key? key, double size = 16, Color line = wControl}) {
+    final id = '${key ?? w}';
+    final field = TextFormField(
+      key: c == null ? ValueKey('$id-$value') : key,
+      controller: c,
+      initialValue: c == null ? value : null,
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+      keyboardType: TextInputType.number,
+      style: css(size, FontWeight.w400, Colors.black),
+      contextMenuBuilder: arabicMenu,
+      onFieldSubmitted: c == null ? (_) => setState(_flush) : onDone,
+      onChanged: c == null ? (v) => _pending[id] = () => onDone(v) : onDone,
+      decoration: InputDecoration(
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: wNavy)),
+      ),
+    );
+    return SizedBox(
+      key: c == null ? key : null,
+      width: w,
+      height: 48,
+      child: c != null
+          ? field
+          : Focus(
+              onFocusChange: (on) {
+                if (!on && mounted) setState(_flush);
+              },
+              child: field,
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +553,7 @@ class _BatchWindowState extends State<_BatchWindow> {
                       for (final b in options)
                         DropdownMenuItem(value: key(b.e, b.pr), child: Text('${b.e.isEmpty ? 'بدون تاريخ' : b.e}${b.pr > 0 ? ' · ${money(b.pr)} د.ع' : ''} · ${_avail(b)}', textDirection: TextDirection.ltr, maxLines: 1, style: css(16, FontWeight.w400, Colors.black))),
                     ],
-                    onChanged: (v) => setState(() {
+                    onChanged: (v) => _act(() {
                       final b = options.firstWhere((x) => key(x.e, x.pr) == v);
                       r
                         ..e = b.e
@@ -525,13 +566,13 @@ class _BatchWindowState extends State<_BatchWindow> {
               ),
             ),
             const SizedBox(width: 6),
-            _square('−', 'إنقاص', 44, () => setState(() => _setRow(r, r.n - 1)), key: Key('row-$i-minus')),
+            _square('−', 'إنقاص', 44, () => _act(() => _setRow(r, r.n - 1)), key: Key('row-$i-minus')),
             const SizedBox(width: 4),
-            _input(null, '${r.n}', 48, (v) => setState(() => _setRow(r, floatOf(v).round()))),
+            _input(null, '${r.n}', 48, (v) => _setRow(r, floatOf(v).round()), key: Key('row-$i-n')),
             const SizedBox(width: 4),
-            _square('+', 'زيادة', 44, () => setState(() => _setRow(r, r.n + 1)), key: Key('row-$i-plus')),
+            _square('+', 'زيادة', 44, () => _act(() => _setRow(r, r.n + 1)), key: Key('row-$i-plus')),
             const SizedBox(width: 6),
-            Box(width: 44, height: 48, color: const Color(0xFFFEF2F2), radius: 10, border: const Color(0xFFFECACA), label: 'حذف الدفعة', onTap: () => setState(() => _rows.removeAt(i)), child: const WebIc('lu_x', size: 16, color: wRed)),
+            Box(width: 44, height: 48, color: const Color(0xFFFEF2F2), radius: 10, border: const Color(0xFFFECACA), label: 'حذف الدفعة', onTap: () => _act(() => _rows.removeAt(i)), child: const WebIc('lu_x', size: 16, color: wRed)),
           ]),
           if (tag != null) Padding(padding: const EdgeInsets.only(top: 6), child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: tag.$2, borderRadius: BorderRadius.circular(999)), child: Text(tag.$1, style: css(12, FontWeight.w800, tag.$3)))),
           if (r.pr > 0) Padding(padding: const EdgeInsets.only(top: 6), child: Text('سعر هذه الدفعة: ${money(_rowPrice(r))} د.ع', style: css(12, FontWeight.w800, const Color(0xFF0F766E)))),
@@ -568,11 +609,11 @@ class _BatchWindowState extends State<_BatchWindow> {
       if (retail && !sellLocked(p)) Row(children: [unitButton('pack', 'علب'), const SizedBox(width: 6), unitButton('part', '${subTypeOf(p)} (${subCountOf(p)} بالعبوة)')]),
       Row(children: [
         Expanded(child: Text('العدد ($unitName)', style: label)),
-        _square('−', 'إنقاص', 46, () => setState(() => _auto(_total - 1)), key: const Key('batch-minus')),
+        _square('−', 'إنقاص', 46, () => _act(() => _auto(_total - 1)), key: const Key('batch-minus')),
         const SizedBox(width: 4),
-        _input(null, '$_total', 76, (v) => setState(() => _auto(floatOf(v).round())), size: 18.4),
+        _input(null, '$_total', 76, (v) => _auto(floatOf(v).round()), size: 18.4, key: const Key('batch-count')),
         const SizedBox(width: 4),
-        _square('+', 'زيادة', 46, () => setState(() => _auto(_total + 1)), key: const Key('batch-plus')),
+        _square('+', 'زيادة', 46, () => _act(() => _auto(_total + 1)), key: const Key('batch-plus')),
       ]),
       Padding(padding: const EdgeInsets.only(top: 2), child: Text('الدفعات (تاريخ النفاذ)', style: css(12.16, FontWeight.w800, wMute, 18.24))),
       for (var i = 0; i < _rows.length; i++) row(i),
@@ -581,7 +622,7 @@ class _BatchWindowState extends State<_BatchWindow> {
       if (gone.isNotEmpty) alert('دفعات منتهية لا تُباع: ${gone.join('، ')}'),
       GestureDetector(
         key: const Key('batch-add'),
-        onTap: () => setState(() {
+        onTap: () => _act(() {
           final used = {for (final r in _rows) '${r.e}|${tidy(r.pr)}'};
           final b = sim.where((x) => !used.contains('${x.e}|${tidy(x.pr)}') && !billExpired(x.e, _env.today) && _avail(x) > 0).firstOrNull;
           if (b == null) {

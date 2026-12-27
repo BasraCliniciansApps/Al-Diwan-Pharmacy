@@ -77,6 +77,9 @@ class _SaleScreenState extends State<SaleScreen> {
   final _notesField = TextEditingController();
   final _company = TextEditingController();
   final _qty = <String, TextEditingController>{};
+  /// Quantities typed on a card and not applied yet (the web applies one as the
+  /// field is left, which is before any button's press).
+  final _typed = <String, ({int pid, String unit, String v})>{};
   bool _issuing = false, _restored = false, _auto = false, _calcOn = true, _heldOpen = false;
   Json? _done;
 
@@ -201,7 +204,7 @@ class _SaleScreenState extends State<SaleScreen> {
   void _changed() {
     if (_bill.isEmpty && _edit == null) _bill.discount = '';
     if (_discount.text != _bill.discount && floatOf(_discount.text) != floatOf(_bill.discount)) _discount.text = _bill.discount;
-    if (_edit == null) _cart.calc = _calcOn;
+    _cart.calc = _calcOn;
     _syncPercent();
     setState(() {});
   }
@@ -291,6 +294,19 @@ class _SaleScreenState extends State<SaleScreen> {
     _q.clear();
     _changed();
     await _report(r, pid);
+    if (mounted) _changed();
+  }
+
+  Future<void> _flushQty() async {
+    if (_typed.isEmpty) return;
+    final all = _typed.values.toList();
+    _typed.clear();
+    for (final t in all) {
+      final r = _cart.setQty(t.pid, t.unit, t.v);
+      if (!mounted) return;
+      _changed();
+      await _report(r, t.pid);
+    }
     if (mounted) _changed();
   }
 
@@ -385,6 +401,8 @@ class _SaleScreenState extends State<SaleScreen> {
       _heldOpen = false;
     });
     try {
+      await _flushQty();
+      if (!mounted) return;
       await _issueChecked(print);
     } finally {
       if (mounted) setState(() => _issuing = false);
@@ -454,7 +472,7 @@ class _SaleScreenState extends State<SaleScreen> {
     }
     if (!mounted) return;
     // credit or printing: the bill's data is shown first (web p2AskInfo)
-    if ((print || credit.src.isNotEmpty) && !await _askInfo(credit.src.isNotEmpty && _customer.text.trim().isEmpty)) return;
+    if ((print || credit.src.isNotEmpty) && !await _askInfo(credit.src.isNotEmpty && _customer.text.trim().isEmpty, credit: credit.src.isNotEmpty)) return;
     if (!mounted) return;
     // the way of printing is chosen before anything is saved (web)
     String? mode;
@@ -487,12 +505,12 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   /// The full page of the web for «بيانات الفاتورة». False: given up.
-  Future<bool> _askInfo(bool needCustomer, {bool edit = false}) async {
+  Future<bool> _askInfo(bool needCustomer, {bool edit = false, bool credit = false}) async {
     final names = await _names();
     if (!mounted) return false;
     final r = await Navigator.push<bool>(context, PageRouteBuilder<bool>(
       pageBuilder: (c, _, _) => _InfoPage(
-          actions: _pageActions(_app), edit: edit, needCustomer: needCustomer, today: _app.today, bill: _bill, names: names, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
+          actions: _pageActions(_app), edit: edit, requireName: credit, needCustomer: needCustomer, today: _app.today, bill: _bill, names: names, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
     ));
     if (r != true) return false;
     await _remember(names);
@@ -524,6 +542,8 @@ class _SaleScreenState extends State<SaleScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _issuing = true);
     try {
+      await _flushQty();
+      if (!mounted) return;
       await _saveChecked(print);
     } on Refused catch (e) {
       if (!mounted) return;
@@ -547,7 +567,7 @@ class _SaleScreenState extends State<SaleScreen> {
     String? mode;
     final newPaid = _editPaid();
     final needName = newPaid.isNotEmpty && _customer.text.trim().isEmpty;
-    if ((print || needName) && (!await _askInfo(needName, edit: true) || !mounted)) return;
+    if ((print || needName) && (!await _askInfo(needName, edit: true, credit: newPaid.isNotEmpty) || !mounted)) return;
     if (print) {
       mode = await webPrintModes(context);
       if (mode == null || !mounted) return;
@@ -1027,11 +1047,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final qtyKey = '${g.pid}-${g.unit}';
     final qty = _qty.putIfAbsent(qtyKey, TextEditingController.new);
     final shown = money(g.qty).replaceAll(',', '');
-    if (qty.text != shown) qty.text = shown;
-    void typed(String v) {
-      if (v == shown) return;
-      act(cart.setQty(g.pid, g.unit, v));
-    }
+    if (!_typed.containsKey(qtyKey) && qty.text != shown) qty.text = shown;
 
     Widget step(String icon, String label, int d) => Box(width: 44, height: 48, color: wNavy, radius: 12, label: label, onTap: () => act(cart.step(g.pid, g.unit, d)), child: Text(icon, style: css(27.2, FontWeight.w400, Colors.white, 27.2)));
     Widget unitButton(String u, String label) => GestureDetector(
@@ -1105,9 +1121,15 @@ class _SaleScreenState extends State<SaleScreen> {
               width: 64,
               child: Focus(
                 onFocusChange: (on) {
-                  if (!on && mounted) typed(qty.text);
+                  if (!on && mounted) unawaited(_flushQty());
                 },
-                child: _field(qty, key: Key('qty-${g.pid}'), padding: 4, align: TextAlign.center, keyboard: TextInputType.number, onSubmitted: typed),
+                child: _field(qty, key: Key('qty-${g.pid}'), padding: 4, align: TextAlign.center, keyboard: TextInputType.number, onChanged: (v) {
+                  if (v == shown) {
+                    _typed.remove(qtyKey);
+                  } else {
+                    _typed[qtyKey] = (pid: g.pid, unit: g.unit, v: v);
+                  }
+                }, onSubmitted: (_) => unawaited(_flushQty())),
               ),
             ),
             const SizedBox(width: 6),
@@ -1237,6 +1259,8 @@ class _SaleScreenState extends State<SaleScreen> {
 
   // ---- the eye: the receipt as it would look, to check only ----
   Future<void> _peek() async {
+    await _flushQty();
+    if (!mounted) return;
     if (_bill.isEmpty) return webToast(context, 'أضف مادة أولاً', ms: 1500);
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _heldOpen = false);
