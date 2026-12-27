@@ -189,7 +189,8 @@ class _InfoPageState extends State<_InfoPage> {
               child: Row(textDirection: TextDirection.ltr, children: [
                 Text('${d.month}/${d.day}/${d.year}', textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, Colors.black)),
                 const Spacer(),
-                const Icon(Icons.calendar_today_outlined, size: 15, color: Colors.black),
+                // the mark the browser draws in a date field
+                SvgPicture.string(_calendarSvg, width: 16, height: 16),
               ]),
             ),
             _field('ملاحظات', const Key('info-notes'), widget.notes, hint: '', lines: 2),
@@ -232,3 +233,5 @@ class _BottomShade extends CustomPainter {
   @override
   bool shouldRepaint(_BottomShade old) => false;
 }
+
+const _calendarSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.6"><path d="M2 3h12v11.5H2z"/><path d="M2 6h12" stroke-width="2.4"/><path d="M5 1v3M11 1v3"/></svg>';

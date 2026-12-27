@@ -192,7 +192,7 @@ Future<void> webMenu(BuildContext context, List<MenuItem> items, {required VoidC
                                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                                         SizedBox(height: 25, child: Center(child: WebIc(rows[r][i].icon, size: 20, color: const Color(0xFF8A6D1A)))),
                                         const SizedBox(height: 5),
-                                        Text(rows[r][i].label, maxLines: 2, textAlign: TextAlign.center, style: css(12, FontWeight.w500, const Color(0xFF333333), 14)),
+                                        Text(rows[r][i].label, maxLines: 2, textAlign: TextAlign.center, style: css(12, FontWeight.w700, const Color(0xFF333333), 14)),
                                       ]),
                                     ),
                             ),

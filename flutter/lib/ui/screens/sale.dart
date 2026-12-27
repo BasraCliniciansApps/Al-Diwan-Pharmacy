@@ -8,6 +8,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/customers.dart';
 import '../../core/js.dart';
@@ -602,6 +603,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final on = !_auto;
     setState(() => _auto = on);
     await _app.setPref('p2AutoCam', on ? '1' : '0');
+    if (mounted) webToast(context, on ? 'ستُفتح الكاميرا تلقائياً عند بدء البيع' : 'أُلغي فتح الكاميرا التلقائي', ms: 1800);
     if (on && mounted && _edit == null && ScannerScreen.camera) await _scan();
   }
 

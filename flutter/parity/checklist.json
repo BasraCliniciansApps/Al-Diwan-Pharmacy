@@ -1,0 +1,544 @@
+{
+ "screen": "sale (main view) and shared header",
+ "legend": {
+  "status": [
+   "works",
+   "partial",
+   "not_built"
+  ],
+  "tested": "CI only, headless widget tests and the emulator; nothing was run on a phone"
+ },
+ "controls": [
+  {
+   "area": "header",
+   "control": "logo + sync dot",
+   "behaviour": "colour follows the connection: green, grey offline, amber loading, red error",
+   "permission": "all",
+   "status": "works",
+   "tested": "render (grey/green)",
+   "note": "amber and red not rendered"
+  },
+  {
+   "area": "header",
+   "control": "bell with count",
+   "behaviour": "opens the alerts page",
+   "permission": "stockView",
+   "status": "not_built",
+   "tested": "render",
+   "note": "drawn with its count; a tap says the screen is not built"
+  },
+  {
+   "area": "header",
+   "control": "⋯ menu",
+   "behaviour": "opens the page grid and sign out",
+   "permission": "items per right",
+   "status": "partial",
+   "tested": "render",
+   "note": "grid matches; see the menu rows"
+  },
+  {
+   "area": "header",
+   "control": "invoice number",
+   "behaviour": "number the next invoice will take; the issued one after issuing",
+   "permission": "all",
+   "status": "works",
+   "tested": "render",
+   "note": ""
+  },
+  {
+   "area": "header",
+   "control": "title + cart icon",
+   "behaviour": "«شاشة البيع», «تعديل الفاتورة» while editing",
+   "permission": "all",
+   "status": "works",
+   "tested": "render (edit title not rendered)",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "الرئيسية",
+   "behaviour": "opens the page",
+   "permission": "all",
+   "status": "works",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "الفواتير",
+   "behaviour": "opens the page",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "المخزن",
+   "behaviour": "opens the page",
+   "permission": "stockView",
+   "status": "works",
+   "tested": "render only",
+   "note": "target screen not matched yet"
+  },
+  {
+   "area": "menu",
+   "control": "الوارد",
+   "behaviour": "opens the page",
+   "permission": "purchases",
+   "status": "works",
+   "tested": "render only",
+   "note": "target screen not matched yet"
+  },
+  {
+   "area": "menu",
+   "control": "سجل الأدوية",
+   "behaviour": "opens the page",
+   "permission": "catalog",
+   "status": "not_built",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "بيع سريع",
+   "behaviour": "opens the page",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render only",
+   "note": "closes the menu: already on the sale screen"
+  },
+  {
+   "area": "menu",
+   "control": "تبادل واتساب",
+   "behaviour": "opens the page",
+   "permission": "sell or owner",
+   "status": "not_built",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "الجرد",
+   "behaviour": "opens the page",
+   "permission": "owner or invList",
+   "status": "not_built",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "حاسبة الأسعار",
+   "behaviour": "opens the page",
+   "permission": "stockEdit",
+   "status": "works",
+   "tested": "render only",
+   "note": "dialog not matched yet"
+  },
+  {
+   "area": "menu",
+   "control": "حاسبة الجرعات",
+   "behaviour": "opens the page",
+   "permission": "owner or doseCalc",
+   "status": "not_built",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "طلب غير متوفر",
+   "behaviour": "opens the page",
+   "permission": "sell",
+   "status": "not_built",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "لوحة المبيعات",
+   "behaviour": "opens the page",
+   "permission": "owner",
+   "status": "not_built",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "الإعدادات",
+   "behaviour": "opens the page",
+   "permission": "owner",
+   "status": "works",
+   "tested": "render only",
+   "note": "target screen not matched yet"
+  },
+  {
+   "area": "menu",
+   "control": "مركز المعلومات",
+   "behaviour": "opens the page",
+   "permission": "all",
+   "status": "not_built",
+   "tested": "render only",
+   "note": ""
+  },
+  {
+   "area": "menu",
+   "control": "تسجيل الخروج",
+   "behaviour": "opens the page",
+   "permission": "all",
+   "status": "works",
+   "tested": "render only",
+   "note": "asks first"
+  },
+  {
+   "area": "hold",
+   "control": "hold bar",
+   "behaviour": "opens the held list; shown when there is a bill or a held one, hidden while editing",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render",
+   "note": ""
+  },
+  {
+   "area": "hold",
+   "control": "تعليق الفاتورة",
+   "behaviour": "parks the bill (max 5, per user, kept on the phone); the screen empties",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render only (the hold itself is run by the parity steps, nothing asserts it)",
+   "note": ""
+  },
+  {
+   "area": "hold",
+   "control": "held row",
+   "behaviour": "brings the bill back; the current one takes its place",
+   "permission": "sell",
+   "status": "works",
+   "tested": "none",
+   "note": ""
+  },
+  {
+   "area": "hold",
+   "control": "✕ on a held row",
+   "behaviour": "asks, then deletes it",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render of the question only",
+   "note": ""
+  },
+  {
+   "area": "search",
+   "control": "barcode / name field",
+   "behaviour": "8 best results while typing; closes the held list",
+   "permission": "sell",
+   "status": "works",
+   "tested": "flow",
+   "note": ""
+  },
+  {
+   "area": "search",
+   "control": "Enter key / hardware scanner",
+   "behaviour": "web: known barcode adds it; unknown code (6+ digits) offers new item or linking; else first result",
+   "permission": "sell",
+   "status": "partial",
+   "tested": "none",
+   "note": "app: only 6+ digit codes are looked up as barcodes, no new-item/link offer, and «no match» shows a warning (the web stays silent)"
+  },
+  {
+   "area": "search",
+   "control": "result row",
+   "behaviour": "adds one unit (default unit); asks a price when the item has none",
+   "permission": "sell",
+   "status": "works",
+   "tested": "flow (price question: none)",
+   "note": ""
+  },
+  {
+   "area": "search",
+   "control": "«لم تجد المادة؟»",
+   "behaviour": "records a wanted item",
+   "permission": "sell",
+   "status": "not_built",
+   "tested": "render",
+   "note": ""
+  },
+  {
+   "area": "search",
+   "control": "👁 preview",
+   "behaviour": "shows the receipt of the current bill without issuing",
+   "permission": "sell",
+   "status": "partial",
+   "tested": "none",
+   "note": "a plain receipt dialog, not the web preview window"
+  },
+  {
+   "area": "search",
+   "control": "auto-camera toggle",
+   "behaviour": "remembered per phone; opens the camera when the screen opens",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render (the toggle only)",
+   "note": ""
+  },
+  {
+   "area": "search",
+   "control": "camera button",
+   "behaviour": "scans and adds; unknown code handling",
+   "permission": "sell",
+   "status": "partial",
+   "tested": "flow of the older scanner test",
+   "note": "scanner screen is not matched to the web"
+  },
+  {
+   "area": "card",
+   "control": "✕",
+   "behaviour": "asks, then removes the item",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render of the question",
+   "note": ""
+  },
+  {
+   "area": "card",
+   "control": "stock line + pencil",
+   "behaviour": "shows the stock; tap opens the stock sheet",
+   "permission": "shown: stockView; tap: owner, stockEdit or invList",
+   "status": "partial",
+   "tested": "render",
+   "note": "opens the app item sheet, not the web stock window"
+  },
+  {
+   "area": "card",
+   "control": "batch chip",
+   "behaviour": "date, available, warning colour; tap changes the batch",
+   "permission": "sell",
+   "status": "partial",
+   "tested": "flow (split over two batches)",
+   "note": "the change window is a plain dialog, not the web one"
+  },
+  {
+   "area": "card",
+   "control": "batch arrows ‹ ›",
+   "behaviour": "move the quantity to the previous/next batch",
+   "permission": "sell",
+   "status": "works",
+   "tested": "logic",
+   "note": ""
+  },
+  {
+   "area": "card",
+   "control": "علبة / part switch",
+   "behaviour": "changes the unit; hidden when part selling is locked",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render + logic",
+   "note": ""
+  },
+  {
+   "area": "card",
+   "control": "− / + / quantity field",
+   "behaviour": "steps or sets the count; capped by stock unless over-selling is allowed",
+   "permission": "sell",
+   "status": "works",
+   "tested": "flow",
+   "note": ""
+  },
+  {
+   "area": "card",
+   "control": "«لم تُجرد بعد» count button",
+   "behaviour": "count an uncounted item from the card (web setting, off by default)",
+   "permission": "stockEdit",
+   "status": "not_built",
+   "tested": "none",
+   "note": ""
+  },
+  {
+   "area": "total",
+   "control": "الصافي bar",
+   "behaviour": "item count, discount, net",
+   "permission": "all",
+   "status": "works",
+   "tested": "flow",
+   "note": ""
+  },
+  {
+   "area": "pill",
+   "control": "خصم",
+   "behaviour": "opens the discount section: %, amount, 0–20 chips",
+   "permission": "sell",
+   "status": "works",
+   "tested": "flow",
+   "note": ""
+  },
+  {
+   "area": "pill",
+   "control": "سعر الكلفة chip",
+   "behaviour": "discount down to cost",
+   "permission": "owner or posCost",
+   "status": "works",
+   "tested": "logic",
+   "note": ""
+  },
+  {
+   "area": "pill",
+   "control": "أعلى خصم بدون خسارة",
+   "behaviour": "sets the largest safe discount",
+   "permission": "owner or scanDisc",
+   "status": "works",
+   "tested": "logic",
+   "note": ""
+  },
+  {
+   "area": "pill",
+   "control": "تسوية السعر / إلغاء التسوية",
+   "behaviour": "rounds the total to the thousand; choose line and 250/500/750; undo",
+   "permission": "shown when the total can be rounded",
+   "status": "works",
+   "tested": "render + logic",
+   "note": ""
+  },
+  {
+   "area": "pill",
+   "control": "بيع آجل",
+   "behaviour": "nothing paid, or a partial payment; a customer name is then required",
+   "permission": "sell",
+   "status": "works",
+   "tested": "flow",
+   "note": ""
+  },
+  {
+   "area": "pill",
+   "control": "حاسبة الباقي",
+   "behaviour": "switch, received amount, banknotes, مطابق, مسح, change or shortfall (becomes credit)",
+   "permission": "sell",
+   "status": "works",
+   "tested": "flow (typed amount); banknote buttons render only",
+   "note": ""
+  },
+  {
+   "area": "button",
+   "control": "إصدار",
+   "behaviour": "checks expiry, stock, discount limit, credit; one idempotent invoice",
+   "permission": "sell + write switch on",
+   "status": "works",
+   "tested": "flow + emulator",
+   "note": ""
+  },
+  {
+   "area": "button",
+   "control": "إصدار وطباعة",
+   "behaviour": "asks the invoice data, issues, then prints",
+   "permission": "sell + write switch on",
+   "status": "partial",
+   "tested": "render of the data page only",
+   "note": "web asks PDF / normal / thermal; the app opens its print screen"
+  },
+  {
+   "area": "button",
+   "control": "إلغاء",
+   "behaviour": "asks, then empties the bill",
+   "permission": "sell",
+   "status": "works",
+   "tested": "render of the question only",
+   "note": ""
+  },
+  {
+   "area": "dialog",
+   "control": "expired batch",
+   "behaviour": "warns; «تسجيل المنتهي» records the expired stock",
+   "permission": "all",
+   "status": "partial",
+   "tested": "render",
+   "note": "«تسجيل المنتهي» is not built"
+  },
+  {
+   "area": "dialog",
+   "control": "over the stock",
+   "behaviour": "refused without overSell; asked with it",
+   "permission": "overSell",
+   "status": "works",
+   "tested": "logic",
+   "note": ""
+  },
+  {
+   "area": "dialog",
+   "control": "discount over the limit",
+   "behaviour": "refused for a seller; owner confirms a loss",
+   "permission": "owner / seller",
+   "status": "works",
+   "tested": "logic",
+   "note": ""
+  },
+  {
+   "area": "page",
+   "control": "بيانات الفاتورة",
+   "behaviour": "company, customer, doctor, date, notes; متابعة / تخطي / إلغاء",
+   "permission": "sell",
+   "status": "partial",
+   "tested": "flow",
+   "note": "the date cannot be changed; no name suggestions while typing"
+  },
+  {
+   "area": "page",
+   "control": "search and scan in its header",
+   "behaviour": "global search and scan",
+   "permission": "stockView",
+   "status": "not_built",
+   "tested": "render",
+   "note": ""
+  },
+  {
+   "area": "done",
+   "control": "فاتورة جديدة",
+   "behaviour": "back to an empty bill (opens the camera when auto is on)",
+   "permission": "sell",
+   "status": "works",
+   "tested": "flow",
+   "note": ""
+  },
+  {
+   "area": "done",
+   "control": "طباعة",
+   "behaviour": "prints the issued invoice",
+   "permission": "sell",
+   "status": "partial",
+   "tested": "none",
+   "note": "app print screen, not the web method dialog"
+  },
+  {
+   "area": "done",
+   "control": "مشاركة PDF",
+   "behaviour": "shares the PDF",
+   "permission": "sell",
+   "status": "works",
+   "tested": "none",
+   "note": ""
+  },
+  {
+   "area": "edit",
+   "control": "edit an issued invoice",
+   "behaviour": "save, cancel invoice, asks before leaving",
+   "permission": "web invoice rights",
+   "status": "works",
+   "tested": "flow",
+   "note": "this mode was not measured against the web"
+  },
+  {
+   "area": "system",
+   "control": "Android Back",
+   "behaviour": "closes the list or section, then clears the search, then asks about an unsaved edit; nothing while issuing",
+   "permission": "all",
+   "status": "works",
+   "tested": "flow (issuing, editing)",
+   "note": ""
+  },
+  {
+   "area": "system",
+   "control": "write switch",
+   "behaviour": "off by default: nothing is written; banner and pending bar (app only)",
+   "permission": "manager sets it",
+   "status": "works",
+   "tested": "flow + guard script",
+   "note": ""
+  }
+ ]
+}
