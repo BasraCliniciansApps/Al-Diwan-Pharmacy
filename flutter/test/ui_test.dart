@@ -508,6 +508,30 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('a refused cancel shows on the customers page', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'a', {'id': 'a', 'no': 'INV-1ABC-000a', 'issued': true, 'customer': 'زبون تجريبي', 'date': '2026-12-01', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'total': 10000, 'paid': '0', 'byUid': 'u9', '_su': 1});
+    final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server)..mode = Mode.deny);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    unawaited(state.invoices.start(owner));
+    await longSettle(tester);
+    String? message;
+    unawaited(state.cancelInvoice('a').then((m) => message = m));
+    await longSettle(tester);
+    await longSettle(tester);
+    expect(message, 'رفض الخادم الإلغاء، ولم تُلغَ الفاتورة');
+    await tester.tap(find.byKey(const Key('tile-cus')));
+    await longSettle(tester);
+    expect(find.text('إلغاء الفاتورة INV-1ABC-000a'), findsOneWidget);
+    // the debt is still there
+    expect(find.byKey(const Key('cu-زبون تجريبي')), findsOneWidget);
+    await shot(tester, 'cancel_refused');
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
   testWidgets('settings: the switch is for the manager only and asks first', (tester) async {
     debugDisableShadows = false;
     var state = await open(tester, seller);
