@@ -834,6 +834,20 @@
    "keepToast": true
   },
   {
+   "name": "missed_form",
+   "steps": [
+    [
+     "type",
+     "zzzz"
+    ],
+    [
+     "miss",
+     "zzzz"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
    "name": "keyboard",
    "steps": [
     [
