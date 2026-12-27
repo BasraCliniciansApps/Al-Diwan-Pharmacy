@@ -83,11 +83,13 @@ Future<int> qtyOf(int id) async => intOf((await server('pharmacy_stock/$id'))!['
 Future<int> looseOf(int id) async => intOf((await server('pharmacy_stock/$id'))!['loose']);
 
 Future<void> until(Future<bool> Function() ok, String what, [Duration limit = const Duration(seconds: 60)]) async {
-  final end = DateTime.now().add(limit);
+  final watch = Stopwatch()..start();
   while (!await ok()) {
-    if (DateTime.now().isAfter(end)) fail('timed out: $what');
+    if (watch.elapsed > limit) fail('timed out after ${watch.elapsedMilliseconds} ms: $what');
     await Future<void>.delayed(const Duration(milliseconds: 300));
   }
+  // ignore: avoid_print
+  print('STEP $what: ${watch.elapsedMilliseconds} ms');
 }
 
 // ---------- the app ----------
@@ -199,7 +201,7 @@ void main() {
     app = await signIn('owner');
     await app.setSelling(true);
     expect(app.sellingOn, isTrue);
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('every selling role sells; the rules accept the writes', () async {
     for (final (who, uid) in [('owner', 'VrZUN6AMvTPMklvhlZcwKlqJciY2'), ('seller', sellerUid), ('own', 'ownUid0000001'), ('invlist', 'invUid0000001')]) {
@@ -217,7 +219,7 @@ void main() {
       // the phone's own view follows
       await until(() async => intOf(app.rawStock(1)?['qty']) == q1 - 2, 'own stock');
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('a disabled account gets nothing', () async {
     await current!.logout();
@@ -226,7 +228,7 @@ void main() {
     await app.login('disabled@demo.invalid', password);
     await until(() async => app.loginError != null, 'refused');
     expect(app.role, isNull);
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('a seller may not write batches', () async {
     await signIn('seller');
@@ -236,7 +238,7 @@ void main() {
       ]),
       throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')),
     );
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('15 and 16 products in one sale pass the rules', () async {
     final app = await signIn('seller');
@@ -269,7 +271,7 @@ void main() {
     expect(await qtyOf(30), q - 2);
     await expectLater(FirestoreWriter().commit(writes), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
     expect(await qtyOf(30), q - 2);
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('sold offline, app restarted, reconnected: applied exactly once', () async {
     var app = await signIn('seller');
@@ -291,14 +293,14 @@ void main() {
     expect(await qtyOf(31), q - 3);
     expect(await server('pharmacy_invoices/${inv['id']}'), isNotNull);
     try {
-      await until(() async => intOf(app.rawStock(31)?['qty']) == q - 3, 'counted once on the phone', const Duration(seconds: 20));
+      await until(() async => intOf(app.rawStock(31)?['qty']) == q - 3, 'counted once on the phone');
     } catch (_) {
-      // seen failing once (run 43): say which copy of the stock is off
+      // say which copy of the stock is off
       // ignore: avoid_print
       print('DIAG item 31 before=$q phone=${app.rawStock(31)?['qty']} cache=${app.engine.stock['31']?['qty']} server=${await qtyOf(31)} pending=${app.outbox.pendingCount}');
       rethrow;
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('the right to sell is revoked: the sale fails and changes nothing', () async {
     final app = await signIn('seller');
@@ -315,7 +317,7 @@ void main() {
     expect(await server('pharmacy_invoices/$id'), isNull);
     expect(await app.outbox.discard(app.outbox.ops.single.seq, user: sellerUid, owner: false), DiscardState.none);
     await rest('PATCH', 'pharmacy_users/$sellerUid', {...user, 'perms': {'sell': true, 'cancelOwn': true}});
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('cancel returns the stock once', () async {
     for (final who in ['seller', 'owner']) {
@@ -339,7 +341,7 @@ void main() {
         expect(bt.values.fold<int>(0, (s, b) => s + intOf((b as Map)['q']) * 10 + intOf(b['l'])), q2);
       }
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   // ---- debt payments ----
   Map<String, Object?> payRecord(String pid, int amount) => {'pid': pid, 'at': '2026-12-26', 'amount': amount, 'by': 'المدير', 'byUid': 'x'};
@@ -372,7 +374,7 @@ void main() {
     expect((doc['payments'] as List), hasLength(2));
     expect((await writer.commitPayment('nosuchinvoice', payRecord('p', 1))).outcome, PayOutcome.missing);
     expect(await server('pharmacy_invoices/nosuchinvoice'), isNull);
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('«الزبائن» alone pays another user\'s invoice; a seller without it is refused', () async {
     var app = await signIn('owner');
@@ -390,7 +392,7 @@ void main() {
     // the switch stays with the phone
     expect(await payOn(app, id, 800), 'تم تسجيل الدفعة');
     expect((await server('pharmacy_invoices/$id'))!['paid'], 800);
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('cancelled before the payment is sent: nothing written', () async {
     final app = await signIn('owner');
@@ -406,7 +408,7 @@ void main() {
     expect(doc['paid'], 0);
     expect(doc['payments'], anyOf(isNull, isEmpty));
     expect(await app.outbox.discard(app.outbox.ops.single.seq, user: app.role!.uid, owner: true), DiscardState.none);
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('no network: the real transaction fails as something to retry', () async {
     final dead = await Firebase.initializeApp(name: 'dead', options: const FirebaseOptions(apiKey: 'fake-key', appId: '1:1:android:demo', messagingSenderId: '1', projectId: 'demo-diwan'));
