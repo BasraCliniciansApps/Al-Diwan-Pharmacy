@@ -8,6 +8,7 @@ import 'package:diwan_next/core/merge.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
 import 'package:diwan_next/core/sale/writes.dart';
+import 'package:diwan_next/core/stock.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
@@ -310,6 +311,109 @@ void main() {
     expect(r.confirmed, isEmpty);
     r.server.pending.clear();
     await until(() => r.confirmed.containsKey('pharmacy_stock/2'));
+  });
+
+  // Sent again much later: batches, dates and counts are worked out anew.
+  Map<String, dynamic> batches(Map<String, int> packs) => {
+        for (final e in packs.entries) btKey(e.key, 0): {'q': e.value, 'l': 0}
+      };
+  void stockNow(Rig r, int id, Map<String, int> packs) => r.server.put('pharmacy_stock', '$id', {'id': id, 'qty': packs.values.fold(0, (a, b) => a + b), 'counted': true, 'bt': batches(packs), 'expiryDates': [...packs.keys], 'expiryDate': packs.keys.first});
+  int inBatch(Rig r, int id, String exp) => intOf(((r.server.col('pharmacy_stock')['$id']!['bt'] as Map)[btKey(exp, 0)] as Map?)?['q']);
+  Map<String, dynamic> move(Rig r, String path) => r.server.col('pharmacy_moves')[path.split('/')[1]]!;
+  Map firstLine(Rig r, String path) => (move(r, path)['lines'] as List).first as Map;
+
+  test('retrying a refused sale uses the stock of now: same number and move, taken once', () async {
+    final r = await rig();
+    stockNow(r, 1, {'2027-01': 10});
+    r.writer.mode = Mode.deny;
+    final op = await r.sell([1], n: 2);
+    await r.outbox.pump();
+    expect(r.outbox.ops.single.failed, isTrue);
+    // meanwhile another device received a new batch and sold from the old one
+    stockNow(r, 1, {'2027-01': 6, '2027-09': 4});
+    r.writer.mode = Mode.ok;
+    await r.outbox.retry(op.seq);
+    expect(r.outbox.pendingCount, 0);
+    expect((r.qty(1), inBatch(r, 1, '2027-01'), inBatch(r, 1, '2027-09')), (8, 4, 4));
+    final path = op.chunks.single['move'] as String;
+    expect((firstLine(r, path)['q'], firstLine(r, path)['dq'], firstLine(r, path)['systemQtyAtCount']), (8, -2, 10));
+    expect((move(r, path)['no'], r.server.col('pharmacy_invoices')[op.inv]!['no']), (op.no, op.no));
+    final log = r.server.col('pharmacy_log')['${op.inv}_1']!;
+    expect(((log['changes'] as List).single as Map)['from'], '10');
+    expect(((log['changes'] as List).single as Map)['to'], '8');
+    expect(r.writer.calls, 2);
+  });
+
+  test('an operation older than a day is rebuilt, and waits while the server cannot be read', () async {
+    final r = await rig();
+    stockNow(r, 1, {'2027-01': 10});
+    r.writer.mode = Mode.offline;
+    final op = await r.sell([1]);
+    await r.outbox.pump();
+    r.time = r.time.add(const Duration(hours: 25));
+    stockNow(r, 1, {'2027-01': 3, '2027-09': 4});
+    r.writer.mode = Mode.ok;
+    r.server.down = true;
+    final before = r.writer.calls;
+    await r.outbox.retry(op.seq);
+    expect((r.writer.calls, r.outbox.pendingCount), (before, 1));
+    r.server.down = false;
+    await r.outbox.pump();
+    expect(r.outbox.pendingCount, 0);
+    expect((r.qty(1), inBatch(r, 1, '2027-01'), inBatch(r, 1, '2027-09')), (6, 2, 4));
+  });
+
+  test('two chunks, the second refused: only the second is rebuilt on retry', () async {
+    final r = await rig();
+    for (var i = 1; i <= 16; i++) {
+      stockNow(r, i, {'2027-01': 10});
+    }
+    r.writer.script.addAll([Mode.ok, Mode.deny]);
+    final op = await r.sell([for (var i = 1; i <= 16; i++) i]);
+    await r.outbox.pump();
+    expect((r.outbox.ops.single.failed, r.outbox.ops.single.done), (true, {0}));
+    final first = op.chunks[0]['move'] as String, second = op.chunks[1]['move'] as String;
+    final firstMove = '${move(r, first)}';
+    final last = intOf(((OutboxOp.writesOf(op.chunks[1]).firstWhere((w) => w['path'] == second)['data'] as Map)['lines'] as List).single['p']);
+    final other = last == 1 ? 2 : 1; // a product of the first chunk
+    stockNow(r, last, {'2027-01': 4, '2027-09': 5});
+    await r.outbox.retry(op.seq);
+    expect(r.outbox.pendingCount, 0);
+    expect(r.writer.calls, 3);
+    expect((r.qty(last), inBatch(r, last, '2027-01'), inBatch(r, last, '2027-09')), (8, 3, 5));
+    expect(r.qty(other), 9, reason: 'the first chunk is not applied again');
+    expect('${move(r, first)}', firstMove);
+    expect((second.endsWith('#1'), firstLine(r, second)['q'], move(r, second)['no']), (true, 8, op.no));
+  });
+
+  test('retrying a refused cancel restores onto the stock of now', () async {
+    final r = await rig();
+    stockNow(r, 1, {'2027-01': 10});
+    final sale = await r.sell([1], n: 2);
+    await r.outbox.pump();
+    r.writer.mode = Mode.deny;
+    final cancel = await r.cancel(sale);
+    await r.outbox.pump();
+    expect(r.outbox.ops.single.failed, isTrue);
+    stockNow(r, 1, {'2027-01': 1, '2027-09': 4});
+    r.writer.mode = Mode.ok;
+    await r.outbox.retry(cancel.seq);
+    expect(r.outbox.pendingCount, 0);
+    expect((r.qty(1), inBatch(r, 1, '2027-01'), inBatch(r, 1, '2027-09')), (7, 3, 4));
+    expect(r.server.col('pharmacy_invoices')[sale.inv]!['cancelled'], isTrue);
+    expect(firstLine(r, cancel.chunks.single['move'] as String)['q'], 7);
+  });
+
+  test('a product gone from the stock: the retried sale stays refused, nothing sent', () async {
+    final r = await rig();
+    r.writer.mode = Mode.deny;
+    final op = await r.sell([1]);
+    await r.outbox.pump();
+    r.server.col('pharmacy_stock').remove('1');
+    r.writer.mode = Mode.ok;
+    await r.outbox.retry(op.seq);
+    expect((r.outbox.ops.single.failed, r.outbox.ops.single.error, r.writer.calls), (true, 'not-found', 1));
+    expect(r.server.col('pharmacy_moves'), isEmpty);
   });
 
   test('logout keeps the operations and the switch; only their owner sends them', () async {

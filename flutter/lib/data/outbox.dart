@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/merge.dart';
 import '../core/sale/apply.dart';
 import '../core/sale/writes.dart';
 import 'cloud_writer.dart';
@@ -550,6 +551,10 @@ class Outbox {
           }
         }
         if (isStale(o) || _discarding.contains(o.seq)) return false;
+        if (o.data['rebuild'] == true) {
+          if (!await _rebuild(o, i)) return false;
+          if (gen != _gen || _closed || _discarding.contains(o.seq)) return false;
+        }
         running = _outstanding[key] ??= _commit(o, i).whenComplete(() {
           _outstanding.remove(key);
           // the screens disable «تم حلها يدوياً» while it was on its way
@@ -559,6 +564,44 @@ class Outbox {
       if (!await running) return false;
       if (gen != _gen) return false;
     }
+    return true;
+  }
+
+  /// Writes chunk [i] anew from the server's catalogue and stock; it is known
+  /// not to be there. False: not now, or (marked failed) not at all.
+  Future<bool> _rebuild(OutboxOp o, int i) async {
+    final chunk = o.chunks[i];
+    final stored = Chunk(chunk['move'] as String, OutboxOp.writesOf(chunk));
+    final Map<String, Json?> docs;
+    try {
+      docs = await _fetch({
+        for (final p in OutboxOp.touched(chunk)) ...['pharmacy_products/${p.split('/')[1]}', 'pharmacy_stock/${p.split('/')[1]}']
+      });
+    } on RemoteError catch (e) {
+      if (e.isPermission) await _fail(o, e.code);
+      return false;
+    } catch (_) {
+      return false;
+    }
+    Json? product(int id) {
+      final pub = docs['pharmacy_products/$id'];
+      return pub == null ? null : mergeProduct(pub, docs['pharmacy_stock/$id'], null);
+    }
+
+    final Chunk built;
+    try {
+      built = rebuildChunk(stored: stored, invoice: o.invoice, cancel: o.kind == 'cancel', product: product, rawStock: (id) => docs['pharmacy_stock/$id']);
+    } on SaleBlocked {
+      await _fail(o, 'not-found');
+      return false;
+    }
+    for (final w in built.writes) {
+      checkWritePath(w['path'] as String);
+    }
+    o.data['chunks'][i] = built.toJson();
+    await _save(o);
+    revision++;
+    onChanged();
     return true;
   }
 
@@ -745,6 +788,8 @@ class Outbox {
   Future<void> retry(int seq) async {
     final o = _ops.where((x) => x.seq == seq).firstOrNull;
     if (o == null) return;
+    // sent again much later: what it writes is worked out anew (see _rebuild)
+    if (!o.isPayment && (o.failed || isStale(o))) o.data['rebuild'] = true;
     o
       ..state = 'pending'
       ..error = null;

@@ -360,3 +360,76 @@ SaleDocs buildCancel({
   chunks.first.writes.insert(0, _w('update', 'pharmacy_invoices/$invId', {...change, '_su': serverTs}));
   return SaleDocs({...invoice, ...change}, chunks);
 }
+
+/// A stored chunk written anew onto the stock as it is now: an operation that
+/// is sent again much later must not replay the batch map, dates and counts of
+/// the day it was made. The invoice (number, items, deducted lines), the move
+/// and log ids and their times stay. Only for a chunk that is NOT on the
+/// server. Throws [SaleBlocked] when a product or its stock is gone.
+Chunk rebuildChunk({
+  required Chunk stored,
+  required Json invoice,
+  required bool cancel,
+  required Json? Function(int id) product,
+  required Json? Function(int id) rawStock,
+}) {
+  Map<String, dynamic> data(Write w) => (w['data'] as Map).cast<String, dynamic>();
+  bool isInvoice(Write w) => (w['path'] as String).startsWith('pharmacy_invoices/');
+  final move = data(stored.writes.firstWhere((w) => w['path'] == stored.move));
+  final pids = [for (final l in move['lines'] as List) intOf((l as Map)['p'])];
+  if (pids.isEmpty) return stored;
+  for (final pid in pids) {
+    if (product(pid) == null || rawStock(pid) == null) throw SaleBlocked('$pid');
+  }
+  final logs = stored.writes.where((w) => (w['path'] as String).startsWith('pharmacy_log/'));
+  final actor = Actor(
+    uid: str(move['uid']),
+    owner: false,
+    name: str(move['by']),
+    email: logs.isEmpty ? '' : str(data(logs.first)['by']),
+    // what the stored writes were allowed to touch
+    perms: stored.writes.any((w) => w['m'] == 'setMerge' && (w['path'] as String).startsWith('pharmacy_stock/')) ? const {'stockEdit'} : const {},
+  );
+  final nowIso = str(move['ts']);
+  final deducted = [
+    if (invoice['deductedLines'] is List)
+      for (final l in invoice['deductedLines'] as List)
+        if (l is Map && pids.contains(intOf(l['pid']))) l,
+  ];
+  final Chunk built;
+  if (cancel) {
+    built = buildCancel(
+      invoice: {...invoice, 'deducted': true, 'deductedLines': deducted},
+      product: product,
+      actor: actor,
+      rawStock: rawStock,
+      now: DateTime.parse(nowIso),
+    ).chunks.single;
+  } else {
+    final entries = <_Entry>[];
+    for (final pid in pids) {
+      final p = product(pid)!;
+      final e = _Entry(Map<String, dynamic>.of(p), intOf(p['qty']), intOf(p['loose']));
+      e.track = p['bt'] is Map || !getBatches(p).any((b) => truthy(b['legacy']));
+      for (final it in invoice['items'] as List) {
+        if (it is! Map || intOf(it['pid']) != pid || num0(it['qty']) <= 0) continue;
+        final unit = it['unit'] == 'part' && hasRetail(p) ? 'part' : 'pack';
+        final after = stockAfterSale(e.p, e.toQ, e.toL, num0(it['qty']), unit);
+        e.toQ = after.qty;
+        e.toL = after.loose;
+      }
+      for (final l in deducted) {
+        if (intOf(l['pid']) != pid || truthy(l['over']) || !e.track) continue;
+        final n = num0(l['n']);
+        e.hints.add((e: str(l['exp']), pr: num0(l['pr']), q: l['unit'] == 'pack' ? -n : 0, l: l['unit'] == 'part' ? -n : 0));
+      }
+      entries.add(e);
+    }
+    built = _chunks(entries: entries, actor: actor, rawStock: rawStock, invId: str(invoice['id']), no: str(invoice['no']), kind: 'sale', nowIso: nowIso).single;
+  }
+  return Chunk(stored.move, [
+    ...stored.writes.where(isInvoice),
+    for (final w in built.writes)
+      if (!isInvoice(w)) w['path'] == built.move ? {...w, 'path': stored.move} : w,
+  ]);
+}
