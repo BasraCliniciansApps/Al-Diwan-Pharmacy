@@ -8,6 +8,7 @@ import '../widgets/selling.dart';
 import 'calc.dart';
 import 'customers.dart';
 import 'issued.dart';
+import 'purchases.dart';
 import 'sale.dart';
 import 'scanner.dart';
 import 'settings.dart';
@@ -44,7 +45,7 @@ class HomeScreen extends StatelessWidget {
       _Tile('bill', 'tile_bill', 'فاتورة', can('sell'), sub: 'إصدار وإدارة الفواتير', colors: const [Color(0xFF26407A), Color(0xFF0E1B3C)], onTap: r.canSell ? () => _open(context, const IssuedScreen()) : null),
     ];
     final square = [
-      _Tile('purch', 'tile_purch', 'الوارد', can('purchases'), sub: 'فواتير المذاخر', colors: const [Color(0xFF12968A), Color(0xFF0B5F58)]),
+      _Tile('purch', 'tile_purch', 'الوارد', can('purchases'), sub: 'فواتير المذاخر', colors: const [Color(0xFF12968A), Color(0xFF0B5F58)], onTap: can('purchases') ? () => _open(context, const PurchasesScreen()) : null),
       _Tile('stock', 'tile_stock', 'مخزن', can('stockView'), sub: 'الأصناف والكميات', colors: const [Color(0xFF34508F), Color(0xFF1B2C52)], onTap: stock),
     ];
     final small = [

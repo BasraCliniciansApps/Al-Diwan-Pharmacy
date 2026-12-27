@@ -27,6 +27,7 @@ import 'package:diwan_next/ui/stock_changes.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
 import 'package:diwan_next/ui/screens/issued.dart';
 import 'support.dart';
+import 'purchases_test.dart' show seedPurchases, buyer;
 
 final owner = Role.owner(ownerUid);
 const editor = Role(uid: 's1', name: 'موظف', perms: {'sell': true, 'stockView': true, 'stockEdit': true, 'scan': true, 'scanDisc': true});
@@ -104,7 +105,7 @@ void main() {
     expect(MediaQuery.textScalerOf(context), TextScaler.noScaling);
     expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-pos'))).onTap, isNotNull);
     expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-bill'))).onTap, isNotNull);
-    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-purch'))).onTap, isNull);
+    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-purch'))).onTap, isNotNull);
     expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-stock'))).onTap, isNotNull);
     expect(find.text('مبيعات اليوم'), findsOneWidget);
     expect(find.byKey(const Key('tile-gear')), findsOneWidget);
@@ -1186,4 +1187,97 @@ void main() {
     await close(tester, state);
   });
 
+
+  testWidgets('purchases: both balances, the lists, one list, and nothing for a seller', (tester) async {
+    debugDisableShadows = false;
+    // its own database: the cache must not reach the other tests
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.put('pharmacy_purchases', 'p9', {'id': 'p9', 'supplier': 'مذخر تجريبي', 'no': 'A-120', 'date': '2026-12-20', 'paid': 5000, 'notes': 'قائمة للفحص', 'payments': [{'at': '2026-12-21', 'amount': 5000}], 'items': [
+      {'name': 'Total Sunblock Cream SPF 50 (Oil Free)', 'qty': 12, 'bonus': 2, 'cost': 8500, 'expiry': '2028-03', 'batch': 'B12', 'xb': [{'q': 3, 'expiry': '2027-11'}]},
+    ], '_su': 2500000});
+    server.put('pharmacy_ledger', 'r9', {'id': 'r9', 'kind': 'ret', 'listId': 'p9', 'amount': 8500, 'date': '2026-12-22', 'reason': 'تالف', 'mode': 'unrec', '_su': 2600000});
+    final state = await open(tester, owner, own: own, server: server);
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+    // 9700 + 500 + 700 + (102000 - 8500 - 5000)
+    expect(text('pu-owed-all'), '99,400 د.ع');
+    expect(text('pu-est-all'), '97,400 د.ع');
+    expect(find.text('الرصيد التقديري (تقديري)'), findsOneWidget);
+    expect(text('pu-updated'), 'آخر تحديث: 26/12/2026 12:00');
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'purchases_suppliers');
+
+    await tap(tester, find.byKey(const Key('pu-tab-lists')));
+    await settle(tester);
+    expect(find.byKey(const Key('list-p9')), findsOneWidget);
+    await shot(tester, 'purchases_lists');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('pu-search')), matching: find.byType(TextField)), 'sunblock');
+    await settle(tester);
+    expect(find.byKey(const Key('list-p9')), findsOneWidget);
+    expect(find.byKey(const Key('list-p1')), findsNothing);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('pu-search')), matching: find.byType(TextField)), '');
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('pu-supplier')));
+    await settle(tester);
+    await tap(tester, find.text('Old').last);
+    await settle(tester);
+    expect(find.byKey(const Key('list-p3')), findsOneWidget);
+    expect(find.byKey(const Key('list-p9')), findsNothing);
+    await tap(tester, find.byKey(const Key('pu-supplier')));
+    await settle(tester);
+    await tap(tester, find.text('كل المذاخر').last);
+    await settle(tester);
+
+    await tap(tester, find.byKey(const Key('list-p9')));
+    await settle(tester);
+    await shot(tester, 'purchases_list');
+    await tester.scrollUntilVisible(find.byKey(const Key('pu-remaining')), 200, scrollable: find.byType(Scrollable).last);
+    await settle(tester);
+    expect(text('pu-total'), '102,000');
+    expect(text('pu-returns'), '8,500');
+    expect(text('pu-net'), '93,500');
+    expect(text('pu-paid'), '5,000');
+    expect(text('pu-remaining'), '88,500');
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'purchases_list_totals');
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+
+    final other = await tester.runAsync(() => tempDb(noIsolate: true));
+    final quiet = FakeRemote();
+    seedPurchases(quiet);
+    final staff = await open(tester, seller, own: other, server: quiet);
+    expect(find.byKey(const Key('tile-purch')), findsNothing);
+    await close(tester, staff);
+    expect(quiet.pageCalls, isEmpty);
+    await tester.runAsync(() => other!.close());
+
+    final third = await tester.runAsync(() => tempDb(noIsolate: true));
+    final buying = await open(tester, buyer, own: third, server: FakeRemote());
+    expect(tester.widget<GestureDetector>(find.byKey(const Key('tile-purch'))).onTap, isNotNull);
+    await close(tester, buying);
+    await tester.runAsync(() => third!.close());
+  });
+
+  testWidgets('purchases: no total until a load is complete', (tester) async {
+    debugDisableShadows = false;
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote()..down = true;
+    seedPurchases(server);
+    final state = await open(tester, owner, own: own, server: server);
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    expect(find.text('لا يوجد اتصال بالإنترنت.'), findsOneWidget);
+    expect(find.byKey(const Key('pu-owed-all')), findsNothing);
+    server.down = false;
+    await tap(tester, find.text('إعادة المحاولة'));
+    await longSettle(tester);
+    expect(find.byKey(const Key('pu-owed-all')), findsOneWidget);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
 }
+
