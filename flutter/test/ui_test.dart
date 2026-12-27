@@ -1197,6 +1197,49 @@ void main() {
     await shot(tester, 'edit_lost');
     await tap(tester, find.text('حسناً'));
     await waitFor(tester, () => state.outbox.ops.isEmpty);
+
+    // «بيع آجل» while editing: the paid amount is saved, and a name is asked for
+    writer.mode = Mode.ok;
+    final printer = FakePrinter();
+    state.printer = printer;
+    bool left() => find.byKey(const Key('save-edit')).evaluate().isEmpty;
+    Future<void> openEdit() async {
+      await tap(tester, find.byKey(const Key('edit-items')));
+      await waitFor(tester, () => !left());
+    }
+
+    await openEdit();
+    await tap(tester, find.text('بيع آجل').last);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('paid')), matching: find.byType(TextField)), '1000');
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('save-edit')));
+    expect(find.byKey(const Key('info-date')), findsNothing);
+    await tester.enterText(find.byKey(const Key('info-customer')), 'زبون تجريبي');
+    await tap(tester, find.byKey(const Key('info-ok')));
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, left);
+    expect(stored()['paid'], 1000);
+    expect(stored()['customer'], 'زبون تجريبي');
+
+    // «حفظ وطباعة»: saved, then the chosen way of printing
+    await openEdit();
+    await tap(tester, find.byKey(const Key('save-print')));
+    await tap(tester, find.byKey(const Key('info-ok')));
+    await tap(tester, find.byKey(const Key('mode-pdf')));
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, () => printer.saved.isNotEmpty && left());
+    expect(stored()['paid'], 1000, reason: 'an untouched paid amount stays');
+
+    // «إلغاء الفاتورة» from the edit: asked, then cancelled and the stock returned
+    await openEdit();
+    await tap(tester, find.byKey(const Key('cancel-invoice-edit')));
+    await tap(tester, find.text('رجوع').last);
+    expect(stored()['cancelled'], false);
+    await tap(tester, find.byKey(const Key('cancel-invoice-edit')));
+    await tap(tester, find.text('نعم، ألغِ'));
+    await waitFor(tester, left);
+    expect(stored()['cancelled'], true);
+    expect(stock(), start + 2);
     await close(tester, state);
   });
 

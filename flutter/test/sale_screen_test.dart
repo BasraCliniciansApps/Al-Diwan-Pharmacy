@@ -211,6 +211,29 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('invoice date: the picker is Arabic and the chosen day is saved on the invoice', (tester) async {
+    final state = await open(tester);
+    state.printer = FakePrinter();
+    await add(tester, 99, 'augmentin');
+    await tap(tester, find.byKey(const Key('issue-print')));
+    await tap(tester, find.byKey(const Key('info-date')));
+    expect(find.text('إلغاء'), findsOneWidget);
+    final today = state.today;
+    final day = today.day == 1 ? 2 : 1;
+    final arabic = '$day'.replaceAllMapped(RegExp(r'\d'), (m) => '٠١٢٣٤٥٦٧٨٩'[int.parse(m[0]!)]);
+    await tap(tester, find.byWidgetPredicate((w) => w is Text && (w.data == '$day' || w.data == arabic)).first);
+    await tap(tester, find.text('تعيين'));
+    expect(find.text('${today.month}/$day/${today.year}'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('info-ok')));
+    await tap(tester, find.byKey(const Key('mode-pdf')));
+    for (var i = 0; i < 40 && state.outbox.ops.isEmpty; i++) {
+      await settle(tester);
+    }
+    final iso = '${today.year}-${'${today.month}'.padLeft(2, '0')}-${'$day'.padLeft(2, '0')}';
+    expect(state.outbox.ops.single.invoice['date'], iso);
+    await close(tester, state);
+  });
+
   testWidgets('share of an issued bill hands a PDF to Android; preview shows the receipt', (tester) async {
     final state = await open(tester);
     final printer = FakePrinter();

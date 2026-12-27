@@ -8,6 +8,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/barcode.dart';
@@ -99,13 +100,19 @@ class _SaleScreenState extends State<SaleScreen> {
     final c = _editCart;
     if (c != null) return c..env = env;
     final made = _editCart = Cart(billOfInvoice(inv), env);
-    _opened = _state(made.bill);
+    _opened = _state(made.bill, made.bill.paid.isEmpty || floatOf(made.bill.paid) >= made.bill.total ? '' : made.bill.paid);
     return made;
   }
 
   Bill get _bill => _cart.bill;
 
-  String _state(Bill b) => jsonEncode([[for (final it in b.items) it.toJson()], b.discount, b.to.trim(), b.customer.trim(), b.doctor.trim(), b.notes.trim()]);
+  String _state(Bill b, String paid) => jsonEncode([[for (final it in b.items) it.toJson()], paid, b.discount, b.to.trim(), b.customer.trim(), b.doctor.trim(), b.notes.trim()]);
+
+  /// pos2.js p2SaveEdit: what «بيع آجل» says was paid; '' is paid in full.
+  String _editPaid() {
+    final c = _cart.creditState();
+    return c.src.isEmpty ? '' : jsStr(tidy(min<num>(c.paid, _bill.total)));
+  }
 
   /// Something was changed and not saved.
   bool get _dirty {
@@ -117,7 +124,7 @@ class _SaleScreenState extends State<SaleScreen> {
           ..to = _company.text
           ..customer = _customer.text
           ..doctor = _doctor.text
-          ..notes = _notesField.text) !=
+          ..notes = _notesField.text, _editPaid()) !=
         _opened;
   }
 
@@ -129,6 +136,12 @@ class _SaleScreenState extends State<SaleScreen> {
     if (!_restored) {
       _restored = true;
       final b = _bill;
+      if (_edit != null) {
+        // p2Open in an edit: the paid amount of the invoice itself
+        _cart
+          ..paidNow = b.paid
+          ..credit = b.paid.isNotEmpty;
+      }
       _company.text = b.to;
       _customer.text = b.customer;
       _doctor.text = b.doctor;
@@ -532,12 +545,15 @@ class _SaleScreenState extends State<SaleScreen> {
     final app = _app, cart = _cart, bill = _bill, env = cart.env, opened = _edit!;
     // as the web: before printing, the data of the bill, then the way of printing
     String? mode;
+    final newPaid = _editPaid();
+    final needName = newPaid.isNotEmpty && _customer.text.trim().isEmpty;
+    if ((print || needName) && (!await _askInfo(needName, edit: true) || !mounted)) return;
     if (print) {
-      if (!await _askInfo(false, edit: true) || !mounted) return;
       mode = await webPrintModes(context);
       if (mode == null || !mounted) return;
     }
     bill
+      ..paid = newPaid
       ..to = _company.text.trim()
       ..customer = _customer.text.trim()
       ..doctor = _doctor.text.trim()
@@ -1490,7 +1506,7 @@ class _SaleScreenState extends State<SaleScreen> {
         _discount.text = bill.discount;
         _changed();
       }),
-      _pill('بيع آجل', on: _acc == 'cr', badge: cart.creditState().src.isNotEmpty ? '' : null, onTap: () => _edit == null ? _toggle('cr') : webToast(context, 'المدفوع يُغيَّر من «تعديل بيانات الفاتورة»', ms: 2500)),
+      _pill('بيع آجل', on: _acc == 'cr', badge: cart.creditState().src.isNotEmpty ? '' : null, onTap: () => _toggle('cr')),
       _pill('حاسبة الباقي', on: _acc == 'calc', badge: _calcOn ? '' : null, onTap: () => _toggle('calc')),
     ];
     return Container(

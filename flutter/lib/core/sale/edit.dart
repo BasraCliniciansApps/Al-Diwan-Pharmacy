@@ -209,8 +209,9 @@ ItemEdit buildItemEdit({
   final sub = bill.items.fold<double>(_linesTotal([for (final f in fixed) f.$2]), (s, it) => s + it.qty * it.price);
   final disc = _discountOn(bill.discount, sub);
   _sellerDiscount(disc, invoice, bill, env);
-  final paid = invoice['paid'];
-  if (paid != null && paid != '' && floatOf(paid) < sub - disc && bill.customer.trim().isEmpty) throw SaleBlocked('اسم الزبون مطلوب للبيع الآجل');
+  // the paid amount as the screen holds it (pos2.js p2SaveEdit)
+  final paid = bill.paid;
+  if (paid.isNotEmpty && floatOf(paid) < sub - disc && bill.customer.trim().isEmpty) throw SaleBlocked('اسم الزبون مطلوب للبيع الآجل');
 
   // the restored products first, then the new ones, as the web saves them
   final ids = <int>{for (final l in restore) linePid(l), for (final e in plan._entries) intOf(e.p['id'])};
@@ -234,6 +235,7 @@ ItemEdit buildItemEdit({
     'discount': bill.discount.trim(),
     // written only when it was changed here
     if (bill.to.trim() != str(invoice['to']).trim()) 'to': bill.to.trim(),
+    if (paid != billOfInvoice(invoice).paid) 'paid': paid.isEmpty ? '' : tidy(floatOf(paid)),
     'customer': bill.customer.trim(),
     'doctor': fmtDoctor(bill.doctor),
     'notes': bill.notes.trim(),
