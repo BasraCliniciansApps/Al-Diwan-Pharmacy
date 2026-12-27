@@ -1,7 +1,9 @@
 // Fakes for tests. Nothing here starts Firebase.
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/sale/apply.dart';
@@ -214,4 +216,28 @@ class TestState extends AppState {
   pub['100']!.addAll({'subCount': 10, 'subType': 'حبة', 'activeIngredient': 'Paracetamol + Caffeine', 'dlim': 15});
   stock['100']!.addAll({'qty': 2, 'loose': 3, 'bt': {'2027_02': {'q': 1, 'l': 3}, '2029_03': {'q': 1, 'l': 0}}, 'expiryDates': ['2027-02', '2029-03']});
   return (pub: pub, stock: stock, cost: cost);
+}
+
+/// Records what would have gone to Android.
+class FakePrinter extends PrintPlatform {
+  final shared = <(String, String)>[], printed = <(String, ({double w, double h})?)>[], saved = <String>[];
+  final files = <String, Uint8List>{};
+  bool fail = false;
+
+  @override
+  Future<String> write(String name, Uint8List bytes) async {
+    if (fail) throw StateError('لا مساحة');
+    files['$name.pdf'] = bytes;
+    return '$name.pdf';
+  }
+
+  @override
+  Future<void> share(String path, String title) async => shared.add((path, title));
+  @override
+  Future<void> print(String path, String job, ({double w, double h})? paperMm) async => printed.add((path, paperMm));
+  @override
+  Future<bool> save(String path, String name) async {
+    saved.add(path);
+    return true;
+  }
 }

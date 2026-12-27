@@ -8,6 +8,7 @@ import '../selling.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/payments.dart';
+import 'print.dart';
 import '../widgets/selling.dart';
 import 'issued.dart';
 
@@ -186,8 +187,7 @@ class CustomerScreen extends StatelessWidget {
             AppButton('تسديد دفعة', key: const Key('pay-customer'), onTap: g.owed > 0 && block == null && !s.showProgress ? () => payCustomer(context, customer) : null),
             if (g.owed > 0 && block != null) _caption(block),
             const SizedBox(height: 8),
-            const AppButton('طباعة كشف الحساب', color: soft, textColor: navy),
-            _caption('متاحة حالياً في تطبيق الويب'),
+            AppButton('طباعة كشف الحساب', key: const Key('print-statement'), color: soft, textColor: navy, onTap: s.showProgress ? null : () => statementFor(context, customer)),
             _heading('الفواتير (الأحدث أولاً)'),
             for (final b in g.invs.reversed) _invoice(context, b),
             if (payments.isNotEmpty) _heading('الدفعات المسجَّلة'),

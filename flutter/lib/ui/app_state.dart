@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 
 import '../core/barcode.dart';
 import '../core/customers.dart';
+import '../core/print/document.dart';
+import 'print/job.dart';
 import '../core/discount.dart';
 import '../core/display.dart';
 import '../core/js.dart';
@@ -48,7 +50,9 @@ class AppState extends ChangeNotifier {
     DateTime Function()? now,
     this.version = '',
     String project = '',
-  }) : clock = now ?? DateTime.now {
+    PrintPlatform? printer,
+  })  : clock = now ?? DateTime.now,
+        printer = printer ?? PrintPlatform() {
     engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
     outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload());
     engine.held = () => outbox.heldPaths;
@@ -431,6 +435,23 @@ class AppState extends ChangeNotifier {
   }
 
   Json? product(String id) => _byId[id];
+
+  // ---------- printing ----------
+  PrintPlatform printer;
+
+  /// Written in the web app only; the phone reads it with the other settings.
+  InvMeta get invMeta => InvMeta.of(engine.settings['invMeta']);
+
+  Future<PrintSettings> printSettings() async {
+    final a4 = await db.getDevice('print_a4'), width = await db.getDevice('print_width'), first = await db.getDevice('print_preview');
+    return PrintSettings(a4: a4 == '1', width: width == '384' ? 384 : 576, previewFirst: first == '1');
+  }
+
+  Future<void> savePrintSettings(PrintSettings v) async {
+    await db.setDevice('print_a4', v.a4 ? '1' : '0');
+    await db.setDevice('print_width', '${v.width}');
+    await db.setDevice('print_preview', v.previewFirst ? '1' : '0');
+  }
 
   Future<String?> pref(String key) => db.getMeta('pref_$key');
   Future<void> setPref(String key, String value) => db.commit(meta: {'pref_$key': value});

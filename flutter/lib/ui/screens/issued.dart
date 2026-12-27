@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/payments.dart';
 import '../widgets/selling.dart';
+import 'print.dart';
 
 String _money(Object? n) => fmtNum(tidy(num0(n)));
 String _date(Object? iso) {
@@ -232,6 +233,23 @@ class InvoiceScreen extends StatelessWidget {
               _box([
                 for (final p in payments) _row('${_date(p.at)}${p.by.isEmpty ? '' : ' • ${p.by}'}${unsent.contains(p.pid) ? ' • لم تُرسل بعد' : ''}', '${_money(p.amount)} د.ع'),
               ]),
+            if (inv['issued'] == true) ...[
+              if (!cancelled)
+                Row(children: [
+                  Expanded(child: AppButton('معاينة', key: const Key('print-preview'), color: soft, textColor: navy, onTap: s.showProgress ? null : () => previewInvoice(context, inv))),
+                  const SizedBox(width: 10),
+                  Expanded(child: AppButton('طباعة', key: const Key('print'), color: soft, textColor: navy, onTap: s.showProgress ? null : () => printInvoice(context, inv))),
+                ]),
+              if (!cancelled) const SizedBox(height: 8),
+              Row(children: [
+                if (cancelled) ...[
+                  Expanded(child: AppButton('حفظ PDF', key: const Key('print-save'), color: soft, textColor: navy, onTap: s.showProgress ? null : () => exportInvoice(context, inv, PrintAction.save))),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: AppButton('مشاركة واتساب', key: const Key('print-share'), color: okGreen, onTap: s.showProgress ? null : () => exportInvoice(context, inv, PrintAction.share))),
+              ]),
+              const SizedBox(height: 10),
+            ],
             if (s.canPay && remaining > 0) ...[
               AppButton('تسديد دفعة', key: const Key('pay-invoice'), onTap: block == null && !s.showProgress ? () => payInvoice(context, inv) : null),
               if (block != null) Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(block, maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),

@@ -49,6 +49,16 @@ sub(manifest, r'^(\s*)<application', r'''\1<uses-permission android:name="androi
 sub(manifest, r'^(\s*)<application', r'\1<application\n\1    android:allowBackup="false"')
 sub(manifest, r'android:name="\.MainActivity"', 'android:name=".MainActivity"\n            android:screenOrientation="portrait"')
 
+# Share and print: one FileProvider, limited to cache/share.
+sub(manifest, r'^(\s*)</application>', r'''\1    <provider android:name=".ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true">
+\1        <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths"/>
+\1    </provider>
+\1</application>''')
+paths = android / 'app' / 'src' / 'main' / 'res' / 'xml'
+paths.mkdir(parents=True, exist_ok=True)
+(paths / 'share_paths.xml').write_text('<paths><cache-path name="share" path="share/"/></paths>\n')
+gradle.write_text(gradle.read_text() + '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n')
+
 # Debug builds only: the Firebase emulators speak plain HTTP.
 debug = android / 'app' / 'src' / 'debug' / 'AndroidManifest.xml'
 sub(debug, r'</manifest>', '    <application android:usesCleartextTraffic="true"/>\n</manifest>')

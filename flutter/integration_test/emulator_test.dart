@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/print/document.dart';
+import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
@@ -20,6 +22,7 @@ import 'package:diwan_next/ui/app_state.dart';
 import 'package:diwan_next/ui/selling.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
@@ -28,6 +31,9 @@ import 'package:sqflite/sqflite.dart';
 const host = '10.0.2.2';
 const password = 'demo-pass-123';
 const sellerUid = 'sellerUid0001';
+
+/// Print render times, reported by the web side with the other timings.
+final printTimes = <String, int>{};
 
 // ---------- the server, past the rules (emulator admin token) ----------
 const _root = 'http://$host:8080/v1/projects/demo-diwan/databases/(default)/documents';
@@ -452,6 +458,43 @@ void main() {
     await until(() async => app.role != null && app.invoiceView.any((i) => i['id'] == 'old1000' && invRemaining(i) == 2000), 'seen by delta');
   }, timeout: const Timeout(Duration(minutes: 4)));
 
+  // The bundled fonts and logo as the phone paints them; no network is used.
+  test('printing on the phone: receipt, A4, statement and the PDF', () async {
+    Json sample(int n, {bool cancelled = false}) => {
+          'id': 'p$n', 'no': 'INV-1ABC-0042', 'issued': true, 'cancelled': cancelled, 'customer': 'زبون تجريبي', 'date': '2026-12-26', 'paid': 1000,
+          'items': [for (var i = 0; i < n; i++) {'name': i.isEven ? 'Sample item with a long English name 500mg Tablets $i' : 'مستحضر تجريبي باسم طويل جداً للأطفال $i', 'qty': 2, 'price': 1500, 'exp': '2027-03'}],
+        };
+    const meta = InvMeta(addr: 'البصرة - شارع تجريبي', phone: '0700 000 0000', lic: '12345');
+    for (final n in [2, 60]) {
+      for (final width in [576, 384]) {
+        final w = Stopwatch()..start();
+        final r = await renderReceipt(sample(n), meta, (_) => null, width: width, now: DateTime(2026, 12, 26, 12));
+        printTimes['receipt_${n}_$width'] = w.elapsedMilliseconds;
+        expect(r.clipped, isEmpty);
+        expect(r.raster.width, width);
+        expect(r.raster.rgba.where((v) => v != 0 && v != 255), isEmpty);
+      }
+      final w = Stopwatch()..start();
+      final a4 = await renderInvoice(sample(n, cancelled: n == 2), meta, (_) => null, a4: true, width: 576, now: DateTime(2026, 12, 26, 12));
+      printTimes['a4_$n'] = w.elapsedMilliseconds;
+      final pdf = await a4.pdf();
+      printTimes['a4_${n}_with_pdf'] = w.elapsedMilliseconds;
+      expect(a4.clipped, isEmpty);
+      expect(a4.pages.length, n == 2 ? 1 : greaterThan(1));
+      expect(latin1.decode(pdf.sublist(0, 8)), '%PDF-1.4');
+      // the file lands in the one folder other apps may be given
+      final platform = PrintPlatform();
+      final file = await platform.write('INV/print test', pdf);
+      expect(file, endsWith('/share/INV_print test.pdf'));
+      expect(File(file).lengthSync(), pdf.length);
+      final uri = await const MethodChannel('diwan/print').invokeMethod<String>('check', {'path': file});
+      expect(uri, startsWith('content://iq.aldiwan.pharmacy.next.share/share/'));
+    }
+    final statement = await renderStatement(cuGroups([sample(2)]).values.single, meta, today: '2026-12-26');
+    expect(statement.clipped, isEmpty);
+    expect(statement.pages, hasLength(1));
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   // Timings on the Android emulator, printed by the web side.
   test('years of history: a sale stays fast on the phone', () async {
     final file = path.join(await getDatabasesPath(), 'perf_${DateTime.now().millisecondsSinceEpoch}.db');
@@ -486,7 +529,7 @@ void main() {
     });
     await time('customers', () async => cuGroups(repo.list));
     expect(repo.list, hasLength(n + 1));
-    await rest('PATCH', 'rt_signal/perf', {'invoices': n, ...times});
+    await rest('PATCH', 'rt_signal/perf', {'invoices': n, ...times, ...printTimes});
     await store.close();
     expect(times['reloadAfterSale'], lessThan(1500));
   }, timeout: const Timeout(Duration(minutes: 5)));

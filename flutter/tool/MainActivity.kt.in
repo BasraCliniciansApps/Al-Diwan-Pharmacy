@@ -1,4 +1,18 @@
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
+import androidx.core.content.FileProvider
+import java.io.File
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -8,12 +22,56 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-// Written by tool/configure_android.py: the sale sounds.
+/** Only cache/share is visible through it (res/xml/share_paths.xml). */
+class ShareProvider : FileProvider()
+
+// Written by tool/configure_android.py: the sale sounds; share, print and save.
 class MainActivity : FlutterActivity() {
     private val rate = 22050
 
+    private var saving: Pair<String, MethodChannel.Result>? = null
+    private val saveRequest = 4711
+
+    private fun uriOf(path: String) = FileProvider.getUriForFile(this, "$packageName.share", File(path))
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/print").setMethodCallHandler { call, result ->
+            try {
+                val path = call.argument<String>("path")!!
+                when (call.method) {
+                    "share" -> {
+                        val uri = uriOf(path)
+                        val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        send.clipData = ClipData.newRawUri("", uri)
+                        startActivity(Intent.createChooser(send, call.argument<String>("title")))
+                        result.success(null)
+                    }
+                    "check" -> result.success(uriOf(path).toString())
+                    "print" -> {
+                        printFile(File(path), call.argument<String>("job")!!, call.argument<Double>("wmm"), call.argument<Double>("hmm"))
+                        result.success(null)
+                    }
+                    "save" -> {
+                        if (saving != null) {
+                            result.success(false)
+                        } else {
+                            saving = Pair(path, result)
+                            startActivityForResult(
+                                Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                                    .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
+                                saveRequest,
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                saving = null
+                result.error("print", e.message, null)
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/beep").setMethodCallHandler { call, result ->
             if (call.method == "play") {
                 @Suppress("UNCHECKED_CAST")
@@ -23,6 +81,55 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != saveRequest) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val (path, result) = saving ?: return
+        saving = null
+        val target = data?.data
+        if (resultCode != Activity.RESULT_OK || target == null) {
+            result.success(false)
+            return
+        }
+        try {
+            contentResolver.openOutputStream(target)!!.use { out -> File(path).inputStream().use { it.copyTo(out) } }
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("save", e.message, null)
+        }
+    }
+
+    /** The system print dialog, fed with the file as it is. */
+    private fun printFile(file: File, job: String, wmm: Double?, hmm: Double?) {
+        val adapter = object : PrintDocumentAdapter() {
+            override fun onLayout(old: PrintAttributes?, new: PrintAttributes, cancel: CancellationSignal?, callback: LayoutResultCallback, extras: Bundle?) {
+                if (cancel?.isCanceled == true) {
+                    callback.onLayoutCancelled()
+                    return
+                }
+                callback.onLayoutFinished(PrintDocumentInfo.Builder(job).setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), old != new)
+            }
+
+            override fun onWrite(pages: Array<out PageRange>, destination: ParcelFileDescriptor, cancel: CancellationSignal?, callback: WriteResultCallback) {
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(destination).use { out -> file.inputStream().use { it.copyTo(out) } }
+                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                } catch (e: Exception) {
+                    callback.onWriteFailed(e.message)
+                }
+            }
+        }
+        // thousandths of an inch
+        val media = if (wmm != null && hmm != null) {
+            PrintAttributes.MediaSize("receipt", "receipt", (wmm / 25.4 * 1000).toInt(), (hmm / 25.4 * 1000).toInt())
+        } else {
+            PrintAttributes.MediaSize.ISO_A4
+        }
+        (getSystemService(Context.PRINT_SERVICE) as PrintManager).print(job, adapter, PrintAttributes.Builder().setMediaSize(media).build())
     }
 
     /** Notes are [frequency, milliseconds, start delay]. */

@@ -1,6 +1,7 @@
 // RTL home and item card, owner against staff, with a large system font forced.
 // Also saves screenshots (real fonts) to build/screenshots for comparison.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -535,6 +536,109 @@ void main() {
     await longSettle(tester);
     expect(find.text('المتبقي آجل'), findsOneWidget);
     expect(find.text('10,000 د.ع'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  /// Rendering and the PDF run on real time.
+  Future<void> waitFor(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 100 && !done(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(done(), isTrue);
+    await longSettle(tester);
+  }
+
+  testWidgets('printing: preview, share, print, statement, and a failure changes nothing', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'a', {'id': 'a', 'no': 'INV-1ABC-000a', 'issued': true, 'customer': 'زبون تجريبي', 'date': '2026-12-01', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'total': 10000, 'paid': 0, 'byUid': 'u9', '_su': 1});
+    final state = await open(tester, owner, own: own, server: server);
+    final printer = FakePrinter();
+    state.printer = printer;
+    unawaited(state.invoices.start(owner));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-cus')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('cu-زبون تجريبي')));
+    await longSettle(tester);
+
+    // the statement
+    await tester.tap(find.byKey(const Key('print-statement')));
+    await waitFor(tester, () => find.byKey(const Key('page-0')).evaluate().isNotEmpty);
+    await shot(tester, 'print_statement');
+    await tester.tap(find.byKey(const Key('preview-share')));
+    await waitFor(tester, () => printer.shared.isNotEmpty);
+    expect(printer.shared.single, ('customer-statement-2026-12-26.pdf', 'كشف حساب زبون تجريبي'));
+    Navigator.of(tester.element(find.byKey(const Key('preview-share')))).pop();
+    await longSettle(tester);
+
+    // the invoice: preview follows the phone's type (thermal 80 by default)
+    await tester.tap(find.byKey(const Key('cu-inv-a')));
+    await longSettle(tester);
+    await shot(tester, 'print_invoice_buttons');
+    await tester.tap(find.byKey(const Key('print-preview')));
+    await waitFor(tester, () => find.byKey(const Key('page-0')).evaluate().isNotEmpty);
+    expect(find.text('الورق 80 ملم'), findsOneWidget);
+    await shot(tester, 'print_preview');
+    await tester.tap(find.byKey(const Key('preview-print')));
+    await waitFor(tester, () => printer.printed.isNotEmpty);
+    expect(printer.printed.single.$2!.w, 636 / 8);
+    Navigator.of(tester.element(find.byKey(const Key('preview-print')))).pop();
+    await longSettle(tester);
+    // the share button is the A4 sheet, whatever the type
+    await tester.tap(find.byKey(const Key('print-share')));
+    await waitFor(tester, () => printer.shared.length == 2);
+    expect(printer.shared.last.$1, 'INV-1ABC-000a.pdf');
+    expect(latin1.decode(printer.files['INV-1ABC-000a.pdf']!), contains('/MediaBox [0 0 595.28 841.89]'));
+
+    // a failure is said, and nothing else happens
+    printer.fail = true;
+    await tester.tap(find.byKey(const Key('print')));
+    await waitFor(tester, () => find.text('تعذّر تجهيز الملف').evaluate().isNotEmpty);
+    expect(printer.printed, hasLength(1));
+    expect(state.outbox.pendingCount, 0);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('printing: settings stay on the phone; a cancelled invoice has no print', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'c', {'id': 'c', 'no': 'INV-1ABC-000c', 'issued': true, 'cancelled': true, 'customer': 'زبون تجريبي', 'date': '2026-12-01', 'items': [{'name': 'Sample', 'qty': 1, 'price': 1000}], 'total': 1000, 'paid': '', 'byUid': 'u9', '_su': 1});
+    final state = await open(tester, owner, own: own, server: server);
+    final printer = FakePrinter();
+    state.printer = printer;
+    unawaited(state.invoices.start(owner));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-gear')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('print-settings')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('print-a4')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('width-58')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('preview-first')));
+    await longSettle(tester);
+    await shot(tester, 'print_settings');
+    final saved = (await tester.runAsync(state.printSettings))!;
+    expect((saved.a4, saved.width, saved.previewFirst), (true, 384, true));
+    Navigator.of(tester.element(find.byKey(const Key('print-a4')))).pop();
+    Navigator.of(tester.element(find.byKey(const Key('print-settings')))).pop();
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-bill')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('inv-c')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('print')), findsNothing);
+    expect(find.byKey(const Key('print-preview')), findsNothing);
+    await tester.tap(find.byKey(const Key('print-save')));
+    await waitFor(tester, () => printer.saved.isNotEmpty);
+    expect(printer.saved.single, 'INV-1ABC-000c.pdf');
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });

@@ -5,6 +5,7 @@ import '../selling.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
+import 'print.dart';
 
 /// dd/mm/yyyy h:mm ص/م (the web's unified format).
 String stamp(int ms) {
@@ -95,6 +96,9 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 Text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
               ]),
+            _box([
+              AppButton('إعدادات الطباعة', key: const Key('print-settings'), color: soft, textColor: navy, onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrintSettingsScreen()))),
+            ]),
             _box([
               Text('تعديل المواد والوارد والجرد يبقى في التطبيق الحالي.', style: ts(13, FontWeight.w700, textSub, 1.6)),
             ]),

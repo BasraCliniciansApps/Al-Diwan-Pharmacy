@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'scanner.dart';
+import 'print.dart';
 
 String money(num n) => fmtNum(tidy(n));
 String expLabel(String e) {
@@ -665,6 +666,12 @@ class _SaleScreenState extends State<SaleScreen> {
             const SizedBox(height: 6),
             Text('${money(num0(inv['total']))} د.ع', style: ts(26, FontWeight.w800, priceColor)),
             const SizedBox(height: 22),
+            Row(children: [
+              Expanded(child: AppButton('طباعة', key: const Key('done-print'), color: soft, textColor: navy, onTap: () => printInvoice(context, inv))),
+              const SizedBox(width: 10),
+              Expanded(child: AppButton('مشاركة PDF', key: const Key('done-share'), color: okGreen, onTap: () => exportInvoice(context, inv, PrintAction.share))),
+            ]),
+            const SizedBox(height: 10),
             SizedBox(width: double.infinity, child: AppButton('فاتورة جديدة', onTap: () => setState(() => _done = null))),
           ]),
         ),
