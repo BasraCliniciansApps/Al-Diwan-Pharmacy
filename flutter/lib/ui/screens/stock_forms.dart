@@ -171,7 +171,10 @@ class _Form extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    return Scaffold(
+    // no leaving while the save is being made: its answer belongs to this screen
+    return PopScope(
+      canPop: !saving,
+      child: Scaffold(
       body: Column(children: [
         AppHeader(title: title, icon: 'tile_stock', brand: false),
         Expanded(
@@ -183,6 +186,7 @@ class _Form extends StatelessWidget {
           ]),
         ),
       ]),
+      ),
     );
   }
 }
@@ -408,13 +412,24 @@ class _EditState extends State<EditItemScreen> {
   final _min = TextEditingController();
   String? _shown;
   String _price0 = '', _part0 = '', _min0 = '';
-  bool _saving = false;
+  bool _saving = false, _partTyped = false;
+
+  /// The part price follows the pack price as it is typed, unless it was typed
+  /// itself (web retailAutoPrice).
+  void _priceTyped(Json p) {
+    if (hasRetail(p) && !_partTyped) {
+      final price = wholeNumber(_price.text) ?? 0;
+      _part.text = _price.text.trim() == _price0 ? _part0 : (price > 0 ? jsStr(subPriceCalc(price, subCountOf(p))) : '');
+    }
+    setState(() {});
+  }
 
   void _load(Json p) {
     _price.text = _price0 = num0(p['price']) > 0 ? jsStr(p['price']) : '';
     _part.text = _part0 = hasRetail(p) && num0(subPriceOf(p)) > 0 ? jsStr(subPriceOf(p)) : '';
     _min.text = _min0 = p['minQty'] == null ? '' : jsStr(p['minQty']);
     _barcode.clear();
+    _partTyped = false;
     _shown = editMeaning(p);
   }
 
@@ -444,7 +459,7 @@ class _EditState extends State<EditItemScreen> {
         if (v == null || v <= 0) return bad('اكتب سعر البيع عدداً صحيحاً أكبر من صفر.');
         edit['price'] = v;
       }
-      if (hasRetail(p) && _part.text.trim() != _part0) {
+      if (hasRetail(p) && _partTyped && (_part.text.trim() != _part0 || edit.containsKey('price'))) {
         final v = wholeNumber(_part.text) ?? 0;
         if (v < 0) return bad('اكتب سعر الجزء عدداً صحيحاً.');
         edit['part'] = v;
@@ -480,8 +495,16 @@ class _EditState extends State<EditItemScreen> {
       const SizedBox(height: 12),
       if (manualPricing(p))
         Row(children: [
-          Expanded(child: _number('سعر البيع (د.ع)', _price, changed, 'edit-price')),
-          if (hasRetail(p)) ...[const SizedBox(width: 8), Expanded(child: _number('سعر ${subTypeOf(p)}', _part, changed, 'edit-part'))],
+          Expanded(child: _number('سعر البيع (د.ع)', _price, () => _priceTyped(p), 'edit-price')),
+          if (hasRetail(p)) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: _number('سعر ${subTypeOf(p)}', _part, () {
+                _partTyped = true;
+                changed();
+              }, 'edit-part'),
+            ),
+          ],
         ])
       else
         _note('سعر البيع ${fmtNum(p['price'])} د.ع: يُعدَّل من الموقع.', key: const Key('price-locked')),

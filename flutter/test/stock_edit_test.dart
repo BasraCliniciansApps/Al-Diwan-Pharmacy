@@ -257,6 +257,107 @@ void main() {
     expect(r.app.outbox.ops, isEmpty);
   });
 
+  test('a new price brings the discount limit with it: the manager from the cost', () async {
+    final r = await setup();
+    r.pub(99).addAll({'price': 5000, 'dlim': 15});
+    r.server.put('pharmacy_cost', '99', {'id': 99, 'costPrice': 4000});
+    expect(await r.edit(99, {'price': 4300}), isTrue);
+    expect([r.pub(99)['price'], r.pub(99)['dlim']], [4300, 0]);
+    expect(r.pub(99).containsKey('costPrice'), isFalse);
+    expect(await r.edit(99, {'price': 5000}), isTrue);
+    expect(r.pub(99)['dlim'], 15);
+    // the cost not split off yet: still in the stock document
+    r.pub(98).addAll({'price': 5000, 'dlim': 15});
+    r.stock(98)['costPrice'] = 4000;
+    expect(await r.edit(98, {'price': 8000}), isTrue);
+    expect(r.pub(98)['dlim'], 45);
+    // no cost anywhere: left alone
+    r.pub(97).addAll({'price': 5000, 'dlim': 15});
+    expect(await r.edit(97, {'price': 100}), isTrue);
+    expect(r.pub(97)['dlim'], 15);
+  });
+
+  test('without the cost a lower price keeps the lowest price the limit allowed', () async {
+    final r = await setup(role: const Role(uid: 'u6', name: 'y', perms: {'stockEdit': true, 'stockView': true}, ord: 4));
+    r.pub(99).addAll({'price': 5000, 'dlim': 15});
+    // a cost this account must not read changes nothing
+    r.server.put('pharmacy_cost', '99', {'id': 99, 'costPrice': 100});
+    expect(await r.edit(99, {'price': 4300}), isTrue);
+    expect(r.pub(99)['dlim'], 1, reason: '1% off 4300 is not below 4250');
+    expect(await r.edit(99, {'price': 4000}), isTrue);
+    expect(r.pub(99)['dlim'], 0);
+    r.pub(98).addAll({'price': 5000, 'dlim': 15});
+    expect(await r.edit(98, {'price': 6000}), isTrue);
+    expect(r.pub(98)['dlim'], 15);
+    expect(await r.edit(97, {'price': 10}), isTrue);
+    expect(r.pub(97).containsKey('dlim'), isFalse);
+  });
+
+  test('a count leaves the server at the counted numbers, whatever is stored there', () async {
+    final r = await setup();
+    r.stock(100).addAll({'qty': 1, 'loose': 13});
+    expect(await r.count(100, [row('2027-02', 2, 1)]), isTrue);
+    expect([r.stock(100)['qty'], r.stock(100)['loose']], [2, 1]);
+    final line = ((r.server.col('pharmacy_moves').values.single['lines']) as List).single as Map;
+    expect([line['dq'], line['dl'], line['systemQtyAtCount']], [1, -12, 1]);
+    r.stock(99)['qty'] = -2;
+    expect(await r.count(99, [row('', 5)]), isTrue);
+    expect(r.stock(99)['qty'], 5);
+  });
+
+  // ---- a sale queued behind a change that does not arrive ----
+  /// A count of item 100 waits without a network and a sale of it is made on top.
+  Future<OutboxOp> countThenSell(Rig r, {Duration between = Duration.zero}) async {
+    r.writer.mode = Mode.offline;
+    await r.count(100, [row('2027-02', 7)]);
+    final count = r.app.outbox.ops.single;
+    r.time = r.time.add(between);
+    r.app.cart.add(100, 'pack', 1);
+    await r.app.issue(r.app.cart.bill);
+    return count;
+  }
+
+  /// Only the sale reached the server: one pack off what was there, nothing of
+  /// the count.
+  void onlyTheSale(Rig r) {
+    expect(r.server.col('pharmacy_invoices'), hasLength(1));
+    expect(r.units, (13, 13));
+    expect((r.stock(100)['bt'] as Map)['2027_02'], {'q': 0, 'l': 3});
+  }
+
+  test('the count is refused: the sale behind it is written anew', () async {
+    final r = await setup();
+    await countThenSell(r);
+    r.writer.mode = Mode.ok;
+    r.writer.script.add(Mode.deny);
+    await r.pump();
+    expect([r.op.kind, r.op.state], ['stock', 'failed']);
+    onlyTheSale(r);
+  }, timeout: slow);
+
+  test('the count is given up: the sale behind it is written anew', () async {
+    final r = await setup();
+    final count = await countThenSell(r);
+    expect(await r.app.outbox.discard(count.seq, user: ownerUid, owner: true), DiscardState.none);
+    // and a second sale made before the first one has left
+    r.app.cart.add(100, 'part', 1);
+    await r.app.issue(r.app.cart.bill);
+    r.writer.mode = Mode.ok;
+    await r.pump();
+    expect(r.app.outbox.ops, isEmpty);
+    expect(r.units, (12, 12));
+  }, timeout: slow);
+
+  test('the count gets a day old: the sale behind it is written anew', () async {
+    final r = await setup();
+    await countThenSell(r, between: const Duration(hours: 23));
+    r.time = r.time.add(const Duration(hours: 2));
+    r.writer.mode = Mode.ok;
+    await r.pump();
+    expect([r.op.kind, r.app.outbox.isStale(r.op)], ['stock', true]);
+    onlyTheSale(r);
+  }, timeout: slow);
+
   test('typed numbers: Arabic digits, no sign, no fraction', () {
     expect(wholeNumber('١٢'), 12);
     expect(wholeNumber('۳'), 3);

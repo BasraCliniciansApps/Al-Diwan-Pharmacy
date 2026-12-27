@@ -318,21 +318,23 @@ class IncompleteBar extends StatelessWidget {
   }
 }
 
-/// «لم تتزامن» for stock changes, also for staff without «الصادرة».
+/// «لم تتزامن»: everything that needs someone, and the stock changes on their
+/// way. Also for staff without «الصادرة».
 class UnsyncedScreen extends StatelessWidget {
   const UnsyncedScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final ops = [...problemOps(s).where((o) => o.isStock), ...waitingStock(s)];
+    // every problem, a refused sale too: the pending bar counts them all
+    final ops = [...problemOps(s), ...waitingStock(s)];
     return Scaffold(
       body: Column(children: [
         const AppHeader(title: 'لم تتزامن', icon: 'tile_stock', brand: false),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             for (final o in ops) ProblemCard(o, key: ValueKey(o.seq)),
-            if (ops.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('لا توجد عمليات مخزون معلّقة', textAlign: TextAlign.center, style: ts(14, FontWeight.w700, textSub))),
+            if (ops.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('لا توجد عمليات معلّقة', textAlign: TextAlign.center, style: ts(14, FontWeight.w700, textSub))),
           ]),
         ),
       ]),

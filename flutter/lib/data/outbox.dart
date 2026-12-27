@@ -206,6 +206,10 @@ class Outbox {
     final op = await db.raw.transaction((t) async {
       await _requireSelling(t);
       final r = await build(t);
+      // built on top of an operation whose stored batches will be worked out
+      // again: so must this one be
+      final items = {for (final c in r.docs.chunks) for (final w in c.writes) if ((w['path'] as String).startsWith('pharmacy_stock/')) intOf((w['path'] as String).split('/')[1])};
+      final onStale = _ops.any((o) => o.data['rebuild'] == true && items.any(o.touchesItem));
       final data = <String, dynamic>{
         'no': r.docs.invoice['no'],
         'invoice': r.docs.invoice,
@@ -213,6 +217,7 @@ class Outbox {
         'sent': <int>[],
         'done': <int>[],
         if (before != null) 'before': before,
+        if (onStale) 'rebuild': true,
       };
       final json = jsonEncode(data);
       for (final c in r.docs.chunks) {
@@ -449,6 +454,7 @@ class Outbox {
       if (o.uid != user) {
         // never sent from here, but a read may show that it had arrived
         await _settleArrived(gen, o);
+        if (o.isStock && _ops.any((x) => x.seq == o.seq)) await _rebuildAfter(o);
         // a payment on a sale that has not arrived waits for it
         if (o.kind == 'sale' && _ops.any((x) => x.seq == o.seq)) held.add(o.inv);
         continue;
@@ -459,8 +465,15 @@ class Outbox {
         continue;
       }
       if (o.isStock) {
-        if (!o.failed && !await _sendStock(gen, o) && !o.failed && !isStale(o)) heldItems.add(o.pid);
+        final arrived = !o.failed && await _sendStock(gen, o);
         if (gen != _gen) return;
+        if (!arrived) {
+          if (o.failed || isStale(o)) {
+            await _rebuildAfter(o);
+          } else {
+            heldItems.add(o.pid);
+          }
+        }
         continue;
       }
       if (held.contains(o.inv)) continue;
@@ -474,6 +487,17 @@ class Outbox {
     if (_behind || _ops.any((o) => o.uid == user && !o.failed)) {
       _retry?.cancel();
       _retry = Timer(retryDelay, () => unawaited(pump()));
+    }
+  }
+
+  /// A stock change that is not on the server and may never be: sales and
+  /// cancels made after it were built with its batches, so what they write is
+  /// worked out anew from the server's stock when they are sent.
+  Future<void> _rebuildAfter(OutboxOp stock) async {
+    for (final o in List.of(_ops)) {
+      if (o.seq <= stock.seq || (o.kind != 'sale' && o.kind != 'cancel') || o.data['rebuild'] == true || !o.touchesItem(stock.pid)) continue;
+      o.data['rebuild'] = true;
+      await _save(o);
     }
   }
 
@@ -976,6 +1000,7 @@ class Outbox {
       final state = await probeDiscard(seq, user: user, owner: owner);
       if (state != expected) return state;
       final o = _ops.firstWhere((x) => x.seq == seq);
+      if (o.isStock) await _rebuildAfter(o);
       await db.raw.transaction((t) async {
         await t.delete('outbox', where: 'seq = ?', whereArgs: [seq]);
         // chunk 0 carries the invoice: without it the phone's copy goes back

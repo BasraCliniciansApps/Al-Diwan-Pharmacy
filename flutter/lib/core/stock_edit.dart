@@ -6,10 +6,11 @@
 //
 // An intent, stored with the operation:
 //   {type: 'receive'|'count'|'edit', pid, key, ts, mt, by, uid, email,
-//    receive: {q, l, e, pr} | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?}}
+//    receive: {q, l, e, pr} | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
 import 'dart:convert';
 
 import 'barcode.dart';
+import 'discount.dart';
 import 'js.dart';
 import 'merge.dart';
 import 'pricing.dart';
@@ -35,6 +36,19 @@ int _sc(Map p) => hasRetail(p) ? subCountOf(p) : 1;
   if (!hasRetail(p)) return (q: q, l: 0);
   final sc = subCountOf(p), t = q * sc + l;
   return (q: t ~/ sc, l: t % sc);
+}
+
+/// The sellers' discount limit (`dlim`) that goes with a new sell price; null
+/// leaves the stored one. The manager works it out from the cost, as the web
+/// does (scanner.js scLimitFor). Without the cost, a lower price keeps the
+/// lowest price the old limit allowed, and a higher one changes nothing.
+num? limitForPrice(Map pub, num price, {required bool owner, num cost = 0, required Json scan}) {
+  if (owner) return scLimitFor({'price': price, 'costPrice': cost}, scan);
+  final old = num0(pub['price']);
+  if (pub['dlim'] == null || pub['dlim'] == '' || old <= 0 || price <= 0 || price >= old) return null;
+  final floor = old * (1 - num0(pub['dlim']) / 100);
+  final v = ((1 - floor / price) * 100).floor();
+  return v < 0 ? 0 : v;
 }
 
 /// The rows of the count screen (data.js fbtLoad): one per batch, then the
@@ -89,7 +103,7 @@ String basisOf(Map intent, Map pub, Map stock) {
   final edit = intent['edit'] is Map ? intent['edit'] as Map : const {};
   return jsonEncode(_canon(intent['type'] == 'edit'
       ? {
-          if (edit.containsKey('price') || edit.containsKey('part')) ...{'price': pub['price'], 'subPrice': pub['subPrice'], 'subCount': pub['subCount'], 'pricing': pub['pricing']},
+          if (edit.containsKey('price') || edit.containsKey('part')) ...{'price': pub['price'], 'subPrice': pub['subPrice'], 'subCount': pub['subCount'], 'pricing': pub['pricing'], 'dlim': pub['dlim']},
           if (edit.containsKey('barcode')) 'barcodes': barcodesOf(pub),
           if (edit.containsKey('minQty')) 'minQty': stock['minQty'],
         }
@@ -138,7 +152,11 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
           p['subManual'] = false;
         }
       }
-      if (num0(p['price']) != num0(old['price'])) pubData['price'] = p['price'];
+      if (num0(p['price']) != num0(old['price'])) {
+        pubData['price'] = p['price'];
+        final limit = edit['dlim'];
+        if (limit != null && (pub['dlim'] == null || num0(limit) != num0(pub['dlim']))) pubData['dlim'] = limit;
+      }
       if (hasRetail(old)) {
         if (num0(p['subPrice']) != num0(old['subPrice'])) pubData['subPrice'] = p['subPrice'];
         // the flag means something only next to a changed price or part price
@@ -201,8 +219,12 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
     } else {
       p['bt'] = btFromArr([...live, ...dateRows(dates).where((x) => !live.any((b) => b['e'] == x['e']))]);
     }
-    dq = total.q - intOf(old['qty']);
-    dl = total.l - intOf(old['loose']);
+    // A count must leave the server at the counted numbers, so its difference is
+    // from the stored values, not from the tidied ones the screens show (more
+    // parts than a pack holds, or a quantity below zero).
+    final from = type == 'count' ? stock : old;
+    dq = total.q - intOf(from['qty']);
+    dl = total.l - intOf(from['loose']);
     final was = getProductExpiryDates(old);
     final added = [for (final d in dates) if (!was.contains(d)) d];
     final removed = [for (final d in was) if (!dates.contains(d)) d];

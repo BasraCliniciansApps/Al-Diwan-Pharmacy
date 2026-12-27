@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/ui/screens/stock_forms.dart';
 import 'package:diwan_next/ui/widgets/payments.dart';
+import 'package:diwan_next/ui/stock_changes.dart';
 import 'support.dart';
 
 final owner = Role.owner(ownerUid);
@@ -845,6 +846,96 @@ void main() {
     await longSettle(tester);
     expect(find.textContaining('تعديل مادة: '), findsOneWidget);
     await shot(tester, 'stock_unsynced');
+    await close(tester, state);
+  });
+
+
+  /// The owner with selling on, a fake server holding the same items.
+  Future<(TestState, FakeRemote, FakeWriter)> stockPhone(WidgetTester tester) async {
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    final d = sampleData();
+    for (final id in d.pub.keys) {
+      server.put('pharmacy_products', id, d.pub[id]!);
+      server.put('pharmacy_stock', id, Map.of(d.stock[id]!));
+    }
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    return (state, server, writer);
+  }
+
+  testWidgets('stock: the part price follows the pack price; nothing closes a screen while it saves', (tester) async {
+    debugDisableShadows = false;
+    final (state, server, _) = await stockPhone(tester);
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
+    await longSettle(tester);
+    String part() => tester.widget<TextField>(find.descendant(of: find.byKey(const Key('edit-part')), matching: find.byType(TextField))).controller!.text;
+
+    /// Back while the server is still being asked leaves the screen open.
+    Future<void> saveHeld(Key screen, {bool confirm = false}) async {
+      server.stockGate = Completer<void>();
+      await tester.ensureVisible(find.byKey(const Key('stock-save')));
+      await tester.tap(find.byKey(const Key('stock-save')));
+      await longSettle(tester);
+      if (confirm) {
+        await tester.tap(find.text('حفظ').last);
+        await longSettle(tester);
+      }
+      await tester.binding.handlePopRoute();
+      await longSettle(tester);
+      expect(find.byKey(screen), findsOneWidget);
+      server.stockGate!.complete();
+      server.stockGate = null;
+      await waitFor(tester, () => find.byKey(screen).evaluate().isEmpty);
+    }
+
+    await tester.tap(find.byKey(const Key('stock-count')));
+    await longSettle(tester);
+    await tester.enterText(find.byKey(const Key('row-packs-0')), '4');
+    await saveHeld(const Key('count-note'), confirm: true);
+
+    await tester.tap(find.byKey(const Key('stock-edit')));
+    await longSettle(tester);
+    final before = part();
+    await tester.enterText(find.byKey(const Key('edit-price')), '7000');
+    await longSettle(tester);
+    expect(part(), '750');
+    await tester.enterText(find.byKey(const Key('edit-price')), '5000');
+    await longSettle(tester);
+    expect(part(), before, reason: 'the old price again, the old part price');
+    await tester.enterText(find.byKey(const Key('edit-part')), '900');
+    await tester.enterText(find.byKey(const Key('edit-price')), '8000');
+    await longSettle(tester);
+    expect(part(), '900', reason: 'typed by hand');
+    await saveHeld(const Key('edit-price'));
+    final pub = server.col('pharmacy_products')['100']!;
+    expect([pub['price'], pub['subPrice'], pub['subManual']], [8000, 900, 8000]);
+
+    await tester.tap(find.byKey(const Key('stock-receive')));
+    await longSettle(tester);
+    await tester.enterText(find.byKey(const Key('receive-packs')), '1');
+    await saveHeld(const Key('receive-note'));
+    await close(tester, state);
+  });
+
+  testWidgets('stock: the pending bar shows a refused sale next to a waiting change', (tester) async {
+    debugDisableShadows = false;
+    final (state, _, writer) = await stockPhone(tester);
+    await tester.runAsync(() async {
+      writer.mode = Mode.deny;
+      state.cart.add(99, 'pack', 1);
+      await expectLater(state.issue(state.cart.bill), throwsA(isA<Refused>()));
+      writer.mode = Mode.offline;
+      await state.saveStock(pid: 98, type: 'receive', body: {
+        'receive': {'q': 1, 'l': 0, 'e': '', 'pr': 0}
+      });
+    });
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('pending')));
+    await longSettle(tester);
+    expect(find.textContaining('فاتورة INV'), findsOneWidget);
+    expect(find.textContaining('استلام كمية: '), findsOneWidget);
     await close(tester, state);
   });
 

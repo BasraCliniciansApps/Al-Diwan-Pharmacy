@@ -57,6 +57,22 @@ extension StockChanges on AppState {
         }
       }
     }
+    var asked = body;
+    final change = body['edit'];
+    if (change is Map && change['price'] != null) {
+      var cost = 0.0;
+      if (isOwner) {
+        // the cost has its own document, or is still in the stock one
+        try {
+          cost = num0(mergeProduct(pub, stock, await server('pharmacy_cost'))['costPrice']);
+        } on RemoteError {
+          throw StockRefused('الحفظ يحتاج اتصالاً بالإنترنت');
+        }
+      }
+      // only the limit goes into the intent, never the cost
+      final limit = limitForPrice(pub, num0(change['price']), owner: isOwner, cost: cost, scan: this.scan);
+      if (limit != null) asked = {...body, 'edit': {...change, 'dlim': limit}};
+    }
     final me = actor(), at = outbox.serverNow, iso = at.toUtc().toIso8601String();
     final random = Random.secure();
     const abc = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -69,7 +85,7 @@ extension StockChanges on AppState {
       'by': me.by,
       'uid': me.uid,
       'email': me.email,
-      ...body,
+      ...asked,
     };
     final OutboxOp op;
     try {
