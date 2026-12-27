@@ -259,15 +259,26 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   const rewritten = await get('pharmacy_purchases/' + buy.id);
   assert((await get('pharmacy_stock/37')).qty === lineA.prevQty + 6 && rewritten.items[0].qty === 6 && rewritten.items[0].prevQty === lineA.prevQty && rewritten.seq === 1, 'the web edits the phone list: ' + JSON.stringify(rewritten));
   await synced(await stockOf([37, 38]));
-  await page.evaluate(async id => {
+  const seenByWeb = await page.evaluate(async id => {
+    const seen = { server: null, before: null, after: null };
+    const save = window.saveProductsDelta;
+    window.saveProductsDelta = async (entries, op) => {
+      const e = entries.find(x => x.p.id === 37);
+      seen.before = JSON.stringify({ stockMap: stockMap[37], bt: e.p.bt, hint: e.p._badd, expRemove: e.expRemove, dq: e.dq });
+      const r = await save(entries, op);
+      seen.after = JSON.stringify({ bt: e.p.bt, btOut: e.btOut });
+      return r;
+    };
     const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true });
     await puCancel(id);
-    Swal.fire = old;
+    Swal.fire = old; window.saveProductsDelta = save;
+    return seen;
   }, buy.id);
+  seenByWeb.server = JSON.stringify(rewritten) + JSON.stringify((await get('pharmacy_stock/37')));
   for (let i = 0; i < 60; i++) { if ((await get('pharmacy_purchases/' + buy.id)).cancelled && (await get('pharmacy_stock/37')).qty === lineA.prevQty) break; await new Promise(r => setTimeout(r, 500)); }
   const back = { a: await item(37), b: await item(38) };
   for (const [name, x, line] of [['a', back.a, lineA], ['b', back.b, lineB]]) {
-    assert(x.s.qty === line.prevQty && !dated(x.s).length && !(x.s.expiryDates || []).length && !(x.s.costPrice > 0) && !x.s.lastPurchase && x.p.price === 1000, name + ' returns as it was: ' + JSON.stringify(x));
+    assert(x.s.qty === line.prevQty && !dated(x.s).length && !(x.s.expiryDates || []).length && !(x.s.costPrice > 0) && !x.s.lastPurchase && x.p.price === 1000, name + ' returns as it was: ' + JSON.stringify(x) + ' | web: ' + JSON.stringify(seenByWeb));
   }
   assert((await get('pharmacy_purchases/' + buy.id)).cancelled === true, 'cancelled');
   await say('buy2', { ok: true });

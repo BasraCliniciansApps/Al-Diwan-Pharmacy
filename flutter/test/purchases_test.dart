@@ -206,6 +206,9 @@ void main() {
       app.start();
       await app.login('sample@demo.invalid', 'synthetic');
       await _until(() async => app.role != null);
+      // the app's own catalogue load runs in the background: let it finish, so
+      // that the database is not closed under it when a test ends
+      await app.engine.idle();
       return app;
     }
 
