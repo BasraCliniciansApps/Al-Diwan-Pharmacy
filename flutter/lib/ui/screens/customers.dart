@@ -77,12 +77,13 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final groups = s.customers;
     final list = cuList(groups, all: _all, query: _q.text);
     final owing = groups.values.where((g) => g.owed > 0).length;
-    final problems = [for (final o in problemOps(s)) if (o.isPayment) o];
+    final problems = [for (final o in problemOps(s)) if (o.isPayment || o.kind == 'cancel') o];
     return Scaffold(
       body: Column(children: [
         const AppHeader(title: 'الزبائن', icon: 'tile_cus', brand: false),
         const PendingBar(),
         const IncompleteBar(),
+        const StaleBar(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -141,18 +142,36 @@ class CustomerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final g = s.customers[customer];
-    if (g == null || !s.canPay) return const Scaffold(body: Column(children: [AppHeader(title: 'الزبون', icon: 'tile_cus', brand: false)]));
+    if (!s.canPay) return const Scaffold(body: Column(children: [AppHeader(title: 'الزبون', icon: 'tile_cus', brand: false)]));
+    // payments and cancels of this customer that need a decision
+    final ids = {for (final b in g?.invs ?? const <Json>[]) str(b['id'])};
+    final problems = [
+      for (final o in problemOps(s))
+        if ((o.isPayment && cuNorm(o.data['customer']).toLowerCase() == customer) || ((o.isPayment || o.kind == 'cancel') && o.invoiceIds.any(ids.contains))) o
+    ];
+    if (g == null) {
+      return Scaffold(
+        body: Column(children: [
+          const AppHeader(title: 'الزبون', icon: 'tile_cus', brand: false),
+          Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [for (final o in problems) ProblemCard(o)])),
+        ]),
+      );
+    }
     final block = s.payBlock;
     final excess = g.invs.fold<double>(0, (sum, b) => sum + invExcess(b));
     final payments = cuPayments(g.invs);
     final unsent = {for (final b in g.invs) for (final p in s.outbox.pendingPays(str(b['id']))) p['pid']};
+    final behind = s.saleWait([for (final id in ids) if (s.outbox.pendingPays(id).isNotEmpty) id]);
     return Scaffold(
       body: Column(children: [
         AppHeader(title: g.name, icon: 'tile_cus', brand: false),
         const PendingBar(),
         const IncompleteBar(),
+        const StaleBar(),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
+            for (final o in problems) ProblemCard(o),
+            if (behind != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(behind, textAlign: TextAlign.center, style: ts(12.5, FontWeight.w800, goldDark))),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),

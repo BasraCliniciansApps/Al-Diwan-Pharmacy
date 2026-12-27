@@ -98,6 +98,7 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   console.log('web: same balance and statement, then paid');
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
+  console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));
   console.log('web: round trip ok');
   await browser.close(); server.close();
 })().catch(e => { console.error(e); process.exit(1); });

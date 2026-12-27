@@ -177,7 +177,11 @@ class InvoiceScreen extends StatelessWidget {
     final cancelled = inv['cancelled'] == true;
     final (label, _) = syncStateOf(s, id);
     // cancelling exists only while selling is enabled on this phone
-    final mayCancel = !cancelled && s.sellingOn && !s.outbox.hasOpFor(id) && (r.owner || (r.can('cancelOwn') && inv['byUid'] == r.uid));
+    final allowed = !cancelled && s.sellingOn && (r.owner || (r.can('cancelOwn') && inv['byUid'] == r.uid));
+    final paymentHolds = s.outbox.ops.any((o) => o.isPayment && o.touches(id));
+    final mayCancel = allowed && !s.outbox.hasOpFor(id);
+    final problems = [for (final o in problemOps(s)) if (o.touches(id)) o];
+    final behind = unsent.isEmpty ? null : s.saleWait([id]);
     final discount = num0(inv['discount']);
     final remaining = invRemaining(inv), excess = invExcess(inv);
     final block = s.payBlock;
@@ -189,6 +193,8 @@ class InvoiceScreen extends StatelessWidget {
         const PendingBar(),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
+            for (final o in problems) ProblemCard(o),
+            if (behind != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(behind, textAlign: TextAlign.center, style: ts(12.5, FontWeight.w800, goldDark))),
             _box([
               _row('الرقم', str(inv['no'])),
               _row('التاريخ', _date(inv['date'])),
@@ -196,6 +202,7 @@ class InvoiceScreen extends StatelessWidget {
               if (str(inv['customer']).isNotEmpty) _row('الزبون', str(inv['customer'])),
               if (str(inv['doctor']).isNotEmpty) _row('الطبيب', str(inv['doctor'])),
               if (str(inv['notes']).isNotEmpty) _row('ملاحظات', str(inv['notes'])),
+              // a refused cancel leaves the invoice as issued
               _row('الحالة', cancelled ? (s.outbox.cancelPending(id) ? 'قيد الإلغاء' : 'ملغاة') : 'صادرة'),
               _row('المزامنة', label),
             ]),
@@ -230,6 +237,10 @@ class InvoiceScreen extends StatelessWidget {
               const SizedBox(height: 10),
             ],
             if (mayCancel) AppButton('إلغاء الفاتورة', key: const Key('cancel-invoice'), color: danger, onTap: s.showProgress ? null : () => _cancel(context, inv)),
+            if (allowed && paymentHolds) ...[
+              const AppButton('إلغاء الفاتورة', key: Key('cancel-invoice'), color: danger),
+              Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(s.cancelBlock(id) ?? '', maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),
+            ],
           ]),
         ),
       ]),

@@ -12,6 +12,7 @@ import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/calc.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/sale.dart';
+import 'package:diwan_next/ui/widgets/common.dart';
 import 'package:diwan_next/ui/selling.dart';
 import 'package:diwan_next/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -461,6 +462,49 @@ void main() {
     await shot(tester, 'statement_pending');
     expect(tester.takeException(), isNull);
     printOnFailure('step: closing');
+    await close(tester, state);
+  });
+
+  testWidgets('a refused payment shows on the customer and invoice pages and blocks cancelling', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'a', {'id': 'a', 'no': 'INV-1ABC-000a', 'issued': true, 'customer': 'زبون تجريبي', 'date': '2026-12-01', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'paid': '0', 'byUid': 'u9', '_su': 1});
+    final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server)..mode = Mode.deny);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    unawaited(state.invoices.start(owner));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-cus')));
+    await longSettle(tester);
+    // nothing heard from the server yet
+    expect(find.byKey(const Key('stale')), findsOneWidget);
+    server.emit('pharmacy_invoices', {});
+    await longSettle(tester);
+    expect(find.byKey(const Key('stale')), findsNothing);
+    unawaited(state.pay('زبون تجريبي', [(invoice: state.invoiceView.single, take: 2000.0)]));
+    await longSettle(tester);
+    await longSettle(tester);
+    expect(find.text('دفعة زبون تجريبي'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cu-زبون تجريبي')));
+    await longSettle(tester);
+    expect(find.textContaining('يلزم أن يسجّلها المدير'), findsOneWidget);
+    await shot(tester, 'payment_refused');
+    // another device collected meanwhile: the confirmation says what is owed now
+    server.col('pharmacy_invoices')['a']!['paid'] = 4000;
+    await tester.tap(find.text('إعادة المحاولة'));
+    await longSettle(tester);
+    expect(find.textContaining('المتبقي حالياً على الفاتورة INV-1ABC-000a: 6,000 د.ع، والدفعة 2,000 د.ع'), findsOneWidget);
+    await tester.tap(find.text('إلغاء'));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('cu-inv-a')));
+    await longSettle(tester);
+    expect(find.text('دفعة زبون تجريبي'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await longSettle(tester);
+    expect(tester.widget<AppButton>(find.byKey(const Key('cancel-invoice'))).onTap, isNull);
+    expect(find.text('على الفاتورة دفعة لم تُرسل أو رُفضت. عالجها أولاً.'), findsOneWidget);
+    await shot(tester, 'invoice_cancel_blocked');
+    expect(tester.takeException(), isNull);
     await close(tester, state);
   });
 

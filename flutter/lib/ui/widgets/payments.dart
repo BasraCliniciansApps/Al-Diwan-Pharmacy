@@ -137,9 +137,33 @@ class ProblemCard extends StatelessWidget {
     return op.error == 'permission-denied' ? 'رفض الخادم العملية: لا تملك الصلاحية' : (op.error == 'not-found' ? 'رفض الخادم العملية: مادة غير موجودة في المخزن' : 'رفض الخادم العملية (${op.error ?? ''})');
   }
 
+  /// What each unsent part of a payment would be added to, as of now.
+  Future<String> _nowOwed(AppState s) async {
+    final lines = <String>[];
+    for (var i = 0; i < op.chunks.length; i++) {
+      if (op.done.contains(i)) continue;
+      final id = str(op.chunks[i]['inv']), no = str(op.chunks[i]['no']);
+      final amount = money((op.chunks[i]['pay'] as Map)['amount']);
+      Json? inv;
+      var saved = '';
+      try {
+        inv = await s.remote.getDoc('pharmacy_invoices', id).timeout(const Duration(seconds: 6));
+      } catch (_) {
+        inv = s.invoices.list.where((x) => x['id'] == id).firstOrNull;
+        saved = ' (بحسب المحفوظ على الهاتف)';
+      }
+      lines.add(inv == null || inv['deleted'] == true
+          ? 'الفاتورة $no غير موجودة$saved'
+          : (inv['cancelled'] == true ? 'الفاتورة $no ملغاة$saved' : 'المتبقي حالياً على الفاتورة $no: ${money(invRemaining(inv))} د.ع، والدفعة $amount د.ع$saved'));
+    }
+    return lines.join('\n');
+  }
+
   Future<void> _retry(BuildContext context) async {
     final s = AppScope.read(context);
-    if (!await appConfirm(context, title: 'إرسال العملية؟', text: 'ستُرسل $_what إلى السحابة.', confirm: 'إرسال')) return;
+    final owed = op.isPayment ? '\n${await s.busy(() => _nowOwed(s))}' : '';
+    if (!context.mounted) return;
+    if (!await appConfirm(context, title: 'إرسال العملية؟', text: 'ستُرسل $_what إلى السحابة.$owed', confirm: 'إرسال')) return;
     await s.busy(() => s.outbox.retry(op.seq).timeout(const Duration(seconds: 4), onTimeout: () {}));
   }
 
@@ -202,6 +226,27 @@ class ProblemCard extends StatelessWidget {
           Expanded(child: AppButton('تم حلها يدوياً', color: Colors.white, textColor: navy, onTap: mayDiscard ? () => _discard(context) : null)),
         ]),
       ]),
+    );
+  }
+}
+
+/// Shown while the list may be behind the server.
+class StaleBar extends StatelessWidget {
+  const StaleBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final repo = s.invoices;
+    if (repo.loading || (repo.synced && !repo.offline)) return const SizedBox.shrink();
+    return Container(
+      key: const Key('stale'),
+      width: double.infinity,
+      height: 28,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      color: const Color(0xFFE2E8F0),
+      child: FittedBox(fit: BoxFit.scaleDown, child: Text('لم يصل تحديث من السحابة: المعروض هو المحفوظ على الهاتف', maxLines: 1, style: ts(12.5, FontWeight.w800, navy))),
     );
   }
 }

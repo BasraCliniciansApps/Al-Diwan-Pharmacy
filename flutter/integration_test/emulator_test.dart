@@ -12,6 +12,7 @@ import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/firebase_source.dart' show FirebaseAuthSource;
 import 'package:diwan_next/data/firestore_source.dart';
 import 'package:diwan_next/data/firestore_writer.dart';
+import 'package:diwan_next/data/invoice_repo.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
 import 'package:diwan_next/data/remote_source.dart';
@@ -332,6 +333,8 @@ void main() {
   test('a down payment stored as text: paying 2000 gives the number 7000, once per pid', () async {
     final app = await signIn('owner');
     await history(app);
+    // the real listener confirms from the server, even with nothing new to send
+    await until(() async => app.invoices.synced, 'synced');
     final inv = await sellOnCredit(app, 35, 10, '5000', 'زبون الدفعات');
     final id = '${inv['id']}';
     expect((await server('pharmacy_invoices/$id'))!['paid'], '5000');
@@ -446,6 +449,45 @@ void main() {
     app = newApp();
     await until(() async => app.role != null && app.invoiceView.any((i) => i['id'] == 'old1000' && invRemaining(i) == 2000), 'seen by delta');
   }, timeout: const Timeout(Duration(minutes: 4)));
+
+  // Timings on the Android emulator, printed by the web side.
+  test('years of history: a sale stays fast on the phone', () async {
+    final file = path.join(await getDatabasesPath(), 'perf_${DateTime.now().millisecondsSinceEpoch}.db');
+    final store = await LocalDb.open(databaseFactory, file);
+    final times = <String, int>{};
+    Future<void> time(String name, Future<void> Function() f) async {
+      final w = Stopwatch()..start();
+      await f();
+      times[name] = w.elapsedMilliseconds;
+    }
+
+    const n = 5000;
+    final batch = store.raw.batch();
+    for (var i = 0; i < n; i++) {
+      batch.insert('invoices', LocalDb.invoiceRow('h$i', i, {
+        'id': 'h$i', 'no': 'INV-1ZZZ-$i', 'issued': true, 'customer': i % 5 == 0 ? 'زبون ${i % 300}' : '', 'date': '2024-01-${'${1 + i % 28}'.padLeft(2, '0')}', 'paid': i % 9 == 0 ? '1000' : '',
+        'items': [for (var k = 0; k < 4; k++) {'name': 'Sample item $k', 'qty': 2, 'price': 1500}],
+      }));
+    }
+    await batch.commit(noResult: true);
+    final repo = InvoiceRepo(db: store, remote: FirestoreSource(), onChanged: () {});
+    await time('firstLoad', repo.reload);
+    await time('decodeAllAsBefore', () async {
+      for (final row in await store.raw.query('invoices', columns: ['json'])) {
+        jsonDecode(row['json'] as String);
+      }
+    });
+    await time('numberLookup', () async => store.raw.query('invoices', columns: ['id'], where: 'no = ?', whereArgs: ['INV-1ZZZ-4999'], limit: 1));
+    await time('reloadAfterSale', () async {
+      await store.raw.insert('invoices', LocalDb.invoiceRow('new', 1, {'id': 'new', 'no': 'INV-new', 'date': '2026-12-26'}));
+      await repo.reload();
+    });
+    await time('customers', () async => cuGroups(repo.list));
+    expect(repo.list, hasLength(n + 1));
+    await rest('PATCH', 'rt_signal/perf', {'invoices': n, ...times});
+    await store.close();
+    expect(times['reloadAfterSale'], lessThan(1500));
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   // Together with tool/emulator/roundtrip.js, which drives the real web app.
   test('round trip with the web app', () async {
