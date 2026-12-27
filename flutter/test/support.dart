@@ -135,7 +135,9 @@ Future<void> loadAppFonts() async {
   }
 }
 
-enum Mode { ok, offline, hangAfterApply, hang, deny }
+/// lost: written, the answer is a network error. retried: an edit written whose
+/// transaction then runs a second time.
+enum Mode { ok, offline, hangAfterApply, hang, deny, lost, retried }
 
 /// Applies batches to the fake server the way the rules do: a move is created
 /// once, and a batch that would overwrite one is refused as a whole.
@@ -165,17 +167,23 @@ class FakeWriter implements CloudWriter {
     if (m == Mode.offline) throw RemoteError('unavailable');
     if (m == Mode.deny) throw RemoteError('permission-denied');
     if (m == Mode.hang) return Completer<void>().future;
-    final docs = <String, Json?>{};
-    for (final path in reads) {
-      final p = path.split('/');
-      final d = server.col(p[0])[p[1]];
-      docs[path] = d == null ? null : (Map<String, dynamic>.of(d)..remove('_su'));
+    void run() {
+      final docs = <String, Json?>{};
+      for (final path in reads) {
+        final p = path.split('/');
+        final d = server.col(p[0])[p[1]];
+        docs[path] = d == null ? null : (Map<String, dynamic>.of(d)..remove('_su'));
+      }
+      final writes = plan(docs);
+      if (writes.isNotEmpty) {
+        apply(writes);
+        edited++;
+      }
     }
-    final writes = plan(docs);
-    if (writes.isNotEmpty) {
-      apply(writes);
-      edited++;
-    }
+
+    run();
+    if (m == Mode.retried) run();
+    if (m == Mode.lost) throw RemoteError('unavailable');
     if (m == Mode.hangAfterApply) return Completer<void>().future;
   }
 
