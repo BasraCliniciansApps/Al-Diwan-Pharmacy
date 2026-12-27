@@ -1653,11 +1653,10 @@ void main() {
     await waitFor(tester, () => writer.purchased == 1);
     await longSettle(tester);
     expect(find.text('لم يتأكد حفظ القائمة'), findsOneWidget);
-    expect(await tester.runAsync(() => state.purchases.readDraft()), isNotNull);
-    await tester.runAsync(() => state.outbox.pump());
-    await longSettle(tester);
-    expect(state.outbox.ops, isEmpty);
-    expect(await tester.runAsync(() => state.purchases.readDraft()), isNull);
+    expect(await tester.runAsync(() => own!.getMeta('pu_draft')), isNotNull);
+    unawaited(state.outbox.pump());
+    await waitFor(tester, () => state.outbox.ops.isEmpty);
+    expect(await tester.runAsync(() => own!.getMeta('pu_draft')), isNull);
     expect(writer.calls, 1);
     await tap(tester, find.text('حسناً'));
     await longSettle(tester);
