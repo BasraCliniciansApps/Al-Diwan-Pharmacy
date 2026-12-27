@@ -64,8 +64,16 @@ void main() {
     final s = await setup(); // product 98: three on the shelf
     int shown() => intOf(s.app.rawStock(98)!['qty']);
     final start = intOf(s.server.col('pharmacy_stock')['98']!['qty']);
+    // the seeded engine has no listeners: hand it the server's stock as they would
+    void arrive() {
+      s.app.engine.stock = {for (final e in s.server.col('pharmacy_stock').entries) e.key: Map.of(e.value)..remove('_su')};
+      s.app.refresh();
+    }
+
     s.app.cart.add(98, 'pack', 1);
     final first = await s.app.issue(s.app.cart.bill);
+    await until(() => s.app.outbox.pendingCount == 0);
+    arrive();
     expect(shown(), start - 1);
     s.writer.mode = Mode.deny;
     s.app.cart.add(98, 'pack', 2);
@@ -82,6 +90,7 @@ void main() {
     s.writer.mode = Mode.ok;
     await s.app.outbox.pump();
     await until(() => s.app.outbox.pendingCount == 1); // the refused one stays
+    arrive();
     s.writer.mode = Mode.offline;
     await s.app.cancelInvoice('${first['id']}');
     final cancel = s.app.outbox.ops.last;
