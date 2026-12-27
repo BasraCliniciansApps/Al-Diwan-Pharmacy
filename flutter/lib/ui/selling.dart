@@ -81,7 +81,8 @@ extension Selling on AppState {
     await outbox.settle(op, wait);
     if (op.failed) return (failed: true, message: paymentReport(op));
     final waiting = outbox.ops.any((o) => o.seq == op.seq);
-    return (failed: false, message: waiting ? 'حُفظت على الهاتف وستُرسل عند توفر الاتصال' : 'تم تسجيل الدفعة');
+    final behind = saleWait([for (final p in parts) str(p.invoice['id'])]);
+    return (failed: false, message: !waiting ? 'تم تسجيل الدفعة' : (behind == null ? 'حُفظت على الهاتف وستُرسل عند توفر الاتصال' : 'حُفظت على الهاتف. $behind'));
   }
 
   SaleEnv saleEnv() => SaleEnv(
@@ -149,7 +150,8 @@ extension Selling on AppState {
     if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
     // before the first sync the phone does not know the stock it would restore
     if (!ready) throw Refused('لم تكتمل المزامنة بعد');
-    if (outbox.hasOpFor(invId)) throw Refused('لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.');
+    final held = cancelBlock(invId);
+    if (held != null) throw Refused(held);
     Future<Json?> server(String c, String id) => remote.getDoc(c, id).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
     final Json inv;
     try {
@@ -196,6 +198,26 @@ extension Selling on AppState {
       throw Refused(e.message);
     } on SellingDisabled catch (e) {
       throw Refused('$e');
+    } on StateError {
+      // something was queued on it while the server was being asked
+      throw Refused(cancelBlock(invId) ?? 'لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.');
     }
+  }
+
+  /// Why this invoice cannot be cancelled yet (null: nothing is waiting on it).
+  String? cancelBlock(String invId) {
+    if (!outbox.hasOpFor(invId)) return null;
+    return outbox.ops.any((o) => o.isPayment && o.touches(invId)) ? 'على الفاتورة دفعة لم تُرسل أو رُفضت. عالجها أولاً.' : 'لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.';
+  }
+
+  /// Why a payment on [invIds] is waiting behind its own sale (null: it is not).
+  String? saleWait(Iterable<String> invIds) {
+    for (final o in outbox.ops) {
+      if (o.kind != 'sale' || !invIds.contains(o.inv)) continue;
+      if (o.failed) return 'رفض الخادم فاتورة البيع ${o.no} نفسها، فالدفعة تنتظر معالجتها في «الصادرة».';
+      if (o.uid != role?.uid) return 'فاتورة البيع ${o.no} لم تصل بعد وأصدرها مستخدم آخر: تُرسل الدفعة بعد دخوله على هذا الهاتف.';
+      return 'تُرسل الدفعة بعد وصول فاتورة البيع ${o.no} نفسها إلى السحابة.';
+    }
+    return null;
   }
 }

@@ -31,6 +31,8 @@ class FakeRemote implements RemoteSource {
   /// No network: single reads fail.
   bool down = false;
 
+  int invoiceFetches = 0;
+
   Map<String, Json> col(String c) => data.putIfAbsent(c, () => {});
 
   void put(String c, String id, Json d) => col(c)[id] = d;
@@ -74,10 +76,13 @@ class FakeRemote implements RemoteSource {
   Stream<Json?> watchDoc(String collection, String id) => Stream.value(col(collection)[id]);
 
   @override
-  Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300}) async => [
-        for (final e in col('pharmacy_invoices').entries)
-          if (byUid == null || e.value['byUid'] == byUid) RemoteDoc(e.key, e.value)
-      ];
+  Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300}) async {
+    invoiceFetches++;
+    return [
+      for (final e in col('pharmacy_invoices').entries)
+        if (byUid == null || e.value['byUid'] == byUid) RemoteDoc(e.key, e.value)
+    ];
+  }
 }
 
 class FakeAuth implements AuthSource {
@@ -128,6 +133,9 @@ class FakeWriter implements CloudWriter {
   Mode mode = Mode.ok;
   int calls = 0;
 
+  /// Runs before a batch is judged (another device acting meanwhile).
+  void Function()? onCommit;
+
   /// Payment transactions that changed a document.
   int paid = 0;
 
@@ -152,6 +160,7 @@ class FakeWriter implements CloudWriter {
   @override
   Future<void> commit(List<Map<String, dynamic>> writes) async {
     calls++;
+    onCommit?.call();
     final m = script.isNotEmpty ? script.removeAt(0) : mode;
     if (m == Mode.offline) throw RemoteError('unavailable');
     if (m == Mode.deny) throw RemoteError('permission-denied');

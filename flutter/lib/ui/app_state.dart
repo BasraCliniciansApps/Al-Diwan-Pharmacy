@@ -58,7 +58,7 @@ class AppState extends ChangeNotifier {
       onChanged: _schedule,
       project: project,
       keep: () => (
-        changing: {for (final o in outbox.ops) if (!o.isPayment) o.inv},
+        changing: outbox.changingInvoices,
         pending: {for (final o in outbox.ops) ...o.invoiceIds},
       ),
     );
@@ -307,6 +307,7 @@ class AppState extends ChangeNotifier {
     if (role == null) return;
     _startHourly();
     unawaited(outbox.pump());
+    unawaited(invoices.resume());
     if (!await recheckRole() && role != null) await engine.resume();
   }
 

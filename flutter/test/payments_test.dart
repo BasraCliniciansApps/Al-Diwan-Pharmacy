@@ -2,6 +2,7 @@
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
+import 'package:diwan_next/core/sale/writes.dart';
 import 'package:diwan_next/data/invoice_repo.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
@@ -218,6 +219,124 @@ void main() {
     final op = s.app.outbox.ops.single;
     final old = OutboxOp(seq: op.seq, uid: op.uid, inv: op.inv, kind: 'payment', createdMs: 0, data: op.data);
     expect(s.app.outbox.isStale(old), isFalse);
+  });
+
+  group('cancel and the debt', () {
+    /// A credit sale that reached the server, then a cancel.
+    Future<(Setup, String)> sold() async {
+      final s = await setup(invoices: []);
+      final d = sampleData();
+      for (final e in d.pub.entries) {
+        s.server.put('pharmacy_products', e.key, e.value);
+        s.server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+      }
+      s.app.seed(owner, pub: d.pub, stock: d.stock, cost: d.cost);
+      s.app.cart.add(99, 'pack', 1);
+      s.app.cart.bill
+        ..paid = '0'
+        ..customer = 'زبون تجريبي';
+      final inv = await s.app.issue(s.app.cart.bill);
+      await s.app.invoices.reload();
+      return (s, '${inv['id']}');
+    }
+
+    test('refused: the debt shows again, with what the server holds now', () async {
+      final (s, id) = await sold();
+      final owed = s.app.customers.values.single.owed;
+      expect(owed, greaterThan(0));
+      // meanwhile another device collected 250
+      final cloud = s.cloud(id);
+      s.writer.mode = Mode.deny;
+      s.writer.onCommit = () => cloud['paid'] = 250;
+      expect(await s.app.cancelInvoice(id), 'رفض الخادم الإلغاء، ولم تُلغَ الفاتورة');
+      await until(() => s.app.customers.values.isNotEmpty && s.app.customers.values.single.owed == owed - 250);
+      expect(s.app.outbox.ops.single.failed, isTrue);
+    });
+
+    test('an update skipped while the cancel waited is read once it is given up', () async {
+      final (s, id) = await sold();
+      final owed = s.app.customers.values.single.owed;
+      s.writer.mode = Mode.offline;
+      await s.app.cancelInvoice(id);
+      expect(s.app.customers, isEmpty);
+      // a payment from another device arrives and the cursor passes it
+      s.cloud(id)['paid'] = 250;
+      final t = DateTime.utc(2026, 12, 26, 12).millisecondsSinceEpoch;
+      s.server.emit('pharmacy_invoices', {id: {...s.cloud(id), '_su': t}});
+      var marked = false;
+      for (var i = 0; i < 300 && !marked; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        marked = await s.app.db.getMeta('reread:pharmacy_invoices/$id') != null;
+      }
+      expect(marked, isTrue);
+      final seq = s.app.outbox.ops.single.seq;
+      await until(() => !s.app.outbox.isSending(seq));
+      expect(await s.app.outbox.discard(seq, user: ownerUid, owner: true), DiscardState.none);
+      await until(() => s.app.customers.values.isNotEmpty && s.app.customers.values.single.owed == owed - 250);
+      expect(await s.app.db.getMeta('reread:pharmacy_invoices/$id'), isNull);
+    });
+
+    test('a payment part waiting or refused: cancel says why, and nothing is thrown loose', () async {
+      final s = await setup();
+      s.app.seed(owner);
+      s.writer.script.addAll([Mode.ok, Mode.offline]);
+      s.writer.mode = Mode.offline;
+      await pay(s, 8000);
+      expect(s.app.cancelBlock('b'), contains('دفعة'));
+      expect(s.app.cancelBlock('a'), isNull, reason: 'its part arrived');
+      await expectLater(s.app.cancelInvoice('b'), throwsA(isA<Refused>()));
+      // the op is filed under «a»: its cancel is not refused by the store
+      final op = await s.app.outbox.enqueueCancel(user: ownerUid, invId: 'a', build: () => SaleDocs({...s.shown('a'), 'cancelled': true}, []));
+      expect(op.kind, 'cancel');
+    });
+
+    test('a payment on a sale not yet sent says what it waits for', () async {
+      final (s, _) = await sold();
+      s.writer.mode = Mode.offline;
+      s.app.cart.add(99, 'pack', 1);
+      s.app.cart.bill
+        ..paid = '0'
+        ..customer = 'زبون ثان';
+      final inv = await s.app.issue(s.app.cart.bill);
+      await s.app.invoices.reload();
+      final r = await s.app.pay('x', [(invoice: s.shown('${inv['id']}'), take: 250.0)], wait: quick);
+      expect(r.message, contains('تُرسل الدفعة بعد وصول فاتورة البيع'));
+      expect(s.writer.paid, 0);
+    });
+  });
+
+  test('losing «الزبائن» removes the cached invoices, not the unsent work', () async {
+    final s = await setup(role: cashier);
+    s.writer.mode = Mode.offline;
+    await s.app.pay('x', [(invoice: s.shown('b'), take: 100.0)], wait: quick);
+    await s.app.invoices.stop();
+    await s.app.invoices.start(const Role(uid: 'c1', perms: {}));
+    expect([for (final r in await s.app.db.raw.query('invoices')) r['id']], ['b'], reason: 'it has an unsent payment');
+    expect(await s.app.db.getMeta('inv_full'), isNull);
+    expect(s.app.outbox.ops, hasLength(1));
+  });
+
+  test('resume: the full history rides its listener, others fetch when old', () async {
+    var time = DateTime(2026, 12, 26, 12);
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'a', invoice('a'));
+    final r = InvoiceRepo(db: await tempDb(), remote: server, onChanged: () {}, now: () => time);
+    await r.start(const Role(uid: 's', perms: {'sell': true}));
+    expect(server.invoiceFetches, 1);
+    await r.resume();
+    expect(server.invoiceFetches, 1);
+    time = time.add(const Duration(minutes: 11));
+    await r.resume();
+    expect(server.invoiceFetches, 2);
+    await r.stop();
+    await r.start(owner);
+    expect(r.synced, isFalse, reason: 'nothing heard from the server yet');
+    server.emit('pharmacy_invoices', {});
+    await until(() => r.synced);
+    server.pageCalls.clear();
+    await r.resume();
+    expect(server.pageCalls, isEmpty);
+    await r.stop();
   });
 
   group('the complete history', () {

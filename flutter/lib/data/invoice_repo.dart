@@ -13,7 +13,14 @@ import 'local_db.dart';
 import 'remote_source.dart';
 
 class InvoiceRepo {
-  InvoiceRepo({required this.db, required this.remote, required this.onChanged, this.every = const Duration(minutes: 10), this.project = '', this.pageSize = 400, this.keep});
+  InvoiceRepo({required this.db, required this.remote, required this.onChanged, this.every = const Duration(minutes: 10), this.project = '', this.pageSize = 400, this.keep, DateTime Function()? now}) : _now = now ?? DateTime.now;
+  final DateTime Function() _now;
+
+  /// When a role without the full history last fetched.
+  DateTime? _fetched;
+
+  /// The list is what the server holds now (full history only).
+  bool synced = false;
 
   /// The Firebase project the stored history belongs to.
   final String project;
@@ -142,7 +149,11 @@ class InvoiceRepo {
         }
       }
       for (final d in docs) {
-        if (changing.contains(d.id)) continue;
+        if (changing.contains(d.id)) {
+          // not lost when the cursor moves on: read again once the operation ends
+          await t.insert('meta', {'key': 'reread:pharmacy_invoices/${d.id}', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
+          continue;
+        }
         final data = Map<String, dynamic>.of(d.data)..remove('_su');
         data['id'] = d.id;
         if (data['deleted'] == true) {
@@ -175,6 +186,9 @@ class InvoiceRepo {
     _timer?.cancel();
     _history = null;
     _byId = null;
+    _fetched = null;
+    synced = false;
+    await _narrow(role);
     complete = fullHistory(role) && await db.getMeta('inv_full') == _mark;
     await reload();
     if (!reads(role)) return;
@@ -183,6 +197,35 @@ class InvoiceRepo {
     if (ownOnly(role)) {
       _timer = Timer.periodic(every, (_) => unawaited(refresh()));
     }
+  }
+
+  /// An account that lost a right does not keep what it showed. Invoices with
+  /// unsent operations stay, and the operations themselves are never touched.
+  Future<void> _narrow(Role role) async {
+    // a guessed role (offline, never seen) decides nothing
+    if (role.provisional) return;
+    final rank = fullHistory(role) ? 3 : (!role.canSell ? 0 : (ownOnly(role) ? 1 : 2));
+    final before = int.tryParse(await db.getMeta('inv_scope') ?? '') ?? rank;
+    await _locked(() => db.raw.transaction((t) async {
+          if (rank < before) {
+            final pending = keep?.call().pending ?? const <String>{};
+            for (final r in await t.query('invoices', columns: ['id'])) {
+              if (!pending.contains(r['id'])) await t.delete('invoices', where: 'id = ?', whereArgs: [r['id']]);
+            }
+            await t.delete('meta', where: "key IN ('inv_full', 'inv_cur', 'inv_for', 'inv_after') OR key LIKE 'reread:pharmacy_invoices/%'");
+          }
+          await t.insert('meta', {'key': 'inv_scope', 'value': '$rank'}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }));
+  }
+
+  /// Back to the app. The full history only needs its listener; the others
+  /// fetch again if the last fetch is old (up to 300 reads).
+  Future<void> resume() async {
+    final role = _role;
+    if (role == null || !reads(role)) return;
+    final last = _fetched;
+    if (!fullHistory(role) && last != null && _now().difference(last) < every) return;
+    await refresh();
   }
 
   /// Opening «الصادرة».
@@ -201,6 +244,7 @@ class InvoiceRepo {
       final docs = await remote.fetchInvoices(byUid: ownOnly(role) ? role.uid : null).timeout(const Duration(seconds: 20), onTimeout: () => throw RemoteError('timeout'));
       if (gen != _gen) return;
       offline = false;
+      _fetched = _now();
       await _locked(() async {
         if (gen != _gen) return;
         await _put(docs);
@@ -292,6 +336,7 @@ class InvoiceRepo {
       (snap) => unawaited(_locked(() async {
         if (gen != _gen) return;
         offline = snap.fromCache;
+        synced = !snap.fromCache;
         final changed = [for (final c in snap.changes) if (!c.removed && !c.pending) c.doc];
         if (changed.isNotEmpty) {
           for (final d in changed) {
@@ -308,6 +353,7 @@ class InvoiceRepo {
         unawaited(_sub?.cancel());
         _sub = null;
         offline = true;
+        synced = false;
         onChanged();
       },
     );
@@ -359,6 +405,8 @@ class InvoiceRepo {
     _gen++;
     _history = null;
     complete = false;
+    synced = false;
+    offline = false;
     _role = null;
     _timer?.cancel();
     await _sub?.cancel();

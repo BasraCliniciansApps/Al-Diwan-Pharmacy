@@ -242,7 +242,9 @@ class Outbox {
   /// Stores a cancel. Refused while the invoice still has an unsent operation.
   /// [before] is the invoice as it was, put back if the cancel is given up.
   Future<OutboxOp> enqueueCancel({required String user, required String invId, required SaleDocs Function() build, Json? before}) => _create('cancel', user, before: before, (t) async {
-        final r = await t.query('outbox', where: 'inv = ?', whereArgs: [invId]);
+        // a payment op is filed under its first invoice: its unsent parts are
+        // what matter, and hasOpFor knows them
+        final r = await t.query('outbox', where: "inv = ? AND kind != 'payment'", whereArgs: [invId]);
         if (r.isNotEmpty || hasOpFor(invId)) throw StateError('unsent operation for this invoice');
         return (inv: invId, docs: build());
       });
@@ -376,6 +378,8 @@ class Outbox {
   Future<void> _pass(int gen) async {
     final user = uid();
     if (user == null) return;
+    await reread();
+    if (gen != _gen || _closed) return;
     final held = <String>{};
     for (final o in List.of(_ops)) {
       if (gen != _gen || _closed) return;
@@ -593,10 +597,59 @@ class Outbox {
       ..state = 'failed'
       ..error = code;
     await _save(o);
+    final before = o.data['before'];
+    if (o.kind == 'cancel') {
+      // not cancelled after all: the debt shows again at once
+      if (!o.done.contains(0) && before is Map) {
+        await db.raw.insert('invoices', LocalDb.invoiceRow(o.inv, 0, before.cast<String, dynamic>()), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await onPaid?.call();
+    }
     revision++;
     onChanged();
     _wake(o.seq);
-    await _refresh({for (final c in o.chunks) ...OutboxOp.touched(c)});
+    await _refresh({for (final c in o.chunks) ...OutboxOp.touched(c), if (o.kind == 'cancel') 'pharmacy_invoices/${o.inv}'});
+  }
+
+  /// Invoices whose cached copy is the phone's own: a sale not fully there, a
+  /// cancel on its way. Server copies wait for them.
+  Set<String> get changingInvoices => {
+        for (final o in _ops)
+          if (o.kind == 'sale' || (o.kind == 'cancel' && !o.failed)) o.inv
+      };
+
+  static const rereadPrefix = 'reread:';
+  Future<void>? _rereading;
+
+  /// Reads from the server what a listener update was not applied to. The marks
+  /// are stored, so nothing is lost past a cursor or an app restart.
+  Future<void> reread() => _rereading ??= _reread().whenComplete(() => _rereading = null);
+
+  Future<void> _reread() async {
+    final rows = await db.raw.query('meta', where: 'key LIKE ?', whereArgs: ['$rereadPrefix%']);
+    if (rows.isEmpty) return;
+    final held = {...heldPaths, for (final id in changingInvoices) 'pharmacy_invoices/$id'};
+    final paths = [for (final r in rows) (r['key'] as String).substring(rereadPrefix.length)].where((p) => !held.contains(p)).toList();
+    if (paths.isEmpty) return;
+    try {
+      final docs = await _fetch(paths);
+      if (_closed) return;
+      await onConfirmed?.call(docs);
+      var invoices = false;
+      await db.raw.transaction((t) async {
+        for (final e in docs.entries) {
+          final p = e.key.split('/');
+          if (p[0] == 'pharmacy_invoices' && !changingInvoices.contains(p[1])) {
+            invoices = true;
+            await _cacheInvoice(t, p[1], e.value, null);
+          }
+          await t.delete('meta', where: 'key = ?', whereArgs: ['$rereadPrefix${e.key}']);
+        }
+      });
+      if (invoices) await onPaid?.call();
+    } catch (_) {
+      // offline: the marks stay for the next pass
+    }
   }
 
   Future<Map<String, Json?>> _fetch(Iterable<String> paths) async {
@@ -610,12 +663,15 @@ class Outbox {
 
   /// Brings the cache up to date after listener updates were held back.
   Future<void> _refresh(Set<String> paths) async {
-    try {
-      final docs = await _fetch(paths);
-      await onConfirmed?.call(docs);
-    } catch (_) {
-      // the next full reload repairs it
+    if (paths.isEmpty || _closed) return;
+    final b = db.raw.batch();
+    for (final p in paths) {
+      b.insert('meta', {'key': '$rereadPrefix$p', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
+    await b.commit(noResult: true);
+    // a run already under way may not have seen the new marks
+    await _rereading;
+    await reread();
   }
 
   /// The chunk is on the server: store the server copies, drop its overlay.
@@ -744,10 +800,12 @@ class Outbox {
         }
       });
       _ops.removeWhere((x) => x.seq == seq);
+      if (o.kind == 'cancel') await onPaid?.call();
       revision++;
       onChanged();
       _wake(seq);
-      await _refresh({for (final c in o.chunks) ...OutboxOp.touched(c)});
+      // the server says what the invoice is now
+      await _refresh({for (final c in o.chunks) ...OutboxOp.touched(c), if (o.kind == 'cancel' || (o.kind == 'sale' && o.done.contains(0))) 'pharmacy_invoices/${o.inv}'});
       return state;
     } finally {
       _discarding.remove(seq);

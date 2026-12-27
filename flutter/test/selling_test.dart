@@ -96,7 +96,7 @@ void main() {
     Future<Json> local() async => (jsonDecode((await s.app.db.raw.query('invoices', where: 'id = ?', whereArgs: [id])).single['json'] as String) as Map).cast<String, dynamic>();
     s.writer.mode = Mode.deny;
     expect(await s.app.cancelInvoice(id), 'رفض الخادم الإلغاء، ولم تُلغَ الفاتورة');
-    expect((await local())['cancelled'], true);
+    expect((await local())['cancelled'], isNot(true), reason: 'refused: the debt must not stay hidden');
     expect(await s.app.outbox.discard(s.app.outbox.ops.single.seq, user: ownerUid, owner: true), DiscardState.none);
     expect((await local())['cancelled'], isNot(true));
   });
