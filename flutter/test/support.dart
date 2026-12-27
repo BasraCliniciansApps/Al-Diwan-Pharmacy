@@ -33,6 +33,10 @@ class FakeRemote implements RemoteSource {
   /// No network: single reads fail.
   bool down = false;
 
+  /// 'collection/id' with a write of this phone still waiting: as
+  /// FirestoreSource.getDoc, such a read is refused.
+  final pending = <String>{};
+
   int invoiceFetches = 0;
 
   Map<String, Json> col(String c) => data.putIfAbsent(c, () => {});
@@ -41,7 +45,7 @@ class FakeRemote implements RemoteSource {
 
   @override
   Future<Json?> getDoc(String collection, String id) async {
-    if (down) throw RemoteError('unavailable');
+    if (down || pending.contains('$collection/$id')) throw RemoteError('unavailable');
     if (collection == 'pharmacy_users') await usersGate?.future;
     if (collection == 'pharmacy_stock') await stockGate?.future;
     return col(collection)[id];

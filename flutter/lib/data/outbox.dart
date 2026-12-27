@@ -399,7 +399,7 @@ class Outbox {
       if (o.failed || !await _send(gen, o)) held.add(o.inv);
       if (gen != _gen) return;
     }
-    if (_ops.any((o) => o.uid == user && !o.failed)) {
+    if (_behind || _ops.any((o) => o.uid == user && !o.failed)) {
       _retry?.cancel();
       _retry = Timer(retryDelay, () => unawaited(pump()));
     }
@@ -621,6 +621,9 @@ class Outbox {
   static const rereadPrefix = 'reread:';
   Future<void>? _rereading;
 
+  /// A re-read failed and is owed: the retry timer runs for it too.
+  bool _behind = false;
+
   /// Reads from the server what a listener update was not applied to. The marks
   /// are stored, so nothing is lost past a cursor or an app restart.
   Future<void> reread() => _rereading ??= _reread().whenComplete(() => _rereading = null);
@@ -647,8 +650,11 @@ class Outbox {
         }
       });
       if (invoices) await onPaid?.call();
+      _behind = false;
     } catch (_) {
-      // offline: the marks stay for the next pass
+      // offline, or a write of this phone still on its way: the marks stay
+      _behind = true;
+      if (!_closed && !(_retry?.isActive ?? false)) _retry = Timer(retryDelay, () => unawaited(pump()));
     }
   }
 

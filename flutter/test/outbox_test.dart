@@ -25,6 +25,7 @@ class Rig {
   String? user = 'u1';
   final confirmed = <String, Json?>{};
   late Outbox outbox;
+  Duration retryDelay = const Duration(hours: 1);
 
   Future<Outbox> open() async {
     outbox = Outbox(
@@ -35,7 +36,7 @@ class Rig {
       now: () => time,
       onChanged: () {},
       onConfirmed: (d) async => confirmed.addAll(d),
-      retryDelay: const Duration(hours: 1),
+      retryDelay: retryDelay,
     );
     await outbox.load();
     return outbox;
@@ -48,6 +49,19 @@ class Rig {
   }
 
   int qty(int id) => intOf(server.col('pharmacy_stock')['$id']!['qty']);
+
+  Future<OutboxOp> cancel(OutboxOp sale) => outbox.enqueueCancel(
+        user: user!,
+        invId: sale.inv,
+        before: sale.invoice,
+        build: () => buildCancel(
+          invoice: sale.invoice,
+          product: (id) => mergeProduct(server.col('pharmacy_products')['$id']!, server.col('pharmacy_stock')['$id'], null),
+          actor: Actor(uid: user!, owner: true, name: 'المدير', email: 'sample@demo.invalid'),
+          rawStock: (id) => server.col('pharmacy_stock')['$id'],
+          now: time,
+        ),
+      );
 
   Future<OutboxOp> sell(List<int> ids, {int n = 1}) => outbox.enqueueSale(
         user: user!,
@@ -239,6 +253,63 @@ void main() {
     r.writer.mode = Mode.offline;
     final op = await r.sell([1]);
     await expectLater(r.outbox.enqueueCancel(user: 'u1', invId: op.inv, build: () => SaleDocs({'no': 'n'}, [])), throwsStateError);
+  });
+
+  // FirestoreSource refuses a read that has a write of this phone on top.
+  test('a cancel is not confirmed from a stock count with a pending sale on it', () async {
+    final r = await rig();
+    final sale = await r.sell([1], n: 2);
+    await r.outbox.pump();
+    expect((r.outbox.pendingCount, r.qty(1)), (0, 8));
+    r.confirmed.clear();
+    r.server.pending.add('pharmacy_stock/1'); // another sale of product 1 waits
+    await r.cancel(sale);
+    for (var i = 0; i < 3; i++) {
+      await r.outbox.pump();
+      expect((r.outbox.pendingCount, r.outbox.ops.single.failed, r.writer.calls), (1, false, 2));
+      expect(r.confirmed, isEmpty, reason: 'nothing was taken into the cache');
+    }
+    r.server.pending.clear();
+    await r.outbox.pump();
+    expect((r.outbox.pendingCount, r.writer.calls, r.qty(1)), (0, 2, 10));
+    expect(intOf(r.confirmed['pharmacy_stock/1']!['qty']), 10);
+  });
+
+  test('a move that is only pending proves nothing: neither sent again nor done', () async {
+    final r = await rig();
+    r.writer.script.add(Mode.hangAfterApply);
+    final op = await r.sell([1]);
+    unawaited(r.outbox.pump());
+    await until(() => r.writer.calls == 1 && r.qty(1) == 9);
+    await r.restart();
+    r.server.pending.add(op.chunks.single['move'] as String);
+    await r.outbox.pump();
+    expect((r.outbox.pendingCount, r.outbox.ops.single.failed, r.writer.calls, r.confirmed.length), (1, false, 1, 0));
+    r.server.pending.clear();
+    await r.outbox.pump();
+    expect((r.outbox.pendingCount, r.writer.calls, r.qty(1)), (0, 1, 9));
+  });
+
+  test('a read refused as pending is retried by itself, also for a refused sale', () async {
+    final r = await rig();
+    r.retryDelay = const Duration(milliseconds: 50);
+    await r.restart();
+    r.server.pending.add('pharmacy_stock/1');
+    await r.sell([1]);
+    await r.outbox.pump();
+    expect(r.outbox.pendingCount, 1);
+    r.server.pending.clear();
+    await until(() => r.outbox.pendingCount == 0); // no pump from outside
+    // refused: nothing is left to send, only the re-read is owed
+    r.confirmed.clear();
+    r.writer.mode = Mode.deny;
+    r.server.pending.add('pharmacy_stock/2');
+    await r.sell([2]);
+    await r.outbox.pump();
+    expect(r.outbox.ops.single.failed, isTrue);
+    expect(r.confirmed, isEmpty);
+    r.server.pending.clear();
+    await until(() => r.confirmed.containsKey('pharmacy_stock/2'));
   });
 
   test('logout keeps the operations and the switch; only their owner sends them', () async {

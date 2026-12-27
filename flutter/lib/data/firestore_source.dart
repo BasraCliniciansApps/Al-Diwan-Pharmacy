@@ -25,12 +25,18 @@ class FirestoreSource implements RemoteSource {
   /// JSON-safe fields of one document.
   static Json jsonOf(Map<String, dynamic> m) => {for (final e in m.entries) e.key: _safe(e.value)};
 
-  RemoteError _err(Object e) => e is FirebaseException ? RemoteError(e.code, e.message ?? '') : RemoteError('unknown', '$e');
+  RemoteError _err(Object e) => e is RemoteError
+      ? e
+      : e is FirebaseException ? RemoteError(e.code, e.message ?? '') : RemoteError('unknown', '$e');
 
   @override
   Future<Json?> getDoc(String collection, String id) async {
     try {
       final d = await _db.collection(collection).doc(id).get(_server);
+      // A write of this phone that the server has not accepted is laid over
+      // its answer. It proves nothing: a move would look «there», a stock
+      // count would include a sale twice. Ask again later.
+      if (d.metadata.hasPendingWrites) throw RemoteError('unavailable', 'pending write');
       final data = d.data();
       return d.exists && data != null ? jsonOf(data) : null;
     } catch (e) {
