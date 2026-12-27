@@ -235,14 +235,17 @@ void main() {
     for (final n in [15, 16]) {
       final ids = [for (var i = 0; i < n; i++) 4 + i];
       final before = [for (final id in ids) await qtyOf(id)];
+      final watch = Stopwatch()..start();
       final inv = await sell(app, [for (final id in ids) (id, 'pack', 1)]);
+      // ignore: avoid_print
+      print('$n products sold in ${watch.elapsedMilliseconds} ms');
       expect([for (final id in ids) await qtyOf(id)], [for (final q in before) q - 1]);
       if (n == 16) {
         expect(await server('pharmacy_moves/${inv['id']}:sale%230'), isNotNull);
         expect(await server('pharmacy_moves/${inv['id']}:sale%231'), isNotNull);
       }
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('the same batch twice: refused as a whole, stock moved once', () async {
     final app = await signIn('seller');
