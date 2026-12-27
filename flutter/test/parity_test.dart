@@ -70,7 +70,7 @@ void main() {
         }
 
         Finder line(Object id) => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('line-$id-'));
-        final search = find.byType(TextField).first;
+        final search = find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField));
         for (final step in (st['steps'] as List).cast<List>()) {
           final a = step.length > 1 ? step[1] : null, b = step.length > 2 ? step[2] : null;
           // notices of the step before are gone, as in the web run
@@ -247,7 +247,7 @@ void main() {
         box('invoice-no', find.descendant(of: find.byType(WebHeader), matching: find.textContaining(RegExp(r'^INV-'))));
         box('close', find.bySemanticsLabel('إغلاق'));
         box('hold-bar', find.byKey(const Key('hold-bar')));
-        box('search', find.byType(TextField));
+        box('search', find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)));
         box('eye', find.bySemanticsLabel('معاينة الفاتورة'));
         box('auto-cam', find.bySemanticsLabel('فتح الكاميرا تلقائياً'));
         box('camera', find.bySemanticsLabel('مسح باركود'));
@@ -258,8 +258,10 @@ void main() {
         box('minus', find.bySemanticsLabel('إنقاص'));
         box('total', find.byKey(const Key('total')));
         box('section', find.byKey(const Key('section')));
-        box('issue', find.byKey(Key(st['name'].toString().startsWith('edit') ? 'save-edit' : 'issue')));
-        box('issue-print', find.byKey(Key(st['name'].toString().startsWith('edit') ? 'save-print' : 'issue-print')));
+        // the issued view's big buttons carry the web's same classes
+        final done = st['name'] == 'done';
+        box('issue', find.byKey(Key(done ? 'done-print' : st['name'].toString().startsWith('edit') ? 'save-edit' : 'issue')));
+        box('issue-print', find.byKey(Key(done ? 'done-new' : st['name'].toString().startsWith('edit') ? 'save-print' : 'issue-print')));
         box('cancel', find.byKey(Key(st['name'].toString().startsWith('edit') ? 'cancel-invoice-edit' : 'cancel-sale')));
 
         await tester.runAsync(() async {

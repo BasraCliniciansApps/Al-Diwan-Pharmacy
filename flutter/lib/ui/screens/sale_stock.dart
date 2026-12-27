@@ -223,7 +223,7 @@ class _SaleStockPageState extends State<SaleStockPage> {
                   child: Row(children: [
                     const WebIc('lu_calendar_days', size: 16.8, color: wText),
                     Expanded(child: Text(' الدفعات وتواريخ الانتهاء', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14, FontWeight.w800, wText, 21))),
-                    Box(key: const Key('card-add'), height: 36, color: const Color(0xFF0F766E), radius: 10, padding: const EdgeInsets.symmetric(horizontal: 12), onTap: () {
+                    Box(key: const Key('card-add'), width: 69.84, height: 36, color: const Color(0xFF0F766E), radius: 10, padding: const EdgeInsets.symmetric(horizontal: 6), onTap: () {
                       _rows.add(_Batch('', 0, 0, 0));
                       _refresh();
                     }, child: Text('+ دفعة', style: css(13.3333, FontWeight.w400, Colors.white))),

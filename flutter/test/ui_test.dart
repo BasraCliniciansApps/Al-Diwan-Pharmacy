@@ -146,7 +146,7 @@ void main() {
     expect(find.byKey(const Key('quickQty')), findsWidgets);
     expect(tester.takeException(), isNull);
     await shot(tester, 'owner_stock');
-    await tester.enterText(find.byType(TextField).first, 'panadol');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'panadol');
     await settle(tester);
     expect(find.byKey(const Key('price')), findsOneWidget);
     await close(tester, state);
@@ -254,7 +254,7 @@ void main() {
     await tester.tap(find.byKey(const Key('tile-pos')));
     await longSettle(tester);
     expect(find.text('امسح باركود أو اكتب اسم المادة للبدء'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'augmentin');
     await settle(tester);
     await tester.tap(find.byKey(const Key('result-99')));
     await longSettle(tester);
@@ -307,7 +307,7 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     await tester.tap(find.byKey(const Key('tile-pos')));
     await longSettle(tester);
-    await tester.enterText(find.byType(TextField).first, 'panadol');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'panadol');
     await settle(tester);
     await tester.tap(find.byKey(const Key('result-100')));
     await longSettle(tester);
@@ -354,7 +354,7 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     await tester.tap(find.byKey(const Key('tile-pos')));
     await longSettle(tester);
-    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'augmentin');
     await settle(tester);
     await tester.tap(find.byKey(const Key('result-99')));
     await longSettle(tester);
@@ -392,7 +392,7 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     await tester.tap(find.byKey(const Key('tile-pos')));
     await longSettle(tester);
-    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'augmentin');
     await settle(tester);
     await tester.tap(find.byKey(const Key('result-99')));
     await longSettle(tester);
@@ -1744,7 +1744,7 @@ void main() {
     final (state, server, writer) = await stockPhone(tester);
     unawaited(Navigator.of(tester.element(find.byKey(const Key('tile-pos')))).push(MaterialPageRoute<void>(builder: (_) => const SaleScreen())));
     await longSettle(tester);
-    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'augmentin');
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('result-99')));
     webToastClear();
@@ -1786,7 +1786,7 @@ void main() {
     state.engine.setupMode = true;
     state.scan = scanCfg({'posCount': true});
     webToastClear();
-    await tester.enterText(find.byType(TextField).first, 'sunblock');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'sunblock');
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('result-98')));
     webToastClear();

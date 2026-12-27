@@ -55,7 +55,7 @@ void main() {
     ScannerScreen.camera = true;
   }
 
-  final search = find.byType(TextField).first;
+  final search = find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField));
   Future<void> add(WidgetTester tester, int id, String name) async {
     await tester.enterText(search, name);
     await settle(tester);

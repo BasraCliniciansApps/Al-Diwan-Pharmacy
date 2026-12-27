@@ -1039,7 +1039,7 @@ class _SaleScreenState extends State<SaleScreen> {
       height: 64,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
       child: Row(children: [
-        Expanded(child: _field(_q, hint: 'باركود أو اسم', ltr: ltr, padding: 14, onChanged: (_) => setState(() => _heldOpen = false), onSubmitted: _enter)),
+        Expanded(child: _field(_q, key: const Key('sale-search'), hint: 'باركود أو اسم', ltr: ltr, padding: 14, onChanged: (_) => setState(() => _heldOpen = false), onSubmitted: _enter)),
         const SizedBox(width: 8),
         square(label: 'معاينة الفاتورة', icon: 'p2_eye', size: 22, bg: Colors.white, line: wControl, ink: wNavy, radius: 12, onTap: _peek),
         const SizedBox(width: 8),
@@ -1770,7 +1770,7 @@ class _SaleScreenState extends State<SaleScreen> {
           big('فاتورة جديدة', wGreen, Colors.white, () {
             setState(() => _done = null);
             if (_auto && ScannerScreen.camera) unawaited(_scan());
-          }),
+          }, key: const Key('done-new')),
           const SizedBox(height: 14),
           big('طباعة', wLine, wNavy, () async {
             final mode = await webPrintModes(context);
