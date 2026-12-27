@@ -181,11 +181,11 @@ class InvoiceScreen extends StatelessWidget {
     final paymentHolds = s.outbox.ops.any((o) => o.isPayment && o.touches(id));
     final mayCancel = allowed && !s.outbox.hasOpFor(id);
     final problems = [for (final o in problemOps(s)) if (o.touches(id)) o];
+    final unsent = {for (final p in s.outbox.pendingPays(id)) p['pid']};
     final behind = unsent.isEmpty ? null : s.saleWait([id]);
     final discount = num0(inv['discount']);
     final remaining = invRemaining(inv), excess = invExcess(inv);
     final block = s.payBlock;
-    final unsent = {for (final p in s.outbox.pendingPays(id)) p['pid']};
     final payments = cuPayments([inv]);
     return Scaffold(
       body: Column(children: [

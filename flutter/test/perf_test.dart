@@ -9,7 +9,7 @@ import 'package:diwan_next/data/local_db.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'outbox_test.dart' show Rig, rig;
+import 'outbox_test.dart' show rig;
 import 'support.dart';
 
 Json synthetic(int i) => {
