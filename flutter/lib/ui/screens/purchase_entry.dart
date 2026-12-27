@@ -19,7 +19,7 @@ import '../widgets/selling.dart';
 import 'purchases.dart';
 import 'stock_forms.dart' show pickMonth;
 
-const _modes = [('manual', 'تسعيرة وزارة الصحة (الملصق)'), ('free', 'يدوي'), ('syndicate', 'حسب كتاب نقابة الصيادلة'), ('percent', 'بنسبة مئوية')];
+const _modes = [('manual', 'تسعيرة الوزارة'), ('free', 'يدوي'), ('syndicate', 'تسعيرة النقابة'), ('percent', 'بنسبة مئوية')];
 
 /// Digits as typed (Arabic too) for the web's parsers.
 String _digits(String text) => String.fromCharCodes([
@@ -34,7 +34,8 @@ String _amount(TextEditingController c) {
 
 String _count(TextEditingController c) {
   final n = wholeNumber(c.text);
-  return n == null || n < 0 ? '' : '$n';
+  // what is not a whole number stays as typed: the save refuses it by name
+  return n == null ? '' : (n < 0 ? _digits(c.text) : '$n');
 }
 
 TextEditingController _text(Object? v) => TextEditingController(text: str(v));
@@ -165,6 +166,14 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppScope.of(context);
+    if (_loaded && app.savedList == 'pu$_uid') {
+      // the answer came late, with this screen open: nothing of it is kept
+      _fill(null);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) appToast(context, 'تأكد حفظ القائمة السابقة');
+      });
+    }
     if (_loaded) return;
     _loaded = true;
     _fill(null);
@@ -232,6 +241,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     if (str(draft['supplier']).isEmpty) return _refuse('اكتب اسم المذخر');
     if (str(draft['no']).isEmpty) return _refuse('اكتب رقم فاتورة المذخر');
     if (items.isEmpty) return _refuse('أضف مادة واحدة على الأقل');
+    final unreadable = entryProblem(draft, (pid) => str(s.product('$pid')?['name']));
+    if (unreadable != null) return _refuse(unreadable);
     if (items.any((it) => !(entryQty(it) > 0 || intOf(it['bonus']) > 0))) return _refuse('اكتب عدد كل مادة');
     if (!_cash && floatOf(draft['paid']) > entryTotal(draft) + 1e-6) return _refuse('المدفوع أكبر من مجموع القائمة');
     if (items.any((it) => s.outbox.hasOpForItem(intOf(it['pid'])))) return _refuse('لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها.');

@@ -36,6 +36,9 @@ const editTimeout = Duration(seconds: 25);
 /// A long list reads three documents per item.
 const purchaseTimeout = Duration(seconds: 70);
 
+/// Documents read side by side.
+const readsAtOnce = 15;
+
 /// Errors of a transaction that say nothing was written.
 const _editRefused = {'permission-denied', 'failed-precondition', 'aborted', 'not-found', 'invalid-argument', 'already-exists', 'out-of-range', 'unimplemented'};
 
@@ -145,6 +148,7 @@ class Outbox {
     required this.onChanged,
     this.onConfirmed,
     this.onPaid,
+    this.onListSaved,
     DateTime Function()? now,
     this.retryDelay = const Duration(seconds: 30),
     Random? random,
@@ -168,6 +172,9 @@ class Outbox {
 
   /// The invoice cache changed with a payment.
   final Future<void> Function()? onPaid;
+
+  /// A purchase list whose answer never came turned out to be saved.
+  final Future<void> Function(String listId)? onListSaved;
   final DateTime Function() _now;
   final Duration retryDelay;
   final Random _random;
@@ -515,7 +522,11 @@ class Outbox {
     if (_closed || !_ops.any((x) => x.seq == o.seq)) return;
     if (!found && _now().millisecondsSinceEpoch - o.createdMs < editGrace.inMilliseconds) return;
     await _refresh({for (final r in o.data['reads'] as List) '$r'});
-    if (found) return _drop(o);
+    if (found) {
+      // before the record goes: if the app dies here, it is asked again
+      if (o.isPurchase) await onListSaved?.call(o.inv);
+      return _drop(o);
+    }
     o
       ..state = 'failed'
       ..error = 'lost';
@@ -1095,9 +1106,16 @@ class Outbox {
 
   Future<Map<String, Json?>> _fetch(Iterable<String> paths) async {
     final docs = <String, Json?>{};
-    for (final path in paths) {
-      final p = path.split('/');
-      docs[path] = await remote.getDoc(p[0], p[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+    final all = paths.toList();
+    // a few at a time: a long list has some hundreds of documents
+    for (var i = 0; i < all.length; i += readsAtOnce) {
+      await Future.wait([
+        for (final path in all.skip(i).take(readsAtOnce))
+          () async {
+            final p = path.split('/');
+            docs[path] = await remote.getDoc(p[0], p[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+          }()
+      ]);
     }
     return docs;
   }

@@ -69,7 +69,7 @@ class AppState extends ChangeNotifier {
   })  : clock = now ?? DateTime.now,
         printer = printer ?? PrintPlatform() {
     engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
-    outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload());
+    outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload(), onListSaved: _listSaved);
     outbox.codeCheck = (codes, exceptId) => (ready: engine.ready, taken: itemWithCode(codes, exceptId) != null);
     engine.held = () => outbox.heldPaths;
     purchases = PurchaseRepo(db: db, remote: remote, onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
@@ -96,6 +96,14 @@ class AppState extends ChangeNotifier {
   final String version;
   late final SyncEngine engine;
   late final Outbox outbox;
+
+  /// The last purchase list found to be saved after its answer was lost.
+  String? savedList;
+
+  Future<void> _listSaved(String listId) async {
+    await purchases.dropDraft(listId);
+    savedList = listId;
+  }
   late final InvoiceRepo invoices;
 
   /// «الوارد»: read only, and only for who may see cost prices there.

@@ -1598,4 +1598,73 @@ void main() {
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });
+
+  testWidgets('a list whose answer was lost: once found on the server its draft goes', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    writer.mode = Mode.lost;
+    Future<void> type(String key, String v) async {
+      await tester.enterText(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField)), v);
+      await settle(tester);
+    }
+
+    Future<void> reach(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: find.byType(Scrollable).first, maxScrolls: 60);
+      await tap(tester, f);
+      await settle(tester);
+    }
+
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-lists')));
+    await tap(tester, find.byKey(const Key('pu-new')));
+    await longSettle(tester);
+    await type('pe-supplier', 'Sample Store');
+    await type('pe-no', '78');
+    await tester.scrollUntilVisible(find.byKey(const Key('pe-find')), 250, scrollable: find.byType(Scrollable).first);
+    await type('pe-find', 'Augmentin');
+    await reach(find.byKey(const Key('found-99')));
+    await tester.scrollUntilVisible(find.byKey(const Key('price-99')), 200, scrollable: find.byType(Scrollable).first);
+    // a count that is not whole is refused by name
+    await type('qty-99', '1.5');
+    await reach(find.byKey(const Key('pe-save')));
+    await longSettle(tester);
+    expect(find.textContaining('العدد يجب أن يكون رقماً صحيحاً'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await longSettle(tester);
+    expect(writer.calls, 0);
+    await tester.scrollUntilVisible(find.byKey(const Key('qty-99')), -200, scrollable: find.byType(Scrollable).first);
+    await type('qty-99', '2');
+    await type('cost-99', '3000');
+    await reach(find.byKey(const Key('pe-save')));
+    await longSettle(tester);
+    await tap(tester, find.text('متابعة'));
+    await longSettle(tester);
+    await tap(tester, find.text('حفظ').last);
+    await waitFor(tester, () => writer.purchased == 1);
+    await longSettle(tester);
+    expect(find.text('لم يتأكد حفظ القائمة'), findsOneWidget);
+    expect(await tester.runAsync(() => state.purchases.readDraft()), isNotNull);
+    await tester.runAsync(() => state.outbox.pump());
+    await longSettle(tester);
+    expect(state.outbox.ops, isEmpty);
+    expect(await tester.runAsync(() => state.purchases.readDraft()), isNull);
+    expect(writer.calls, 1);
+    await tap(tester, find.text('حسناً'));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-new')));
+    await longSettle(tester);
+    expect(find.text('78'), findsNothing);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
 }

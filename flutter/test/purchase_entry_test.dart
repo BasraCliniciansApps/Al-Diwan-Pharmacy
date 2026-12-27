@@ -64,6 +64,18 @@ void main() {
     expect((qty(), writer.purchased, box.ops.length), (7, 1, 0));
   });
 
+  test('a negative cost or a count that is not whole is refused, naming the item', () async {
+    for (final (field, value) in const [('cost', '-5'), ('cost', 'abc'), ('qty', '2.5'), ('qty', '-1'), ('bonus', '1.5'), ('bonus', '-2')]) {
+      final bad = <String, dynamic>{...draft, 'items': [{'pid': 1, 'qty': '4', 'cost': '1000', field: value}]};
+      expect(entryProblem(bad, (_) => 'A'), endsWith(': A'), reason: '$field $value');
+      await expectLater(save(bad), throwsA(isA<EntryBlocked>().having((e) => e.message, 'message', endsWith(': A'))), reason: '$field $value');
+    }
+    final extra = <String, dynamic>{...draft, 'items': [{'pid': 1, 'q0': '4', 'cost': '1000', 'xb': [{'q': '1.5', 'expiry': '', 'batch': ''}]}]};
+    await expectLater(save(extra), throwsA(isA<EntryBlocked>().having((e) => e.message, 'message', contains('الدفعة الإضافية'))));
+    expect((qty(), server.col('pharmacy_purchases').length, box.ops.length), (3, 0, 0));
+    expect(entryProblem(draft, (_) => 'A'), isNull);
+  });
+
   test('switch off or refused: nothing written, nothing kept', () async {
     await box.setSelling(false);
     await expectLater(save(), throwsA(isA<SellingDisabled>()));

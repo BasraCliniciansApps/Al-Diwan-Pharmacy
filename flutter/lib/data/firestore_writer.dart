@@ -175,9 +175,15 @@ class FirestoreWriter implements CloudWriter {
       await _db.runTransaction((t) async {
         refused = null;
         final docs = <String, Json?>{};
-        for (final read in reads) {
-          final data = (await t.get(_db.doc(read))).data();
-          docs[read] = data == null ? null : (FirestoreSource.jsonOf(data)..remove('_su'));
+        // side by side, a few at a time: all reads still precede every write
+        for (var i = 0; i < reads.length; i += 15) {
+          await Future.wait([
+            for (final read in reads.skip(i).take(15))
+              () async {
+                final data = (await t.get(_db.doc(read))).data();
+                docs[read] = data == null ? null : (FirestoreSource.jsonOf(data)..remove('_su'));
+              }()
+          ]);
         }
         final List<Map<String, dynamic>> writes;
         try {

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../core/js.dart';
+import '../core/purchase_entry.dart' show purchaseId;
 import '../core/purchases.dart';
 import '../core/roles.dart';
 import 'local_db.dart';
@@ -77,6 +78,12 @@ class PurchaseRepo {
   Future<Json?> readDraft() => _locked(() async {
         final v = allowed ? await db.getMeta('pu_draft') : null;
         return v == null ? null : (jsonDecode(v) as Map).cast<String, dynamic>();
+      });
+
+  /// Removes the draft that became the list [listId] (and no other).
+  Future<void> dropDraft(String listId) => _locked(() async {
+        final v = await db.getMeta('pu_draft');
+        if (v != null && purchaseId((jsonDecode(v) as Map).cast<String, dynamic>()) == listId) await db.commit(meta: {'pu_draft': null});
       });
 
   Future<void> writeDraft(Json? draft) => _locked(() async {

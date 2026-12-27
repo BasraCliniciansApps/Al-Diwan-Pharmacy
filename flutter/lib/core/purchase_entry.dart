@@ -44,6 +44,29 @@ int entryQty(Json it) {
   return xb.isEmpty ? intOf(it['qty']) : intOf(it['q0']) + xb.fold(0, (s, b) => s + intOf(b['q']));
 }
 
+/// A negative or unreadable cost, or a count that is not a whole number, in
+/// any line: the message names the item ([name] by its id). Null: all can be read.
+String? entryProblem(Json draft, String Function(int pid) name) {
+  final whole = RegExp(r'^\d{1,8}$');
+  bool count(Object? v) => str(v).isEmpty || whole.hasMatch(str(v));
+  for (final it in draftItems(draft)) {
+    final xb = _extra(it);
+    final cost = str(it['cost']);
+    final value = cost.isEmpty ? 0.0 : double.tryParse(cost);
+    final wrong = value == null || !value.isFinite || value < 0
+        ? 'سعر الشراء يجب أن يكون رقماً غير سالب'
+        : !count(xb.isEmpty ? it['qty'] : it['q0'])
+            ? 'العدد يجب أن يكون رقماً صحيحاً'
+            : !count(it['bonus'])
+                ? 'البونص يجب أن يكون رقماً صحيحاً'
+                : xb.any((b) => !count(b['q']))
+                    ? 'عدد الدفعة الإضافية يجب أن يكون رقماً صحيحاً'
+                    : null;
+    if (wrong != null) return '$wrong: ${name(intOf(it['pid']))}';
+  }
+  return null;
+}
+
 double entryTotal(Json draft) => draftItems(draft).fold(0.0, (s, it) => s + entryQty(it) * floatOf(it['cost']));
 
 /// puPM / puMk: the pricing of this line.
@@ -187,6 +210,8 @@ List<Write> buildPurchase({
   if (items.isEmpty) throw EntryBlocked('أضف مادة واحدة على الأقل');
   if (items.length > maxEntryLines) throw EntryBlocked('القائمة أطول من $maxEntryLines مادة. تُدخل من التطبيق الحالي.');
   if (items.map((it) => intOf(it['pid'])).toSet().length != items.length) throw EntryBlocked('المادة مكررة في القائمة');
+  final unreadable = entryProblem(draft, (pid) => str(docs['pharmacy_products/$pid']?['name']));
+  if (unreadable != null) throw EntryBlocked(unreadable);
   if (items.any((it) => !(entryQty(it) > 0 || intOf(it['bonus']) > 0))) throw EntryBlocked('اكتب عدد كل مادة');
   if (items.every((it) => entryQty(it) == 0)) throw EntryBlocked('قائمة البونص تُدخل من التطبيق الحالي.');
   final total = entryTotal(draft);
