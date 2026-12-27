@@ -106,7 +106,8 @@ class _PeekState extends State<_Peek> {
 
 /// «بيانات الفاتورة»: the web shows it as a full page.
 class _InfoPage extends StatefulWidget {
-  const _InfoPage({required this.needCustomer, required this.date, required this.company, required this.customer, required this.doctor, required this.notes});
+  final List<Widget> actions;
+  const _InfoPage({required this.actions, required this.needCustomer, required this.date, required this.company, required this.customer, required this.doctor, required this.notes});
   final bool needCustomer;
   final DateTime date;
   final TextEditingController company, customer, doctor, notes;
@@ -168,13 +169,10 @@ class _InfoPageState extends State<_InfoPage> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: Column(children: [
-        WebHeader(
+        WebPageHeader(
           title: widget.needCustomer ? 'بيانات الزبون (بيع آجل)' : 'بيانات الفاتورة',
-          icon: const SizedBox(),
-          trailing: GestureDetector(
-            onTap: () => Navigator.pop(context, false),
-            child: Semantics(button: true, label: 'إغلاق', child: const WebIc('lu_x', size: 22, color: Colors.white)),
-          ),
+          actions: widget.actions,
+          onClose: () => Navigator.pop(context, false),
         ),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 22, 16, 14), children: [
@@ -187,9 +185,12 @@ class _InfoPageState extends State<_InfoPage> {
               height: 48,
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.centerRight,
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: wControl, width: 2)),
-              child: Text('${d.month}/${d.day}/${d.year}', textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, Colors.black)),
+              child: Row(textDirection: TextDirection.ltr, children: [
+                Text('${d.month}/${d.day}/${d.year}', textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, Colors.black)),
+                const Spacer(),
+                const Icon(Icons.calendar_today_outlined, size: 15, color: Colors.black),
+              ]),
             ),
             _field('ملاحظات', const Key('info-notes'), widget.notes, hint: '', lines: 2),
             if (_error != null) Text(_error!, textAlign: TextAlign.center, style: css(14, FontWeight.w700, wRed)),
@@ -208,4 +209,26 @@ class _InfoPageState extends State<_InfoPage> {
       ]),
     );
   }
+}
+
+/// The two shadows (0 -12px 36px, a quarter of navy) thrown up by sheets that
+/// wait just below the screen.
+class _BottomShade extends CustomPainter {
+  const _BottomShade();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final p = Paint()
+      ..color = const Color(0x400A1428)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
+    for (var i = 0; i < 2; i++) {
+      canvas.drawRect(Rect.fromLTRB(-40, size.height - 12, size.width + 40, size.height + 80), p);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BottomShade old) => false;
 }

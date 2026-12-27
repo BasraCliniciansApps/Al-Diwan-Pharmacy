@@ -83,7 +83,7 @@ class Box extends StatelessWidget {
       child: child,
     );
     if (onTap != null) box = GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: box);
-    return label == null ? box : Semantics(button: true, label: label, enabled: onTap != null, child: box);
+    return label == null ? box : Semantics(button: true, label: label, enabled: onTap != null, excludeSemantics: true, onTap: onTap, child: box);
   }
 }
 

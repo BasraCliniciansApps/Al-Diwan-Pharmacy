@@ -118,14 +118,14 @@ function collect() {
       if (ONLY && !ONLY.includes(st.name)) continue;
       const { ctx, page } = await open(browser, base, size, st);
       for (const s of st.steps) await step(page, s);
-      // the dot follows a connection this run does not have: green, or grey when offline
-      await page.evaluate(off => document.querySelectorAll('.sync-dot').forEach(d => { d.dataset.state = off ? 'off' : 'ok'; }), !!st.offline);
       if (st.alerts) await page.evaluate(n => { window.hdAlertN = n; hdToolsRefresh(); }, st.alerts);
       await page.waitForTimeout(st.name === 'menu' || st.keepToast ? 450 : 250);
       if (!st.keepToast) await page.evaluate(() => document.querySelectorAll('.swal2-container').forEach(e => e.remove()));
       await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
       const name = `${size.id}_${st.name}`;
       const elements = await page.evaluate(collect);
+      // the dot follows a connection this run does not have: green, or grey when offline (set last: the page resets it)
+      await page.evaluate(off => document.querySelectorAll('.sync-dot').forEach(d => { d.dataset.state = off ? 'off' : 'ok'; }), !!st.offline);
       await page.screenshot({ path: path.join(OUT, name + '.png'), animations: 'disabled' });
       fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify({ state: st.name, size, elements }, null, 1) + '\n');
       if (ANNOTATE) {

@@ -433,7 +433,7 @@ class _SaleScreenState extends State<SaleScreen> {
   /// The full page of the web for «بيانات الفاتورة». False: given up.
   Future<bool> _askInfo(bool needCustomer) async {
     final r = await Navigator.push<bool>(context, PageRouteBuilder<bool>(
-      pageBuilder: (c, _, _) => _InfoPage(needCustomer: needCustomer, date: _app.today, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
+      pageBuilder: (c, _, _) => _InfoPage(actions: _pageActions(_app), needCustomer: needCustomer, date: _app.today, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
     ));
     return r == true;
   }
@@ -709,6 +709,16 @@ class _SaleScreenState extends State<SaleScreen> {
     }
     return _alerts;
   }
+
+  /// The header buttons of a full page of the web: search, scan, bell, menu.
+  List<Widget> _pageActions(AppState s) => [
+        if (s.can('stockView')) ...[
+          WebHeaderButton(icon: 'hd_search', label: 'بحث شامل', onTap: () => _notBuilt('البحث الشامل')),
+          WebHeaderButton(icon: 'hd_scan', label: 'مسح باركود', onTap: () => _notBuilt('مسح الباركود من الترويسة')),
+          WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: _alertCount(s), onTap: () => _notBuilt('شاشة التنبيهات')),
+        ],
+        WebHeaderButton(icon: 'hd_more', label: 'القائمة', onTap: _menu),
+      ];
 
   Widget _header(AppState s) => WebHeader(
         title: _edit == null ? 'شاشة البيع' : 'تعديل الفاتورة',
@@ -994,13 +1004,12 @@ class _SaleScreenState extends State<SaleScreen> {
         if (p != null)
           for (var i = 0; i < g.lines.length; i++) _batchRow(s, g, i, batches),
         const SizedBox(height: 6),
-        SizedBox(
-          height: 48,
-          child: Row(children: [
+        LayoutBuilder(builder: (context, box) {
+          final price = prices.length == 1 && prices.first != 0 ? '${money(prices.first)} ×' : null;
+          final controls = <Widget>[
             if (unit) ...[
               Container(
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: wNavy, width: 2)),
-                padding: const EdgeInsets.all(2),
                 child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Row(mainAxisSize: MainAxisSize.min, children: [unitButton('pack', 'علبة'), unitButton('part', subTypeOf(p))])),
               ),
               const SizedBox(width: 10),
@@ -1018,16 +1027,24 @@ class _SaleScreenState extends State<SaleScreen> {
             ),
             const SizedBox(width: 6),
             step('+', 'زيادة', 1),
-            const SizedBox(width: 10),
-            // price × and the line's total, at the left
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: prices.length == 1 && prices.first != 0 ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
-                if (prices.length == 1 && prices.first != 0) Text('${money(prices.first)} ×', maxLines: 1, style: css(12, FontWeight.w400, wMute, 18)),
-                Text(money(g.total), maxLines: 1, style: css(20, FontWeight.w700, wNavy, 30)),
-              ]),
-            ),
-          ]),
-        ),
+          ];
+          final sum = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            if (price != null) Text(price, maxLines: 1, style: css(12, FontWeight.w400, wMute, 18)),
+            Text(money(g.total), maxLines: 1, style: css(20, FontWeight.w700, wNavy, 30)),
+          ]);
+          double wide(String t, TextStyle st) => (TextPainter(text: TextSpan(text: t, style: st), textDirection: TextDirection.rtl, maxLines: 1)..layout()).width;
+          final unitWidth = unit ? 4 + 56 + wide('علبة', css(13.3333, FontWeight.w400, wNavy)) + wide(subTypeOf(p), css(13.3333, FontWeight.w400, wNavy)) + 10 : 0.0;
+          final sumWidth = max(wide(money(g.total), css(20, FontWeight.w700, wNavy, 30)), price == null ? 0.0 : wide(price, css(12, FontWeight.w400, wMute, 18)));
+          // unit, stepper (164) and sum on one line, with 10 between them
+          if (unitWidth + 164 + 10 + sumWidth <= box.maxWidth) {
+            return SizedBox(height: 48, child: Row(children: [...controls, const SizedBox(width: 10), Expanded(child: Align(alignment: Alignment.centerLeft, child: sum))]));
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(height: 48, child: Row(children: controls)),
+            const SizedBox(height: 10),
+            SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: sum)),
+          ]);
+        }),
       ]),
     );
   }
@@ -1168,7 +1185,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final children = switch (_acc) { 'disc' => _discSection(), 'cr' => _creditSection(), _ => _calcSection() };
     return Container(
       key: const Key('section'),
-      constraints: BoxConstraints(maxHeight: max(120, MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom - 330)),
+      constraints: BoxConstraints(maxHeight: max(120, min(MediaQuery.sizeOf(context).height * .52, MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom - 330))),
       decoration: BoxDecoration(color: Colors.white, boxShadow: [cssShadow(const Color(0x2E0F1C38), 0, -8, 24)]),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
@@ -1219,7 +1236,7 @@ class _SaleScreenState extends State<SaleScreen> {
           setState(() {});
         })),
       ]),
-      if (cart.discountShown || cart.costChip) const SizedBox(height: 20),
+      const SizedBox(height: 20),
       Row(children: [
         for (var i = 0; i < chips.length; i++) ...[
           if (i > 0) const SizedBox(width: 5),
@@ -1227,7 +1244,7 @@ class _SaleScreenState extends State<SaleScreen> {
         ],
       ]),
       const SizedBox(height: 18),
-      if (cart.discountShown)
+      if (cart.discountShown) ...[
         Box(
           height: 44,
           color: const Color(0xFFE0F2FE),
@@ -1235,7 +1252,8 @@ class _SaleScreenState extends State<SaleScreen> {
           onTap: () => _setDiscount(cart.discForMax(bill.sub, limits.allow)),
           child: Text(limits.unknown && owner ? 'أعلى خصم غير محسوب لبعض المواد (لا كلفة)' : 'أعلى خصم بدون خسارة: ${tidy(pct)}٪ (${money(limits.allow)} د.ع)', maxLines: 1, style: css(13.3333, FontWeight.w400, const Color(0xFF075985))),
         ),
-      const SizedBox(height: 12),
+        const SizedBox(height: 12),
+      ],
       ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 16.89),
         child: disc > 0
@@ -1413,7 +1431,7 @@ class _SaleScreenState extends State<SaleScreen> {
           radius: 12,
           border: on ? wNavy : (settled ? const Color(0xFFF59E0B) : wPillLine),
           onTap: onTap,
-          child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: css(12, FontWeight.w800, on ? Colors.white : (settled ? wAmber : wNavy), 18)),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3.5), child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: css(12, FontWeight.w800, on ? Colors.white : (settled ? wAmber : wNavy), 18))),
         ),
         if (badge != null)
           Positioned(
@@ -1502,17 +1520,9 @@ class _SaleScreenState extends State<SaleScreen> {
         backgroundColor: wBg,
         body: AbsorbPointer(
           absorbing: _issuing,
-          child: Column(children: [
-            _header(s),
-            const PendingBar(),
-            if (!s.sellingOn)
-              Container(
-                width: double.infinity,
-                height: 30,
-                alignment: Alignment.center,
-                color: wLine,
-                child: Text('البيع غير مفعّل على هذا الهاتف (للتجربة فقط)', maxLines: 1, style: css(13, FontWeight.w800, wNavy)),
-              ),
+          child: Stack(children: [
+            // bottom to top, so the header is painted last and casts its shadow on the body
+            Column(verticalDirection: VerticalDirection.up, children: [
             if (done != null)
               Expanded(child: _doneView(done))
             else
@@ -1565,6 +1575,19 @@ class _SaleScreenState extends State<SaleScreen> {
                   ],
                 ]),
               ),
+            if (!s.sellingOn)
+              Container(
+                width: double.infinity,
+                height: 30,
+                alignment: Alignment.center,
+                color: wLine,
+                child: Text('البيع غير مفعّل على هذا الهاتف (للتجربة فقط)', maxLines: 1, style: css(13, FontWeight.w800, wNavy)),
+              ),
+            const PendingBar(),
+            _header(s),
+          ]),
+            // the web's closed bottom sheets wait just under the screen: their shadows show
+            const Positioned(left: 0, right: 0, bottom: 0, height: 48, child: IgnorePointer(child: CustomPaint(painter: _BottomShade()))),
           ]),
         ),
       ),

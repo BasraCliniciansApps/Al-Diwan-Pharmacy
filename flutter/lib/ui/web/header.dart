@@ -205,6 +205,63 @@ class _GoldLine extends CustomPainter {
   bool shouldRepaint(_GoldLine old) => false;
 }
 
+/// The head of a full page of the web (swal-skin.js .dw-page): 97px, the brand
+/// row with the header buttons, then the title and ✕.
+class WebPageHeader extends StatelessWidget {
+  const WebPageHeader({super.key, required this.title, required this.onClose, this.actions = const []});
+  final String title;
+  final VoidCallback onClose;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return Container(
+      height: top + 97,
+      color: wNavy,
+      child: CustomPaint(
+        painter: const WebOrnament(),
+        foregroundPainter: const _GoldLine(),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000F1C38), Color(0x800F1C38)])),
+          child: Stack(children: [
+            Positioned(
+              left: 22,
+              right: 16,
+              top: top + 11.23,
+              height: 38,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset('assets/images/logo.jpg', width: 38, height: 38, fit: BoxFit.cover, filterQuality: FilterQuality.medium)),
+                    const Positioned(left: -3, bottom: -3, child: WebSyncDot()),
+                  ]),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Padding(padding: const EdgeInsets.only(top: 3.44), child: Text('صيدلية الديوان', maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: cssRuqaa(20.8, wGold, 29.11)))),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (var i = 0; i < actions.length; i++) ...[if (i > 0) const SizedBox(width: 5), actions[i]],
+                  ]),
+                ),
+              ]),
+            ),
+            Positioned(right: 19, left: 60, top: top + 60, child: Text(title, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: cssRuqaa(16.8, wTitle, 23.52))),
+            Positioned(
+              left: 12,
+              top: top + 55,
+              child: Box(width: 44, height: 44, color: const Color(0x24FFFFFF), radius: 12, label: 'إغلاق', onTap: onClose, child: const WebIc('lu_x', size: 22, color: Colors.white)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _DropShadow extends CustomPainter {
   const _DropShadow();
 
@@ -213,12 +270,6 @@ class _DropShadow extends CustomPainter {
     // drawn outside the bar only, so it never tints the bar itself
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, size.height, size.width, 16));
-    canvas.drawRect(
-      Rect.fromLTRB(10, size.height - 2, size.width - 10, size.height - 2),
-      Paint()
-        ..color = const Color(0x8C0F1C38)
-        ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 7),
-    );
     canvas.drawRect(
       Rect.fromLTRB(10, 10, size.width - 10, size.height - 2),
       Paint()

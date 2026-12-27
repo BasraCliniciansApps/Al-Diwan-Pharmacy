@@ -38,7 +38,8 @@ void main() {
         debugDisableShadows = false;
         ScannerScreen.camera = false;
         final dpr = numberOf(size['dpr']).toDouble();
-        tester.view.physicalSize = Size((numberOf(size['width']) * dpr).roundToDouble(), (numberOf(size['height']) * dpr).roundToDouble());
+        // the web run used whole css px
+        tester.view.physicalSize = Size((numberOf(size['width']).round() * dpr).roundToDouble(), (numberOf(size['height']).round() * dpr).roundToDouble());
         tester.view.devicePixelRatio = dpr;
         addTearDown(tester.view.reset);
         final who = (st['who'] ?? fx['OWNER']) as Map;
@@ -105,7 +106,12 @@ void main() {
             case 'cancel':
               await tap(find.byKey(const Key('cancel-sale')));
             case 'issue':
-              await tap(find.byKey(const Key('issue')));
+              if (st['name'] == 'empty_issue_toast') {
+                await tester.tap(find.byKey(const Key('issue')));
+                await tester.pump(const Duration(milliseconds: 450));
+              } else {
+                await tap(find.byKey(const Key('issue')));
+              }
             case 'issueprint':
               await tap(find.byKey(const Key('issue-print')));
             case 'done':
@@ -119,10 +125,15 @@ void main() {
               fail('unknown step ${step[0]}');
           }
         }
-        if (st['keepToast'] != true) webToastClear();
         FocusManager.instance.primaryFocus?.unfocus();
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.pump(const Duration(milliseconds: 400));
+        if (st['keepToast'] != true) {
+          webToastClear();
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pump(const Duration(milliseconds: 400));
+        } else {
+          // a notice lives a second and a half: no more waiting
+          await tester.pump();
+        }
 
         // where the main controls are, in logical px
         final boxes = <String, List<double>>{};
