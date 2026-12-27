@@ -120,6 +120,26 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   assert(!('stringValue' in (await rawInvoice(chain)).paid), 'paid stays a number');
   await say('chain3', { ok: true });
   console.log('web: web, phone and web payments add up');
+  // stock changes made on the phone
+  const changed = await hear('stock1');
+  await synced(changed.stock);
+  await page.waitForFunction(() => products.find(p => p.id === 24).price === 1250, null, { timeout: 60000 });
+  const read = await page.evaluate(() => [24, 25, 26].map(id => { const p = products.find(x => x.id === id), sc = hasRetail(p) ? subCountOf(p) : 1; return { id, batches: getBatches(p).map(b => [b.e, b.q, b.l, b.pr || 0]), units: getBatches(p).reduce((s, b) => s + b.q * sc + (sc > 1 ? b.l : 0), 0), dates: getProductExpiryDates(p) }; }));
+  assert(JSON.stringify(read[0].batches) === JSON.stringify([['2028-05', 5, 0, 1750], ['', 30, 0, 0]]), 'received batch and its price: ' + JSON.stringify(read[0]));
+  assert(JSON.stringify(read[1].batches) === JSON.stringify([['2027-07', 12, 0, 0]]) && read[1].dates.join() === '2027-07', 'the counted batch: ' + JSON.stringify(read[1]));
+  assert(read[2].units === 333, 'batches add up to the quantity: ' + JSON.stringify(read[2]));
+  // the web sells: the dated batch goes first, at its own price
+  const sale = await webSell([[24, 'pack', 1]]);
+  assert(sale, 'web sale from the received batch');
+  for (let i = 0; ((await get('pharmacy_stock/24')).bt['2028_05~1750'] || {}).q !== 4; i++) { assert(i < 120, 'sold from the new batch: ' + JSON.stringify(await get('pharmacy_stock/24'))); await new Promise(r => setTimeout(r, 500)); }
+  const soldPrice = await page.evaluate(i => billAll.find(x => x.id === i) && billAll.find(x => x.id === i).items[0].price, sale) || (await get('pharmacy_invoices/' + sale)).items[0].price;
+  assert(soldPrice === 1750, 'at the batch price: ' + soldPrice);
+  // «تطابق المخزون» sees no unrecorded change of these items
+  const report = await page.evaluate(async () => { const old = Swal.fire; let html = ''; Swal.fire = async o => { if (o && o.html) html += o.html; return { isConfirmed: true }; }; await openRecon(); Swal.fire = old; return { html, names: [24, 25, 26].map(id => dispName(products.find(p => p.id === id))) }; });
+  assert(report.html.includes('آخر') && report.names.every(n => !report.html.includes(n)), 'recon gaps: ' + report.html);
+  await say('stock2', { stock: await stockOf([24, 25, 26]) });
+  console.log('web: read the phone\'s batches and price, sold from the new batch, no recon gap');
+
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));

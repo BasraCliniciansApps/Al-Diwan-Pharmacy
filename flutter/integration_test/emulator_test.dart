@@ -11,6 +11,7 @@ import 'package:diwan_next/core/print/escpos.dart';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
+import 'package:diwan_next/core/stock_edit.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/firebase_source.dart' show FirebaseAuthSource;
 import 'package:diwan_next/data/firestore_source.dart';
@@ -21,6 +22,7 @@ import 'package:diwan_next/data/outbox.dart';
 import 'package:diwan_next/data/remote_source.dart';
 import 'package:diwan_next/ui/app_state.dart';
 import 'package:diwan_next/ui/selling.dart';
+import 'package:diwan_next/ui/stock_changes.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
@@ -114,10 +116,15 @@ class Recorder implements CloudWriter {
   bool offline = false;
   final batches = <List<Map<String, dynamic>>>[];
   final _real = FirestoreWriter();
+
+  /// Batches fail as without a network / arrive but the answer is lost.
+  bool stuck = false, loseAnswer = false;
   @override
-  Future<void> commit(List<Map<String, dynamic>> writes) {
+  Future<void> commit(List<Map<String, dynamic>> writes) async {
+    if (stuck) throw RemoteError('unavailable');
     batches.add(writes);
-    return _real.commit(writes);
+    await _real.commit(writes);
+    if (loseAnswer) throw RemoteError('unavailable');
   }
 }
 
@@ -554,6 +561,122 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   // Together with tool/emulator/roundtrip.js, which drives the real web app.
+  // ---- stock changes ----
+  Future<void> seen(AppState app, int id) async {
+    final qty = await qtyOf(id);
+    await until(() async => intOf(app.rawStock(id)?['qty']) == qty, 'the phone sees stock $id');
+  }
+
+  Future<bool> receive(AppState app, int id, int q, {String e = '2028-05', int l = 0, int pr = 0}) => app.saveStock(pid: id, type: 'receive', body: {
+        'receive': {'q': q, 'l': l, 'e': e, 'pr': pr}
+      });
+  Future<bool> count(AppState app, int id, List<Json> rows) async {
+    await seen(app, id);
+    return app.saveStock(pid: id, type: 'count', body: {'rows': rows}, shown: stockMeaning(app.product('$id')!));
+  }
+
+  Future<bool> editItem(AppState app, int id, Json edit) => app.saveStock(pid: id, type: 'edit', body: {'edit': edit});
+
+  Future<int> batchUnits(int id, [int sc = 1]) async {
+    final bt = (await server('pharmacy_stock/$id'))!['bt'] as Map;
+    return bt.values.fold<int>(0, (s, b) => s + intOf((b as Map)['q']) * sc + (sc > 1 ? intOf(b['l']) : 0));
+  }
+
+  Future<void> drain(AppState app) => until(() async {
+        await app.outbox.pump().timeout(const Duration(seconds: 5), onTimeout: () {});
+        return app.outbox.pendingCount == 0;
+      }, 'sent: ${app.outbox.ops.map((o) => '${o.kind} ${o.state} ${o.error}').join(', ')}');
+
+  test('stock changes: the rules accept the manager and «stockEdit»', () async {
+    for (final (who, id) in [('owner', 21), ('editor', 22)]) {
+      final app = await signIn(who);
+      if (who == 'owner') await app.setSelling(true);
+      expect(app.canEditStock, isTrue, reason: who);
+      expect(await receive(app, id, 4), isTrue, reason: who);
+      expect(await qtyOf(id), 34);
+      expect(await batchUnits(id), 34);
+      final first = sent.batches.last;
+      final move = first.map((w) => w['path'] as String).firstWhere((p) => p.startsWith('pharmacy_moves/'));
+      expect((await server(move))?['kind'], 'count');
+      expect(await server('pharmacy_log/${move.split('/')[1]}_$id'), isNotNull);
+      // the same batch again is refused as a whole
+      await expectLater(FirestoreWriter().commit(first), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+      expect(await qtyOf(id), 34);
+      expect(await count(app, id, [{'e': '2027-07', 'q': 12, 'l': 0, 'pr': 0}, {'e': '2028-05', 'q': 3, 'l': 0, 'pr': 1750}]), isTrue);
+      expect(await qtyOf(id), 15);
+      expect(await batchUnits(id), 15);
+      expect(await editItem(app, id, {'price': 1250, 'barcode': '62910415002$id', 'minQty': 4}), isTrue);
+      expect((await server('pharmacy_products/$id'))?['price'], 1250);
+      expect((await server('pharmacy_stock/$id'))?['minQty'], 4);
+      expect(await server('pharmacy_cost/$id'), isNull);
+    }
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('stock changes: a seller and «invList» are refused and nothing changes', () async {
+    for (final who in ['seller', 'invlist']) {
+      final app = await signIn(who);
+      expect(app.canEditStock, isFalse, reason: who);
+      await expectLater(receive(app, 23, 1), throwsA(isA<Refused>()));
+      // and by the rules, with the very writes the app would send
+      final pub = (await server('pharmacy_products/23'))!, stock = (await server('pharmacy_stock/23'))!;
+      final intents = <Json>[
+        {'type': 'receive', 'receive': {'q': 2, 'l': 0, 'e': '2028-05', 'pr': 0}},
+        {'type': 'count', 'rows': [{'e': '2027-07', 'q': 7, 'l': 0, 'pr': 0}]},
+        {'type': 'edit', 'edit': {'price': 9999, 'minQty': 9}},
+      ];
+      for (var i = 0; i < intents.length; i++) {
+        final chunk = buildStockChunk(pub: pub, stock: stock, intent: {...intents[i], 'pid': 23, 'key': 'cno$who$i', 'ts': '2026-12-26T09:00:00.000Z', 'mt': 1, 'by': who, 'uid': app.role!.uid, 'email': '$who@demo.invalid'});
+        await expectLater(FirestoreWriter().commit(chunk.writes), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')), reason: '$who ${intents[i]['type']}');
+        if (chunk.move.isNotEmpty) expect(await server(chunk.move), isNull);
+      }
+      expect(await server('pharmacy_stock/23'), stock);
+      expect(await server('pharmacy_products/23'), pub);
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('stock changes: a sale and a receive interleaved, and a lost answer', () async {
+    final app = await signIn('owner');
+    await receive(app, 23, 1);
+    await seen(app, 23);
+    expect(await batchUnits(23), 31);
+    // the received quantity waits; another device sells meanwhile
+    sent.stuck = true;
+    try {
+      expect(await receive(app, 23, 5), isFalse);
+      await FirestoreWriter().commit([
+        {'m': 'setMerge', 'path': 'pharmacy_stock/23', 'data': {'qty': {r'$inc': -2}, 'bt': {'none': {'q': 28}}}}
+      ]);
+    } finally {
+      sent.stuck = false;
+    }
+    await drain(app);
+    expect(await qtyOf(23), 34);
+    expect(await batchUnits(23), 34);
+    await seen(app, 23);
+    // received and then sold on the phone before either has left it
+    sent.stuck = true;
+    try {
+      expect(await receive(app, 23, 3), isFalse);
+      await app.issue(billOf(app, [(23, 'pack', 2)]));
+      expect(await qtyOf(23), 34);
+    } finally {
+      sent.stuck = false;
+    }
+    await drain(app);
+    expect(await qtyOf(23), 35);
+    expect(await batchUnits(23), 35);
+    await seen(app, 23);
+    sent.loseAnswer = true;
+    try {
+      expect(await receive(app, 23, 4), isFalse);
+    } finally {
+      sent.loseAnswer = false;
+    }
+    await drain(app);
+    expect(await qtyOf(23), 39, reason: 'not doubled');
+    expect(await batchUnits(23), 39);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test('round trip with the web app', () async {
     final app = await signIn('owner');
     Future<void> say(String step, Map<String, Object?> data) async => rest('PATCH', 'rt_signal/$step', data);
@@ -620,6 +743,21 @@ void main() {
     await until(() async => viewOf(app, chain)['paid'] == 8500, 'the second web payment arrives: ${viewOf(app, chain)['paid']}');
     expect(invRemaining(viewOf(app, chain)), 1500);
     expect(paymentsOf(viewOf(app, chain)), hasLength(3));
+    // 7: stock changes from the phone, read and sold from by the web
+    await seen(app, 24);
+    expect(await receive(app, 24, 5, pr: 1750), isTrue);
+    expect(await count(app, 25, [{'e': '2027-07', 'q': 12, 'l': 0, 'pr': 0}]), isTrue);
+    expect(await receive(app, 26, 2, e: '2028-01', l: 13), isTrue);
+    expect(await editItem(app, 24, {'price': 1250}), isTrue);
+    await say('stock1', {
+      'stock': {
+        '24': {'qty': 35, 'loose': 0},
+        '25': {'qty': 12, 'loose': 0},
+        '26': {'qty': 33, 'loose': 3},
+      }
+    });
+    final sold = await hear('stock2');
+    await mirrors((sold['stock'] as Map).cast<String, dynamic>());
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }
