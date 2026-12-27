@@ -24,6 +24,8 @@ for i in $(seq 120); do
 done
 grep -q "All emulators ready" "$work/emulators.log" || { cat "$work/emulators.log"; exit 1; }
 node "$repo/flutter/tool/emulator/seed.js"
+# the suspected web payment defect, answered in the log (products 39 and 40 are unused elsewhere)
+node "$repo/flutter/tool/emulator/paybug.js"
 
 node "$repo/flutter/tool/emulator/roundtrip.js" > "$work/web.log" 2>&1 &
 web=$!
