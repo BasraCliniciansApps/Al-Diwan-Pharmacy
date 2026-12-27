@@ -852,6 +852,7 @@ function invTotalOf(b) {
 async function saveInvoiceRecord(b, opt) {   // opt.pay: دفعة جديدة (pid) تُرسل كتحديث حقلي بدل إعادة كتابة الفاتورة كلها
     if (b && invTombHas(b.id)) return;   // فاتورة محذوفة (وصل حذفها من جهاز آخر): لا تُحيى بكتابة قديمة
     const rec = JSON.parse(JSON.stringify({ ...b, total: invTotalOf(b) }));
+    if (typeof rec.paid === 'string' && rec.paid !== '' && isFinite(+rec.paid)) rec.paid = +rec.paid;   // المدفوع يُحفظ عدداً (الفارغ يبقى '' أي مسددة بالكامل)
     if (!rec.byUid && typeof currentUser !== 'undefined' && currentUser) { rec.byUid = (window.__actAs && window.__actAs.uid) || currentUser.uid; rec.by = (typeof userName !== 'undefined' && userName) || (userRole === 'owner' ? 'المدير' : ''); }
     let list = [];
     try { list = JSON.parse(lsGet(BILL_LS.list)) || []; } catch (e) { list = []; }
