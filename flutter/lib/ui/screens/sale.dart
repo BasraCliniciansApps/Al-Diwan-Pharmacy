@@ -221,7 +221,7 @@ class _SaleScreenState extends State<SaleScreen> {
         body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_app.forms.dispName(p), textDirection: TextDirection.ltr, style: css(14, FontWeight.w700, wSub, 24.5)),
           for (final g in gone) Text(g, style: css(14, FontWeight.w400, wSub, 24.5)),
-          Text(text, style: css(12.48, FontWeight.w500, wMute, 21.216)),
+          Text(text, style: css(12.48, FontWeight.w700, wMute, 21.216)),
         ]),
         confirm: 'موافق، انتبهت',
         // the manager only (stockguard.js sgExpNote)

@@ -26,7 +26,7 @@ function serve() {
 }
 
 async function open(browser, base, size, st) {
-  const ctx = await browser.newContext({ viewport: { width: Math.round(size.width), height: size.height }, deviceScaleFactor: size.dpr, isMobile: true, hasTouch: true, serviceWorkers: 'block', timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: { width: Math.round(size.width), height: size.height }, deviceScaleFactor: size.dpr, isMobile: true, hasTouch: true, serviceWorkers: 'block', timezoneId: 'Asia/Baghdad'   /* the pharmacy's phones, and the app's clock in the same states */, locale: 'en-US', reducedMotion: 'reduce' });
   await ctx.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', e => console.log('page error', st.name, e.message));

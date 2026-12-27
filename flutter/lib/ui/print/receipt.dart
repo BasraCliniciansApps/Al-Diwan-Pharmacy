@@ -109,7 +109,8 @@ Future<Receipt> paintReceipt(List<Block> doc, {required int width, required bool
       case 'logo':
         final x = ((width - 96) / 2).roundToDouble();
         c.drawImage(logo, Offset(x, s.y), Paint()..filterQuality = FilterQuality.none);
-        s.y += 96 + 4;
+        // the web's inline picture leaves the line's descent under it (.rc-hd img), then .rc-shop's 4px
+        s.y += 96 + 9 + 4;
       case 'shop':
         s.line(b.cell(0), ink(34, FontWeight.w800), x: pad);
       case 'addr' || 'contact':
@@ -138,8 +139,10 @@ Future<Receipt> paintReceipt(List<Block> doc, {required int width, required bool
         final dir = directionOf(b.cell(1));
         final name = s.text(span(unbroken(b.cell(1)), ink(23, FontWeight.w700)), width: w - indent - 8, shrink: true, direction: dir, align: TextAlign.start);
         final nh = name.height;
+        // a name that wraps fills the box: a Latin one then starts at its left edge
+        final full = dir == TextDirection.ltr && name.computeLineMetrics().length > 1;
         s.put(n, right - n.width, s.y);
-        s.put(name, right - indent - 8 - name.width, s.y);
+        s.put(name, full ? pad : right - indent - 8 - name.width, s.y);
         s.y += nh;
       case 'exp':
         final size = clear ? 21.0 : 18.0;
@@ -160,7 +163,8 @@ Future<Receipt> paintReceipt(List<Block> doc, {required int width, required bool
         s.rule(pad, right, s.y + 2);
         s.y += 3 + 6;
       case 'words':
-        s.y += 6;
+        // the web's margins fold into one: the total's 6 below already holds it
+        if (i == 0 || doc[i - 1].kind != 'total') s.y += 6;
         s.line(b.cell(0), ink(clear ? 22 : 19, clear ? FontWeight.w700 : FontWeight.w400), x: pad);
       case 'notes':
         final size = clear ? 22.0 : 20.0;
@@ -170,10 +174,10 @@ Future<Receipt> paintReceipt(List<Block> doc, {required int width, required bool
             width: w);
         s.y += s.put(p, pad, s.y);
       case 'ret':
-        s.y += 4;
+        if (i == 0 || doc[i - 1].kind != 'line') s.y += 4;   // folded into the rule's margin
         s.line(b.cell(0), ink(19, clear ? FontWeight.w700 : FontWeight.w400), x: pad);
       case 'thanks':
-        s.y += 8;
+        if (i == 0 || doc[i - 1].kind != 'line') s.y += 8;
         s.line(b.cell(0), ink(clear ? 24 : 22, FontWeight.w700), x: pad);
       case 'barcode':
         s.y += 12;
