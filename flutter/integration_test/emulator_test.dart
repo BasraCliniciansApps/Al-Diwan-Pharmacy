@@ -12,6 +12,7 @@ import 'package:diwan_next/core/print/escpos.dart';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
+import 'package:diwan_next/core/sale/writes.dart';
 import 'package:diwan_next/core/stock_edit.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/firebase_source.dart' show FirebaseAuthSource;
@@ -115,7 +116,11 @@ class Recorder implements CloudWriter {
   Future<PayResult> commitPayment(String invId, Json pay) => offline ? Future.error(RemoteError('unavailable')) : _real.commitPayment(invId, pay);
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async {
-    await _real.commitEdit(reads, plan);
+    await _real.commitEdit(reads, (docs) {
+      final writes = plan(docs);
+      edits.add(writes);
+      return writes;
+    });
     if (loseAnswer) throw RemoteError('unavailable');
   }
 
@@ -123,6 +128,9 @@ class Recorder implements CloudWriter {
   bool offline = false;
   final batches = <List<Map<String, dynamic>>>[];
   final _real = FirestoreWriter();
+
+  /// What each edit transaction wrote.
+  final edits = <List<Map<String, dynamic>>>[];
 
   /// Batches fail as without a network / arrive but the answer is lost.
   bool stuck = false, loseAnswer = false;
@@ -732,6 +740,97 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  /// The edit screen's cart for the server's copy [opened].
+  Cart editing(AppState app, Json opened) => Cart(billOfInvoice(opened), app.saleEnv().copyWith(restore: deductedOf(opened)));
+
+  Future<int> units2() async => await qtyOf(2) * 10 + await looseOf(2);
+
+  /// Every document an edit wrote is on the server.
+  Future<void> allThere(List<Map<String, dynamic>> writes) async {
+    for (final w in writes) {
+      expect(await server(w['path'] as String), isNotNull, reason: '${w['path']}');
+    }
+  }
+
+  var ownersInvoice = '';
+
+  test('edit: the rules accept the manager; stock follows the difference', () async {
+    final app = await signIn('owner');
+    final q1 = await qtyOf(1), q2 = await units2(), q3 = await qtyOf(3);
+    final id = '${(await sell(app, [(1, 'pack', 2), (2, 'part', 3)]))['id']}';
+    ownersInvoice = id;
+    var opened = await app.openEdit(id);
+    final cart = editing(app, opened)
+      ..setQty(1, 'pack', 5)
+      ..remove(2, 'part');
+    cart.add(3, 'pack', 1);
+    expect(await app.saveItemEdit(opened, cart.bill), isTrue);
+    expect((await qtyOf(1), await units2(), await qtyOf(3)), (q1 - 5, q2, q3 - 1));
+    var stored = (await server('pharmacy_invoices/$id'))!;
+    expect(stored['total'], cart.bill.total);
+    expect(stored['editedAt'], isNotNull);
+    expect(sent.edits.last.map((w) => '${w['path']}'.split('/').first).toSet(), {'pharmacy_invoices', 'pharmacy_stock', 'pharmacy_products', 'pharmacy_moves', 'pharmacy_log'});
+    await allThere(sent.edits.last);
+
+    // changed on the server after the screen was opened: refused as a whole
+    opened = await app.openEdit(id);
+    await FirestoreWriter().commit([
+      {'m': 'update', 'path': 'pharmacy_invoices/$id', 'data': {'notes': 'web', '_su': serverTs}}
+    ]);
+    await expectLater(app.saveItemEdit(opened, (editing(app, opened)..setQty(1, 'pack', 1)).bill), throwsA(isA<Refused>().having((e) => e.message, 'message', invoiceChanged)));
+    expect(await qtyOf(1), q1 - 5);
+
+    // the answer of an edit that arrived is lost
+    opened = await app.openEdit(id);
+    sent.loseAnswer = true;
+    expect(await app.saveItemEdit(opened, (editing(app, opened)..setQty(1, 'pack', 4)).bill), isFalse);
+    sent.loseAnswer = false;
+    await app.outbox.pump();
+    await until(() async => app.outbox.ops.isEmpty, 'the edit is found');
+    expect(await qtyOf(1), q1 - 4);
+
+    // the data alone: no move, no stock
+    opened = await app.openEdit(id);
+    final edits = sent.edits.length;
+    expect(await app.saveDataEdit(opened, DataForm.of(opened)..customer = 'زبون'..paid = '100'), isTrue);
+    expect(sent.edits.length, edits + 1);
+    expect(sent.edits.last.single['path'], 'pharmacy_invoices/$id');
+    stored = (await server('pharmacy_invoices/$id'))!;
+    expect((stored['customer'], stored['paid']), ('زبون', 100));
+    expect(await qtyOf(1), q1 - 4);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('edit: a seller edits their own invoice twice and is refused on another\'s', () async {
+    final app = await signIn('seller');
+    if (!app.sellingOn) fail('selling is on on this phone');
+    final q1 = await qtyOf(1), q2 = await units2();
+    final id = '${(await sell(app, [(1, 'pack', 2), (2, 'part', 3)]))['id']}';
+    for (final n in [3, 1]) {
+      final opened = await app.openEdit(id);
+      expect(await app.saveItemEdit(opened, (editing(app, opened)..setQty(1, 'pack', n)).bill), isTrue);
+      expect(await qtyOf(1), q1 - n);
+      await allThere(sent.edits.last.where((w) => !'${w['path']}'.startsWith('pharmacy_log/')).toList());
+    }
+    expect(await units2(), q2 - 3);
+    var opened = await app.openEdit(id);
+    expect(await app.saveDataEdit(opened, DataForm.of(opened)..notes = 'ملاحظة'), isTrue);
+    expect((await server('pharmacy_invoices/$id'))?['notes'], 'ملاحظة');
+
+    // another's: the app does not offer it, and the rules refuse the writes
+    final before = (await server('pharmacy_invoices/$ownersInvoice'))!;
+    final stock = await qtyOf(1);
+    await expectLater(app.openEdit(ownersInvoice), throwsA(isA<Refused>().having((e) => e.message, 'message', contains('لا تملك صلاحية'))));
+    await expectLater(
+      FirestoreWriter().commitEdit(['pharmacy_invoices/$ownersInvoice'], (docs) => [
+            {'m': 'update', 'path': 'pharmacy_invoices/$ownersInvoice', 'data': {'notes': 'x', '_su': serverTs}},
+            {'m': 'update', 'path': 'pharmacy_stock/1', 'data': {'qty': {r'$inc': 1}, '_su': serverTs}},
+          ]),
+      throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')),
+    );
+    expect((await server('pharmacy_invoices/$ownersInvoice'))?['notes'], before['notes']);
+    expect(await qtyOf(1), stock);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
   test('round trip with the web app', () async {
     final app = await signIn('owner');
     Future<void> say(String step, Map<String, Object?> data) async => rest('PATCH', 'rt_signal/$step', data);
@@ -821,6 +920,21 @@ void main() {
     await mirrors((after['stock'] as Map).cast<String, dynamic>());
     await until(() async => app.product('${added.id}')?['price'] == 4500, 'the web edit arrives');
     expect(app.product('${added.id}')?['dlim'], isNotNull);
+    // 9: the phone edits an invoice; the web edits it again and cancels it
+    await say('edit0', {'ok': true});
+    await hear('edit0web');
+    final made = '${(await sell(app, [(26, 'part', 5), (29, 'pack', 3)]))['id']}';
+    final opened = await app.openEdit(made);
+    final changed = editing(app, opened)
+      ..setQty(29, 'pack', 1)
+      ..setQty(26, 'part', 9);
+    changed.add(30, 'pack', 2);
+    expect(await app.saveItemEdit(opened, changed.bill), isTrue);
+    await say('edit1', {'id': made, 'total': changed.bill.total.round()});
+    final back = await hear('edit2');
+    await mirrors((back['stock'] as Map).cast<String, dynamic>());
+    await app.invoices.refresh();
+    await until(() async => app.invoices.list.any((i) => i['id'] == made && i['cancelled'] == true), 'the web cancel of the edited invoice shown');
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

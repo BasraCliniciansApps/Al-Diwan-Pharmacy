@@ -25,6 +25,7 @@ import 'package:diwan_next/ui/screens/stock_forms.dart';
 import 'package:diwan_next/ui/widgets/payments.dart';
 import 'package:diwan_next/ui/stock_changes.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
+import 'package:diwan_next/ui/screens/issued.dart';
 import 'support.dart';
 
 final owner = Role.owner(ownerUid);
@@ -1071,6 +1072,103 @@ void main() {
     await shot(tester, 'new_item_late_retry');
     await tap(tester, find.text('إلغاء'));
     expect(state.outbox.pendingCount, 1);
+    await close(tester, state);
+  });
+
+
+  testWidgets('edit an issued invoice: both forms, asking before leaving, and a lost answer', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    final d = sampleData();
+    for (final id in d.pub.keys) {
+      server.put('pharmacy_products', id, d.pub[id]!);
+      server.put('pharmacy_stock', id, Map.of(d.stock[id]!));
+    }
+    server.put('pharmacy_invoices', 'e1', {
+      'id': 'e1', 'no': 'INV-1ABC-0001', 'issued': true, 'cancelled': false, 'date': '2026-12-20', 'customer': '', 'doctor': '', 'notes': '', 'discount': '', 'paid': '',
+      'items': [
+        {'pid': 99, 'name': 'Augmentin 1g', 'qty': 2, 'price': 5750, 'unit': 'pack', 'partType': '', 'exp': '2029-03'},
+        {'name': 'سطر يدوي', 'qty': 1, 'price': 500},
+      ],
+      'deducted': true, 'deductedLines': [{'pid': 99, 'unit': 'pack', 'n': 2, 'exp': '2029-03'}], 'total': 12000, 'byUid': ownerUid, '_su': 1,
+    });
+    final writer = FakeWriter(server);
+    var time = DateTime(2026, 12, 26, 12);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => time = time.add(const Duration(milliseconds: 5)));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    unawaited(state.invoices.start(owner));
+    await longSettle(tester);
+    Json stored() => server.col('pharmacy_invoices')['e1']!;
+    int stock() => intOf(server.col('pharmacy_stock')['99']!['qty']);
+    final start = stock();
+    unawaited(Navigator.of(tester.element(find.text('مخزن'))).push(MaterialPageRoute<void>(builder: (_) => const InvoiceScreen('e1'))));
+    await longSettle(tester);
+    await tester.ensureVisible(find.byKey(const Key('edit-data')));
+    await shot(tester, 'edit_buttons');
+
+    // the items
+    await tap(tester, find.byKey(const Key('edit-items')));
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isNotEmpty);
+    expect(find.text('سطر يدوي'), findsOneWidget);
+    await shot(tester, 'edit_sale');
+    // nothing changed: back leaves at once
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    expect(find.byKey(const Key('save-edit')), findsNothing);
+    await tap(tester, find.byKey(const Key('edit-items')));
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isNotEmpty);
+    await tap(tester, find.bySemanticsLabel('زيادة').first);
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    expect(find.text('إلغاء التعديل؟'), findsOneWidget);
+    await shot(tester, 'edit_leave');
+    await tap(tester, find.text('رجوع').last);
+    await tap(tester, find.byKey(const Key('save-edit')));
+    expect(find.text('حفظ تعديل الفاتورة؟'), findsOneWidget);
+    expect(find.textContaining('على الزبون مبلغ إضافي'), findsOneWidget);
+    await shot(tester, 'edit_confirm');
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isEmpty);
+    expect((stored()['items'] as List).first['qty'], 3);
+    expect(stored()['total'], 17750);
+    expect(stock(), start - 1);
+    // the sale being built is untouched
+    expect(state.cart.bill.isEmpty, isTrue);
+
+    // the data
+    await tap(tester, find.byKey(const Key('edit-data')));
+    await waitFor(tester, () => find.byKey(const Key('save-data')).evaluate().isNotEmpty);
+    await shot(tester, 'edit_data');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('edit-discount')), matching: find.byType(TextField)), '750');
+    await tap(tester, find.byKey(const Key('save-data')));
+    expect(find.textContaining('أرجِع للزبون 750'), findsOneWidget);
+    await shot(tester, 'edit_data_confirm');
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, () => find.byKey(const Key('save-data')).evaluate().isEmpty);
+    expect(stored()['total'], 17000);
+    expect(stock(), start - 1);
+
+    // no answer and nothing arrived: waited for, then said
+    await tap(tester, find.byKey(const Key('edit-items')));
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isNotEmpty);
+    await tap(tester, find.bySemanticsLabel('زيادة').first);
+    writer.mode = Mode.offline;
+    await tap(tester, find.byKey(const Key('save-edit')));
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, () => find.text('لم يصل ردّ الخادم').evaluate().isNotEmpty);
+    await shot(tester, 'edit_no_answer');
+    await tap(tester, find.text('حسناً').last);
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isEmpty);
+    expect(find.text('بانتظار التأكد من حفظه في السحابة'), findsOneWidget);
+    await shot(tester, 'edit_waiting');
+    time = time.add(const Duration(minutes: 5));
+    unawaited(state.outbox.pump());
+    await waitFor(tester, () => state.outbox.ops.length == 1 && state.outbox.ops.single.failed);
+    expect(find.text('لم يُحفظ التعديل. أعده إن لزم.'), findsOneWidget);
+    await shot(tester, 'edit_lost');
+    await tap(tester, find.text('حسناً'));
+    await waitFor(tester, () => state.outbox.ops.isEmpty);
     await close(tester, state);
   });
 

@@ -167,6 +167,39 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   await say('new2', { stock: await stockOf([nid]) });
   console.log('web: listed, found, sold and edited the phone\'s new item, no recon gap');
 
+  // an invoice made and edited on the phone: shown, edited again and cancelled
+  // here; stock and batches return exactly
+  await hear('edit0');
+  const items = [26, 29, 30];
+  const shelf = () => page.evaluate(ids => ids.map(id => { const p = products.find(x => x.id === id), sc = hasRetail(p) ? subCountOf(p) : 1; return { id, qty: parseInt(p.qty) || 0, loose: parseInt(p.loose) || 0, batches: getBatches(p).map(b => [b.e, b.pr || 0, b.q * sc + (sc > 1 ? b.l : 0)]) }; }), ids);
+  await synced(await stockOf(items));
+  const untouched = await shelf();
+  await say('edit0web', { ok: true });
+  const made = await hear('edit1');
+  await synced(await stockOf(items));
+  await issued();
+  const shown = await invoice(made.id);
+  assert(shown && shown.total === made.total && shown.items >= 3 && !shown.cancelled, 'the phone edit shows: ' + JSON.stringify([shown, made]));
+  const phoneEdit = await shelf();
+  assert(phoneEdit[1].qty === untouched[1].qty - 1 && phoneEdit[2].qty === untouched[2].qty - 2, 'stock after the phone edit: ' + JSON.stringify([untouched, phoneEdit]));
+  await page.evaluate(async id => {
+    bill = JSON.parse(JSON.stringify(billAll.find(x => x.id === id))); writeInvoiceFields();
+    editIssuedInvoice(); posQtySet('29|pack', 4);
+    await saveInvoiceEdit(false);
+    await new Promise(r => setTimeout(r, 1500));
+  }, made.id);
+  for (let i = 0; (await stockOf([29]))['29'].qty !== untouched[1].qty - 4; i++) { assert(i < 120, 'web edit of the phone invoice: ' + JSON.stringify(await stockOf([29]))); await new Promise(r => setTimeout(r, 500)); }
+  await synced(await stockOf(items));
+  await page.evaluate(async id => { await cancelInvoiceRun(billAll.find(x => x.id === id)); await new Promise(r => setTimeout(r, 1500)); }, made.id);
+  for (let i = 0; (await stockOf([29]))['29'].qty !== untouched[1].qty; i++) { assert(i < 120, 'web cancel of the edited invoice'); await new Promise(r => setTimeout(r, 500)); }
+  await synced(await stockOf(items));
+  const returned = await shelf();
+  assert(JSON.stringify(returned) === JSON.stringify(untouched), 'stock and batches return exactly: ' + JSON.stringify([untouched, returned]));
+  const editReport = await page.evaluate(async ids => { const old = Swal.fire; let html = ''; Swal.fire = async o => { if (o && o.html) html += o.html; return { isConfirmed: true }; }; await openRecon(); Swal.fire = old; return { html, names: ids.map(id => dispName(products.find(p => p.id === id))) }; }, items);
+  assert(editReport.html.includes('آخر') && editReport.names.every(n => !editReport.html.includes(n)), 'recon gap after the edits: ' + editReport.html);
+  await say('edit2', { stock: await stockOf(items) });
+  console.log('web: showed the phone\'s edit, edited it again, cancelled: stock and batches exact, no recon gap');
+
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));

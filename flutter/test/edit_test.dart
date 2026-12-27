@@ -259,11 +259,9 @@ void main() {
     await no('بلا مواد', (c) => c.remove(99, 'pack'));
     await no('منتهية', (c) => c.bill.items.add(BillLine(pid: 99, name: 'x', qty: 1, price: 1, unit: 'pack', exp: '2020-01')));
     await no('الخصم أكبر', (c) => c.bill.discount = '999999999');
-    await no('اسم الزبون', (c) {
-      opened['paid'] = 100;
-      c.bill.customer = '';
-    });
-    opened['paid'] = '';
+    opened['paid'] = p.inv(id)['paid'] = 100;
+    await no('اسم الزبون', (c) => c.bill.customer = '');
+    opened['paid'] = p.inv(id)['paid'] = '';
     p.col('pharmacy_stock').remove('98');
     p.app.engine.stock = {...p.app.engine.stock}..remove('98');
     p.app.refresh();
@@ -273,6 +271,8 @@ void main() {
 
   test('a seller: no sale beyond the shelf and no larger discount', () async {
     final p = await phone(seller);
+    p.col('pharmacy_stock')['99']!['counted'] = true;
+    p.arrive();
     final id = await p.sell([(99, 1)]);
     final opened = await p.app.openEdit(id);
     var cart = p.cartOf(opened)..bill.items.single.qty = 1000;
