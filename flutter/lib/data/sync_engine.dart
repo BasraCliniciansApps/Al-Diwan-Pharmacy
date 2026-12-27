@@ -434,7 +434,7 @@ class SyncEngine {
       unawaited(_locked(() async {
         if (gen != _gen) return;
         final keep = {
-          for (final k in ['lowStockThreshold', 'alertMonths', 'pricingCfg', 'departments', 'formCfg', 'scan', 'invMeta'])
+          for (final k in ['lowStockThreshold', 'alertMonths', 'pricingCfg', 'departments', 'subCategories', 'deptSubs', 'taxLegacy', 'formCfg', 'scan', 'invMeta'])
             if (d.containsKey(k)) k: d[k]
         };
         await db.commit(meta: {'settings': jsonEncode(keep)});

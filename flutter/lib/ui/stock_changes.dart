@@ -4,6 +4,7 @@ import 'dart:math';
 import '../core/barcode.dart';
 import '../core/js.dart';
 import '../core/merge.dart';
+import '../core/new_item.dart';
 import '../core/stock_edit.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
@@ -101,5 +102,66 @@ extension StockChanges on AppState {
     await outbox.settle(op, const Duration(seconds: 6));
     if (op.failed) throw StockRefused('رفض الخادم التعديل، وهو محفوظ ضمن ما لم يتزامن. عالجه من هناك.');
     return !outbox.ops.any((o) => o.seq == op.seq);
+  }
+
+  /// Adds one item (core/new_item.dart). [id] is the form's own, taken when it
+  /// opened; another is used if it is in use. [sent] false: stored on the
+  /// phone, waiting to be sent; the item is not in the catalogue until then.
+  Future<({int id, bool sent})> saveNewItem({required int id, required Json item}) async {
+    if (!canEditStock) throw StockRefused('لا تملك صلاحية إضافة المواد من هذا الهاتف');
+    if (!ready) throw StockRefused('لم تكتمل المزامنة بعد');
+    if (outbox.hasOpForItem(id)) throw StockRefused(stockBlock(id)!);
+    final codes = newItemCodes({'item': item});
+    final holder = itemWithCode(codes, id);
+    if (holder != null) throw StockRefused('هذا الباركود مسجَّل على مادة أخرى: ${str(holder['name'])}');
+    final keys = {for (final c in codes) ...barcodeKeys(c)};
+    for (final o in outbox.ops.where((o) => o.isNew)) {
+      if (newItemCodes(o.intent).any((b) => barcodeKeys(b).any(keys.contains))) throw StockRefused('هذا الباركود على مادة تنتظر الإرسال: ${str(o.data['name'])}');
+    }
+    // a web save overwrites whatever is under an id: ours must be unused
+    Future<bool> used(int n) async {
+      for (final path in ['pharmacy_products/$n', 'pharmacy_stock/$n', newItemMove(n)]) {
+        final p = path.split('/');
+        if (await remote.getDoc(p[0], p[1]).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout')) != null) return true;
+      }
+      return false;
+    }
+
+    var pid = id;
+    try {
+      for (var i = 0; await used(pid); i++) {
+        if (i == 5) throw StockRefused('تعذّر تخصيص رقم للمادة، أعد المحاولة');
+        final now = outbox.serverNow.millisecondsSinceEpoch;
+        pid = now > pid ? now : pid + 1;
+      }
+    } on RemoteError {
+      throw StockRefused('الحفظ يحتاج اتصالاً بالإنترنت');
+    }
+    final me = actor(), at = outbox.serverNow;
+    final intent = <String, dynamic>{
+      'type': 'new',
+      'pid': pid,
+      'ts': '${at.toUtc().toIso8601String().substring(0, 23)}Z',
+      'mt': at.millisecondsSinceEpoch,
+      'by': me.by,
+      'uid': me.uid,
+      'email': me.email,
+      'item': item,
+    };
+    final OutboxOp op;
+    try {
+      op = await outbox.enqueueStock(user: me.uid, name: str(item['name']).trim(), intent: intent, chunk: buildNewItem(intent), basis: '');
+    } on StockBlocked catch (e) {
+      throw StockRefused(e.message);
+    } on SellingDisabled catch (e) {
+      throw StockRefused('$e');
+    } on StateError {
+      throw StockRefused('على هذه المادة عملية لم تُرسل أو رفضها الخادم. عالجها أولاً.');
+    }
+    refresh();
+    await outbox.settle(op, const Duration(seconds: 6));
+    if (op.failed) throw StockRefused('لم تُضف المادة، وهي محفوظة ضمن ما لم يتزامن. عالجها من هناك.');
+    refresh();
+    return (id: op.pid, sent: !outbox.ops.any((o) => o.seq == op.seq));
   }
 }

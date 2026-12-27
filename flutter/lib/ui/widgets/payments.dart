@@ -119,6 +119,10 @@ Future<void> payInvoice(BuildContext context, Json invoice) async {
 /// What a stock change asked for, on one line.
 String stockAsked(OutboxOp o) {
   final i = o.intent;
+  if (i['type'] == 'new') {
+    final item = i['item'] as Map;
+    return 'سعر ${jsStr(item['price'])} د.ع';
+  }
   if (i['type'] == 'receive') {
     final r = i['receive'] as Map;
     final parts = intOf(r['l']) > 0 ? ' + ${intOf(r['l'])} أجزاء' : '';
@@ -144,7 +148,7 @@ class ProblemCard extends StatelessWidget {
   const ProblemCard(this.op, {super.key});
   final OutboxOp op;
 
-  String get _stockName => switch (op.intent['type']) { 'receive' => 'استلام كمية', 'count' => 'تصحيح رصيد', _ => 'تعديل مادة' };
+  String get _stockName => switch (op.intent['type']) { 'new' => 'إضافة مادة', 'receive' => 'استلام كمية', 'count' => 'تصحيح رصيد', _ => 'تعديل مادة' };
 
   String _title() => switch (op.kind) {
         'stock' => '$_stockName: ${str(op.data['name'])}',
@@ -163,6 +167,15 @@ class ProblemCard extends StatelessWidget {
   }
 
   String _stockReason(bool stale) {
+    if (op.isNew) {
+      if (!op.failed) return stale ? 'مرّ عليها أكثر من يوم دون إرسال' : 'بانتظار الإرسال. لا تظهر المادة في المخزن ولا تُباع حتى تصل.';
+      return switch (op.error) {
+        'clash' => 'استُعمل رقم المادة من جهاز آخر، فلم تُضف. «إعادة المحاولة» تحفظها برقم جديد.',
+        'barcode' => 'أصبح باركودها مسجَّلاً على مادة أخرى، فلم تُضف. احذف العملية.',
+        'permission-denied' => 'رفض الخادم إضافة المادة: لا تملك الصلاحية',
+        _ => 'رفض الخادم إضافة المادة (${op.error ?? ''})',
+      };
+    }
     if (op.failed) {
       return switch (op.error) {
         'changed' => 'تغيّر مخزون المادة أو بياناتها في السحابة قبل وصول التعديل، فلم يُحفظ. احذفه وأعده على الرصيد الحالي.',
@@ -206,6 +219,7 @@ class ProblemCard extends StatelessWidget {
   }
 
   String _warning(DiscardState state) {
+    if (op.isNew) return 'لن تُضاف هذه المادة، ويضيع ما أُدخل فيها.';
     if (op.isStock) {
       return op.chunks.first['move'] == ''
           ? 'لن يُرسل هذا التعديل بعد الحذف. تأكد بعدها من بيانات المادة.'

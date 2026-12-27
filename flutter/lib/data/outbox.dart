@@ -10,6 +10,7 @@ import 'package:sqflite/sqflite.dart';
 import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/merge.dart';
+import '../core/new_item.dart';
 import '../core/sale/apply.dart';
 import '../core/sale/writes.dart';
 import '../core/stock_edit.dart';
@@ -68,7 +69,10 @@ class OutboxOp {
   /// A received quantity is added onto whatever the stock is by then. A count
   /// or an edit is about one state of the item and is never sent onto another.
   bool get isReceive => isStock && intent['type'] == 'receive';
-  bool get isFinalOnce => isStock && !isReceive;
+  bool get isFinalOnce => isStock && !isReceive && !isNew;
+
+  /// A new item: nothing of it is on the server until the whole batch is.
+  bool get isNew => isStock && intent['type'] == 'new';
 
   /// Something of this operation for product [id] has not arrived.
   bool touchesItem(int id) {
@@ -133,6 +137,10 @@ class Outbox {
   /// Signed-in user; only their operations are sent.
   final String? Function() uid;
   final void Function() onChanged;
+
+  /// Whether one of [codes] belongs to an item other than [exceptId] in the
+  /// phone's catalogue; not [ready]: it cannot be said yet.
+  ({bool ready, bool taken}) Function(List<String> codes, int exceptId)? codeCheck;
 
   /// Server copies of documents after a chunk is confirmed (null: missing).
   final Future<void> Function(Map<String, Json?> docs)? onConfirmed;
@@ -714,6 +722,11 @@ class Outbox {
   Future<bool> _isThere(OutboxOp o, Map chunk) async {
     Future<Json?> read(String c, String id) => remote.getDoc(c, id).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
     final move = chunk['move'] as String;
+    if (o.isNew) {
+      // the id is a time: a move under it may be another phone's item
+      final m = await read('pharmacy_moves', 'n${o.pid}');
+      return m != null && m['uid'] == o.intent['uid'] && m['ts'] == o.intent['ts'];
+    }
     if (move.isEmpty) return (await read('pharmacy_products', '${o.pid}'))?['mt'] == o.intent['mt'];
     final path = move.split('/');
     return await read(path[0], path[1]) != null;
@@ -734,9 +747,18 @@ class Outbox {
         if (there) return _confirm(o, 0);
       }
       if (isStale(o)) return false;
+      final codes = o.isNew ? newItemCodes(o.intent) : const <String>[];
+      if (codes.isNotEmpty && codeCheck != null) {
+        final c = codeCheck!(codes, o.pid);
+        if (!c.ready) return false;
+        if (c.taken) {
+          await _fail(o, 'barcode');
+          return false;
+        }
+      }
       final Map<String, Json?> docs;
       try {
-        docs = await _fetch(['pharmacy_products/${o.pid}', 'pharmacy_stock/${o.pid}']);
+        docs = await _fetch(['pharmacy_products/${o.pid}', 'pharmacy_stock/${o.pid}', if (o.isNew) newItemMove(o.pid)]);
       } on RemoteError catch (e) {
         if (e.isPermission) await _fail(o, e.code);
         return false;
@@ -745,11 +767,17 @@ class Outbox {
       }
       if (gen != _gen || _closed || _discarding.contains(o.seq)) return false;
       final pub = docs['pharmacy_products/${o.pid}'], stock = docs['pharmacy_stock/${o.pid}'];
-      if (pub == null || stock == null) {
+      if (o.isNew) {
+        // «arrived» was ruled out above, or nothing was sent: whatever is
+        // under this id is someone else's and must not be overwritten
+        if (pub != null || stock != null || docs[newItemMove(o.pid)] != null) {
+          await _fail(o, 'clash');
+          return false;
+        }
+      } else if (pub == null || stock == null) {
         await _fail(o, 'not-found');
         return false;
-      }
-      if (o.isReceive) {
+      } else if (o.isReceive) {
         final Chunk built;
         try {
           built = buildStockChunk(pub: pub, stock: stock, intent: o.intent);
@@ -787,9 +815,16 @@ class Outbox {
     } catch (e) {
       final code = e is RemoteError ? e.code : (e is ArgumentError ? 'invalid-argument' : 'unknown');
       if (_transient.contains(code)) return false;
-      final there = await _moveExists(o, chunk);
+      var there = await _moveExists(o, chunk);
       if (there == true) return _confirm(o, i);
-      if (there == false) await _fail(o, code);
+      var reason = code;
+      // refused because another phone took the id in between
+      if (there == false && o.isNew && code == 'permission-denied') {
+        try {
+          if (await remote.getDoc('pharmacy_moves', 'n${o.pid}') != null) reason = 'clash';
+        } catch (_) {}
+      }
+      if (there == false) await _fail(o, reason);
       return false;
     }
     return _confirm(o, i, sentAt: started);
@@ -950,6 +985,8 @@ class Outbox {
     if (o.isFinalOnce && (o.failed || isStale(o))) return;
     // sent again much later: what it writes is worked out anew (see _rebuild)
     if (!o.isPayment && !o.isStock && (o.failed || isStale(o))) o.data['rebuild'] = true;
+    // another item has this id: the same item is saved under a new one
+    if (o.isNew && o.error == 'clash') _renumber(o);
     o
       ..state = 'pending'
       ..error = null;
@@ -959,6 +996,22 @@ class Outbox {
     revision++;
     onChanged();
     await pump();
+  }
+
+  void _renumber(OutboxOp o) {
+    final at = serverNow;
+    var id = at.millisecondsSinceEpoch;
+    if (id <= o.pid) id = o.pid + 1;
+    final intent = <String, dynamic>{...o.intent, 'pid': id, 'ts': '${at.toUtc().toIso8601String().substring(0, 23)}Z', 'mt': at.millisecondsSinceEpoch};
+    final chunk = buildNewItem(intent);
+    for (final w in chunk.writes) {
+      checkWritePath(w['path'] as String);
+    }
+    o.data
+      ..['intent'] = intent
+      ..['chunks'] = [chunk.toJson()]
+      ..['sent'] = <int>[]
+      ..['done'] = <int>[];
   }
 
   /// Asks the server what happened to the chunks that were sent. Chunks that

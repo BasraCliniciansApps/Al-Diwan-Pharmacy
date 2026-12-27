@@ -55,6 +55,7 @@ class AppState extends ChangeNotifier {
         printer = printer ?? PrintPlatform() {
     engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
     outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload());
+    outbox.codeCheck = (codes, exceptId) => (ready: engine.ready, taken: itemWithCode(codes, exceptId) != null);
     engine.held = () => outbox.heldPaths;
     invoices = InvoiceRepo(
       db: db,
@@ -468,6 +469,16 @@ class AppState extends ChangeNotifier {
 
   /// Widget tests: show the given documents without a cloud or a database.
   @visibleForTesting
+  /// The item other than [exceptId], archived ones too, that has one of
+  /// [codes] in the phone's catalogue.
+  Json? itemWithCode(List<String> codes, int exceptId) {
+    final keys = {for (final c in codes) ...barcodeKeys(c)};
+    for (final e in engine.pub.entries) {
+      if (e.key != '$exceptId' && barcodesOf(e.value).any((b) => barcodeKeys(b).any(keys.contains))) return e.value;
+    }
+    return null;
+  }
+
   void seed(Role r, {Map<String, Json> pub = const {}, Map<String, Json> stock = const {}, Map<String, Json> cost = const {}, Json? settings}) {
     role = r;
     booting = false;
