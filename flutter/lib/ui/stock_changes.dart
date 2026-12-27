@@ -57,6 +57,7 @@ extension StockChanges on AppState {
           throw StockRefused('هذا الباركود مسجَّل على مادة أخرى: ${str(other['name'])}');
         }
       }
+      _refuseWaitingCodes([code]);
     }
     var asked = body;
     final change = body['edit'];
@@ -104,6 +105,14 @@ extension StockChanges on AppState {
     return !outbox.ops.any((o) => o.seq == op.seq);
   }
 
+  /// A barcode of a new item that has not arrived is taken too.
+  void _refuseWaitingCodes(List<String> codes) {
+    final keys = {for (final c in codes) ...barcodeKeys(c)};
+    for (final o in outbox.ops.where((o) => o.isNew)) {
+      if (newItemCodes(o.intent).any((b) => barcodeKeys(b).any(keys.contains))) throw StockRefused('هذا الباركود على مادة تنتظر الإرسال: ${str(o.data['name'])}');
+    }
+  }
+
   /// Adds one item (core/new_item.dart). [id] is the form's own, taken when it
   /// opened; another is used if it is in use. [sent] false: stored on the
   /// phone, waiting to be sent; the item is not in the catalogue until then.
@@ -114,10 +123,7 @@ extension StockChanges on AppState {
     final codes = newItemCodes({'item': item});
     final holder = itemWithCode(codes, id);
     if (holder != null) throw StockRefused('هذا الباركود مسجَّل على مادة أخرى: ${str(holder['name'])}');
-    final keys = {for (final c in codes) ...barcodeKeys(c)};
-    for (final o in outbox.ops.where((o) => o.isNew)) {
-      if (newItemCodes(o.intent).any((b) => barcodeKeys(b).any(keys.contains))) throw StockRefused('هذا الباركود على مادة تنتظر الإرسال: ${str(o.data['name'])}');
-    }
+    _refuseWaitingCodes(codes);
     // a web save overwrites whatever is under an id: ours must be unused
     Future<bool> used(int n) async {
       for (final path in ['pharmacy_products/$n', 'pharmacy_stock/$n', newItemMove(n)]) {
@@ -134,8 +140,8 @@ extension StockChanges on AppState {
         final now = outbox.serverNow.millisecondsSinceEpoch;
         pid = now > pid ? now : pid + 1;
       }
-    } on RemoteError {
-      throw StockRefused('الحفظ يحتاج اتصالاً بالإنترنت');
+    } on RemoteError catch (e) {
+      throw StockRefused(e.isPermission ? 'رفض الخادم الطلب: لا تملك صلاحية إضافة المواد' : 'الحفظ يحتاج اتصالاً بالإنترنت');
     }
     final me = actor(), at = outbox.serverNow;
     final intent = <String, dynamic>{

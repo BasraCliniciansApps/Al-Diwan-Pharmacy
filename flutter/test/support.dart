@@ -33,6 +33,12 @@ class FakeRemote implements RemoteSource {
   /// No network: single reads fail.
   bool down = false;
 
+  /// Collections the rules do not let this account read.
+  final denied = <String>{};
+
+  /// Runs after a single read is answered (something arriving just then).
+  void Function(String path)? afterRead;
+
   /// 'collection/id' with a write of this phone still waiting: as
   /// FirestoreSource.getDoc, such a read is refused.
   final pending = <String>{};
@@ -48,7 +54,10 @@ class FakeRemote implements RemoteSource {
     if (down || pending.contains('$collection/$id')) throw RemoteError('unavailable');
     if (collection == 'pharmacy_users') await usersGate?.future;
     if (collection == 'pharmacy_stock') await stockGate?.future;
-    return col(collection)[id];
+    if (denied.contains(collection)) throw RemoteError('permission-denied');
+    final doc = col(collection)[id];
+    afterRead?.call('$collection/$id');
+    return doc;
   }
 
   @override

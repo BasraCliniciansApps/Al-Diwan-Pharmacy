@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/customers.dart';
 import '../../core/js.dart';
+import '../../core/new_item.dart';
 import '../../data/outbox.dart';
 import '../app_state.dart';
 import '../selling.dart';
@@ -210,11 +211,19 @@ class ProblemCard extends StatelessWidget {
     return lines.join('\n');
   }
 
+  /// A new item sent a day or more late may meanwhile have been added by
+  /// someone else: the items with a similar name are listed.
+  String _alike(AppState s) {
+    if (!op.isNew || s.clock().millisecondsSinceEpoch - op.createdMs <= staleAfter.inMilliseconds) return '';
+    final names = [for (final p in similarNames(str(op.data['name']), s.products)) if (intOf(p['id']) != op.pid) str(p['name'])];
+    return names.isEmpty ? '' : '\nمواد مشابهة موجودة، تأكد أنها ليست هي:\n${names.join('\n')}';
+  }
+
   Future<void> _retry(BuildContext context) async {
     final s = AppScope.read(context);
     final owed = op.isPayment ? '\n${await s.busy(() => _nowOwed(s))}' : '';
     if (!context.mounted) return;
-    if (!await appConfirm(context, title: 'إرسال العملية؟', text: 'ستُرسل $_what إلى السحابة.$owed', confirm: 'إرسال')) return;
+    if (!await appConfirm(context, title: 'إرسال العملية؟', text: 'ستُرسل $_what إلى السحابة.$owed${_alike(s)}', confirm: 'إرسال')) return;
     await s.busy(() => s.outbox.retry(op.seq).timeout(const Duration(seconds: 4), onTimeout: () {}));
   }
 

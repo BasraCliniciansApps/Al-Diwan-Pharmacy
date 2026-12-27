@@ -117,6 +117,44 @@ void main() {
     expect([r.op.failed, r.op.error], [true, 'clash']);
   }, timeout: slow);
 
+  test('our own move found by the check before sending: confirmed, not a clash', () async {
+    final r = await setup();
+    r.writer.mode = Mode.offline;
+    expect((await r.add()).sent, isFalse);
+    final writes = OutboxOp.writesOf(r.op.chunks.first);
+    final calls = r.writer.calls;
+    // the first attempt lands right after «did it arrive?» was answered no
+    r.server.afterRead = (path) {
+      if (path != 'pharmacy_moves/n${r.id}') return;
+      r.server.afterRead = null;
+      r.writer.apply(writes);
+    };
+    r.writer.mode = Mode.ok;
+    await r.app.outbox.pump();
+    expect(r.app.outbox.ops, isEmpty);
+    expect(r.writer.calls, calls, reason: 'not sent again');
+    expect(r.server.col('pharmacy_products').values.where((p) => p['name'] == 'Sample New Syrup'), hasLength(1));
+  }, timeout: slow);
+
+  test('a barcode of a waiting new item cannot be attached to another', () async {
+    final r = await setup();
+    r.writer.mode = Mode.offline;
+    await r.add(it: item(barcodes: [code]));
+    r.writer.mode = Mode.ok;
+    await expectLater(r.app.saveStock(pid: 99, type: 'edit', body: {'edit': {'barcode': code}}), refused('تنتظر الإرسال'));
+    expect(r.app.outbox.ops, hasLength(1));
+  }, timeout: slow);
+
+  test('a refused id check is not reported as no internet', () async {
+    final r = await setup();
+    r.server.denied.add('pharmacy_stock');
+    await expectLater(r.add(), throwsA(isA<Refused>().having((e) => e.message, 'message', allOf(contains('صلاحية'), isNot(contains('إنترنت'))))));
+    expect([r.app.outbox.ops.length, r.writer.calls], [0, 0]);
+    r.server.denied.clear();
+    r.server.down = true;
+    await expectLater(r.add(), refused('إنترنت'));
+  });
+
   test('the answer is lost and the app restarts: one item', () async {
     final r = await setup();
     r.writer.mode = Mode.hangAfterApply;

@@ -14,6 +14,8 @@ const cases = [
   S('plain', { rows: [row('', 3)] }),
   S('full_fields', { brand: 'SAMPLE CO', active: 'Paracetamol', meta: 'Tablets | Sample 30', form: 'none', minQty: 4, rows: [row('2027-05', 2)] }),
   S('two_batches_with_price', { rows: [row('2027-03', 2), row('2027-08', 3, 0, 5750)] }),
+  S('same_month_two_prices', { rows: [row('2027-03', 2), row('2027-03', 3, 0, 5750)] }),
+  S('same_month_same_price', { rows: [row('2027-03', 2, 0, 5750), row('2027-03', 3, 0, 5750)] }),
   S('no_quantity', {}),
   S('date_without_count', { rows: [row('2027-09', 0)] }),
   S('barcodes', { barcodes: ['6291041500213', '6291041500220'], rows: [row('', 1)] }),

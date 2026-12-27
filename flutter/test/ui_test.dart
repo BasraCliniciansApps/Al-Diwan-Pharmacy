@@ -1046,4 +1046,32 @@ void main() {
     await close(tester, state);
   });
 
+
+  testWidgets('new item: sent a day late, the confirmation lists similar names', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    final writer = FakeWriter(server)..mode = Mode.offline;
+    var time = DateTime(2026, 12, 26, 12);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => time);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    unawaited(state.saveNewItem(id: time.millisecondsSinceEpoch, item: {'name': 'Panadol Extra', 'department': 'Sample', 'category': 'Sample cat', 'price': 4000}));
+    await waitFor(tester, () => state.outbox.pendingCount == 1);
+    Navigator.push(tester.element(find.byKey(const Key('tile-stock'))), MaterialPageRoute<void>(builder: (_) => const UnsyncedScreen()));
+    await longSettle(tester);
+    // the first day: a plain question
+    await tap(tester, find.text('إرسال الآن'));
+    expect(find.textContaining('Panadol Extra 500mg'), findsNothing);
+    await tap(tester, find.text('إلغاء'));
+    time = time.add(const Duration(hours: 25));
+    state.refresh();
+    await longSettle(tester);
+    await tap(tester, find.text('إرسال الآن'));
+    expect(find.textContaining('Panadol Extra 500mg'), findsOneWidget);
+    await shot(tester, 'new_item_late_retry');
+    await tap(tester, find.text('إلغاء'));
+    expect(state.outbox.pendingCount, 1);
+    await close(tester, state);
+  });
+
 }

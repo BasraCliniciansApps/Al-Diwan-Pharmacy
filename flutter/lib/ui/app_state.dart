@@ -467,8 +467,6 @@ class AppState extends ChangeNotifier {
   Future<String?> pref(String key) => db.getMeta('pref_$key');
   Future<void> setPref(String key, String value) => db.commit(meta: {'pref_$key': value});
 
-  /// Widget tests: show the given documents without a cloud or a database.
-  @visibleForTesting
   /// The item other than [exceptId], archived ones too, that has one of
   /// [codes] in the phone's catalogue.
   Json? itemWithCode(List<String> codes, int exceptId) {
@@ -479,6 +477,8 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  /// Widget tests: show the given documents without a cloud or a database.
+  @visibleForTesting
   void seed(Role r, {Map<String, Json> pub = const {}, Map<String, Json> stock = const {}, Map<String, Json> cost = const {}, Json? settings}) {
     role = r;
     booting = false;

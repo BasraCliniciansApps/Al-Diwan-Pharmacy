@@ -717,6 +717,8 @@ class Outbox {
     }
   }
 
+  bool _ourMove(OutboxOp o, Json? move) => move != null && move['uid'] == o.intent['uid'] && move['ts'] == o.intent['ts'];
+
   /// Whether the server has this chunk. A stock change with no quantity has no
   /// move: the product then carries its time of change.
   Future<bool> _isThere(OutboxOp o, Map chunk) async {
@@ -725,7 +727,7 @@ class Outbox {
     if (o.isNew) {
       // the id is a time: a move under it may be another phone's item
       final m = await read('pharmacy_moves', 'n${o.pid}');
-      return m != null && m['uid'] == o.intent['uid'] && m['ts'] == o.intent['ts'];
+      return _ourMove(o, m);
     }
     if (move.isEmpty) return (await read('pharmacy_products', '${o.pid}'))?['mt'] == o.intent['mt'];
     final path = move.split('/');
@@ -768,8 +770,10 @@ class Outbox {
       if (gen != _gen || _closed || _discarding.contains(o.seq)) return false;
       final pub = docs['pharmacy_products/${o.pid}'], stock = docs['pharmacy_stock/${o.pid}'];
       if (o.isNew) {
-        // «arrived» was ruled out above, or nothing was sent: whatever is
-        // under this id is someone else's and must not be overwritten
+        // ours after all (it arrived since it was asked about): done
+        if (_ourMove(o, docs[newItemMove(o.pid)])) return _confirm(o, 0);
+        // otherwise whatever is under this id is someone else's and must not
+        // be overwritten
         if (pub != null || stock != null || docs[newItemMove(o.pid)] != null) {
           await _fail(o, 'clash');
           return false;
@@ -821,7 +825,9 @@ class Outbox {
       // refused because another phone took the id in between
       if (there == false && o.isNew && code == 'permission-denied') {
         try {
-          if (await remote.getDoc('pharmacy_moves', 'n${o.pid}') != null) reason = 'clash';
+          final m = await remote.getDoc('pharmacy_moves', 'n${o.pid}');
+          if (_ourMove(o, m)) return _confirm(o, i);
+          if (m != null) reason = 'clash';
         } catch (_) {}
       }
       if (there == false) await _fail(o, reason);
