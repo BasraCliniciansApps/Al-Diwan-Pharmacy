@@ -113,6 +113,12 @@ class Flaky extends FirestoreSource {
 class Recorder implements CloudWriter {
   @override
   Future<PayResult> commitPayment(String invId, Json pay) => offline ? Future.error(RemoteError('unavailable')) : _real.commitPayment(invId, pay);
+  @override
+  Future<void> commitEdit(List<String> reads, EditPlan plan) async {
+    await _real.commitEdit(reads, plan);
+    if (loseAnswer) throw RemoteError('unavailable');
+  }
+
   /// Simulates a lost network for payments.
   bool offline = false;
   final batches = <List<Map<String, dynamic>>>[];

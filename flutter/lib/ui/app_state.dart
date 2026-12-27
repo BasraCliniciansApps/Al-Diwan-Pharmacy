@@ -37,6 +37,9 @@ class _NoWriter implements CloudWriter {
 
   @override
   Future<PayResult> commitPayment(String invId, Json pay) async => throw RemoteError('unavailable');
+
+  @override
+  Future<void> commitEdit(List<String> reads, EditPlan plan) async => throw RemoteError('unavailable');
 }
 
 class AppState extends ChangeNotifier {

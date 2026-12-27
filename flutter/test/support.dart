@@ -154,6 +154,31 @@ class FakeWriter implements CloudWriter {
   /// Payment transactions that changed a document.
   int paid = 0;
 
+  /// Edit transactions that wrote something.
+  int edited = 0;
+
+  @override
+  Future<void> commitEdit(List<String> reads, EditPlan plan) async {
+    calls++;
+    onCommit?.call();
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<void>().future;
+    final docs = <String, Json?>{};
+    for (final path in reads) {
+      final p = path.split('/');
+      final d = server.col(p[0])[p[1]];
+      docs[path] = d == null ? null : (Map<String, dynamic>.of(d)..remove('_su'));
+    }
+    final writes = plan(docs);
+    if (writes.isNotEmpty) {
+      apply(writes);
+      edited++;
+    }
+    if (m == Mode.hangAfterApply) return Completer<void>().future;
+  }
+
   @override
   Future<PayResult> commitPayment(String invId, Json pay) async {
     calls++;

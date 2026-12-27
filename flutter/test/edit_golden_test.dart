@@ -134,7 +134,7 @@ void main() {
       }
       List<String> sorted(Iterable l) => [for (final w in l) canon(w)]..sort();
       expect(sorted(got), sorted(expected), reason: 'writes');
-      expect(editMove({'id': '<inv>'}, edit.chunks.fold(0, (s, ch) => s + ((ch.writes.last['data'] as Map)['lines'] as List).length), now), edit.chunks.first.move);
+      expect(edit.chunks.first.move, startsWith('pharmacy_moves/${editKey('<inv>', now)}'));
 
       for (final w in edit.writes) {
         final path = w['path'] as String;

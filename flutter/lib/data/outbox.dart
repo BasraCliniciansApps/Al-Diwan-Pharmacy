@@ -27,6 +27,14 @@ class SellingDisabled implements Exception {
 const _sellingKey = 'selling';
 const staleAfter = Duration(hours: 24);
 
+/// How long an edit with a lost answer is waited for before it counts as not
+/// saved, and how long its transaction is waited for on screen.
+const editGrace = Duration(minutes: 3);
+const editTimeout = Duration(seconds: 25);
+
+/// Errors of a transaction that say nothing was written.
+const _editRefused = {'permission-denied', 'failed-precondition', 'aborted', 'not-found', 'invalid-argument', 'already-exists', 'out-of-range', 'unimplemented'};
+
 /// Errors that say nothing about the write itself: try again later.
 const _transient = {'unavailable', 'deadline-exceeded', 'aborted', 'cancelled', 'resource-exhausted', 'unknown', 'internal', 'unauthenticated', 'timeout', 'network-request-failed'};
 
@@ -57,8 +65,14 @@ class OutboxOp {
   final int seq, createdMs;
   final String uid, inv;
 
-  /// 'sale', 'cancel', 'payment' or 'stock'.
+  /// 'sale', 'cancel', 'payment', 'stock' or 'edit'.
   final String kind;
+
+  /// A record of an edit that is being made in a transaction. It is never sent
+  /// again and has no writes; it blocks the invoice and its items until the
+  /// server says what happened. Failed: it was not saved, only a notice.
+  bool get isEdit => kind == 'edit';
+  List<int> get editItems => [for (final x in data['items'] as List) intOf(x)];
 
   bool get isStock => kind == 'stock';
 
@@ -76,6 +90,7 @@ class OutboxOp {
 
   /// Something of this operation for product [id] has not arrived.
   bool touchesItem(int id) {
+    if (isEdit) return !failed && editItems.contains(id);
     final d = done;
     for (var i = 0; i < chunks.length; i++) {
       if (!d.contains(i) && touched(chunks[i]).any((p) => p.endsWith('/$id'))) return true;
@@ -89,7 +104,7 @@ class OutboxOp {
   Map<int, String> get bad => {for (final e in ((data['bad'] as Map?) ?? const {}).entries) intOf(e.key): str(e.value)};
 
   /// Whether something of this operation for [invId] has not arrived.
-  bool touches(String invId) => isPayment ? [for (var i = 0; i < chunks.length; i++) if (!done.contains(i)) chunks[i]['inv']].contains(invId) : inv == invId;
+  bool touches(String invId) => isEdit ? !failed && inv == invId : isPayment ? [for (var i = 0; i < chunks.length; i++) if (!done.contains(i)) chunks[i]['inv']].contains(invId) : inv == invId;
 
   /// Every invoice the operation is about.
   Iterable<String> get invoiceIds => isPayment ? [for (final c in chunks) str(c['inv'])] : [inv];
@@ -163,6 +178,9 @@ class Outbox {
   Timer? _retry;
   final _outstanding = <String, Future<bool>>{};
   final _discarding = <int>{};
+
+  /// Edits whose transaction is running now.
+  final _editing = <int>{};
   final _waiters = <int, List<Completer<void>>>{};
 
   List<OutboxOp> get ops => List.unmodifiable(_ops);
@@ -325,6 +343,7 @@ class Outbox {
     if (parts.isEmpty) throw ArgumentError('empty payment');
     for (final p in parts) {
       checkWritePath('pharmacy_invoices/${p.inv}');
+      if (editPending(p.inv)) throw StateError('unconfirmed edit of this invoice');
     }
     final created = _now().millisecondsSinceEpoch;
     final data = <String, dynamic>{
@@ -346,6 +365,105 @@ class Outbox {
     return op;
   }
 
+  /// An edit of this invoice whose result is not known yet.
+  bool editPending(String invId) => _ops.any((o) => o.isEdit && !o.failed && o.inv == invId);
+
+  /// An edit of an issued invoice: one online transaction, made once. A record
+  /// is stored first, so that a lost answer is looked up and not forgotten.
+  /// True: saved. False: no answer, the record stays. Throws the refusal of
+  /// [plan] or RemoteError when nothing was written.
+  Future<bool> edit({
+    required String user,
+    required String invId,
+    required String no,
+    /// The move key of an item edit; null: a data edit, known by [editedAt].
+    required String? move,
+    required String editedAt,
+    required Set<int> items,
+    required List<String> reads,
+    required EditPlan plan,
+  }) async {
+    final created = _now().millisecondsSinceEpoch;
+    final json = jsonEncode({'no': no, 'move': move, 'editedAt': editedAt, 'items': items.toList(), 'reads': reads, 'chunks': <Object>[], 'sent': <int>[], 'done': <int>[]});
+    final seq = await db.raw.transaction((t) async {
+      await _requireSelling(t);
+      if (hasOpFor(invId) || items.any(hasOpForItem)) throw StateError('unsent operation for this invoice or its items');
+      return t.insert('outbox', {'uid': user, 'inv': invId, 'kind': 'edit', 'state': 'pending', 'created_ms': created, 'json': json});
+    });
+    final op = OutboxOp(seq: seq, uid: user, inv: invId, kind: 'edit', createdMs: created, data: (jsonDecode(json) as Map).cast<String, dynamic>());
+    _editing.add(seq);
+    _ops.add(op);
+    revision++;
+    onChanged();
+    try {
+      try {
+        await writer.commitEdit(reads, (docs) {
+          final writes = plan(docs);
+          for (final w in writes) {
+            checkWritePath(w['path'] as String);
+          }
+          return writes;
+        }).timeout(editTimeout);
+      } catch (e) {
+        final refused = e is SaleBlocked || e is ArgumentError || (e is RemoteError && _editRefused.contains(e.code));
+        if (!refused) {
+          _retry?.cancel();
+          _retry = Timer(retryDelay, () => unawaited(pump()));
+          return false;
+        }
+        await _drop(op);
+        // what is there now, for the screen that opens it again
+        await _refresh(reads.toSet());
+        rethrow;
+      }
+      await _refresh(reads.toSet());
+      await _drop(op);
+      return true;
+    } finally {
+      _editing.remove(seq);
+      if (!_closed) onChanged();
+    }
+  }
+
+  Future<void> _drop(OutboxOp o) async {
+    await db.raw.delete('outbox', where: 'seq = ?', whereArgs: [o.seq]);
+    _ops.removeWhere((x) => x.seq == o.seq);
+    revision++;
+    if (!_closed) onChanged();
+  }
+
+  /// What happened to an edit whose answer never came: the server is asked,
+  /// nothing is sent. A transaction cannot wait in a queue, so one that is not
+  /// there after [editGrace] was never made.
+  Future<void> _resolveEdit(OutboxOp o) async {
+    final move = o.data['move'] as String?;
+    final bool found;
+    try {
+      // one move, or the first of several
+      found = move != null
+          ? (await _fetch(['pharmacy_moves/$move', 'pharmacy_moves/$move#0'])).values.any((d) => d != null)
+          : (await _invoice(o.inv))?['editedAt'] == o.data['editedAt'];
+    } catch (_) {
+      return;
+    }
+    if (_closed || !_ops.any((x) => x.seq == o.seq)) return;
+    if (!found && _now().millisecondsSinceEpoch - o.createdMs < editGrace.inMilliseconds) return;
+    await _refresh({for (final r in o.data['reads'] as List) '$r'});
+    if (found) return _drop(o);
+    o
+      ..state = 'failed'
+      ..error = 'lost';
+    await _save(o);
+    revision++;
+    onChanged();
+  }
+
+  /// The user has read that an edit was not saved.
+  Future<void> dismissEdit(int seq) async {
+    final o = _ops.where((x) => x.seq == seq && x.isEdit && x.failed).firstOrNull;
+    if (o != null) await _drop(o);
+  }
+
   Future<void> _requireSelling(Transaction t) async {
     final s = await t.query('device', where: 'key = ?', whereArgs: [_sellingKey]);
     if (s.isEmpty || s.first['value'] != '1') throw SellingDisabled();
@@ -359,7 +477,7 @@ class Outbox {
   bool isSending(int seq) => _outstanding.keys.any((k) => k.startsWith('$seq:')) && !_ops.any((o) => o.seq == seq && o.failed);
 
   /// Payments have no stock effect and re-read the server: no approval by age.
-  bool isStale(OutboxOp o) => !o.isPayment && !o.failed && !o.approved && _now().millisecondsSinceEpoch - o.createdMs > staleAfter.inMilliseconds;
+  bool isStale(OutboxOp o) => !o.isPayment && !o.isEdit && !o.failed && !o.approved && _now().millisecondsSinceEpoch - o.createdMs > staleAfter.inMilliseconds;
 
   /// Cached documents of [collection] with the unconfirmed writes on top. The
   /// screens count refused operations too; what a new sale or cancel is built
@@ -459,6 +577,11 @@ class Outbox {
     final heldItems = <int>{};
     for (final o in List.of(_ops)) {
       if (gen != _gen || _closed) return;
+      // only looked up, never sent
+      if (o.isEdit) {
+        if (!o.failed && !_editing.contains(o.seq)) await _resolveEdit(o);
+        continue;
+      }
       if (o.uid != user) {
         // never sent from here, but a read may show that it had arrived
         await _settleArrived(gen, o);
@@ -986,7 +1109,7 @@ class Outbox {
   /// «إعادة المحاولة», also the confirmation for an operation older than a day.
   Future<void> retry(int seq) async {
     final o = _ops.where((x) => x.seq == seq).firstOrNull;
-    if (o == null) return;
+    if (o == null || o.isEdit) return;
     // a refused or old count is never sent: it is counted again
     if (o.isFinalOnce && (o.failed || isStale(o))) return;
     // sent again much later: what it writes is worked out anew (see _rebuild)

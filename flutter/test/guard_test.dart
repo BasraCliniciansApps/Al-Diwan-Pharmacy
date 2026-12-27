@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-Future<int> guard(Map<String, String> plant) async {
+/// [before]: planted in the writer just above that text instead of at the end.
+Future<int> guard(Map<String, String> plant, {({String marker, String text})? before}) async {
   final dir = await Directory.systemTemp.createTemp('guard');
   addTearDown(() => dir.delete(recursive: true));
   for (final sub in ['lib', 'test', 'tool', 'integration_test']) {
@@ -13,6 +14,12 @@ Future<int> guard(Map<String, String> plant) async {
   for (final e in plant.entries) {
     final f = File('${dir.path}/${e.key}');
     f.writeAsStringSync('${f.existsSync() ? f.readAsStringSync() : ''}\n${e.value}\n');
+  }
+  if (before != null) {
+    final f = File('${dir.path}/lib/data/firestore_writer.dart');
+    final s = f.readAsStringSync();
+    expect(s, contains(before.marker));
+    f.writeAsStringSync(s.replaceFirst(before.marker, '${before.text}\n${before.marker}'));
   }
   return (await Process.run('bash', ['${dir.path}/tool/no_write_guard.sh'])).exitCode;
 }
@@ -29,5 +36,24 @@ void main() {
     expect(await guard({'lib/ui/selling.dart': '// _db.$transaction'}), isNot(0));
     expect(await guard({'lib/data/firestore_writer.dart': '// $transaction'}), isNot(0));
     expect(await guard({'lib/ui/selling.dart': '// writer.commitPayment(a, b)'}), isNot(0));
+  });
+
+  // exactly one more transaction exists, for the invoice edit
+  const edit = 'Future<void> commitEdit(', pay = 'Future<PayResult> commitPayment(';
+  test('a $transaction anywhere but the edit and the payment fails', () async {
+    expect(await guard({}, before: (marker: edit, text: '// _db.$transaction')), isNot(0));
+    expect(await guard({}, before: (marker: pay, text: '// _db.$transaction')), isNot(0));
+    expect(await guard({'lib/data/outbox.dart': '// _db.$transaction'}), isNot(0));
+  });
+  test('writes of a transaction outside one, or forbidden ones in the edit, fail', () async {
+    expect(await guard({}, before: (marker: edit, text: '// t.set(ref, data)')), isNot(0));
+    expect(await guard({}, before: (marker: edit, text: '// t.update(ref, data)')), isNot(0));
+    for (final word in ['t.delete(ref)', 'FieldValue.$union([x])', '_db.batch()', "_db.collection('x')"]) {
+      expect(await guard({}, before: (marker: pay, text: '// $word')), isNot(0), reason: word);
+    }
+  });
+  test('a method slipped in between, or an edit sent elsewhere, fails', () async {
+    expect(await guard({}, before: (marker: pay, text: 'Future<void> other() async {}')), isNot(0));
+    expect(await guard({'lib/ui/selling.dart': '// writer.commitEdit(a, b)'}), isNot(0));
   });
 }

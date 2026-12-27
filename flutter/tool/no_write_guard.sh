@@ -16,18 +16,30 @@ others=$(grep -rln "package:cloud_firestore" lib test | grep -vxE "$src|$writer"
 for word in '.set(' '.update(' '.delete(' '.add(' 'batch(' '.commit(' 'runTransaction' 'FieldValue'; do
   if grep -nF -- "$word" "$src"; then fail "forbidden in $src: $word"; fi
 done
-# the writer: batches, and ONE transaction for debt payments; never deleting documents
+# the writer: batches, ONE transaction for an invoice edit and ONE for debt
+# payments; never deleting documents
 for word in '.add(' 'arrayRemove'; do
   if grep -nF -- "$word" "$writer"; then fail "forbidden in $writer: $word"; fi
 done
-start=$(grep -n 'Future<PayResult> commitPayment(' "$writer" | cut -d: -f1)
-[ -n "$start" ] || fail "commitPayment is missing"
-batchpart=$(head -n "$((start - 1))" "$writer")
-paypart=$(tail -n +"$start" "$writer")
-for word in 'runTransaction' 'arrayUnion' '.update(ref, {'; do
-  if grep -nF -- "$word" <<<"$batchpart"; then fail "outside commitPayment: $word"; fi
+edit=$(grep -n 'Future<void> commitEdit(' "$writer" | cut -d: -f1)
+pay=$(grep -n 'Future<PayResult> commitPayment(' "$writer" | cut -d: -f1)
+[ -n "$edit" ] || fail "commitEdit is missing"
+[ -n "$pay" ] || fail "commitPayment is missing"
+[ "$edit" -lt "$pay" ] || fail "commitEdit comes before commitPayment"
+batchpart=$(head -n "$((edit - 1))" "$writer")
+editpart=$(sed -n "${edit},$((pay - 1))p" "$writer")
+paypart=$(tail -n +"$pay" "$writer")
+for word in 'runTransaction' 'arrayUnion' '.update(ref, {' 't.set(' 't.update('; do
+  if grep -nF -- "$word" <<<"$batchpart"; then fail "outside the transactions: $word"; fi
 done
-[ "$(grep -c 'runTransaction' <<<"$paypart")" = 1 ] || fail "one transaction"
+# the edit: one transaction that writes what its plan says, path checked
+[ "$(grep -o 'runTransaction' <<<"$editpart" | wc -l)" = 1 ] || fail "one transaction in commitEdit"
+for word in 'arrayUnion' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' '.update(ref, {'; do
+  if grep -nF -- "$word" <<<"$editpart"; then fail "forbidden in commitEdit: $word"; fi
+done
+grep -q 'checkWritePath(path)' <<<"$editpart" || fail "the edit must check its paths"
+[ "$(grep -c 'Future<' <<<"$editpart")" = 1 ] || fail "nothing else between the two transactions"
+[ "$(grep -o 'runTransaction' <<<"$paypart" | wc -l)" = 1 ] || fail "one transaction"
 [ "$(grep -c 'arrayUnion' <<<"$paypart")" = 1 ] || fail "one arrayUnion"
 for word in '.set(' 'batch' '.increment(' '.commit(' '.collection('; do
   if grep -nF -- "$word" <<<"$paypart"; then fail "forbidden in commitPayment: $word"; fi
@@ -37,6 +49,7 @@ grep -q 'checkWritePath(path)' <<<"$paypart" || fail "the payment must check its
 # and nowhere else in the app
 if grep -rnE "runTransaction|arrayUnion" lib | grep -v "^$writer:"; then fail "transaction or arrayUnion outside the writer"; fi
 if grep -rn "\.commitPayment(" lib | grep -v "^lib/data/outbox.dart"; then fail "payment sent outside the outbox"; fi
+if grep -rn "\.commitEdit(" lib | grep -v "^lib/data/outbox.dart"; then fail "edit sent outside the outbox"; fi
 if grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()'; then fail "forbidden delete in $writer"; fi
 grep -q 'checkWritePath(path)' "$writer" || fail "the writer must check every path"
 

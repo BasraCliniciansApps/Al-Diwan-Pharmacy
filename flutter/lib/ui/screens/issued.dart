@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/customers.dart';
 import '../../core/js.dart';
 import '../../core/roles.dart';
+import '../../core/sale/writes.dart';
 import '../../data/invoice_repo.dart';
 import '../app_state.dart';
 import '../selling.dart';
@@ -13,7 +14,9 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/payments.dart';
 import '../widgets/selling.dart';
+import 'edit_data.dart';
 import 'print.dart';
+import 'sale.dart';
 
 String _money(Object? n) => fmtNum(tidy(num0(n)));
 String _date(Object? iso) {
@@ -27,6 +30,7 @@ bool _credit(Json inv) => invRemaining(inv) > 0;
 (String, Color) syncStateOf(AppState s, String id) {
   final ops = s.outbox.ops.where((o) => o.touches(id));
   if (ops.any((o) => o.failed || s.outbox.isStale(o))) return ('لم تتزامن', danger);
+  if (ops.any((o) => o.isEdit)) return ('قيد التأكد', amber);
   if (ops.isNotEmpty) return ('بانتظار الإرسال', amber);
   return ('متزامنة', okGreen);
 }
@@ -57,7 +61,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     // problems first, then stock changes still on their way
-    final problems = [...problemOps(s), ...waitingStock(s)];
+    final problems = [...problemOps(s), ...waitingStock(s), ...waitingEdits(s)];
     final list = s.invoiceView;
     return Scaffold(
       body: Column(children: [
@@ -167,6 +171,30 @@ class InvoiceScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _edit(BuildContext context, {required bool items}) async {
+    final s = AppScope.read(context);
+    final navigator = Navigator.of(context);
+    try {
+      final opened = await s.busy(() => s.openEdit(id));
+      if (!navigator.mounted) return;
+      await navigator.push(MaterialPageRoute<void>(builder: (_) => items ? SaleScreen(editing: opened) : EditDataScreen(opened)));
+    } on Refused catch (e) {
+      if (context.mounted) await appNotice(context, title: e.title, text: e.message);
+    }
+  }
+
+  List<Widget> _editButtons(BuildContext context, AppState s, Json inv) {
+    final block = s.editBlock(id, editItemIds(inv));
+    final on = block == null && !s.showProgress;
+    return [
+      AppButton('تعديل الفاتورة', key: const Key('edit-items'), onTap: on ? () => _edit(context, items: true) : null),
+      const SizedBox(height: 8),
+      AppButton('تعديل بيانات الفاتورة', key: const Key('edit-data'), color: soft, textColor: navy, onTap: on ? () => _edit(context, items: false) : null),
+      if (block != null) Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(block, maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),
+      const SizedBox(height: 10),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
@@ -182,7 +210,8 @@ class InvoiceScreen extends StatelessWidget {
     final allowed = !cancelled && s.sellingOn && (r.owner || (r.can('cancelOwn') && inv['byUid'] == r.uid));
     final paymentHolds = s.outbox.ops.any((o) => o.isPayment && o.touches(id));
     final mayCancel = allowed && !s.outbox.hasOpFor(id);
-    final problems = [for (final o in problemOps(s)) if (o.touches(id)) o];
+    // a refused edit no longer blocks the invoice, but is still told here
+    final problems = [for (final o in problemOps(s)) if (o.touches(id) || (o.isEdit && o.inv == id)) o];
     final unsent = {for (final p in s.outbox.pendingPays(id)) p['pid']};
     final behind = unsent.isEmpty ? null : s.saleWait([id]);
     final discount = num0(inv['discount']);
@@ -196,6 +225,7 @@ class InvoiceScreen extends StatelessWidget {
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             for (final o in problems) ProblemCard(o),
+            for (final o in waitingEdits(s)) if (o.inv == id) ProblemCard(o),
             if (behind != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(behind, textAlign: TextAlign.center, style: ts(12.5, FontWeight.w800, goldDark))),
             _box([
               _row('الرقم', str(inv['no'])),
@@ -206,6 +236,7 @@ class InvoiceScreen extends StatelessWidget {
               if (str(inv['notes']).isNotEmpty) _row('ملاحظات', str(inv['notes'])),
               // a refused cancel leaves the invoice as issued
               _row('الحالة', cancelled ? (s.outbox.cancelPending(id) ? 'قيد الإلغاء' : 'ملغاة') : 'صادرة'),
+              if (str(inv['editedAt']).isNotEmpty) _row('عُدّلت', _date(inv['editedAt'])),
               _row('المزامنة', label),
             ]),
             _box([
@@ -256,6 +287,7 @@ class InvoiceScreen extends StatelessWidget {
               if (block != null) Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(block, maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),
               const SizedBox(height: 10),
             ],
+            if (s.mayEdit(inv)) ..._editButtons(context, s, inv),
             if (mayCancel) AppButton('إلغاء الفاتورة', key: const Key('cancel-invoice'), color: danger, onTap: s.showProgress ? null : () => _cancel(context, inv)),
             if (allowed && paymentHolds) ...[
               const AppButton('إلغاء الفاتورة', key: Key('cancel-invoice'), color: danger),

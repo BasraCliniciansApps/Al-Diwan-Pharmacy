@@ -5,6 +5,7 @@ import '../core/merge.dart';
 import '../core/sale/bill.dart';
 import '../core/sale/cart.dart';
 import '../core/sale/writes.dart';
+import '../data/cloud_writer.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -24,6 +25,15 @@ class SaleNotSynced extends Refused {
   @override
   String get title => 'لم تتزامن الفاتورة';
 }
+
+/// An edit of an issued invoice that was not made.
+class NotEdited extends Refused {
+  NotEdited(super.message);
+  @override
+  String get title => 'لم يُحفظ التعديل';
+}
+
+const editUnconfirmed = 'يجري التأكد من تعديل هذه الفاتورة. انتظر قليلاً.';
 
 const incompleteHistory = 'لم يكتمل تحميل الفواتير، فالأرصدة قد تكون ناقصة';
 
@@ -66,6 +76,7 @@ extension Selling on AppState {
     final block = payBlock;
     if (block != null) throw Refused(block);
     final r = role!;
+    if (parts.any((p) => outbox.editPending(str(p.invoice['id'])))) throw Refused(editUnconfirmed);
     final OutboxOp op;
     try {
       op = await outbox.enqueuePayment(user: r.uid, customer: customer, parts: [
@@ -229,7 +240,145 @@ extension Selling on AppState {
   /// Why this invoice cannot be cancelled yet (null: nothing is waiting on it).
   String? cancelBlock(String invId) {
     if (!outbox.hasOpFor(invId)) return null;
+    if (outbox.editPending(invId)) return editUnconfirmed;
     return outbox.ops.any((o) => o.isPayment && o.touches(invId)) ? 'على الفاتورة دفعة لم تُرسل أو رُفضت. عالجها أولاً.' : 'لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.';
+  }
+
+  /// Whether this account may edit [inv] at all.
+  bool mayEdit(Map inv) {
+    final me = role;
+    return me != null && sellingOn && inv['issued'] == true && inv['cancelled'] != true && inv['deleted'] != true && (me.owner || (canSell && inv['byUid'] == me.uid));
+  }
+
+  /// Why this invoice cannot be edited now (null: it can).
+  String? editBlock(String invId, Set<int> items) {
+    if (!sellingOn) return 'البيع غير مفعّل على هذا الهاتف';
+    if (!ready) return 'لم تكتمل المزامنة بعد';
+    final held = cancelBlock(invId);
+    if (held != null) return held;
+    return items.any(outbox.hasOpForItem) ? 'لمادة من هذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.' : null;
+  }
+
+  Future<Json?> _server(String c, String id) => remote.getDoc(c, id).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+
+  /// The invoice as the server holds it, to edit: its items and their stock
+  /// are read too. Needs a connection.
+  Future<Json> openEdit(String invId) async {
+    final cached = invoiceView.where((i) => i['id'] == invId).firstOrNull;
+    final block = editBlock(invId, cached == null ? {} : editItemIds(cached));
+    if (block != null) throw NotEdited(block);
+    try {
+      final fresh = await _server('pharmacy_invoices', invId);
+      if (fresh == null || fresh['deleted'] == true) {
+        await invoices.adopt(invId, null);
+        throw NotEdited('هذه الفاتورة محذوفة');
+      }
+      final inv = <String, dynamic>{...fresh, 'id': invId}..remove('_su');
+      await invoices.adopt(invId, inv);
+      if (inv['cancelled'] == true) throw NotEdited('الفاتورة ملغاة');
+      if (!mayEdit(inv)) throw NotEdited('لا تملك صلاحية تعديل هذه الفاتورة');
+      final items = editItemIds(inv);
+      final again = editBlock(invId, items);
+      if (again != null) throw NotEdited(again);
+      final docs = <String, Json?>{};
+      for (final id in items) {
+        docs['pharmacy_products/$id'] = await _server('pharmacy_products', '$id');
+        docs['pharmacy_stock/$id'] = await _server('pharmacy_stock', '$id');
+      }
+      await engine.adopt(docs);
+      refresh();
+      return inv;
+    } on RemoteError {
+      throw NotEdited('التعديل يحتاج اتصالاً بالإنترنت');
+    }
+  }
+
+  /// The fields an item edit would change, from what the phone holds: the
+  /// refusals and the new total before asking. The transaction works it out
+  /// again from the server.
+  Json previewEdit(Json opened, Bill bill) {
+    final base = writeBase();
+    try {
+      return buildItemEdit(invoice: opened, bill: bill, env: saleEnv(base.product), actor: actor(), rawStock: base.rawStock, now: outbox.serverNow).change;
+    } on SaleBlocked catch (e) {
+      throw NotEdited(e.message);
+    }
+  }
+
+  /// The server's invoice must still be the one the screen opened on.
+  Json _unchanged(Json opened, Json? server) {
+    if (server == null) throw SaleBlocked('هذه الفاتورة محذوفة');
+    if (!sameInvoice(opened, server)) throw SaleBlocked(invoiceChanged);
+    if (!mayEdit(server)) throw SaleBlocked('لا تملك صلاحية تعديل هذه الفاتورة');
+    return {...server, 'id': opened['id']};
+  }
+
+  /// «تعديل الفاتورة». True: saved. False: no answer came; it is looked up
+  /// later and the user is told if it was not saved.
+  Future<bool> saveItemEdit(Json opened, Bill bill) {
+    final invId = str(opened['id']);
+    final items = editItemIds(opened, bill);
+    final now = outbox.serverNow;
+    final who = actor();
+    return _edit(opened, items, now, editKey(invId, now), [
+      'pharmacy_invoices/$invId',
+      for (final id in items) ...['pharmacy_products/$id', 'pharmacy_stock/$id'],
+    ], (docs) {
+      Json? product(int id) {
+        final pub = docs['pharmacy_products/$id'];
+        return pub == null ? null : mergeProduct(pub, docs['pharmacy_stock/$id'], engine.cost['$id']);
+      }
+
+      final invoice = _unchanged(opened, docs['pharmacy_invoices/$invId']);
+      return buildItemEdit(invoice: invoice, bill: bill, env: saleEnv(product), actor: who, rawStock: (id) => docs['pharmacy_stock/$id'], now: now).writes;
+    });
+  }
+
+  /// «تعديل بيانات الفاتورة»: the invoice alone, no stock.
+  Future<bool> saveDataEdit(Json opened, DataForm form) async {
+    final invId = str(opened['id']);
+    final now = outbox.serverNow;
+    try {
+      buildDataEdit(invoice: opened, form: form, env: saleEnv(), now: now);
+    } on SaleBlocked catch (e) {
+      throw NotEdited(e.message);
+    }
+    return _edit(opened, editItemIds(opened), now, null, ['pharmacy_invoices/$invId'], (docs) {
+      final invoice = _unchanged(opened, docs['pharmacy_invoices/$invId']);
+      return [dataEditWrite(invId, buildDataEdit(invoice: invoice, form: form, env: saleEnv(), now: now))];
+    });
+  }
+
+  Future<bool> _edit(Json opened, Set<int> items, DateTime now, String? move, List<String> reads, EditPlan plan) async {
+    final invId = str(opened['id']);
+    final block = editBlock(invId, items);
+    if (block != null) throw NotEdited(block);
+    if (!mayEdit(opened)) throw NotEdited('لا تملك صلاحية تعديل هذه الفاتورة');
+    final stamp = editStamp(now);
+    try {
+      return await outbox.edit(
+        user: role!.uid,
+        invId: invId,
+        no: str(opened['no']),
+        move: move,
+        editedAt: stamp,
+        items: items,
+        reads: reads,
+        // an earlier attempt of the same transaction may have been applied
+        plan: (docs) => docs['pharmacy_invoices/$invId']?['editedAt'] == stamp ? const [] : plan(docs),
+      );
+    } on SaleBlocked catch (e) {
+      throw NotEdited(e.message);
+    } on SellingDisabled catch (e) {
+      throw NotEdited('$e');
+    } on RemoteError catch (e) {
+      throw NotEdited(e.isPermission ? 'رفض الخادم التعديل: لا تملك الصلاحية' : 'رفض الخادم التعديل، فلم يُحفظ. أعد فتح الفاتورة وحاول من جديد.');
+    } on StateError {
+      throw NotEdited(editBlock(invId, items) ?? 'لهذه الفاتورة عملية لم تُرسل بعد.');
+    } finally {
+      await invoices.reload();
+      refresh();
+    }
   }
 
   /// Why a payment on [invIds] is waiting behind its own sale (null: it is not).

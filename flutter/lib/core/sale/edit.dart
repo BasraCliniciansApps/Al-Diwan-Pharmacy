@@ -241,8 +241,11 @@ ItemEdit buildItemEdit({
   return ItemEdit(change, chunks);
 }
 
-/// The move document of an item edit made at [now].
-String editMove(Json invoice, int products, DateTime now) => 'pharmacy_moves/${str(invoice['id'])}:edit:${now.millisecondsSinceEpoch}${products > 15 ? '#0' : ''}';
+/// `editedAt` of an edit made at [now].
+String editStamp(DateTime now) => _iso(now);
+
+/// The key of the moves of an item edit made at [now].
+String editKey(String invId, DateTime now) => '$invId:edit:${now.millisecondsSinceEpoch}';
 
 /// What the form «تعديل بيانات الفاتورة» holds.
 class DataForm {

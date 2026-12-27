@@ -142,6 +142,9 @@ String stockAsked(OutboxOp o) {
 /// Stock changes still waiting: listed by item, next to the problems.
 List<OutboxOp> waitingStock(AppState s) => [for (final o in s.outbox.ops) if (o.isStock && !o.failed && !s.outbox.isStale(o)) o];
 
+/// Edits whose answer has not come yet.
+List<OutboxOp> waitingEdits(AppState s) => [for (final o in s.outbox.ops) if (o.isEdit && !o.failed) o];
+
 /// Operations the server refused, or waiting for more than a day.
 List<OutboxOp> problemOps(AppState s) => [for (final o in s.outbox.ops) if (o.failed || s.outbox.isStale(o)) o];
 
@@ -155,6 +158,7 @@ class ProblemCard extends StatelessWidget {
         'stock' => '$_stockName: ${str(op.data['name'])}',
         'cancel' => 'إلغاء فاتورة ${op.no}',
         'payment' => 'دفعة ${str(op.data['customer'])}',
+        'edit' => 'تعديل فاتورة ${op.no}',
         _ => 'فاتورة ${op.no}',
       };
 
@@ -272,10 +276,27 @@ class ProblemCard extends StatelessWidget {
         });
   }
 
+  /// Nothing to send: an answer is waited for, or the user is told.
+  Widget _edit(BuildContext context, AppState s) => Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: op.failed ? const Color(0xFFFEF2F2) : goldSoft, borderRadius: BorderRadius.circular(14), border: Border.all(color: op.failed ? const Color(0xFFFCA5A5) : gold)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(_title(), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy)),
+          if (op.failed) ...[
+            Text(op.data['move'] == null ? 'لم يتأكد حفظ التعديل. راجِع الفاتورة.' : 'لم يُحفظ التعديل. أعده إن لزم.', style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
+            const SizedBox(height: 8),
+            AppButton('حسناً', key: Key('edit-seen-${op.seq}'), color: Colors.white, textColor: navy, onTap: () => s.outbox.dismissEdit(op.seq)),
+          ] else
+            Text('بانتظار التأكد من حفظه في السحابة', style: ts(12.5, FontWeight.w700, goldDark)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final mine = op.uid == s.role?.uid;
+    if (op.isEdit) return _edit(context, s);
     final mayDiscard = (mine || s.isOwner) && !s.outbox.isSending(op.seq);
     final problem = op.failed || s.outbox.isStale(op);
     // a refused or old count is never sent again: only removed
@@ -350,7 +371,7 @@ class UnsyncedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     // every problem, a refused sale too: the pending bar counts them all
-    final ops = [...problemOps(s), ...waitingStock(s)];
+    final ops = [...problemOps(s), ...waitingStock(s), ...waitingEdits(s)];
     return Scaffold(
       body: Column(children: [
         const AppHeader(title: 'لم تتزامن', icon: 'tile_stock', brand: false),

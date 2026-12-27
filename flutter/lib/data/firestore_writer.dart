@@ -48,7 +48,51 @@ class FirestoreWriter implements CloudWriter {
     }
   }
 
-  // Keep last: the guard allows the second kind of write from here down only.
+  // Keep these two last, in this order: the guard allows a transaction in each
+  // and nowhere else.
+  @override
+  Future<void> commitEdit(List<String> reads, EditPlan plan) async {
+    Object? refused;
+    StackTrace? where;
+    try {
+      await _db.runTransaction((t) async {
+        refused = null;
+        final docs = <String, Json?>{};
+        for (final read in reads) {
+          final data = (await t.get(_db.doc(read))).data();
+          docs[read] = data == null ? null : (FirestoreSource.jsonOf(data)..remove('_su'));
+        }
+        final List<Map<String, dynamic>> writes;
+        try {
+          writes = plan(docs);
+        } catch (e, s) {
+          refused = e;
+          where = s;
+          return;
+        }
+        for (final w in writes) {
+          final path = w['path'] as String;
+          checkWritePath(path);
+          final ref = _db.doc(path);
+          final data = _value(w['data']) as Map<String, dynamic>;
+          switch (w['m']) {
+            case 'set':
+              t.set(ref, data);
+            case 'setMerge':
+              t.set(ref, data, SetOptions(merge: true));
+            case 'update':
+              t.update(ref, data);
+            default:
+              throw ArgumentError('unknown write ${w['m']}');
+          }
+        }
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    if (refused != null) Error.throwWithStackTrace(refused!, where!);
+  }
+
   @override
   Future<PayResult> commitPayment(String invId, Json pay) async {
     final path = 'pharmacy_invoices/$invId';

@@ -1,9 +1,11 @@
 // The sale screen (web pos2.js): search or scan, the bill, discount, credit,
 // «إصدار». The rules live in core/sale; this file only shows and asks.
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../core/customers.dart';
 import '../../core/js.dart';
 import '../../core/sale/bill.dart';
 import '../../core/sale/cart.dart';
@@ -27,7 +29,11 @@ String expLabel(String e) {
 const _notes = [250, 500, 1000, 5000, 10000, 25000, 50000];
 
 class SaleScreen extends StatefulWidget {
-  const SaleScreen({super.key});
+  const SaleScreen({super.key, this.editing});
+
+  /// The issued invoice being edited (the server's copy); null: a new sale.
+  final Json? editing;
+
   @override
   State<SaleScreen> createState() => _SaleScreenState();
 }
@@ -45,8 +51,40 @@ class _SaleScreenState extends State<SaleScreen> {
   Json? _done;
 
   AppState get _app => AppScope.read(context);
-  Cart get _cart => _app.cart;
+  Json? get _edit => widget.editing;
+
+  /// An edit has a bill of its own: the sale being built stays as it is.
+  Cart? _editCart;
+  String _opened = '';
+  bool _leaving = false;
+
+  Cart get _cart {
+    final inv = _edit;
+    if (inv == null) return _app.cart;
+    final env = _app.saleEnv().copyWith(restore: deductedOf(inv));
+    final c = _editCart;
+    if (c != null) return c..env = env;
+    final made = _editCart = Cart(billOfInvoice(inv), env);
+    _opened = _state(made.bill);
+    return made;
+  }
+
   Bill get _bill => _cart.bill;
+
+  String _state(Bill b) => jsonEncode([[for (final it in b.items) it.toJson()], b.discount, b.customer.trim(), b.doctor.trim(), b.notes.trim()]);
+
+  /// Something was changed and not saved.
+  bool get _dirty {
+    if (_edit == null) return false;
+    final b = _bill;
+    return _state(Bill()
+          ..items.addAll(b.items)
+          ..discount = b.discount
+          ..customer = _customer.text
+          ..doctor = _doctor.text
+          ..notes = _notesField.text) !=
+        _opened;
+  }
 
   @override
   void didChangeDependencies() {
@@ -72,7 +110,7 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   void _changed() {
-    if (_bill.isEmpty) _bill.discount = '';
+    if (_bill.isEmpty && _edit == null) _bill.discount = '';
     if (_discount.text != _bill.discount && floatOf(_discount.text) != floatOf(_bill.discount)) _discount.text = _bill.discount;
     setState(() {});
   }
@@ -109,7 +147,8 @@ class _SaleScreenState extends State<SaleScreen> {
   /// stockguard.js sgLowNote: two packs or fewer left after this bill.
   void _lowNote(Json p, int pid) {
     final env = _cart.env;
-    if (!sgGuarded(p) || setupSkip(p, env)) {
+    // while editing, what the invoice already took is still off the shelf
+    if (!sgGuarded(p) || setupSkip(p, env) || _edit != null) {
       beep(Beep.ok);
       return;
     }
@@ -274,6 +313,103 @@ class _SaleScreenState extends State<SaleScreen> {
       await appNotice(context, title: e.title, text: e.message);
     }
   }
+
+  // ---- saving an edit ----
+  Future<void> _save() async {
+    if (_issuing) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _issuing = true);
+    try {
+      await _saveChecked();
+    } on Refused catch (e) {
+      if (!mounted) return;
+      beep(Beep.block);
+      await appNotice(context, title: e.title, text: e.message);
+      // what this screen shows is no longer the invoice
+      if (mounted && e.message == invoiceChanged) _leave();
+    } finally {
+      if (mounted) setState(() => _issuing = false);
+    }
+  }
+
+  void _leave() {
+    setState(() => _leaving = true);
+    Navigator.pop(context);
+  }
+
+  Future<void> _saveChecked() async {
+    final app = _app, cart = _cart, bill = _bill, env = cart.env, opened = _edit!;
+    bill
+      ..customer = _customer.text.trim()
+      ..doctor = _doctor.text.trim()
+      ..notes = _notesField.text.trim();
+    final change = app.previewEdit(opened, bill);
+    final total = num0(change['total']), before = invTotalOf(opened);
+    final paid = opened['paid'];
+    final inFull = paid == null || paid == '';
+    final back = (inFull ? before : floatOf(paid)) - total;
+    final short = planEdit(opened, bill, env).shortCounted;
+    final limits = cart.limits();
+    final loss = env.owner && !limits.unknown && bill.disc > limits.allow && bill.disc != floatOf(opened['discount']);
+    final text = [
+      'الصافي: ${money(total)} د.ع',
+      if (back > 0.004) 'أرجِع للزبون ${money(back)} د.ع (لا يُسجَّل تلقائياً)',
+      if (inFull && total - before > 0.004) 'على الزبون مبلغ إضافي: ${money(total - before)} د.ع',
+      opened['deducted'] == true ? 'سيُصحَّح المخزن بالفرق.' : 'هذه الفاتورة لم تُخصم من المخزن.',
+      if (short.isNotEmpty) 'أكبر من المتوفر:\n${[for (final p in short) app.forms.dispName(p)].join('\n')}',
+      if (loss) 'تحذير: الخصم أعلى من الحد الآمن',
+    ].join('\n');
+    if (!await appConfirm(context, title: 'حفظ تعديل الفاتورة؟', text: text, confirm: 'حفظ', cancel: 'رجوع') || !mounted) return;
+    final saved = await app.busy(() => app.saveItemEdit(opened, bill));
+    if (!mounted) return;
+    if (saved) {
+      beep(Beep.ok);
+      appToast(context, 'حُفظ تعديل الفاتورة');
+    } else {
+      await appNotice(context, title: 'لم يصل ردّ الخادم', text: 'سيتأكد التطبيق من حفظ التعديل ويخبرك. لا تُعِده الآن.');
+    }
+    if (mounted) _leave();
+  }
+
+  Future<void> _abandon() async {
+    if (!await appConfirm(context, title: 'إلغاء التعديل؟', text: 'ستضيع التغييرات غير المحفوظة.', confirm: 'إلغاء التعديل', cancel: 'رجوع') || !mounted) return;
+    _leave();
+  }
+
+  Widget _labelled(String label, TextEditingController c) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(label, maxLines: 1, style: ts(13, FontWeight.w800, textSub)),
+          const SizedBox(height: 4),
+          AppField(controller: c, hint: label),
+        ]),
+      );
+
+  /// Instead of the payment box: the paid amount is not changed here.
+  Widget _editBox() {
+    final inv = _edit!;
+    final paid = inv['paid'];
+    final credit = !(paid == null || paid == '');
+    return _box([
+      _labelled('اسم الزبون', _customer),
+      _labelled('اسم الطبيب المعالج', _doctor),
+      _labelled('ملاحظات', _notesField),
+      if (credit) Text('المدفوع ${money(floatOf(paid))} • المتبقي ${money(max<num>(0, _bill.total - floatOf(paid)))} د.ع', maxLines: 1, style: ts(13, FontWeight.w800, goldDark)),
+      Text('المدفوع يُغيَّر من «تعديل بيانات الفاتورة»', maxLines: 1, style: ts(12.5, FontWeight.w700, textSub)),
+    ]);
+  }
+
+  /// A line typed by hand on the web: shown, kept as it is.
+  Widget _fixedCard(Map line) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),
+        child: Row(children: [
+          Expanded(child: Text(str(line['name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy))),
+          const SizedBox(width: 8),
+          Text('${money(num0(line['qty']))} × ${money(num0(line['price']))}', style: ts(12.5, FontWeight.w700, textSub)),
+        ]),
+      );
 
   Future<bool> _customerDialog() async {
     final r = await showDialog<bool>(
@@ -573,7 +709,7 @@ class _SaleScreenState extends State<SaleScreen> {
             Text(over ? (owner ? 'خسارة: الخصم أعلى من الحد الآمن' : 'يتجاوز الحد المسموح') : 'خصم آمن', style: ts(12.5, FontWeight.w800, over ? const Color(0xFFB91C1C) : const Color(0xFF15803D))),
           ]),
         ),
-      if (cart.roundActive || eligible) ...[
+      if (_edit == null && (cart.roundActive || eligible)) ...[
         const SizedBox(height: 8),
         ChoiceBox(cart.roundActive ? 'إلغاء التسوية' : 'تسوية السعر', on: cart.roundActive, onTap: () {
           cart.roundToggle();
@@ -684,23 +820,34 @@ class _SaleScreenState extends State<SaleScreen> {
     final cart = _cart;
     final searching = _q.text.trim().isNotEmpty;
     final groups = groupsOf(cart.bill, cart.env);
+    final edit = _edit;
+    final fixed = edit == null ? const <(int, Map)>[] : fixedLines(edit);
+    final filled = groups.isNotEmpty || fixed.isNotEmpty;
     return PopScope(
-      // back is one step: close the search first; nothing while issuing
-      canPop: !searching && !_issuing,
+      // back is one step: close the search first; nothing while issuing; an
+      // unsaved edit is asked about
+      canPop: !searching && !_issuing && (_leaving || !_dirty),
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && !_issuing) setState(_q.clear);
+        if (popped || _issuing) return;
+        if (searching) {
+          setState(_q.clear);
+        } else {
+          _abandon();
+        }
       },
       child: Scaffold(
         body: AbsorbPointer(
           absorbing: _issuing,
           child: Column(children: [
           AppHeader(
-            title: 'شاشة البيع',
+            title: edit == null ? 'شاشة البيع' : 'تعديل الفاتورة',
             icon: 'tile_pos',
             brand: false,
-            trailing: groups.isNotEmpty && done == null
-                ? GestureDetector(onTap: _clear, child: Text('إلغاء الفاتورة', style: ts(13, FontWeight.w800, const Color(0xFFFCA5A5))))
-                : null,
+            trailing: edit != null
+                ? GestureDetector(onTap: () => Navigator.maybePop(context), child: Text('رجوع', style: ts(13, FontWeight.w800, const Color(0xFFFCA5A5))))
+                : (groups.isNotEmpty && done == null
+                    ? GestureDetector(onTap: _clear, child: Text('إلغاء الفاتورة', style: ts(13, FontWeight.w800, const Color(0xFFFCA5A5))))
+                    : null),
           ),
           const PendingBar(),
           if (!s.sellingOn)
@@ -728,16 +875,17 @@ class _SaleScreenState extends State<SaleScreen> {
                   : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), children: [
                       if (searching)
                         _results(s)
-                      else if (groups.isEmpty)
+                      else if (!filled)
                         Padding(padding: const EdgeInsets.all(30), child: Text('امسح باركود أو اكتب اسم المادة للبدء', textAlign: TextAlign.center, style: ts(15, FontWeight.w700, textSub)))
                       else ...[
                         for (final g in groups) _card(s, g),
+                        for (final f in fixed) _fixedCard(f.$2),
                         _discountBox(s),
-                        _payBox(),
+                        if (edit == null) _payBox() else _editBox(),
                       ],
                     ]),
             ),
-            if (groups.isNotEmpty && !searching)
+            if ((filled || edit != null) && !searching)
               Container(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + MediaQuery.paddingOf(context).bottom),
                 decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: border))),
@@ -748,7 +896,10 @@ class _SaleScreenState extends State<SaleScreen> {
                       Text('${money(cart.bill.total)} د.ع', key: const Key('total'), maxLines: 1, style: ts(22, FontWeight.w800, priceColor)),
                     ]),
                   ),
-                  SizedBox(width: 130, child: AppButton('إصدار', key: const Key('issue'), onTap: s.sellingOn && s.canSell && !_issuing ? _issue : null)),
+                  if (edit == null)
+                    SizedBox(width: 130, child: AppButton('إصدار', key: const Key('issue'), onTap: s.sellingOn && s.canSell && !_issuing ? _issue : null))
+                  else
+                    SizedBox(width: 150, child: AppButton('حفظ التعديل', key: const Key('save-edit'), onTap: s.ready && s.mayEdit(edit) && !_issuing ? _save : null)),
                 ]),
               ),
           ],
