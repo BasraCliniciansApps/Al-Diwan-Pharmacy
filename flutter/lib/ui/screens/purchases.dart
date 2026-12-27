@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/js.dart';
+import '../../core/list_pay.dart';
 import '../../core/purchases.dart';
 import '../../data/list_pay.dart';
 import '../../data/supplier_pay.dart';
