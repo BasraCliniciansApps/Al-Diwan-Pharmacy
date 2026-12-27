@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
     const cloud = {}, writes = [];
     window.firebase = { firestore: { FieldValue: { arrayUnion: (...a) => ({ _au: a }), increment: n => ({ _inc: n }), serverTimestamp: () => ({ _ts: 1 }) }, Timestamp: { fromMillis: m => m } } };
     const apply = (cur, f) => { const d = Object.assign({}, cur); Object.keys(f).forEach(k => { const v = f[k]; if (v && v._au) { const a = (d[k] || []).slice(); v._au.forEach(x => { if (!a.some(y => JSON.stringify(y) === JSON.stringify(x))) a.push(x); }); d[k] = a; } else if (v && v._inc !== undefined) d[k] = (Number(d[k]) || 0) + v._inc; else if (v && v._ts) d[k] = 1; else d[k] = v; }); return d; };
-    let snapCb = null; db = { collection: () => ({ where: () => ({ onSnapshot: (cb) => { snapCb = cb; return () => { snapCb = null; }; } }), doc: id => ({ update: f => { writes.push({ id, f }); if (!cloud[id]) return Promise.reject({ code: 'not-found' }); cloud[id] = apply(cloud[id], f); return Promise.resolve(); }, set: (d) => { cloud[id] = apply({}, d); return Promise.resolve(); }, get: () => Promise.resolve({ exists: !!cloud[id], data: () => cloud[id] }) }) }), waitForPendingWrites: () => Promise.resolve() };
+    let snapCb = null, txQ = Promise.resolve(); db = { collection: () => ({ where: () => ({ onSnapshot: (cb) => { snapCb = cb; return () => { snapCb = null; }; } }), doc: id => ({ update: f => { writes.push({ id, f }); if (!cloud[id]) return Promise.reject({ code: 'not-found' }); cloud[id] = apply(cloud[id], f); return Promise.resolve(); }, set: (d) => { cloud[id] = apply({}, d); return Promise.resolve(); }, get: () => Promise.resolve({ exists: !!cloud[id], data: () => cloud[id] }) }) }), waitForPendingWrites: () => Promise.resolve(), runTransaction: fn => (txQ = txQ.catch(() => {}).then(async () => { const ops = []; await fn({ get: ref => ref.get(), update: (ref, f) => ops.push(() => ref.update(f)) }); for (const op of ops) await op(); })) };
     isFirebaseReady = true; currentUser = { uid: 'mgr' }; window.cloudReady = () => true; window.persistenceOn = true;
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
     localStorage.removeItem(INV_TOMB_K); localStorage.removeItem(INV_PAYQ_K);
@@ -23,6 +23,8 @@ const { chromium } = require('playwright');
     // دفعة لم تصل: تُرسل مرة واحدة فقط
     const pC = invNewPay(100); invPayQSet([{ id: 'A', pay: pC }]); writes.length = 0; await invPayRetry(); await invPayRetry();
     o.retryOnce = cloud.A.paid === 600 && cloud.A.payments.length === 3 && writes.length === 1 && invPayQ().length === 0;
+    // فاتورة قديمة «المدفوع» فيها نص: الدفعة تُجمع مع الأولى
+    cloud.S = mk('S', { paid: '5000' }); await invPayPush('S', invNewPay(2000)); o.strPaid = cloud.S.paid === 7000;
     // 2) دمج دفعة معلّقة مع نسخة السحابة (لا تُفقد ولا تُحسب مرتين)
     const pD = invNewPay(50), cdoc = mk('M', { paid: 100, payments: [{ pid: 'x', amount: 100 }] });
     invPayQSet([{ id: 'M', pay: pD }]); let map = new Map(); invCloudApply(map, cdoc);
@@ -56,7 +58,7 @@ const { chromium } = require('playwright');
     return o; });
   const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
   ok('two-device payments both kept, sum correct', r.paySum); ok('delivered payment not re-sent', r.noDup); ok('undelivered payment sent exactly once', r.retryOnce);
-  ok('pending payment merged into cloud copy', r.mergePend); ok('delivered pending payment not double counted', r.mergeNoDouble);
+  ok('string down payment is added to, not replaced', r.strPaid); ok('pending payment merged into cloud copy', r.mergePend); ok('delivered pending payment not double counted', r.mergeNoDouble);
   ok('remote tombstone removes invoice from every local copy', r.killed); ok('tombstoned invoice is not resurrected by local merge', r.noResurrect);
   ok('save and push skip tombstoned invoices', r.noWrite && r.pushSkips); ok('manager delete is a soft delete (update)', r.softDel);
 ok('deleting a never-uploaded invoice does not fail', r.notFound);

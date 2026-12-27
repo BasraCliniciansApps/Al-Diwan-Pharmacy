@@ -1,5 +1,5 @@
 // مزامنة الفواتير الصادرة: حذف ناعم (يصل كل الأجهزة) + طلب حذف بموافقة المدير + تسديد بمعرّفات لا تُفقد ولا تتكرر
-// الفكرة: الحذف علامة deleted على المستند نفسه (لا مسح) فيمر في المزامنة التدريجية كأي تعديل؛ والدفعة سجل له pid يُضاف بـ arrayUnion و increment بدل إعادة كتابة الفاتورة كلها.
+// الفكرة: الحذف علامة deleted على المستند نفسه (لا مسح) فيمر في المزامنة التدريجية كأي تعديل؛ والدفعة سجل له pid يُضاف بـ arrayUnion ضمن معاملة تحدّث المدفوع، بدل إعادة كتابة الفاتورة كلها.
 const INV_TOMB_K = 'diwanInvTomb', INV_PAYQ_K = 'diwanInvPayQ';
 let _tombRaw = null, _tombMap = {};
 function invTombMap() {
@@ -55,7 +55,23 @@ function invPatch(id, fields) {   // update حقلي؛ إن رفضت القوا�
     const pr = ref.update(Object.assign({}, base, { _su: invFS().serverTimestamp() })).catch(e => { if (e && e.code === 'permission-denied') return ref.update(base); throw e; });
     return fsWrite(pr);
 }
-function invPayPush(id, pay) { return invPatch(id, { payments: invFS().arrayUnion(pay), paid: invFS().increment(Number(pay.amount) || 0) }); }
+// الدفعة تُكتب بمعاملة (transaction): «paid» المخزّن قد يكون نصاً، وincrement على نص يمسح الدفعة الأولى، لذلك نقرأ القيمة ونكتب المجموع عدداً. فحص pid داخل المعاملة يمنع التكرار.
+// المعاملة لا تعمل بلا اتصال: نرجع 'queued' وتبقى الدفعة في الطابور حتى يرسلها invPayRetry.
+function invPayPush(id, pay) {
+    if (!navigator.onLine) return Promise.resolve('queued');
+    const ref = db.collection('pharmacy_invoices').doc(id);
+    const run = stamp => db.runTransaction(async tx => {
+        const s = await tx.get(ref);
+        if (!s.exists) throw Object.assign(new Error('not-found'), { code: 'not-found' });
+        const c = s.data() || {};
+        if ((c.payments || []).some(p => p && p.pid === pay.pid)) return;
+        const f = { payments: invFS().arrayUnion(pay), paid: (Number(c.paid) || 0) + (Number(pay.amount) || 0), _u: trustedISO() };
+        if (stamp) f._su = invFS().serverTimestamp();
+        tx.update(ref, f);
+    });
+    const pr = run(true).catch(e => { if (e && e.code === 'permission-denied') return run(false); throw e; });
+    return fsWrite(pr).catch(e => { if (isTimeoutErr(e)) return 'queued'; throw e; });
+}
 async function invTombPush(b) {   // حذف ناعم: يرجع 'none' إن لم تصل الفاتورة للسحابة أصلاً
     try { return await invPatch(b.id, { deleted: true, deletedAt: trustedISO(), deletedBy: (typeof actorName === 'function' ? actorName() : '') }); }
     catch (e) { if (e && e.code === 'not-found') return 'none'; throw e; }
