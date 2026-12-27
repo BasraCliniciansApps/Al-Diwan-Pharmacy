@@ -27,7 +27,7 @@ Future<void> _run(BuildContext context, PrintAction action, Renderer render, Str
   if (_working) return;
   _working = true;
   final s = AppScope.read(context);
-  String? done;
+  String? done, failed;
   try {
     await s.busy(() async {
       final r = await render(await s.printSettings());
@@ -41,12 +41,15 @@ Future<void> _run(BuildContext context, PrintAction action, Renderer render, Str
           if (await s.printer.save(path, name)) done = 'حُفظ الملف';
       }
     });
-    if (done != null && context.mounted) appToast(context, done!);
   } catch (e) {
-    if (context.mounted) await appNotice(context, title: 'تعذّر تجهيز الملف', text: '$e');
+    failed = '$e';
   } finally {
+    // before any message: a notice left open must not block the next print
     _working = false;
   }
+  if (!context.mounted) return;
+  if (done != null) appToast(context, done!);
+  if (failed != null) await appNotice(context, title: 'تعذّر تجهيز الملف', text: failed!);
 }
 
 /// A refused invoice is printed only after saying so (nothing is added on paper).
