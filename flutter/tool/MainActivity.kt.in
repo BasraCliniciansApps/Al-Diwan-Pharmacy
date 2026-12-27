@@ -344,7 +344,10 @@ class Thermal(private val activity: Activity) {
             return
         }
         val all = manager.deviceList.values
-        val devices = all.filter { pickInterface(it) != null }.map { mapOf("key" to keyOf(it), "name" to nameOf(it)) }
+        // printer class (7) first
+        val devices = all.filter { pickInterface(it) != null }
+            .sortedBy { if (pickInterface(it)?.interfaceClass == UsbConstants.USB_CLASS_PRINTER) 0 else 1 }
+            .map { mapOf("key" to keyOf(it), "name" to nameOf(it)) }
         result.success(mapOf("devices" to devices, "seen" to all.map { nameOf(it) + " (" + keyOf(it) + ")" }))
     }
 

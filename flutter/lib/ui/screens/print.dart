@@ -66,10 +66,8 @@ Future<PrinterDevice?> _choosePrinter(BuildContext context, Link link, {bool cha
                 : 'الهاتف يرى أجهزة لا تقبل الطباعة:\n${found.seen.map(ltr).join('\n')}');
     return null;
   }
-  // a single USB device needs no question (web usbChoose)
-  final PrinterDevice? pick = link == Link.usb && found.devices.length == 1
-      ? found.devices.single
-      : await showDialog<PrinterDevice>(
+  // always shown, even for one: any USB device that takes data is listed
+  final pick = await showDialog<PrinterDevice>(
           context: context,
           builder: (c) => SimpleDialog(
             title: Text('اختر الطابعة', style: ts(16, FontWeight.w800, navy)),

@@ -717,6 +717,8 @@ void main() {
     printer.found[Link.usb] = const [PrinterDevice('1155:22339', 'HOP-H801 USB')];
     await tester.ensureVisible(find.byKey(const Key('test-usb')));
     await tester.tap(find.byKey(const Key('test-usb')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('device-1155:22339')));
     await waitFor(tester, () => printer.sent.length == 3);
     await longSettle(tester);
     expect((printer.sent.last.$1, printer.sent.last.$2), (Link.usb, '1155:22339'));
