@@ -70,6 +70,8 @@ function puBatchHint(p, newL, oldL) {   // الفرق بين السطر الجد
     new Set([...Object.keys(a), ...Object.keys(b)]).forEach(e => { const d = (a[e] || 0) - (b[e] || 0); if (d) out.push({ e, q: d }); });
     if (out.length) p._badd = (p._badd || []).concat(out);
 }
+// تاريخ أضافته القائمة لا يُحذف إذا بقيت تحته كمية من وارد آخر (يُستدعى بعد puBatchHint وتعديل الكمية)
+const puStillStock = (p, e) => !!p.bt && getBatches(p).some(b => b.e === e);
 // البونص المحتسب من الكلفة: السعر الفعلي للقطعة = (العدد × سعر الشراء) ÷ (العدد + البونص). الفاتورة والمبلغ المستحق لا يتغيران.
 const puEffCost = it => { const q = parseInt(it.qty) || 0, b = parseInt(it.bonus) || 0, c = puNum(it.cost); return (it.bc && b > 0 && q > 0 && c > 0) ? Math.round(c * q / (q + b) * 100) / 100 : c; };
 const puLQ = l => l.applied === false ? 0 : (parseInt(l.qty) || 0) + (parseInt(l.bonus) || 0);   // الكمية الداخلة للمخزن = المشتراة + البونص
@@ -641,8 +643,8 @@ async function puSave0() {
         p.qty = Math.max((parseInt(p.qty) || 0) - puLQ(l), 0);
         puBatchHint(p, null, l);
         if (l.applied !== false && l.cost > 0 && puNum(p.costPrice) === l.cost) p.costPrice = l.prevCost || 0;
-        if ((l.applied !== false || l.expOnly) && l.expAdded && l.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== l.expiry); p.expiryDate = p.expiryDates[0] || ''; }
-        if ((l.applied !== false || l.expOnly) && l.expAddedX && l.expAddedX.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !l.expAddedX.includes(e)); p.expiryDate = p.expiryDates[0] || ''; }
+        if ((l.applied !== false || l.expOnly) && l.expAdded && l.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== l.expiry || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
+        if ((l.applied !== false || l.expOnly) && l.expAddedX && l.expAddedX.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !l.expAddedX.includes(e) || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
     });
     // 2) الأصناف الحالية: الفرق بين الكمية الجديدة والقديمة
     items.forEach(it => {
@@ -669,10 +671,10 @@ async function puSave0() {
         if (!applied) {   // مادة غير مجرودة / «لا تحدّث المخزن»: الكمية ما تتغير لكن قيمة البونص تنحسب
             line.bonusSale = isBc ? 0 : bn * (Number(p.price) || 0);
             if (line.setupSkip) {   // التأسيس يؤجّل الكمية فقط؛ تاريخ الانتهاء حقيقي فيُضاف للمادة دائماً (ويُتتبَّع ليُزال عند التعديل أو الإلغاء)
-                if (old && old.expOnly && old.expAdded && old.expiry && old.expiry !== line.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== old.expiry); p.expiryDate = p.expiryDates[0] || ''; }
+                if (old && old.expOnly && old.expAdded && old.expiry && old.expiry !== line.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== old.expiry || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
                 if (line.expiry) { if (puExpiryPush(p, line.expiry) || (old && old.expOnly && old.expAdded && old.expiry === line.expiry)) line.expAdded = true; }
                 const oldX = (old && old.expOnly && old.expAddedX) || [], want = [...new Set(xb.map(b => b.expiry).filter(Boolean))];
-                const gone = oldX.filter(e => !want.includes(e)); if (gone.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !gone.includes(e)); p.expiryDate = p.expiryDates[0] || ''; }
+                const gone = oldX.filter(e => !want.includes(e)); if (gone.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !gone.includes(e) || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
                 const addedX = want.filter(e => puExpiryPush(p, e) || oldX.includes(e)); if (addedX.length) line.expAddedX = addedX;
                 if (line.expAdded || addedX.length) line.expOnly = true;
             }
@@ -680,7 +682,7 @@ async function puSave0() {
         }
         p.qty = Math.max((parseInt(p.qty) || 0) + n + bn - (old ? puLQ(old) : 0), 0);
         puBatchHint(p, line, old);
-        if (old && old.expiry !== line.expiry && old.expAdded && old.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== old.expiry); p.expiryDate = p.expiryDates[0] || ''; line.expAdded = false; }
+        if (old && old.expiry !== line.expiry && old.expAdded && old.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== old.expiry || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; line.expAdded = false; }
         if (ecost > 0) p.costPrice = ecost;
         if (it.rsc != null || it.rst != null || it.rsp != null) {   // تعديل التجزئة من بطاقة الوارد
             const rc = Math.round(puNum(puRC(it)));
@@ -691,9 +693,9 @@ async function puSave0() {
         if (line.expiry && puExpiryPush(p, line.expiry)) line.expAdded = true;
         if (xb.length) {   // الدفعات الإضافية: تواريخ انتهائها تُضاف للمادة، وتُتتبَّع لتُزال عند التعديل أو الإلغاء
             line.xb = xb; const oldX = (old && old.expAddedX) || [], want = [...new Set(xb.map(b => b.expiry).filter(Boolean))];
-            const gone = oldX.filter(e => !want.includes(e)); if (gone.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !gone.includes(e)); p.expiryDate = p.expiryDates[0] || ''; }
+            const gone = oldX.filter(e => !want.includes(e)); if (gone.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !gone.includes(e) || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
             line.expAddedX = want.filter(e => puExpiryPush(p, e) || oldX.includes(e));
-        } else if (old && old.expAddedX && old.expAddedX.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !old.expAddedX.includes(e)); p.expiryDate = p.expiryDates[0] || ''; }
+        } else if (old && old.expAddedX && old.expAddedX.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !old.expAddedX.includes(e) || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
         const lp = p.lastPurchase;
         if (!gift && (!lp || String(pu.date) >= String(lp.date || ''))) p.lastPurchase = { supplier, no, date: pu.date, qty: n, cost, batch: line.batch, expiry: line.expiry };
         lines.push(line);
@@ -853,8 +855,8 @@ async function puCancel(id) {
         p.qty = Math.max((parseInt(p.qty) || 0) - puLQ(l), 0);
         puBatchHint(p, null, l);
         if (l.applied !== false && l.cost > 0 && puNum(p.costPrice) === l.cost) p.costPrice = l.prevCost || 0;
-        if ((l.applied !== false || l.expOnly) && l.expAdded && l.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== l.expiry); p.expiryDate = p.expiryDates[0] || ''; }
-        if ((l.applied !== false || l.expOnly) && l.expAddedX && l.expAddedX.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !l.expAddedX.includes(e)); p.expiryDate = p.expiryDates[0] || ''; }
+        if ((l.applied !== false || l.expOnly) && l.expAdded && l.expiry) { p.expiryDates = getProductExpiryDates(p).filter(e => e !== l.expiry || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
+        if ((l.applied !== false || l.expOnly) && l.expAddedX && l.expAddedX.length) { p.expiryDates = getProductExpiryDates(p).filter(e => !l.expAddedX.includes(e) || puStillStock(p, e)); p.expiryDate = p.expiryDates[0] || ''; }
         if (l.applied !== false && l.prevPrice > 0 && Number(p.price) === Number(l.salePrice)) { p.price = l.prevPrice; if (hasRetail(p) && !puSubManual(p) && subCountOf(p) > 1) p.subPrice = subPriceCalc(p.price, subCountOf(p)); }   // إلغاء الوارد يرجع السعر السابق إن لم يتغير بعده
         touched.push(p);
     });

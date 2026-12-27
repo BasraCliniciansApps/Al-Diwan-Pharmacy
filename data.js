@@ -2687,6 +2687,7 @@ function btPrepare(e) {
     const hint = Array.isArray(p._badd) && p._badd.length ? p._badd : null;
     delete p._badd;
     if (!p.bt && !hint && !e.btSet) return;
+    if (p.bt) p.bt = JSON.parse(JSON.stringify(p.bt));   // نسخة مستقلة عن stockMap: حذف دفعة يجب أن يُرسَل للسحابة
     if (!p.bt) { const base = getBatches({ qty: cur.qty, loose: cur.loose, subCount: p.subCount, expiryDates: cur.expiryDates, expiryDate: cur.expiryDate }); p.bt = btFromArr(base.concat(base.length ? [] : btDateRows(getProductExpiryDates({ expiryDates: cur.expiryDates, expiryDate: cur.expiryDate })))); }   // تواريخ المادة الصفرية (بلا أعداد) لا تضيع عند أول وارد
     if (hint) { const sc = btSc(p); hint.forEach(h => { const k = btKey(h.e, h.pr), b = p.bt[k] || (p.bt[k] = { q: 0, l: 0, ...(btPr(k) > 0 ? { pr: btPr(k) } : {}) }); const u = Math.max(0, (parseInt(b.q) || 0) * sc + (sc > 1 ? (parseInt(b.l) || 0) : 0) + (parseInt(h.q) || 0) * sc + (sc > 1 ? (parseInt(h.l) || 0) : 0)); b.q = Math.floor(u / sc); b.l = sc > 1 ? u % sc : 0; if (u > 0) delete b.d; }); }
     (e.expRemove || []).forEach(d => { Object.keys(p.bt).forEach(k => { if (btDate(k) === d) delete p.bt[k]; }); });   // حذف تاريخ = كل دفعاته
