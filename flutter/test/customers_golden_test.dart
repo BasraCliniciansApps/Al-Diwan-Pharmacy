@@ -34,7 +34,7 @@ void main() {
         expect(g.last, w['last']);
       }
       for (final l in list(set['lists'])) {
-        expect([for (final g in cuList(groups, all: l['all'] as bool, query: l['q'] as String)) g.key], l['keys'], reason: '$l'.substring(0, 40));
+        expect([for (final g in cuList(groups, all: l['all'] as bool, query: l['q'] as String)) g.key], l['keys'], reason: 'all=${l['all']} q=${l['q']}');
       }
     }
   });

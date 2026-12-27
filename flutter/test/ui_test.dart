@@ -1,5 +1,6 @@
 // RTL home and item card, owner against staff, with a large system font forced.
 // Also saves screenshots (real fonts) to build/screenshots for comparison.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -422,11 +423,11 @@ void main() {
       server.put('pharmacy_invoices', id, {'id': id, 'no': 'INV-1ABC-000$id', 'issued': true, 'customer': name, 'date': '2026-12-0${id == 'a' ? 1 : 2}', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'paid': paid, 'byUid': 'u9', '_su': 1});
     }
     final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server)..mode = Mode.offline);
-    await tester.runAsync(() async {
-      await state.outbox.setSelling(true);
-      await state.invoices.start(owner);
-    });
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    // in the test's own zone: the screens chain on the same queue
+    unawaited(state.invoices.start(owner));
     await longSettle(tester);
+    printOnFailure('step: started, complete=${state.invoices.complete} listed=${state.invoices.list.length}');
     expect(find.descendant(of: find.byKey(const Key('badge-cus')), matching: find.text('1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('tile-cus')));
     await longSettle(tester);
@@ -438,6 +439,7 @@ void main() {
     await longSettle(tester);
     expect(find.text('متاحة حالياً في تطبيق الويب'), findsOneWidget);
     await shot(tester, 'statement');
+    printOnFailure('step: statement');
     await tester.tap(find.byKey(const Key('pay-customer')));
     await longSettle(tester);
     await tester.enterText(find.descendant(of: find.byKey(const Key('pay-amount')), matching: find.byType(TextField)), '٧٠٠٠');
@@ -445,6 +447,7 @@ void main() {
     await longSettle(tester);
     expect(find.textContaining('INV-1ABC-000a  :  5,000\nINV-1ABC-000b  :  2,000'), findsOneWidget);
     await shot(tester, 'payment_confirm');
+    printOnFailure('step: confirm');
     await tester.tap(find.text('تسجيل الدفعة'));
     final queued = find.text('حُفظت على الهاتف وستُرسل عند توفر الاتصال');
     for (var i = 0; i < 16 && queued.evaluate().isEmpty; i++) {
@@ -457,7 +460,7 @@ void main() {
     expect(find.textContaining('لم تُرسل بعد'), findsWidgets);
     await shot(tester, 'statement_pending');
     expect(tester.takeException(), isNull);
-    await tester.runAsync(state.invoices.stop);
+    printOnFailure('step: closing');
     await close(tester, state);
   });
 

@@ -11,7 +11,6 @@ import 'package:diwan_next/core/sale/writes.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
-import 'package:diwan_next/data/remote_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
