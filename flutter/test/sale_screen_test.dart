@@ -466,6 +466,119 @@ void main() {
     }
   });
 
+  Future<void> press(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await settle(tester);
+    await tap(tester, f);
+  }
+
+  String total(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('total'))).data!;
+  Finder field(String key) => find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
+
+  testWidgets('manager: part switch, batch arrows, discount chips, rounding, credit and the change calculator are pressed', (tester) async {
+    final state = await open(tester);
+    await add(tester, 100, 'panadol');
+    await press(tester, find.bySemanticsLabel('الدفعة التالية'));
+    expect(state.cart.bill.items.single.exp, '2029-03');
+    await press(tester, find.bySemanticsLabel('الدفعة السابقة'));
+    expect(state.cart.bill.items.single.exp, '2027-02');
+    await press(tester, find.descendant(of: line(100), matching: find.text('حبة')));
+    expect(state.cart.bill.items.single.unit, 'part');
+    await press(tester, find.descendant(of: line(100), matching: find.text('علبة')));
+    expect(state.cart.bill.items.single.unit, 'pack');
+    await press(tester, find.bySemanticsLabel('حذف المادة'));
+    await tap(tester, find.text('حذف'));
+
+    await add(tester, 99, 'augmentin');
+    await press(tester, find.text('خصم').last);
+    await press(tester, find.text('سعر الكلفة'));
+    expect(total(tester), '4,500');
+    await press(tester, find.textContaining('أعلى خصم بدون خسارة'));
+    expect(total(tester), '4,500');
+    await tester.enterText(field('discount'), '100');
+    await settle(tester);
+    expect(total(tester), '5,650');
+    await press(tester, find.text('تسوية السعر'));
+    expect(state.cart.roundActive, true);
+    expect(total(tester), isNot('5,650'));
+    await press(tester, find.text('إلغاء التسوية'));
+    expect(total(tester), '5,650');
+    await tester.enterText(field('discount'), '');
+    await settle(tester);
+
+    await press(tester, find.text('بيع آجل').last);
+    await press(tester, find.byKey(const Key('credit-zero')));
+    expect(state.cart.credit, true);
+    await tester.enterText(field('paid'), '');
+    await settle(tester);
+
+    await press(tester, find.text('حاسبة الباقي').last);
+    if (find.byKey(const Key('received')).evaluate().isEmpty) await press(tester, find.byKey(const Key('calc-switch')));
+    await press(tester, find.image(const AssetImage('assets/notes/n5000.jpg')));
+    await press(tester, find.image(const AssetImage('assets/notes/n1000.jpg')));
+    expect(state.cart.received, '6000');
+    expect(find.text('250 د.ع'), findsOneWidget);
+    await press(tester, find.text('مسح'));
+    expect(state.cart.received, '');
+    await press(tester, find.text('مطابق'));
+    expect(state.cart.received, '5750');
+    await close(tester, state);
+  });
+
+  testWidgets('seller: the controls a seller gets are pressed; the manager-only ones are absent; limits refuse', (tester) async {
+    final state = await open(tester, role: const Role(uid: 'u1', name: 'بائع', perms: {'sell': true, 'stockView': true}), data: (pub, stock) => stock['99']!['counted'] = true);
+    await add(tester, 99, 'augmentin');
+    expect(find.byKey(const Key('stock-99')), findsNothing);
+    expect(find.byKey(const Key('count-99')), findsNothing);
+    await press(tester, find.bySemanticsLabel('زيادة'));
+    expect(qtyOf(state, 99), 2);
+    // two on the shelf: a third is refused
+    await press(tester, find.bySemanticsLabel('زيادة'));
+    expect(qtyOf(state, 99), 2);
+    webToastClear();
+    await press(tester, find.bySemanticsLabel('إنقاص'));
+    expect(qtyOf(state, 99), 1);
+    await press(tester, find.byKey(const Key('batch-99-0')));
+    expect(find.text('حفظ التعديل'), findsOneWidget);
+    await press(tester, find.byKey(const Key('batch-save')));
+
+    await press(tester, find.text('خصم').last);
+    expect(find.text('سعر الكلفة'), findsNothing);
+    await tester.enterText(field('discount'), '5000');
+    await settle(tester);
+    await press(tester, find.byKey(const Key('issue')));
+    expect(find.textContaining(RegExp('الخصم يتجاوز الحد المسموح|لا يُسمح بخصم')), findsOneWidget);
+    expect(state.invoices.list, isEmpty);
+    await tap(tester, find.text('حسناً'));
+    await tester.enterText(field('discount'), '');
+    await settle(tester);
+
+    await press(tester, find.bySemanticsLabel('معاينة الفاتورة'));
+    await press(tester, find.byKey(const Key('peek-back')));
+    await press(tester, find.bySemanticsLabel('فتح الكاميرا تلقائياً'));
+    expect(await state.pref('p2AutoCam'), '1');
+    await press(tester, find.bySemanticsLabel('فتح الكاميرا تلقائياً'));
+    webToastClear();
+    await press(tester, find.bySemanticsLabel('مسح باركود'));
+    await press(tester, find.byKey(const Key('cam-close')));
+    await press(tester, find.byKey(const Key('hold-bar')));
+    await press(tester, find.text('تعليق الفاتورة').last);
+    webToastClear();
+    await press(tester, find.byKey(const Key('hold-bar')));
+    await press(tester, find.byKey(const Key('held-0')));
+    expect(qtyOf(state, 99), 1);
+    webToastClear();
+    await press(tester, find.byKey(const Key('issue')));
+    expect(find.text('صدرت الفاتورة'), findsOneWidget);
+    expect(state.invoices.list.length, 1);
+    await press(tester, find.byKey(const Key('done-print')));
+    await press(tester, find.byKey(const Key('mode-cancel')));
+    await press(tester, find.byKey(const Key('done-new')));
+    expect(find.text('صدرت الفاتورة'), findsNothing);
+    expect(state.cart.bill.items, isEmpty);
+    await close(tester, state);
+  });
+
   testWidgets('«بيع سريع» from the menu: the screen as new again, the bill kept', (tester) async {
     final state = await open(tester);
     await add(tester, 99, 'augmentin');
