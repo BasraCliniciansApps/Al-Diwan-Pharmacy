@@ -65,6 +65,7 @@ Future<void> until(bool Function() ok) async {
 Future<Phone> phone([Role? role]) async {
   final server = FakeRemote();
   final d = sampleData();
+  d.stock['99']!['qty'] = 10;
   for (final e in d.pub.entries) {
     server.put('pharmacy_products', e.key, e.value);
     server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));

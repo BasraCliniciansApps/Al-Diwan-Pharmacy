@@ -183,7 +183,8 @@ class InvoiceScreen extends StatelessWidget {
     }
   }
 
-  List<Widget> _editButtons(BuildContext context, AppState s, Json inv) {
+  /// [sayWhy] is false where the same reason is already under «إلغاء».
+  List<Widget> _editButtons(BuildContext context, AppState s, Json inv, {required bool sayWhy}) {
     final block = s.editBlock(id, editItemIds(inv));
     final on = block == null && !s.showProgress;
     return [
@@ -287,7 +288,7 @@ class InvoiceScreen extends StatelessWidget {
               if (block != null) Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(block, maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),
               const SizedBox(height: 10),
             ],
-            if (s.mayEdit(inv)) ..._editButtons(context, s, inv),
+            if (s.mayEdit(inv)) ..._editButtons(context, s, inv, sayWhy: !(allowed && paymentHolds)),
             if (mayCancel) AppButton('إلغاء الفاتورة', key: const Key('cancel-invoice'), color: danger, onTap: s.showProgress ? null : () => _cancel(context, inv)),
             if (allowed && paymentHolds) ...[
               const AppButton('إلغاء الفاتورة', key: Key('cancel-invoice'), color: danger),
