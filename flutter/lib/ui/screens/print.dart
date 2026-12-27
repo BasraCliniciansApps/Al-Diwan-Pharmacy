@@ -18,9 +18,120 @@ typedef Renderer = Future<Rendered> Function(PrintSettings settings);
 
 enum PrintAction { print, share, save }
 
+/// How «طباعة» sends a thermal receipt.
+enum Method { bt, usb, system }
+
 bool _working = false;
 
 Renderer _invoice(AppState s, Json inv, {bool? a4}) => (p) => renderInvoice(inv, s.invMeta, (pid) => s.product('$pid'), a4: a4 ?? p.a4, width: p.width, now: s.today);
+
+/// The print-time choice for thermal paper (web p2AskMode).
+Future<Method?> _askMethod(BuildContext context) => showDialog<Method>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text('طريقة الطباعة', style: ts(16, FontWeight.w800, navy)),
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        children: [
+          for (final (m, label) in [(Method.bt, 'حرارية بالبلوتوث'), (Method.usb, 'حرارية بكابل USB'), (Method.system, 'خدمة الطباعة في أندرويد')])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: AppButton(label, key: Key('method-${m.name}'), color: m == Method.system ? soft : navy, textColor: m == Method.system ? navy : Colors.white, onTap: () => Navigator.pop(c, m)),
+            ),
+        ],
+      ),
+    );
+
+/// The saved printer of this link, or one chosen now. Null: none, and why was said.
+Future<PrinterDevice?> _choosePrinter(BuildContext context, Link link, {bool change = false}) async {
+  final s = AppScope.read(context);
+  final settings = await s.printSettings();
+  final saved = settings.device(link);
+  if (saved != null && !change) return saved;
+  final ({List<PrinterDevice> devices, List<String> seen}) found;
+  try {
+    found = await s.busy(() => s.printer.printers(link));
+  } on PrinterError catch (e) {
+    if (context.mounted) await appNotice(context, title: 'تعذّر البحث عن الطابعة', text: e.message(link));
+    return null;
+  }
+  if (!context.mounted) return null;
+  if (found.devices.isEmpty) {
+    await appNotice(context,
+        title: 'لم يُعثر على طابعة',
+        text: link == Link.bt
+            ? 'شغّل الطابعة واقرنها من إعدادات البلوتوث في الهاتف، ثم أعد المحاولة.'
+            : found.seen.isEmpty
+                ? 'الهاتف لا يرى أي جهاز على منفذ USB. تحقّق من محوّل OTG والكابل وتشغيل الطابعة.'
+                : 'الهاتف يرى أجهزة لا تقبل الطباعة:\n${found.seen.map(ltr).join('\n')}');
+    return null;
+  }
+  // a single USB device needs no question (web usbChoose)
+  final PrinterDevice? pick = link == Link.usb && found.devices.length == 1
+      ? found.devices.single
+      : await showDialog<PrinterDevice>(
+          context: context,
+          builder: (c) => SimpleDialog(
+            title: Text('اختر الطابعة', style: ts(16, FontWeight.w800, navy)),
+            children: [
+              for (final d in found.devices)
+                SimpleDialogOption(
+                  key: Key('device-${d.key}'),
+                  onPressed: () => Navigator.pop(c, d),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy)),
+                    Text(ltr(d.key), maxLines: 1, style: ts(12, FontWeight.w600, textSub)),
+                  ]),
+                ),
+            ],
+          ),
+        );
+  if (pick == null) return null;
+  await s.savePrintSettings((await s.printSettings()).withDevice(link, pick));
+  return pick;
+}
+
+/// Sends a thermal receipt straight to the printer. A failure is said and
+/// changes nothing: the invoice stays as it is.
+Future<void> _sendThermal(BuildContext context, Link link, Renderer render) async {
+  if (_working) return;
+  _working = true;
+  final s = AppScope.read(context);
+  String? failed;
+  var sent = false;
+  try {
+    final device = await _choosePrinter(context, link);
+    if (device == null) return;
+    await s.busy(() async {
+      final r = await render(await s.printSettings());
+      await s.printer.send(link, device.key, await r.escPosBytes());
+    });
+    sent = true;
+  } on PrinterError catch (e) {
+    failed = e.message(link);
+  } catch (e) {
+    failed = '$e';
+  } finally {
+    _working = false;
+  }
+  if (!context.mounted) return;
+  if (sent) appToast(context, 'أُرسلت إلى الطابعة');
+  if (failed != null) await appNotice(context, title: 'تعذّرت الطباعة', text: failed!);
+}
+
+/// «طباعة»: A4 goes to Android's print service; thermal paper asks how.
+Future<void> _print(BuildContext context, bool thermal, Renderer render, String name, String title) async {
+  if (_working) return;
+  final method = thermal ? await _askMethod(context) : Method.system;
+  if (method == null || !context.mounted) return;
+  switch (method) {
+    case Method.bt:
+      await _sendThermal(context, Link.bt, render);
+    case Method.usb:
+      await _sendThermal(context, Link.usb, render);
+    case Method.system:
+      await _run(context, PrintAction.print, render, name, title);
+  }
+}
 
 /// Renders, writes the file and hands it to Android. One at a time.
 Future<void> _run(BuildContext context, PrintAction action, Renderer render, String name, String title) async {
@@ -78,7 +189,7 @@ Future<void> printInvoice(BuildContext context, Json inv) async {
   if (settings.previewFirst) {
     await _open(context, 'معاينة الفاتورة', _no(inv), 'فاتورة ${_no(inv)}', _invoice(s, inv));
   } else {
-    await _run(context, PrintAction.print, _invoice(s, inv), _no(inv), 'فاتورة ${_no(inv)}');
+    await _print(context, !settings.a4, _invoice(s, inv), _no(inv), 'فاتورة ${_no(inv)}');
   }
 }
 
@@ -188,7 +299,7 @@ class _PrintPreviewState extends State<PrintPreviewScreen> {
           padding: EdgeInsets.fromLTRB(16, 8, 16, 10 + MediaQuery.paddingOf(context).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (widget.allowPrint) ...[
-              AppButton('طباعة', key: const Key('preview-print'), onTap: ready ? () => _run(context, PrintAction.print, _same, widget.name, widget.fileTitle) : null),
+              AppButton('طباعة', key: const Key('preview-print'), onTap: ready ? () => _print(context, paper != null, _same, widget.name, widget.fileTitle) : null),
               const SizedBox(height: 8),
             ],
             Row(children: [
@@ -229,6 +340,34 @@ class _PrintSettingsState extends State<PrintSettingsScreen> {
     await s.busy(() => s.savePrintSettings(v));
   }
 
+  Future<void> _pick(Link link) async {
+    await _choosePrinter(context, link, change: true);
+    if (!mounted) return;
+    final v = await AppScope.read(context).printSettings();
+    if (mounted) setState(() => _value = v);
+  }
+
+  Future<void> _test(Link link) async {
+    final s = AppScope.read(context);
+    await _sendThermal(context, link, (p) => renderTest(s.invMeta, width: p.width, now: s.today.toLocal()));
+    if (!mounted) return;
+    final v = await s.printSettings();
+    if (mounted) setState(() => _value = v);
+  }
+
+  Widget _printer(Link link, String label, PrinterDevice? d) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('$label: ${d?.name ?? 'لم تُختر'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13.5, FontWeight.w800, navy)),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(child: AppButton('اختيار الطابعة', key: Key('pick-${link.name}'), color: soft, textColor: navy, onTap: () => _pick(link))),
+            const SizedBox(width: 10),
+            Expanded(child: AppButton('طباعة تجريبية', key: Key('test-${link.name}'), onTap: () => _test(link))),
+          ]),
+        ]),
+      );
+
   Widget _box(String title, List<Widget> children) => Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),
@@ -259,6 +398,10 @@ class _PrintSettingsState extends State<PrintSettingsScreen> {
                   _box('عرض الورق الحراري', [
                     _pair([('width-80', 'ورق 80 ملم', v.width == 576, () => _set(v.copy(width: 576))), ('width-58', 'ورق 58 ملم', v.width == 384, () => _set(v.copy(width: 384)))]),
                   ]),
+                  _box('الطابعة الحرارية', [
+                    _printer(Link.bt, 'بلوتوث', v.bt),
+                    _printer(Link.usb, 'USB', v.usb),
+                  ]),
                   _box('المعاينة', [
                     SizedBox(
                       height: 44,
@@ -268,7 +411,7 @@ class _PrintSettingsState extends State<PrintSettingsScreen> {
                       ]),
                     ),
                   ]),
-                  Text('الطباعة تمر بخدمة الطباعة في أندرويد.\nالطباعة المباشرة على الطابعة الحرارية بالبلوتوث أو USB لم تُضف بعد.\nبيانات الفاتورة (العنوان والهاتف وغيرها) تُعدَّل من تطبيق الويب.', style: ts(12.5, FontWeight.w700, textSub, 1.7)),
+                  Text('للبلوتوث: اقرن الطابعة أولاً من إعدادات الهاتف.\nالورق الحراري يُطبع بالبلوتوث أو USB أو خدمة أندرويد.\nبيانات الفاتورة (العنوان والهاتف وغيرها) تُعدَّل من تطبيق الويب.', style: ts(12.5, FontWeight.w700, textSub, 1.7)),
                 ]),
         ),
       ]),

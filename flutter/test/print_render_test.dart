@@ -114,6 +114,18 @@ void main() {
     File('$out/statement-long.pdf').writeAsBytesSync(await long.pdf());
   });
 
+  test('the test slip on both widths, and its printer bytes', () async {
+    for (final width in [576, 384]) {
+      final r = await renderTest(InvMeta.of(g['meta']), width: width, now: now);
+      expect(r.clipped, isEmpty);
+      expect(r.dots!.width, width);
+      await png('test-slip-$width', r.dots!);
+      final bytes = await r.escPosBytes();
+      expect(bytes.sublist(9, 11), [width ~/ 8, 0]);
+      expect(bytes.sublist(bytes.length - 4), [0x1D, 0x56, 0x42, 0]);
+    }
+  });
+
   test('PDF geometry as the web computes it', () {
     // fits, is shrunk up to 1.3 pages, else is cut
     final one = flowPages(0, 1000, 1000);

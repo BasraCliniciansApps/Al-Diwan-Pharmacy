@@ -444,13 +444,23 @@ class AppState extends ChangeNotifier {
 
   Future<PrintSettings> printSettings() async {
     final a4 = await db.getDevice('print_a4'), width = await db.getDevice('print_width'), first = await db.getDevice('print_preview');
-    return PrintSettings(a4: a4 == '1', width: width == '384' ? 384 : 576, previewFirst: first == '1');
+    Future<PrinterDevice?> device(String k) async {
+      final key = await db.getDevice(k);
+      return key == null || key.isEmpty ? null : PrinterDevice(key, await db.getDevice('${k}_name') ?? key);
+    }
+
+    return PrintSettings(a4: a4 == '1', width: width == '384' ? 384 : 576, previewFirst: first == '1', bt: await device('print_bt'), usb: await device('print_usb'));
   }
 
   Future<void> savePrintSettings(PrintSettings v) async {
     await db.setDevice('print_a4', v.a4 ? '1' : '0');
     await db.setDevice('print_width', '${v.width}');
     await db.setDevice('print_preview', v.previewFirst ? '1' : '0');
+    for (final (k, d) in [('print_bt', v.bt), ('print_usb', v.usb)]) {
+      if (d == null) continue;
+      await db.setDevice(k, d.key);
+      await db.setDevice('${k}_name', d.name);
+    }
   }
 
   Future<String?> pref(String key) => db.getMeta('pref_$key');

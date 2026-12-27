@@ -145,6 +145,21 @@ const codes = ['INV-1ABC-0042', 'INV-2XYZ-9999', 'INV-XAB7Q2-0001', 'A', ''];
     await page.evaluate(html => { document.querySelectorAll('body > *').forEach(e => { e.style.display = 'none'; }); openReport({ title: 'كشف', html }); }, s.html);
     await page.locator('#reportViewer .rv-sheet').screenshot({ path: path.join(SHOTS, 'web-statement.png') });
   }
+  // ESC/POS: the web's own pngToEscPos, cut out of native.js, on a synthetic
+  // picture with greys around the threshold.
+  const src = fs.readFileSync(path.join(ROOT, 'native.js'), 'utf8').match(/async function pngToEscPos\([\s\S]*?return btoa\(bin\);\s*\n    \}/);
+  if (!src) throw new Error('pngToEscPos not found in native.js');
+  out.escpos = [];
+  for (const [w, h] of [[384, 130], [576, 300]]) {
+    const r = await page.evaluate(async ([code, w, h]) => {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d');
+      const img = cx.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, v = (x * 7 + y * 13 + ((x * y) % 11)) % 256; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+      cx.putImageData(img, 0, 0);
+      return await (0, eval)('(' + code + ')')(cv.toDataURL('image/png'), w);
+    }, [src[0], w, h]);
+    out.escpos.push({ width: w, height: h, bytes: r });
+  }
   fs.writeFileSync(path.join(OUT, 'receipt.json'), JSON.stringify(out, null, 1) + '\n');
   console.log('receipt golden:', Object.keys(out.cases).length, 'cases');
   await browser.close(); server.close();

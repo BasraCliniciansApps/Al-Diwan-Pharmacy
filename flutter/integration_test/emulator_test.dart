@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/print/document.dart';
+import 'package:diwan_next/core/print/escpos.dart';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
@@ -490,6 +491,15 @@ void main() {
       final uri = await const MethodChannel('diwan/print').invokeMethod<String>('check', {'path': file});
       expect(uri, startsWith('content://iq.aldiwan.pharmacy.next.share/share/'));
     }
+    // the native printer channel: no printer here, so the answers are refusals
+    // (Bluetooth would ask for a permission nobody can tap in this run)
+    final long = await renderReceipt(sample(60), meta, (_) => null, width: 576, now: DateTime(2026, 12, 26, 12));
+    final w = Stopwatch()..start();
+    final bytes = escPos(long.raster.rgba, long.raster.width, long.raster.height);
+    printTimes['escpos_60_576'] = w.elapsedMilliseconds;
+    final platform = PrintPlatform();
+    expect((await platform.printers(Link.usb)).devices, isEmpty);
+    await expectLater(platform.send(Link.usb, '1:2', bytes), throwsA(isA<PrinterError>().having((e) => e.code, 'code', anyOf('notfound', 'unsupported'))));
     final statement = await renderStatement(cuGroups([sample(2)]).values.single, meta, today: '2026-12-26');
     expect(statement.clipped, isEmpty);
     expect(statement.pages, hasLength(1));

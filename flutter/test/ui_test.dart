@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:diwan_next/ui/print/job.dart';
 import 'support.dart';
 
 final owner = Role.owner(ownerUid);
@@ -585,6 +586,9 @@ void main() {
     expect(find.text('الورق 80 ملم'), findsOneWidget);
     await shot(tester, 'print_preview');
     await tester.tap(find.byKey(const Key('preview-print')));
+    await longSettle(tester);
+    await shot(tester, 'print_method');
+    await tester.tap(find.byKey(const Key('method-system')));
     await waitFor(tester, () => printer.printed.isNotEmpty);
     expect(printer.printed.single.$2!.w, 636 / 8);
     Navigator.of(tester.element(find.byKey(const Key('preview-print')))).pop();
@@ -598,6 +602,8 @@ void main() {
     // a failure is said, and nothing else happens
     printer.fail = true;
     await tester.tap(find.byKey(const Key('print')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('method-system')));
     await waitFor(tester, () => find.text('تعذّر تجهيز الملف').evaluate().isNotEmpty);
     expect(printer.printed, hasLength(1));
     expect(state.outbox.pendingCount, 0);
@@ -641,6 +647,83 @@ void main() {
     await tester.tap(find.byKey(const Key('print-save')));
     await waitFor(tester, () => printer.saved.isNotEmpty);
     expect(printer.saved.single, 'INV-1ABC-000c.pdf');
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('thermal: choose once, send ESC/POS, say what failed, test print', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'a', {'id': 'a', 'no': 'INV-1ABC-000a', 'issued': true, 'customer': 'زبون تجريبي', 'date': '2026-12-01', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'total': 10000, 'paid': 0, 'byUid': 'u9', '_su': 1});
+    final state = await open(tester, owner, own: own, server: server);
+    final printer = FakePrinter();
+    state.printer = printer;
+    unawaited(state.invoices.start(owner));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-bill')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('inv-a')));
+    await longSettle(tester);
+
+    Future<void> printBy(String method) async {
+      await tester.tap(find.byKey(const Key('print')));
+      await longSettle(tester);
+      await tester.tap(find.byKey(Key('method-$method')));
+      await longSettle(tester);
+    }
+
+    // nothing paired: said, nothing sent
+    await printBy('bt');
+    expect(find.text('لم يُعثر على طابعة'), findsOneWidget);
+    await tester.tap(find.text('حسناً'));
+    await longSettle(tester);
+    expect(printer.sent, isEmpty);
+
+    // chosen once, then remembered
+    printer.found[Link.bt] = const [PrinterDevice('00:11:22:33:44:55', 'HOP-H801'), PrinterDevice('66:77:88:99:AA:BB', 'سماعة')];
+    await printBy('bt');
+    await shot(tester, 'print_choose_printer');
+    await tester.tap(find.byKey(const Key('device-00:11:22:33:44:55')));
+    await waitFor(tester, () => printer.sent.length == 1);
+    final (link, key, data) = printer.sent.single;
+    expect((link, key), (Link.bt, '00:11:22:33:44:55'));
+    expect(data.sublist(0, 11), [0x1B, 0x40, 0x1B, 0x61, 1, 0x1D, 0x76, 0x30, 0, 72, 0]);
+    await longSettle(tester);
+    await printBy('bt');
+    await waitFor(tester, () => printer.sent.length == 2);
+    await longSettle(tester);
+
+    // a failure is said in words and changes nothing
+    printer.refuse = const PrinterError('connect');
+    await printBy('bt');
+    await waitFor(tester, () => find.text('تعذّرت الطباعة').evaluate().isNotEmpty);
+    expect(find.text(const PrinterError('connect').message(Link.bt)), findsOneWidget);
+    await shot(tester, 'print_failed');
+    await tester.tap(find.text('حسناً'));
+    await longSettle(tester);
+    expect(state.outbox.pendingCount, 0);
+    printer.refuse = null;
+
+    // test print from the settings, on 58 mm paper over USB
+    Navigator.of(tester.element(find.byKey(const Key('print')))).popUntil((r) => r.isFirst);
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('tile-gear')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('print-settings')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('width-58')));
+    await longSettle(tester);
+    printer.found[Link.usb] = const [PrinterDevice('1155:22339', 'HOP-H801 USB')];
+    await tester.ensureVisible(find.byKey(const Key('test-usb')));
+    await tester.tap(find.byKey(const Key('test-usb')));
+    await waitFor(tester, () => printer.sent.length == 3);
+    await longSettle(tester);
+    expect((printer.sent.last.$1, printer.sent.last.$2), (Link.usb, '1155:22339'));
+    expect(printer.sent.last.$3.sublist(9, 11), [48, 0]);
+    final saved = (await tester.runAsync(state.printSettings))!;
+    expect((saved.bt?.name, saved.usb?.name), ('HOP-H801', 'HOP-H801 USB'));
+    await shot(tester, 'print_settings_thermal');
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });

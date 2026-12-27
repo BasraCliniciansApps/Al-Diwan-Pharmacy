@@ -44,6 +44,10 @@ sub(manifest, r'android:label="[^"]*"', 'android:label="ديوان الجديد"
 sub(manifest, r'^(\s*)<application', r'''\1<uses-permission android:name="android.permission.INTERNET"/>
 \1<uses-permission android:name="android.permission.CAMERA"/>
 \1<uses-feature android:name="android.hardware.camera" android:required="false"/>
+\1<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+\1<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+\1<uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+\1<uses-feature android:name="android.hardware.usb.host" android:required="false"/>
 \1<application''')
 # android:allowBackup off: stock and cost must not leave the phone in backups.
 sub(manifest, r'^(\s*)<application', r'\1<application\n\1    android:allowBackup="false"')

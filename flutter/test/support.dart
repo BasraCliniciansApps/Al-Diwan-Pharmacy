@@ -224,6 +224,21 @@ class FakePrinter extends PrintPlatform {
   final files = <String, Uint8List>{};
   bool fail = false;
 
+  /// What the phone finds on each link, and what was sent to a printer.
+  final found = <Link, List<PrinterDevice>>{};
+  final sent = <(Link, String, Uint8List)>[];
+  PrinterError? refuse;
+
+  @override
+  Future<({List<PrinterDevice> devices, List<String> seen})> printers(Link link) async => (devices: found[link] ?? const <PrinterDevice>[], seen: const <String>[]);
+
+  @override
+  Future<void> send(Link link, String key, Uint8List data) async {
+    final error = refuse;
+    if (error != null) throw error;
+    sent.add((link, key, data));
+  }
+
   @override
   Future<String> write(String name, Uint8List bytes) async {
     if (fail) throw StateError('لا مساحة');

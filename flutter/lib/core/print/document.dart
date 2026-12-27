@@ -129,6 +129,31 @@ List<Block> thermalDoc(Json b, InvMeta m, ProductOf product, {required DateTime 
   ];
 }
 
+/// «طباعة تجريبية»: enough to judge the connection, the width, Arabic, the
+/// margins, the barcode and the cutter on real paper.
+List<Block> testDoc(InvMeta m, {required int width, required DateTime now}) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final mm = width == 576 ? 80 : 58;
+  return [
+    const Block('logo'),
+    const Block('shop', ['صيدلية الديوان']),
+    if (m.phone.isNotEmpty) Block('contact', ['هاتف: ${ltr(m.phone)}']),
+    const Block('line'),
+    const Block('title', ['طباعة تجريبية']),
+    const Block('line'),
+    Block('row', ['عرض الورق', '${ltr(mm)} ملم']),
+    Block('row', ['التاريخ', ltr(dateDMY('${now.year}-${two(now.month)}-${two(now.day)}'))]),
+    Block('row', ['الوقت', ltr('${two(now.hour)}:${two(now.minute)}')]),
+    const Block('line'),
+    const Block('item', ['1', 'باراسيتامول شراب للأطفال Paracetamol 120mg/5ml']),
+    Block('qp', [ltr('2 × 1,500'), '3,000']),
+    const Block('line'),
+    const Block('total', ['المبلغ الكلي', '3,000 د.ع']),
+    const Block('words', ['إذا قُرئ هذا السطر كاملاً من الطرفين فالعرض صحيح']),
+    const Block('barcode', ['TEST-1234']),
+  ];
+}
+
 /// The A4 sheet (#billSheet as captured).
 List<Block> a4Doc(Json b, InvMeta m, ProductOf product) {
   final t = billTotals(b);
