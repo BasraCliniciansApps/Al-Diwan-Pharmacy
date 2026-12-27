@@ -82,7 +82,7 @@ class AppState extends ChangeNotifier {
 
   List<Json> _view = const [];
   Map<String, CustomerGroup> _groups = const {};
-  List<Json>? _viewOf;
+  List<Json>? _viewOf, _groupsOf;
   int _viewRevision = -1;
 
   /// Invoices as the screens show them: unsent payments already on top.
@@ -93,17 +93,24 @@ class AppState extends ChangeNotifier {
 
   Map<String, CustomerGroup> get customers {
     _derive();
+    if (!identical(_view, _groupsOf)) {
+      _groupsOf = _view;
+      _groups = cuGroups(_view);
+    }
     return _groups;
   }
+
+  /// Customers who owe, for the home badge. Not recounted while home is
+  /// covered: a sale must not walk years of history.
+  int owingCount({required bool visible}) => visible || _owing == null ? _owing = customers.values.where((g) => g.owed > 0).length : _owing!;
+  int? _owing;
 
   void _derive() {
     if (identical(invoices.list, _viewOf) && outbox.revision == _viewRevision) return;
     _viewOf = invoices.list;
     _viewRevision = outbox.revision;
-    _view = [
-      for (final i in invoices.list) mergePays(i, outbox.pendingPays(str(i['id']))),
-    ];
-    _groups = cuGroups(_view);
+    final waiting = <String>{for (final o in outbox.ops) if (o.isPayment) ...o.invoiceIds};
+    _view = waiting.isEmpty ? invoices.list : [for (final i in invoices.list) waiting.contains(i['id']) ? mergePays(i, outbox.pendingPays(str(i['id']))) : i];
   }
 
   /// Rebuilds the derived data now instead of on the next tick.

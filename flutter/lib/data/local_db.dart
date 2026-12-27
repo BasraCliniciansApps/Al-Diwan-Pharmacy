@@ -17,14 +17,16 @@ class LocalDb {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onUpgrade: (db, from, to) async {
           if (from < 2) await _v2(db);
+          if (from < 3) await _v3(db);
         },
         onCreate: (db, v) async {
           await db.execute('CREATE TABLE docs(kind TEXT NOT NULL, id TEXT NOT NULL, su_ms INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(kind, id))');
           await db.execute('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
           await _v2(db);
+          await _v3(db);
         },
       ),
     );
@@ -36,6 +38,27 @@ class LocalDb {
     await db.execute('CREATE TABLE IF NOT EXISTS invoices(id TEXT PRIMARY KEY, su_ms INTEGER NOT NULL, json TEXT NOT NULL)');
     await db.execute('CREATE TABLE IF NOT EXISTS device(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   }
+
+  /// v3: a sale looks its number up instead of decoding every invoice, and the
+  /// list re-reads only the rows that changed, whoever changed them.
+  static Future<void> _v3(Database db) async {
+    await db.execute('ALTER TABLE invoices ADD COLUMN no TEXT');
+    final batch = db.batch();
+    for (final r in await db.query('invoices', columns: ['id', 'json'])) {
+      try {
+        batch.update('invoices', {'no': str((jsonDecode(r['json'] as String) as Map)['no'])}, where: 'id = ?', whereArgs: [r['id']]);
+      } catch (_) {}
+    }
+    await batch.commit(noResult: true);
+    await db.execute('CREATE INDEX invoices_no ON invoices(no)');
+    await db.execute('CREATE TABLE inv_dirty(id TEXT PRIMARY KEY)');
+    for (final (name, event, row) in const [('inv_ins', 'INSERT', 'new'), ('inv_upd', 'UPDATE', 'new'), ('inv_del', 'DELETE', 'old')]) {
+      await db.execute('CREATE TRIGGER $name AFTER $event ON invoices BEGIN INSERT OR IGNORE INTO inv_dirty VALUES($row.id); END');
+    }
+  }
+
+  /// One row of the invoice cache.
+  static Map<String, Object?> invoiceRow(String id, int su, Json data) => {'id': id, 'su_ms': su, 'no': str(data['no']), 'json': jsonEncode(data)};
 
   /// For the outbox and the invoice cache, which keep their own tables.
   Database get raw => _db;
@@ -131,5 +154,6 @@ class LocalDb {
         await t.delete('docs');
         await t.delete('meta');
         await t.delete('invoices');
+        await t.delete('inv_dirty');
       });
 }

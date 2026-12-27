@@ -199,7 +199,7 @@ class Outbox {
         }
       }
       final seq = await t.insert('outbox', {'uid': user, 'inv': r.inv, 'kind': kind, 'state': 'pending', 'created_ms': created, 'json': json});
-      await t.insert('invoices', {'id': r.inv, 'su_ms': 0, 'json': jsonEncode(r.docs.invoice)}, conflictAlgorithm: ConflictAlgorithm.replace);
+      await t.insert('invoices', LocalDb.invoiceRow(r.inv, 0, r.docs.invoice), conflictAlgorithm: ConflictAlgorithm.replace);
       return OutboxOp(seq: seq, uid: user, inv: r.inv, kind: kind, createdMs: created, data: (jsonDecode(json) as Map).cast<String, dynamic>());
     });
     _ops.add(op);
@@ -228,12 +228,9 @@ class Outbox {
           await setDevice('dev_tag', tag);
         }
         final prefix = 'INV-$userCode$tag-';
-        final used = <String>{};
-        for (final r in await t.query('invoices', columns: ['json'])) {
-          used.add(str((jsonDecode(r['json'] as String) as Map)['no']));
-        }
         var n = (int.tryParse(await device('seq:$prefix') ?? '') ?? 0) + 1;
-        while (used.contains('$prefix${'$n'.padLeft(4, '0')}')) {
+        // indexed look-up: the history may hold years of invoices
+        while ((await t.query('invoices', columns: ['id'], where: 'no = ?', whereArgs: ['$prefix${'$n'.padLeft(4, '0')}'], limit: 1)).isNotEmpty) {
           n++;
         }
         final invId = '${_now().millisecondsSinceEpoch}${_chars('0123456789abcdefghijklmnopqrstuvwxyz', 4)}';
@@ -501,7 +498,7 @@ class Outbox {
       return;
     }
     if (pid != null && old.isNotEmpty && hasPid((jsonDecode(old.first['json'] as String) as Map).cast<String, dynamic>(), pid)) return;
-    await t.insert('invoices', {'id': id, 'su_ms': old.isEmpty ? 0 : old.first['su_ms'], 'json': jsonEncode({...doc, 'id': id}..remove('_su'))}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await t.insert('invoices', LocalDb.invoiceRow(id, old.isEmpty ? 0 : old.first['su_ms'] as int, {...doc, 'id': id}..remove('_su')), conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<bool> _confirmPay(OutboxOp o, int i, Json? doc) async {
@@ -647,7 +644,7 @@ class Outbox {
       for (final e in docs.entries) {
         final p = e.key.split('/');
         if (p[0] == 'pharmacy_invoices' && e.value != null) {
-          await t.insert('invoices', {'id': p[1], 'su_ms': intOf(e.value!['_su']), 'json': jsonEncode(Map.of(e.value!)..remove('_su'))}, conflictAlgorithm: ConflictAlgorithm.replace);
+          await t.insert('invoices', LocalDb.invoiceRow(p[1], intOf(e.value!['_su']), Map.of(e.value!)..remove('_su')), conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
       if (finished) {
@@ -742,7 +739,7 @@ class Outbox {
           if (o.kind == 'sale') {
             await t.delete('invoices', where: 'id = ?', whereArgs: [o.inv]);
           } else if (before is Map) {
-            await t.insert('invoices', {'id': o.inv, 'su_ms': 0, 'json': jsonEncode(before)}, conflictAlgorithm: ConflictAlgorithm.replace);
+            await t.insert('invoices', LocalDb.invoiceRow(o.inv, 0, before.cast<String, dynamic>()), conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
       });

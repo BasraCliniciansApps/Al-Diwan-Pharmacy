@@ -52,23 +52,81 @@ class InvoiceRepo {
     return r;
   }
 
-  Future<void> _reload() async {
-    final rows = await db.raw.query('invoices');
-    final r = _role;
-    final all = <Json>[];
-    for (final row in rows) {
-      try {
-        final d = (jsonDecode(row['json'] as String) as Map).cast<String, dynamic>();
-        if (d['deleted'] == true) continue;
-        if (r != null && ownOnly(r) && d['byUid'] != r.uid) continue;
-        all.add(d);
-      } catch (_) {}
+  /// The decoded cache, by id; null until the first load.
+  Map<String, Json>? _byId;
+
+  Json? _decode(String json) {
+    try {
+      final d = (jsonDecode(json) as Map).cast<String, dynamic>();
+      final r = _role;
+      if (d['deleted'] == true) return null;
+      if (r != null && ownOnly(r) && d['byUid'] != r.uid) return null;
+      return d;
+    } catch (_) {
+      return null;
     }
-    all.sort((a, b) {
-      final c = str(b['date']).compareTo(str(a['date']));
-      return c != 0 ? c : str(b['issuedTs']).compareTo(str(a['issuedTs']));
-    });
-    list = all;
+  }
+
+  /// Newest first; the id settles ties so a binary search finds one row.
+  static int _order(Json a, Json b) {
+    var c = str(b['date']).compareTo(str(a['date']));
+    if (c == 0) c = str(b['issuedTs']).compareTo(str(a['issuedTs']));
+    return c != 0 ? c : str(a['id']).compareTo(str(b['id']));
+  }
+
+  static int _position(List<Json> l, Json d) {
+    var lo = 0, hi = l.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (_order(l[mid], d) < 0) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  /// Decodes everything once, then only the rows that changed since.
+  Future<void> _reload() async {
+    final known = _byId;
+    if (known == null) {
+      final rows = await db.raw.transaction((t) async {
+        await t.delete('inv_dirty');
+        return t.query('invoices', columns: ['id', 'json']);
+      });
+      final all = <String, Json>{};
+      var i = 0;
+      for (final row in rows) {
+        final d = _decode(row['json'] as String);
+        if (d != null) all[row['id'] as String] = d;
+        // years of history must not freeze the screen
+        if (++i % 2000 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      _byId = all;
+      list = all.values.toList()..sort(_order);
+    } else {
+      final changed = <String, String?>{};
+      await db.raw.transaction((t) async {
+        for (final r in await t.rawQuery('SELECT d.id AS id, i.json AS json FROM inv_dirty d LEFT JOIN invoices i ON i.id = d.id')) {
+          changed[r['id'] as String] = r['json'] as String?;
+        }
+        await t.delete('inv_dirty');
+      });
+      if (changed.isNotEmpty) {
+        final bulk = changed.length > 200;
+        final next = bulk ? <Json>[] : List<Json>.of(list);
+        for (final e in changed.entries) {
+          final old = known.remove(e.key);
+          if (old != null && !bulk) next.removeAt(_position(next, old));
+          final d = e.value == null ? null : _decode(e.value!);
+          if (d == null) continue;
+          known[e.key] = d;
+          if (!bulk) next.insert(_position(next, d), d);
+        }
+        list = bulk ? (known.values.toList()..sort(_order)) : next;
+      }
+    }
     onChanged();
   }
 
@@ -90,7 +148,7 @@ class InvoiceRepo {
         if (data['deleted'] == true) {
           await t.delete('invoices', where: 'id = ?', whereArgs: [d.id]);
         } else {
-          await t.insert('invoices', {'id': d.id, 'su_ms': intOf(d.data['_su']), 'json': jsonEncode(data)}, conflictAlgorithm: ConflictAlgorithm.replace);
+          await t.insert('invoices', LocalDb.invoiceRow(d.id, intOf(d.data['_su']), data), conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
     });
@@ -116,6 +174,7 @@ class InvoiceRepo {
     _sub = null;
     _timer?.cancel();
     _history = null;
+    _byId = null;
     complete = fullHistory(role) && await db.getMeta('inv_full') == _mark;
     await reload();
     if (!reads(role)) return;
@@ -305,6 +364,7 @@ class InvoiceRepo {
     await _sub?.cancel();
     _sub = null;
     await _queue;
+    _byId = null;
     list = const [];
     loading = false;
   }

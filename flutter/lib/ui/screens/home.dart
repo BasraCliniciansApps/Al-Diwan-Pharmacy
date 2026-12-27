@@ -49,7 +49,7 @@ class HomeScreen extends StatelessWidget {
     ];
     final small = [
       _Tile('scan', 'tile_scan', 'فاحص المادة', scanOn && can('scan'), onTap: () => openInspector(context)),
-      _Tile('cus', 'tile_cus', 'الزبائن', can('customers'), onTap: can('customers') ? () => _open(context, const CustomersScreen()) : null, badge: can('customers') ? s.customers.values.where((g) => g.owed > 0).length : 0),
+      _Tile('cus', 'tile_cus', 'الزبائن', can('customers'), onTap: can('customers') ? () => _open(context, const CustomersScreen()) : null, badge: can('customers') ? s.owingCount(visible: ModalRoute.of(context)?.isCurrent ?? true) : 0),
       _Tile('rxh', 'tile_rxh', 'ركن الأطباء', owner),
       _Tile('inv', 'tile_inv', 'الجرد', can('stockEdit') || can('invList')),
       _Tile('alert', 'tile_alert', 'التنبيهات', can('stockView'), colors: const [Color(0xFFC4504B), Color(0xFF8F2A27)]),
