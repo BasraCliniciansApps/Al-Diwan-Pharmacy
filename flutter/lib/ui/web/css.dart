@@ -89,4 +89,4 @@ class Box extends StatelessWidget {
 
 /// CSS box-shadow: the blur radius of CSS is twice Flutter's sigma.
 BoxShadow cssShadow(Color color, double dx, double dy, double blur, [double spread = 0]) =>
-    BoxShadow(color: color, offset: Offset(dx, dy), blurRadius: blur > 0 ? Shadow.convertSigmaToRadius(blur / 2) : 0, spreadRadius: spread);
+    BoxShadow(color: color, offset: Offset(dx, dy), blurRadius: blur > 1 ? (blur / 2 - .5) / .57735 : 0, spreadRadius: spread);

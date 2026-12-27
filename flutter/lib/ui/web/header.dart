@@ -122,7 +122,7 @@ class WebHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final top = MediaQuery.paddingOf(context).top;
-    final barHeight = top + (brand ? webBrandHeight : 0);
+    final barHeight = top + (brand ? webBrandHeight : 0.0);
     final bar = Container(
       color: wNavy,
       height: barHeight,

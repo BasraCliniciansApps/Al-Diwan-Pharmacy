@@ -294,25 +294,6 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 
-  Future<num?> _askPrice(Json p) {
-    final c = TextEditingController();
-    return showDialog<num>(
-      context: context,
-      barrierLabel: 'إغلاق',
-      builder: (d) => _FormDialog(
-        title: 'أدخل سعر المادة أولاً',
-        confirm: 'إضافة للفاتورة',
-        fields: [Text(_app.forms.dispName(p), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w700, navy)), AppField(controller: c, hint: 'السعر (د.ع)', keyboard: TextInputType.number, autofocus: true)],
-        onConfirm: () {
-          final v = floatOf(c.text);
-          if (v <= 0) return false;
-          Navigator.pop(d, tidy(v));
-          return true;
-        },
-      ),
-    );
-  }
-
   Future<void> _scan() async {
     final id = await scanProduct(context);
     if (id != null && mounted) await _add(id);
@@ -702,7 +683,7 @@ class _SaleScreenState extends State<SaleScreen> {
       if (can('sell')) MenuItem('بيع سريع', 'hd_flash', () {}),
       if (can('sell') || owner) MenuItem('تبادل واتساب', 'hd_share', () => _notBuilt('تبادل واتساب')),
       if (owner || can('invList')) MenuItem('الجرد', 'hd_inv', () => _notBuilt('الجرد')),
-      MenuItem('حاسبة الأسعار', 'hd_calc', () => go(const CalcScreen())),
+      if (can('stockEdit')) MenuItem('حاسبة الأسعار', 'hd_calc', () => showPriceCalc(context)),
       if (owner || can('doseCalc')) MenuItem('حاسبة الجرعات', 'hd_calc', () => _notBuilt('حاسبة الجرعات')),
       if (can('sell')) MenuItem('طلب غير متوفر', 'hd_search', () => _notBuilt('طلب غير متوفر')),
       if (owner) MenuItem('لوحة المبيعات', 'hd_bill', () => _notBuilt('لوحة المبيعات')),
