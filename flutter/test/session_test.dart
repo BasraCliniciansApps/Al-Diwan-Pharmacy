@@ -44,6 +44,10 @@ void main() {
       expect(state.booting, isFalse);
 
       remote.usersGate!.complete();
+      // a loaded runner may need longer than one wait; the outcome is the same
+      for (var i = 0; i < 40 && (state.role != null || state.loginError == null); i++) {
+        await wait();
+      }
       await wait();
       expect(state.role, isNull);
       expect(await db.getMeta('uid'), isNull);

@@ -190,6 +190,8 @@ extension Selling on AppState {
         before: inv,
         build: () => buildCancel(invoice: inv, product: (id) => product('$id'), actor: actor(), rawStock: rawStock, now: outbox.serverNow),
       );
+      // the debt and the invoice follow at once, whichever screen asked
+      await invoices.reload();
       refresh();
       await outbox.settle(op, const Duration(seconds: 4));
       if (op.failed) return 'رفض الخادم الإلغاء، ولم تُلغَ الفاتورة';

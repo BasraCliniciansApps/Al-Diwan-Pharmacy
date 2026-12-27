@@ -42,7 +42,8 @@ class LocalDb {
   /// v3: a sale looks its number up instead of decoding every invoice, and the
   /// list re-reads only the rows that changed, whoever changed them.
   static Future<void> _v3(Database db) async {
-    await db.execute('ALTER TABLE invoices ADD COLUMN no TEXT');
+    final columns = await db.rawQuery('PRAGMA table_info(invoices)');
+    if (!columns.any((c) => c['name'] == 'no')) await db.execute('ALTER TABLE invoices ADD COLUMN no TEXT');
     final batch = db.batch();
     for (final r in await db.query('invoices', columns: ['id', 'json'])) {
       try {
@@ -50,10 +51,10 @@ class LocalDb {
       } catch (_) {}
     }
     await batch.commit(noResult: true);
-    await db.execute('CREATE INDEX invoices_no ON invoices(no)');
-    await db.execute('CREATE TABLE inv_dirty(id TEXT PRIMARY KEY)');
+    await db.execute('CREATE INDEX IF NOT EXISTS invoices_no ON invoices(no)');
+    await db.execute('CREATE TABLE IF NOT EXISTS inv_dirty(id TEXT PRIMARY KEY)');
     for (final (name, event, row) in const [('inv_ins', 'INSERT', 'new'), ('inv_upd', 'UPDATE', 'new'), ('inv_del', 'DELETE', 'old')]) {
-      await db.execute('CREATE TRIGGER $name AFTER $event ON invoices BEGIN INSERT OR IGNORE INTO inv_dirty VALUES($row.id); END');
+      await db.execute('CREATE TRIGGER IF NOT EXISTS $name AFTER $event ON invoices BEGIN INSERT OR IGNORE INTO inv_dirty VALUES($row.id); END');
     }
   }
 

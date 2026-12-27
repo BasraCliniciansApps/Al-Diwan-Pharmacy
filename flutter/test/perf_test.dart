@@ -49,6 +49,9 @@ void main() {
       final sale = await ms(() => r.sell([1]));
       final again = await ms(repo.reload);
       expect(repo.list, hasLength(n + 1));
+      // the first one includes warming up the code
+      final saleWarm = await ms(() => r.sell([1]));
+      final againWarm = await ms(repo.reload);
       // what every sale and every change cost before
       final before = await ms(() async {
         for (final row in await r.db.raw.query('invoices', columns: ['json'])) {
@@ -57,9 +60,11 @@ void main() {
       });
       final groups = await ms(() async => cuGroups(repo.list));
       // ignore: avoid_print
-      print('PERF invoices=$n first_load=${first}ms sale=${sale}ms reload_after_sale=${again}ms decode_all_old=${before}ms customers=${groups}ms');
+      print('PERF invoices=$n first_load=${first}ms sale=${sale}ms reload_after_sale=${again}ms sale_again=${saleWarm}ms reload_again=${againWarm}ms decode_all_old=${before}ms customers=${groups}ms');
       expect(sale, lessThan(500));
       expect(again, lessThan(500));
+      expect(saleWarm, lessThan(500));
+      expect(againWarm, lessThan(500));
     });
   }
 

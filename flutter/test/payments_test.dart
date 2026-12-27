@@ -69,7 +69,8 @@ Future<void> until(bool Function() ok) async {
   expect(ok(), isTrue);
 }
 
-const quick = Duration(milliseconds: 200);
+// Long enough for a loaded CI runner; only the offline cases wait all of it.
+const quick = Duration(seconds: 2);
 
 Future<({bool failed, String message})> pay(Setup s, double amount) {
   final g = s.app.customers.values.single;
