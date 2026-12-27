@@ -260,7 +260,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         ]),
       if (pay != null)
         _notice(const Key('lp-pending'), s.listPay.missing ? 'لم يصل هذا التسديد إلى الخادم.' : 'تسديد لم يتأكد وصوله.', [
-          pair(str(pay['supplier']), '${money(listPayParts(pay).fold(0.0, (t, p) => t + puNum(p['amount'])))} د.ع'),
+          pair(str(pay['supplier']), '${money(listPayParts(pay).fold<double>(0, (t, p) => t + puNum(p['amount'])))} د.ع'),
           const SizedBox(height: 6),
           if (!s.listPay.missing)
             AppButton('تحقّق الآن', key: const Key('lp-check'), onTap: () => _checkList(s))
