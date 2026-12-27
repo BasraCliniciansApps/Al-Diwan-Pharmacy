@@ -75,6 +75,10 @@ def regions(els, size):
     add('issued view', has('#p2Done'))
     add('pop-up', has('.swal2-popup'))
     add('batch window', has('#spCard'))
+    add('preview: header', has('.pv-hd'))
+    add('preview: paper', has('.pv-pg'))
+    add('preview: buttons', has('.pv-ft'))
+    add('invoice data fold', has('#p2Extra'))
     add('menu', has('.hm-sheet'))
     top = out.get('search bar', out.get('header: title', (0, 0, 0, 0)))[3]
     bottom = (out.get('open section') or out.get('total bar') or (0, h))[1]
@@ -120,6 +124,8 @@ def main():
             if page is not None:
                 seen = els[page:]
                 finds = {'logo': starts('img'), 'sync-dot': has('i.sync-dot'), 'bell': has('.bell-btn'), 'more': has('.hdt-m'), 'close': has('.dw-page-x')}
+            if any('#pvOv' in e['el'] for e in els):
+                finds = {}   # the preview covers the whole screen; it has no shared header
             for label, pred in finds.items():
                 e = first(seen, pred)
                 if not e:

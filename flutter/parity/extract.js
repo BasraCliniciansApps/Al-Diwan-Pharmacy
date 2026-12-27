@@ -79,13 +79,17 @@ async function step(page, [op, a, b]) {
     else if (op === 'enter') p2Enter();
     else if (op === 'batch') document.querySelector('#p2List .p2-chip').click();
     else if (op === 'stock') document.querySelector('#p2List .pos-stk').click();
+    else if (op === 'peek') pvPeek();
+    else if (op === 'edit') { bill.issued = true; bill.no = 'INV-1ABC-0001'; bill.date = '2026-12-26'; billEditBase = JSON.parse(JSON.stringify(bill)); bill.editing = true; p2Open(); }   // an issued bill opened for editing, nothing written
+    else if (op === 'fold') document.querySelector('.p2-fold').click();
   }, [op, a, b]);
   await page.waitForTimeout(120);
+  if (op === 'peek') { await page.waitForSelector('#pvOv img', { timeout: 15000 }); await page.waitForTimeout(1500); }
 }
 
 // Every visible element, in document order.
 function collect() {
-  const roots = [document.getElementById('p2Ov'), document.getElementById('hmWrap'), document.getElementById('spModal'), document.querySelector('.swal2-container'), ...[...document.body.children].filter(e => /toast/i.test(e.id + e.className) && !/swal2/.test(e.className))].filter(Boolean);
+  const roots = [document.getElementById('p2Ov'), document.getElementById('hmWrap'), document.getElementById('spModal'), document.querySelector('.swal2-container'), document.getElementById('pvOv'), ...[...document.body.children].filter(e => /toast/i.test(e.id + e.className) && !/swal2/.test(e.className))].filter(Boolean);
   const out = [];
   const num = v => Math.round(v * 100) / 100;
   for (const root of roots) for (const e of [root, ...root.querySelectorAll('*')]) {
@@ -121,7 +125,7 @@ function collect() {
   for (const size of S.sizes) {
     for (const st of S.states) {
       if (ONLY && !ONLY.includes(st.name)) continue;
-      const { ctx, page } = await open(browser, base, size, st);
+      const { ctx, page } = await open(browser, base, st.kb ? { ...size, height: size.height - st.kb } : size, st);
       for (const s of st.steps) await step(page, s);
       if (st.alerts) await page.evaluate(n => { window.hdAlertN = n; hdToolsRefresh(); }, st.alerts);
       await page.waitForTimeout(st.name === 'menu' || st.keepToast ? 450 : 250);

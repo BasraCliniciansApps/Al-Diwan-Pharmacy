@@ -740,6 +740,78 @@
     ]
    ],
    "dot": "busy"
+  },
+  {
+   "name": "preview",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "peek"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "edit",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "add",
+     3
+    ],
+    [
+     "edit"
+    ]
+   ]
+  },
+  {
+   "name": "edit_data",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "edit"
+    ],
+    [
+     "fold"
+    ]
+   ]
+  },
+  {
+   "name": "keyboard",
+   "steps": [
+    [
+     "add",
+     1
+    ],
+    [
+     "add",
+     2
+    ],
+    [
+     "add",
+     3
+    ]
+   ],
+   "kb": 300
+  },
+  {
+   "name": "keyboard_search",
+   "steps": [
+    [
+     "type",
+     "sample"
+    ]
+   ],
+   "kb": 300
   }
  ],
  "sizes": [

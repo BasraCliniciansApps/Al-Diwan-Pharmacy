@@ -40,7 +40,7 @@ void main() {
         ScannerScreen.camera = false;
         final dpr = numberOf(size['dpr']).toDouble();
         // the web run used whole css px
-        tester.view.physicalSize = Size((numberOf(size['width']).round() * dpr).roundToDouble(), (numberOf(size['height']).round() * dpr).roundToDouble());
+        tester.view.physicalSize = Size((numberOf(size['width']).round() * dpr).roundToDouble(), ((numberOf(size['height']) - numberOf(st['kb'] ?? 0)).round() * dpr).roundToDouble());
         tester.view.devicePixelRatio = dpr;
         addTearDown(tester.view.reset);
         final who = (st['who'] ?? fx['OWNER']) as Map;
@@ -133,6 +133,26 @@ void main() {
               await settle(tester);
             case 'batch':
               await tap(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('batch-')).first);
+            case 'peek':
+              await tap(find.bySemanticsLabel('معاينة الفاتورة'));
+              for (var i = 0; i < 40 && find.byType(RawImage).evaluate().isEmpty; i++) {
+                await settle(tester);
+              }
+            case 'edit':
+              final bill = state.cart.bill;
+              final inv = <String, dynamic>{
+                'id': 'e1', 'no': 'INV-1ABC-0001', 'issued': true, 'date': '2026-12-26', 'byUid': ownerUid,
+                'items': [for (final it in bill.items) it.toJson()],
+                'discount': '', 'total': bill.total, 'deducted': false, 'deductedLines': [],
+              };
+              state.cart.clear();
+              final nav = Navigator.of(tester.element(find.byType(SaleScreen)));
+              nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => SaleScreen(editing: inv)));
+              await settle(tester);
+              await settle(tester);
+            case 'fold':
+              await tester.ensureVisible(find.byKey(const Key('edit-fold')));
+              await tap(find.byKey(const Key('edit-fold')));
             default:
               fail('unknown step ${step[0]}');
           }
@@ -160,7 +180,7 @@ void main() {
         box('brand-name', find.text('صيدلية الديوان'));
         box('bell', find.byWidgetPredicate((w) => w is WebHeaderButton && w.label == 'التنبيهات'));
         box('more', find.bySemanticsLabel('القائمة'));
-        box('title', find.text(' شاشة البيع'));
+        box('title', find.text(st['name'].toString().startsWith('edit') ? ' تعديل الفاتورة' : ' شاشة البيع'));
         box('invoice-no', find.descendant(of: find.byType(WebHeader), matching: find.textContaining(RegExp(r'^INV-'))));
         box('close', find.bySemanticsLabel('إغلاق'));
         box('hold-bar', find.byKey(const Key('hold-bar')));

@@ -28,7 +28,7 @@ pick('p2_cam', /aria-label="مسح بالكاميرا">(<svg.*?<\/svg>)/);
 // the lucide icons the web puts in place of its symbols
 global.window = {}; global.document = { readyState: 'loading', addEventListener() {}, createElement: () => ({}) }; global.MutationObserver = class { observe() {} };
 require(path.join(root, 'icons.js'));
-for (const n of ['shopping-cart', 'x', 'package', 'pencil', 'check', 'triangle-alert', 'chevron-right', 'chevron-left', 'printer', 'share', 'trash', 'trash-2', 'info', 'circle-x', 'circle-check', 'circle-question-mark', 'receipt-text', 'file-text', 'upload', 'link', 'plus', 'chevron-down', 'pill']) {
+for (const n of ['shopping-cart', 'x', 'package', 'pencil', 'check', 'triangle-alert', 'chevron-right', 'chevron-left', 'printer', 'share', 'trash', 'trash-2', 'info', 'circle-x', 'circle-check', 'circle-question-mark', 'receipt-text', 'file-text', 'upload', 'link', 'plus', 'chevron-down', 'chevron-up', 'pill']) {
   const s = window.AppIcons.svg(n);
   if (s.includes('undefined')) continue;
   out['lu_' + n.replace(/-/g, '_')] = clean(s);

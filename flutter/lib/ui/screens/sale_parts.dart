@@ -54,9 +54,18 @@ class _Dashed extends CustomPainter {
 }
 
 /// The eye button: the receipt picture, nothing to press but «إغلاق».
+/// What a date field of the browser shows.
+String webDate(String iso) {
+  final d = DateTime.tryParse(iso);
+  return d == null ? iso : '${d.month}/${d.day}/${d.year}';
+}
+
 class _Peek extends StatefulWidget {
-  const _Peek(this.load);
+  const _Peek({required this.load, required this.share, required this.a4, required this.width});
   final Future<List<ui.Image>> Function() load;
+  final Future<void> Function() share;
+  final bool a4;
+  final int width;
 
   @override
   State<_Peek> createState() => _PeekState();
@@ -64,7 +73,7 @@ class _Peek extends StatefulWidget {
 
 class _PeekState extends State<_Peek> {
   List<ui.Image>? _pages;
-  bool _failed = false;
+  bool _failed = false, _sharing = false;
 
   @override
   void initState() {
@@ -84,30 +93,97 @@ class _PeekState extends State<_Peek> {
     super.dispose();
   }
 
+  Future<void> _share() async {
+    if (_sharing || _pages == null) return;
+    _sharing = true;
+    try {
+      await widget.share();
+    } catch (e) {
+      if (mounted) webToast(context, 'تعذّر إنشاء ملف PDF', ms: 2500);
+    } finally {
+      _sharing = false;
+    }
+  }
+
+  /// .pv-b
+  Widget _button(String label, VoidCallback onTap, {String? icon, Key? key}) => Box(
+        key: key,
+        height: 48,
+        color: Colors.white,
+        radius: 12,
+        border: wNavy,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        onTap: onTap,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[WebIc(icon, size: 20, color: wNavy), const SizedBox(width: 8)],
+          Text(label, maxLines: 1, style: css(14, FontWeight.w700, wNavy)),
+        ]),
+      );
+
   @override
-  Widget build(BuildContext context) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Flexible(
-              child: _failed
-                  ? Text('تعذّر تجهيز المعاينة', style: css(14, FontWeight.w700, wRed))
-                  : _pages == null
-                      ? Padding(padding: const EdgeInsets.all(24), child: Text('جاري التجهيز', style: css(14, FontWeight.w700, wMute)))
-                      : SingleChildScrollView(child: Column(children: [for (final p in _pages!) AspectRatio(aspectRatio: p.width / p.height, child: RawImage(image: p, fit: BoxFit.contain))])),
-            ),
-            const SizedBox(height: 10),
-            Box(width: double.infinity, height: 48, color: wPop, radius: 12, onTap: () => Navigator.pop(context), child: Text('إغلاق', style: css(15.2, FontWeight.w800, Colors.white))),
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    final mm = widget.width == 576 ? '80' : '58';
+    return Scaffold(
+      backgroundColor: const Color(0xFFF2F4F8),
+      body: Column(children: [
+        Container(
+          color: wNavy,
+          padding: EdgeInsets.fromLTRB(16, pad.top, 16, 0),
+          child: SizedBox(
+            height: 48,
+            child: Row(children: [
+              Expanded(child: Text('معاينة الفاتورة', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(16, FontWeight.w700, Colors.white))),
+              Box(key: const Key('peek-x'), width: 48, height: 48, label: 'رجوع', onTap: () => Navigator.pop(context), child: const WebIc('lu_x', size: 22, color: Colors.white)),
+            ]),
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: _failed
+                ? Text('تعذّر تجهيز المعاينة', textAlign: TextAlign.center, style: css(14, FontWeight.w700, wRed))
+                : _pages == null
+                    ? Padding(padding: const EdgeInsets.all(24), child: Text('جاري التجهيز', textAlign: TextAlign.center, style: css(14, FontWeight.w700, wMute)))
+                    : Column(children: [
+                        for (final (i, p) in _pages!.indexed) ...[
+                          if (i > 0) const SizedBox(height: 16),
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 380),
+                              child: Container(
+                                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: [cssShadow(const Color(0x1A0F1C38), 0, 6, 18)]),
+                                child: AspectRatio(aspectRatio: p.width / p.height, child: RawImage(image: p, fit: BoxFit.contain, filterQuality: FilterQuality.medium)),
+                              ),
+                            ),
+                          ),
+                          if (!widget.a4) ...[
+                            const SizedBox(height: 8),
+                            Text('الورق $mm ملم · منطقة الطباعة ${widget.width ~/ 8} ملم', textAlign: TextAlign.center, style: css(12, FontWeight.w700, const Color(0xFF5B6B82))),
+                          ],
+                        ],
+                      ]),
+          ),
+        ),
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFE2E8F0)))),
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + pad.bottom),
+          child: Row(children: [
+            Expanded(child: _button('PDF (حفظ ومشاركة)', _share, icon: 'lu_file_text', key: const Key('peek-pdf'))),
+            const SizedBox(width: 8),
+            _button('رجوع', () => Navigator.pop(context), key: const Key('peek-back')),
           ]),
         ),
-      );
+      ]),
+    );
+  }
 }
 
 /// «بيانات الفاتورة»: the web shows it as a full page.
 class _InfoPage extends StatefulWidget {
-  const _InfoPage({required this.actions, required this.needCustomer, required this.today, required this.bill, required this.names, required this.company, required this.customer, required this.doctor, required this.notes});
+  const _InfoPage({required this.actions, required this.needCustomer, required this.today, required this.bill, required this.names, required this.company, required this.customer, required this.doctor, required this.notes, this.edit = false});
+  final bool edit;
   final List<Widget> actions;
   final bool needCustomer;
   final DateTime today;
@@ -222,6 +298,7 @@ class _InfoPageState extends State<_InfoPage> {
             _field('إلى شركة', const Key('info-company'), widget.company, names: widget.names['to'] ?? const []),
             _field('اسم الزبون', const Key('info-customer'), widget.customer, hint: widget.needCustomer ? 'مطلوب للبيع الآجل' : 'اختياري', focus: true, names: widget.names['customer'] ?? const []),
             _field('اسم الطبيب المعالج', const Key('info-doctor'), widget.doctor, names: widget.names['doctor'] ?? const []),
+            if (!widget.edit) ...[
             Text('التاريخ', style: css(13.12, FontWeight.w800, wLabel, 22.96)),
             const SizedBox(height: 4),
             GestureDetector(
@@ -445,6 +522,7 @@ class _BatchWindowState extends State<_BatchWindow> {
                 ),
               ),
             ),
+            ],
             const SizedBox(width: 6),
             _square('−', 'إنقاص', 44, () => setState(() => _setRow(r, r.n - 1)), key: Key('row-$i-minus')),
             const SizedBox(width: 4),
@@ -511,7 +589,7 @@ class _BatchWindowState extends State<_BatchWindow> {
             _rows.add(_Row(b.e, b.pr, 1));
           }
         }),
-        child: CustomPaint(foregroundPainter: const _Dashed(color: Color(0xFFD97706)), child: SizedBox(height: 44, child: Center(child: Text('＋ دفعة أخرى', style: css(13.3333, FontWeight.w400, const Color(0xFFB45309)))))),
+        child: CustomPaint(foregroundPainter: const _Dashed(color: Color(0xFFD97706)), child: SizedBox(height: 44, child: Center(child: Text('+ دفعة أخرى', style: css(13.3333, FontWeight.w400, const Color(0xFFB45309)))))),
       ),
       Row(children: [
         Expanded(child: Text('سعر $unitName', style: label)),

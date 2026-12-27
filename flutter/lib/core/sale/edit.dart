@@ -50,6 +50,7 @@ Bill billOfInvoice(Json inv) {
   final bill = Bill()
     ..discount = inv['discount'] == null || inv['discount'] == '' ? '' : jsStr(tidy(floatOf(inv['discount'])))
     ..paid = inv['paid'] == null || inv['paid'] == '' ? '' : jsStr(tidy(floatOf(inv['paid'])))
+    ..to = str(inv['to'])
     ..customer = str(inv['customer'])
     ..doctor = str(inv['doctor'])
     ..notes = str(inv['notes'])
@@ -231,6 +232,8 @@ ItemEdit buildItemEdit({
   final change = tidyDeep(<String, dynamic>{
     'items': _editedItems(invoice, bill, env),
     'discount': bill.discount.trim(),
+    // written only when it was changed here
+    if (bill.to.trim() != str(invoice['to']).trim()) 'to': bill.to.trim(),
     'customer': bill.customer.trim(),
     'doctor': fmtDoctor(bill.doctor),
     'notes': bill.notes.trim(),

@@ -1,8 +1,5 @@
 // The controls of the sales screen that are pressed and checked, one by one.
 // Runs headless: no phone, no camera, no printer.
-import 'dart:async';
-
-import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/sale.dart';
@@ -220,10 +217,24 @@ void main() {
     state.printer = printer;
     await add(tester, 99, 'augmentin');
     await tap(tester, find.bySemanticsLabel('معاينة الفاتورة'));
-    expect(find.byType(Dialog), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await settle(tester);
+    expect(find.text('معاينة الفاتورة'), findsOneWidget);
+    for (var i = 0; i < 40 && find.byType(RawImage).evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
+    expect(find.byType(RawImage), findsOneWidget, reason: 'the receipt is drawn');
+    await tap(tester, find.byKey(const Key('peek-pdf')));
+    for (var i = 0; i < 40 && printer.shared.isEmpty; i++) {
+      await settle(tester);
+    }
+    expect(printer.shared, hasLength(1), reason: 'the preview shares its PDF');
+    printer.shared.clear();
+    await tap(tester, find.byKey(const Key('peek-back')));
+    expect(find.byKey(const Key('peek-back')), findsNothing);
     await tap(tester, find.byKey(const Key('issue')));
+    for (var i = 0; i < 40 && find.byKey(const Key('done-share')).evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
+    expect(find.byKey(const Key('done-share')), findsOneWidget, reason: 'after issuing, on screen: ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).whereType<String>().join(' | ')}');
     webToastClear();
     await tap(tester, find.byKey(const Key('done-share')));
     for (var i = 0; i < 40 && printer.shared.isEmpty; i++) {

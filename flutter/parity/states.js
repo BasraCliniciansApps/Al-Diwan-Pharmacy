@@ -63,6 +63,13 @@ const states = [
   { name: 'stock_window', steps: [['add', 3], ['stock']], keepToast: true, specOnly: true },
   { name: 'dot_error', steps: add(1), dot: 'err' },
   { name: 'dot_busy', steps: add(1), dot: 'busy' },
+  // the eye: the frame is compared; the receipt inside it is drawn by each side's printing module
+  { name: 'preview', steps: [['add', 1], ['peek']], keepToast: true },
+  { name: 'edit', steps: [['add', 1], ['add', 3], ['edit']] },
+  { name: 'edit_data', steps: [['add', 1], ['edit'], ['fold']] },
+  // the keyboard takes 300 px: Android shortens the window for both
+  { name: 'keyboard', steps: add(1, 2, 3), kb: 300 },
+  { name: 'keyboard_search', steps: [['type', 'sample']], kb: 300 },
 ];
 
 // The owner's phone (1080 px wide, DPR 2.625) and the two asked widths.

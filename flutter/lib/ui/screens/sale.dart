@@ -105,7 +105,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   Bill get _bill => _cart.bill;
 
-  String _state(Bill b) => jsonEncode([[for (final it in b.items) it.toJson()], b.discount, b.customer.trim(), b.doctor.trim(), b.notes.trim()]);
+  String _state(Bill b) => jsonEncode([[for (final it in b.items) it.toJson()], b.discount, b.to.trim(), b.customer.trim(), b.doctor.trim(), b.notes.trim()]);
 
   /// Something was changed and not saved.
   bool get _dirty {
@@ -114,6 +114,7 @@ class _SaleScreenState extends State<SaleScreen> {
     return _state(Bill()
           ..items.addAll(b.items)
           ..discount = b.discount
+          ..to = _company.text
           ..customer = _customer.text
           ..doctor = _doctor.text
           ..notes = _notesField.text) !=
@@ -128,6 +129,7 @@ class _SaleScreenState extends State<SaleScreen> {
     if (!_restored) {
       _restored = true;
       final b = _bill;
+      _company.text = b.to;
       _customer.text = b.customer;
       _doctor.text = b.doctor;
       _notesField.text = b.notes;
@@ -472,12 +474,12 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   /// The full page of the web for «بيانات الفاتورة». False: given up.
-  Future<bool> _askInfo(bool needCustomer) async {
+  Future<bool> _askInfo(bool needCustomer, {bool edit = false}) async {
     final names = await _names();
     if (!mounted) return false;
     final r = await Navigator.push<bool>(context, PageRouteBuilder<bool>(
       pageBuilder: (c, _, _) => _InfoPage(
-          actions: _pageActions(_app), needCustomer: needCustomer, today: _app.today, bill: _bill, names: names, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
+          actions: _pageActions(_app), edit: edit, needCustomer: needCustomer, today: _app.today, bill: _bill, names: names, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
     ));
     if (r != true) return false;
     await _remember(names);
@@ -504,12 +506,12 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   // ---- saving an edit ----
-  Future<void> _save() async {
+  Future<void> _save({bool print = false}) async {
     if (_issuing) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _issuing = true);
     try {
-      await _saveChecked();
+      await _saveChecked(print);
     } on Refused catch (e) {
       if (!mounted) return;
       beep(Beep.block);
@@ -526,9 +528,17 @@ class _SaleScreenState extends State<SaleScreen> {
     Navigator.pop(context);
   }
 
-  Future<void> _saveChecked() async {
+  Future<void> _saveChecked(bool print) async {
     final app = _app, cart = _cart, bill = _bill, env = cart.env, opened = _edit!;
+    // as the web: before printing, the data of the bill, then the way of printing
+    String? mode;
+    if (print) {
+      if (!await _askInfo(false, edit: true) || !mounted) return;
+      mode = await webPrintModes(context);
+      if (mode == null || !mounted) return;
+    }
     bill
+      ..to = _company.text.trim()
       ..customer = _customer.text.trim()
       ..doctor = _doctor.text.trim()
       ..notes = _notesField.text.trim();
@@ -554,10 +564,31 @@ class _SaleScreenState extends State<SaleScreen> {
     if (saved) {
       beep(Beep.ok);
       _say('حُفظ تعديل الفاتورة');
+      final inv = app.invoiceView.where((i) => i['id'] == opened['id']).firstOrNull;
+      if (mode != null && inv != null) await printInvoiceBy(context, inv, mode);
     } else {
       await appNotice(context, title: 'لم يصل ردّ الخادم', text: 'سيتأكد التطبيق من حفظ التعديل ويخبرك. لا تُعِده الآن.');
     }
     if (mounted) _leave();
+  }
+
+  /// «إلغاء الفاتورة» while editing: the issued invoice itself is cancelled and
+  /// its quantities return; leaving the edit is the back button.
+  Future<void> _cancelInvoice() async {
+    final app = _app, inv = _edit!;
+    if (!await appConfirm(context, title: 'إلغاء الفاتورة ${str(inv['no'])}؟', text: inv['deducted'] == true ? 'ستُرجَع الكميات المخصومة إلى المخزن.' : 'لم تُخصم كميات بهذه الفاتورة.', confirm: 'نعم، ألغِ', cancel: 'رجوع') || !mounted) return;
+    setState(() => _issuing = true);
+    try {
+      final message = await app.busy(() => app.cancelInvoice(str(inv['id'])));
+      await app.invoices.reload();
+      if (!mounted) return;
+      _say(message);
+      _leave();
+    } on Refused catch (e) {
+      if (mounted) await appNotice(context, title: 'لم تُلغَ الفاتورة', text: e.message);
+    } finally {
+      if (mounted) setState(() => _issuing = false);
+    }
   }
 
   Future<void> _abandon() async {
@@ -760,7 +791,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   Widget _header(AppState s) => WebHeader(
         title: _edit == null ? 'شاشة البيع' : 'تعديل الفاتورة',
-        icon: const WebIc('lu_shopping_cart', size: 20.16, color: wTitle),
+        icon: WebIc(_edit == null ? 'lu_shopping_cart' : 'lu_pencil', size: 20.16, color: wTitle),
         actions: [
           if (s.can('stockView')) WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: _alertCount(s), onTap: () => _notBuilt('شاشة التنبيهات')),
           WebHeaderButton(icon: 'hd_more', label: 'القائمة', onTap: _menu),
@@ -1144,26 +1175,47 @@ class _SaleScreenState extends State<SaleScreen> {
         ]),
       );
 
-  /// Editing an issued invoice: its data under the items; the paid amount is
-  /// not changed here.
+  /// pos2.js p2EditFold: the data of an issued invoice, folded under the items.
+  bool _fold = false;
   Widget _editBox() {
     final inv = _edit!;
-    final paid = inv['paid'];
-    final credit = !(paid == null || paid == '');
-    Widget labelled(String label, TextEditingController c) => Padding(
+    Widget labelled(String label, Widget field) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(label, maxLines: 1, style: css(13.12, FontWeight.w800, wLabel, 22.96)),
+            Text(label, maxLines: 1, style: css(13.12, FontWeight.w800, wLabel, 19.68)),
             const SizedBox(height: 4),
-            _field(c, hint: label),
+            field,
           ]),
         );
+    final sm = [for (final c in [_customer, _company, _doctor]) if (c.text.trim().isNotEmpty) c.text.trim()].join(' · ');
+    final date = str(inv['date']);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      labelled('اسم الزبون', _customer),
-      labelled('اسم الطبيب المعالج', _doctor),
-      labelled('ملاحظات', _notesField),
-      if (credit) Text('المدفوع ${money(floatOf(paid))} • المتبقي ${money(max<num>(0, _bill.total - floatOf(paid)))} د.ع', maxLines: 1, style: css(13, FontWeight.w800, wAmber)),
-      Text('المدفوع يُغيَّر من «تعديل بيانات الفاتورة»', maxLines: 1, style: css(12.5, FontWeight.w700, wMute)),
+      const SizedBox(height: 8),
+      GestureDetector(
+        key: const Key('edit-fold'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _fold = !_fold),
+        child: CustomPaint(
+          foregroundPainter: const _Dashed(color: Color(0xFF94A3B8)),
+          child: SizedBox(
+            height: 44,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 1.067), child: WebIc(_fold ? 'lu_chevron_up' : 'lu_chevron_down', size: 13.33, color: const Color(0xFF475569))),
+              Text(_fold ? ' إخفاء بيانات الفاتورة' : ' بيانات الفاتورة', style: css(13.33, FontWeight.w400, const Color(0xFF475569))),
+            ]),
+          ),
+        ),
+      ),
+      if (!_fold)
+        Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Text(sm.isEmpty ? 'لا توجد بيانات' : sm, style: css(13.12, FontWeight.w700, const Color(0xFF5B6B82), 19.68)))
+      else ...[
+        const SizedBox(height: 8),
+        labelled('إلى شركة', _field(_company, key: const Key('edit-to'), hint: 'اختياري')),
+        labelled('اسم الزبون', _field(_customer, key: const Key('edit-customer'), hint: 'اختياري')),
+        labelled('اسم الطبيب المعالج', _field(_doctor, key: const Key('edit-doctor'), hint: 'اختياري')),
+        labelled('التاريخ (ثابت)', Container(height: 48, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: const Color(0x4DEFEFEF), borderRadius: BorderRadius.circular(12), border: Border.all(color: wControl, width: 2)), child: Row(textDirection: TextDirection.ltr, children: [Text(webDate(date), textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, const Color(0xFF545454))), const Spacer(), Opacity(opacity: .4, child: SvgPicture.string(_calendarSvg, width: 16, height: 16))]))),
+        labelled('ملاحظات', _field(_notesField, key: const Key('edit-notes'))),
+      ],
     ]);
   }
 
@@ -1184,14 +1236,30 @@ class _SaleScreenState extends State<SaleScreen> {
       'doctor': fmtDoctor(_doctor.text),
       'notes': _notesField.text.trim(),
     };
-    await showDialog<void>(
-      context: context,
-      barrierLabel: 'إغلاق',
-      builder: (c) => _Peek(() async {
-        final r = await renderInvoice(draft, app.invMeta, (id) => app.product('$id'), a4: false, width: 576, now: app.today);
-        return [for (final p in r.preview) await p.image()];
-      }),
-    );
+    final settings = await app.printSettings();
+    if (!mounted) return;
+    Rendered? shown;
+    await Navigator.push(context, PageRouteBuilder<void>(
+      pageBuilder: (c, _, _) => _Peek(
+        a4: settings.a4,
+        width: settings.width,
+        load: () async {
+          final r = shown = await renderInvoice(draft, app.invMeta, (id) => app.product('$id'), a4: settings.a4, width: settings.width, now: app.today);
+          return [for (final p in r.preview) await p.image()];
+        },
+        share: () async {
+          final r = shown;
+          if (r == null) return;
+          final path = await app.printer.write(_no.isEmpty ? 'invoice' : _no, await r.pdf());
+          await app.printer.share(path, 'معاينة الفاتورة');
+        },
+      ),
+    ));
+  }
+
+  bool _mayCancel(AppState s, Json inv) {
+    final r = s.role;
+    return r != null && s.sellingOn && (r.owner || (r.can('cancelOwn') && inv['byUid'] == r.uid)) && !s.outbox.hasOpFor(str(inv['id']));
   }
 
   // ---- the bottom: total, section, buttons ----
@@ -1409,9 +1477,9 @@ class _SaleScreenState extends State<SaleScreen> {
   Widget _actions(AppState s) {
     final cart = _cart, bill = _bill;
     final edit = _edit;
-    Widget big(String label, Color bg, Color ink, VoidCallback? onTap, {Key? key, Color? line}) => Opacity(
+    Widget big(String label, Color bg, Color ink, VoidCallback? onTap, {Key? key, Color? line, int lines = 1}) => Opacity(
           opacity: onTap == null || _issuing ? .55 : 1,
-          child: Box(key: key, height: 56, color: bg, radius: 16, border: line, onTap: onTap, child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: css(18.4, FontWeight.w800, ink))),
+          child: Box(key: key, height: lines == 1 ? 56 : 69, color: bg, radius: 16, border: line, onTap: onTap, child: Text(label, maxLines: lines, softWrap: lines > 1, textAlign: TextAlign.center, overflow: TextOverflow.fade, style: css(18.4, FontWeight.w800, ink))),
         );
     final canIssue = s.sellingOn && s.canSell && !_issuing;
     final rnd = cart.roundEligible().isNotEmpty;
@@ -1422,7 +1490,7 @@ class _SaleScreenState extends State<SaleScreen> {
         _discount.text = bill.discount;
         _changed();
       }),
-      _pill('بيع آجل', on: _acc == 'cr', badge: cart.creditState().src.isNotEmpty ? '' : null, onTap: () => _toggle('cr')),
+      _pill('بيع آجل', on: _acc == 'cr', badge: cart.creditState().src.isNotEmpty ? '' : null, onTap: () => _edit == null ? _toggle('cr') : webToast(context, 'المدفوع يُغيَّر من «تعديل بيانات الفاتورة»', ms: 2500)),
       _pill('حاسبة الباقي', on: _acc == 'calc', badge: _calcOn ? '' : null, onTap: () => _toggle('calc')),
     ];
     return Container(
@@ -1444,9 +1512,14 @@ class _SaleScreenState extends State<SaleScreen> {
                       SizedBox(width: go * .55 + 2, child: big('إلغاء', Colors.white, wRed, _issuing ? null : _clear, key: const Key('cancel-sale'), line: const Color(0xFFFECACA))),
                     ]
                   : [
-                      Expanded(child: big('حفظ التعديل', wGreen, Colors.white, s.ready && s.mayEdit(edit) && !_issuing ? _save : null, key: const Key('save-edit'))),
+                      // .p2-btns while editing: the same three places
+                      SizedBox(width: go * .8, child: big('حفظ التعديل', wLine, wNavy, s.ready && s.mayEdit(edit) && !_issuing ? () => _save() : null, key: const Key('save-edit'))),
                       const SizedBox(width: 8),
-                      Expanded(child: big('رجوع', Colors.white, wRed, () => Navigator.maybePop(context), line: const Color(0xFFFECACA))),
+                      SizedBox(width: go, child: big('حفظ وطباعة', wGreen, Colors.white, s.ready && s.mayEdit(edit) && !_issuing ? () => _save(print: true) : null, key: const Key('save-print'))),
+                      if (_mayCancel(s, edit)) ...[
+                        const SizedBox(width: 8),
+                        SizedBox(width: go * .55 + 2, child: big('إلغاء الفاتورة', Colors.white, wRed, _issuing ? null : _cancelInvoice, key: const Key('cancel-invoice-edit'), line: const Color(0xFFFECACA), lines: 2)),
+                      ],
                     ]);
         }),
       ]),

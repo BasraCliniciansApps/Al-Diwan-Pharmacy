@@ -311,7 +311,8 @@ void main() {
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('batch-100-0')));
     await longSettle(tester);
-    await tester.tap(find.bySemanticsLabel('زيادة').last);
+    // the web's window: one more row takes a unit from the next batch
+    await tester.tap(find.byKey(const Key('batch-add')));
     await longSettle(tester);
     await shot(tester, 'sale_split');
     await tester.tap(find.text('حفظ التعديل'));
@@ -1138,16 +1139,30 @@ void main() {
     // an emptied field stays empty when the app's state changes
     await tap(tester, find.byKey(const Key('edit-items')));
     await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isNotEmpty);
-    final note = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'ملاحظات');
+    await tester.ensureVisible(find.byKey(const Key('edit-fold')));
+    await tap(tester, find.byKey(const Key('edit-fold')));
+    final note = find.descendant(of: find.byKey(const Key('edit-notes')), matching: find.byType(TextField));
     await tester.ensureVisible(note);
     await tester.enterText(note, 'x');
     await tester.enterText(note, '');
     await tester.runAsync(() => state.busy(() async {}));
     await longSettle(tester);
     expect(tester.widget<TextField>(note).controller!.text, '');
-    await tester.binding.handlePopRoute();
-    await longSettle(tester);
-    await tap(tester, find.text('إلغاء التعديل').last);
+    // the web's three buttons; printing given up at the choice saves nothing
+    expect(find.byKey(const Key('cancel-invoice-edit')), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('edit-to')), matching: find.byType(TextField)), 'شركة تجريبية');
+    await tap(tester, find.byKey(const Key('save-print')));
+    expect(find.byKey(const Key('info-date')), findsNothing);
+    await tap(tester, find.byKey(const Key('info-ok')));
+    await tap(tester, find.byKey(const Key('mode-cancel')));
+    expect(stored()['to'] ?? '', '');
+    // the company typed in the fold is saved
+    await tap(tester, find.byKey(const Key('save-edit')));
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isEmpty);
+    expect(stored()['to'], 'شركة تجريبية');
+    expect(stored()['total'], 17750);
+    expect(stock(), start - 1);
 
     // the data
     await tap(tester, find.byKey(const Key('edit-data')));
