@@ -729,7 +729,7 @@ class _SaleScreenState extends State<SaleScreen> {
         ],
         trailing: Padding(
           padding: const EdgeInsets.only(top: 3),
-          child: Align(alignment: Alignment.topLeft, widthFactor: 1, child: Opacity(opacity: .8, child: Text(_no, textDirection: TextDirection.ltr, maxLines: 1, style: cssRuqaa(12.8, wTitle, 19.2)))),
+          child: Align(alignment: Alignment.topLeft, widthFactor: 1, child: Opacity(opacity: .8, child: Text(_done == null ? _no : str(_done!['no']), textDirection: TextDirection.ltr, maxLines: 1, style: cssRuqaa(12.8, wTitle, 19.2)))),
         ),
       );
 

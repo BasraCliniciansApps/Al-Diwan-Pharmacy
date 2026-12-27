@@ -41,7 +41,7 @@ Future<String?> webSheet(BuildContext context, {required SheetKind kind, require
           child: Material(
             type: MaterialType.transparency,
             child: Container(
-              width: MediaQuery.sizeOf(c).width * .9392,
+              width: MediaQuery.sizeOf(c).width * .94,
               constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .9),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -113,7 +113,7 @@ void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.inf
             type: MaterialType.transparency,
             child: Container(
               width: long ? 340 : null,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 15.5, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(long ? 16 : 999),
@@ -175,28 +175,30 @@ Future<void> webMenu(BuildContext context, List<MenuItem> items, {required VoidC
                   for (var r = 0; r < rows.length; r++)
                     Padding(
                       padding: EdgeInsets.only(top: r == 0 ? 0 : 8),
-                      child: Row(children: [
-                        for (var i = 0; i < 4; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          Expanded(
-                            child: i >= rows[r].length
-                                ? const SizedBox()
-                                : Box(
-                                    height: 64,
-                                    color: const Color(0xFFF7F5EE),
-                                    radius: 12,
-                                    alignment: Alignment.topCenter,
-                                    padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
-                                    onTap: () => run(rows[r][i].onTap),
-                                    child: Column(children: [
-                                      WebIc(rows[r][i].icon, size: 20, color: const Color(0xFF8A6D1A)),
-                                      const SizedBox(height: 10),
-                                      Text(rows[r][i].label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: css(12, FontWeight.w500, const Color(0xFF333333), 14)),
-                                    ]),
-                                  ),
-                          ),
-                        ],
-                      ]),
+                      // a grid row is as tall as its tallest tile (a two-line name)
+                      child: IntrinsicHeight(
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          for (var i = 0; i < 4; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: i >= rows[r].length
+                                  ? const SizedBox()
+                                  : Box(
+                                      color: const Color(0xFFF7F5EE),
+                                      radius: 12,
+                                      alignment: Alignment.topCenter,
+                                      padding: const EdgeInsets.fromLTRB(1, 10, 1, 10),
+                                      onTap: () => run(rows[r][i].onTap),
+                                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                        SizedBox(height: 25, child: Center(child: WebIc(rows[r][i].icon, size: 20, color: const Color(0xFF8A6D1A)))),
+                                        const SizedBox(height: 5),
+                                        Text(rows[r][i].label, maxLines: 2, textAlign: TextAlign.center, style: css(12, FontWeight.w500, const Color(0xFF333333), 14)),
+                                      ]),
+                                    ),
+                            ),
+                          ],
+                        ]),
+                      ),
                     ),
                   const SizedBox(height: 10),
                   Box(

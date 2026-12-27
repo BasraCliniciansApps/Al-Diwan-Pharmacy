@@ -18,7 +18,7 @@ WEB, APP, OUT = sys.argv[1:4]
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = json.load(open(os.path.join(HERE, 'fixtures.json'), encoding='utf-8'))
 THRESHOLD = 40   # a channel further apart than this counts as a different pixel
-HEADER = ['logo', 'sync-dot', 'brand-name', 'bell', 'more', 'title', 'invoice-no']
+HEADER = ['logo', 'sync-dot', 'brand-name', 'bell', 'more', 'title', 'invoice-no', 'close']
 
 # app label -> how to find the web element
 def first(els, pred):
@@ -110,9 +110,15 @@ def main():
             entry = {'all': share(mask), 'regions': {}, 'geometry': {}, 'missing': []}
             for rn, (x0, y0, x1, y1) in regions(els, (size['width'], size['height'])).items():
                 entry['regions'][rn] = share(mask.crop((round(x0 * dpr), round(y0 * dpr), round(x1 * dpr), round(y1 * dpr))))
-            # while a pop-up or menu covers the screen the header boxes are still there
-            for label, pred in FIND.items():
-                e = first(els, pred)
+            # while a pop-up or menu covers the screen the header boxes are still
+            # there; a full page (.dw-page) hides them and has its own header
+            seen, finds = els, FIND
+            page = next((i for i, e in enumerate(els) if '.dw-page' in e['el'] and '.swal2-popup' in e['el']), None)
+            if page is not None:
+                seen = els[page:]
+                finds = {'logo': starts('img'), 'sync-dot': has('i.sync-dot'), 'bell': has('.bell-btn'), 'more': has('.hdt-m'), 'close': has('.dw-page-x')}
+            for label, pred in finds.items():
+                e = first(seen, pred)
                 if not e:
                     continue
                 if label not in boxes:
