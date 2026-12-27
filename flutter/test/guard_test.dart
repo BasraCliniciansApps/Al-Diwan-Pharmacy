@@ -57,8 +57,8 @@ void main() {
   test('the supplier payment can only create one ledger document', () async {
     expect(await guard({}, before: (marker: supplier, text: '// _db.$transaction')), isNot(0));
     for (final word in ['t.set(ref, data)', 't.update(ref, data)', 't.delete(ref)', 'FieldValue.$union([x])', '_db.batch()', 'pharmacy_ledger']) {
-      // planted at the end of the file: inside the last method
-      expect(await guard({'lib/data/firestore_writer.dart': '// $word'}), isNot(0), reason: word);
+      // planted before the next method: inside the supplier payment
+      expect(await guard({}, before: (marker: 'Future<ListPayOutcome> commitListPay(', text: '// $word')), isNot(0), reason: word);
     }
   });
   test('a supplier payment sent elsewhere, or the writer used otherwise there, fails', () async {
@@ -68,15 +68,24 @@ void main() {
   });
 
   // and one for payments on purchase lists: four fields, nothing else
-  const lists = 'Future<ListPayOutcome> commitListPay(';
+  const lists = 'Future<ListPayOutcome> commitListPay(', purchase = 'Future<void> commitPurchase(';
   test('the list payment can only update its four fields', () async {
     expect(await guard({}, before: (marker: lists, text: '// _db.$transaction')), isNot(0));
     for (final word in ['t.set(ref, data)', 't.update(ref, data)', 't.delete(ref)', 'FieldValue.$union([x])', '_db.batch()', 'pharmacy_purchases']) {
-      expect(await guard({'lib/data/firestore_writer.dart': '// $word'}), isNot(0), reason: word);
+      expect(await guard({}, before: (marker: purchase, text: '// $word')), isNot(0), reason: word);
     }
     expect(await guard({}, before: (marker: "'payments': FieldValue.$union([e.value.entry]),", text: "            'items': const [],")), isNot(0));
     expect(await guard({'lib/ui/selling.dart': '// x.commitListPay(a, b, c)'}), isNot(0));
     expect(await guard({'lib/data/list_pay.dart': '// writer.commit(writes)'}), isNot(0));
+  });
+
+  // and one for a new purchase list, whose writes are checked one by one
+  test('a new list: nothing deleted, batched or slipped in, and sent by the outbox only', () async {
+    // planted at the end of the file: inside the last method
+    for (final word in ['_db.$transaction', 't.delete(ref)', 'FieldValue.$union([x])', '_db.batch()', "_db.collection('x')", 'Future<void> other() async {}']) {
+      expect(await guard({'lib/data/firestore_writer.dart': '// $word'}), isNot(0), reason: word);
+    }
+    expect(await guard({'lib/ui/selling.dart': '// x.commitPurchase(a, b, c)'}), isNot(0));
   });
 
   test('a method slipped in between, or an edit sent elsewhere, fails', () async {

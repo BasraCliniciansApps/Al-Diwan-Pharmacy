@@ -67,7 +67,7 @@ void checkListPay(Role by, Json pay) {
   if (!ok) throw ArgumentError('write refused: list payment');
 }
 
-const _purchaseProductFields = {'price', 'pricing', 'subPrice', 'subManual', 'subType', 'inStock', 'dlim', 'noExp', 'mt', '_su'};
+const _purchaseProductFields = {'price', 'pricing', 'subPrice', 'subManual', 'subType', 'inStock', 'dlim', 'noExp', 'mt', 'metaUpdatedAt', '_su'};
 const _purchaseStockFields = {'id', 'qty', 'costPrice', 'markupPct', 'lastPurchase', 'expiryDates', 'expiryDate', 'bt', '_su'};
 const _purchaseCostFields = {'id', 'costPrice', 'lastPurchase', 'markupPct', '_su'};
 const _listFields = {'id', 'seq', 'stmt', 'useEntry', 'cash', 'supplier', 'no', 'date', 'items', 'returnAmt', 'paid', 'payments', 'notes', 'cancelled', 'createdTs', '_u', '_su'};

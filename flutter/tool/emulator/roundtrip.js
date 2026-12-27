@@ -241,7 +241,9 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   const item = async id => ({ s: await get('pharmacy_stock/' + id), p: await get('pharmacy_products/' + id) });
   const dated = s => Object.entries(s.bt || {}).filter(([k, b]) => !k.startsWith('none') && ((b.q || 0) > 0 || (b.l || 0) > 0));
   const bought = { a: await item(37), b: await item(38) };
-  assert(bought.a.s.qty === 34 && bought.b.s.qty === 32 && bought.a.p.price === 1500 && bought.a.s.costPrice === 600, 'the phone list arrived: ' + JSON.stringify(bought));
+  // what the items held before, as the phone recorded it (earlier steps sold some)
+  const [lineA, lineB] = (await get('pharmacy_purchases/' + buy.id)).items;
+  assert(bought.a.s.qty === lineA.prevQty + 4 && bought.b.s.qty === lineB.prevQty + 2 && bought.a.p.price === 1500 && lineA.prevPrice === 1000 && bought.a.s.costPrice === 600, 'the phone list arrived: ' + JSON.stringify(bought));
   await synced(await stockOf([37, 38]));
   await page.evaluate(async id => {
     window.__forceFull = 1; window.__forceCloud = 1;
@@ -253,19 +255,19 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
     await puSave();
     Swal.fire = old;
   }, buy.id);
-  for (let i = 0; i < 60; i++) { if ((await get('pharmacy_stock/37')).qty === 36 && ((await get('pharmacy_purchases/' + buy.id)).items[0] || {}).qty === 6) break; await new Promise(r => setTimeout(r, 500)); }
+  for (let i = 0; i < 60; i++) { if ((await get('pharmacy_stock/37')).qty === lineA.prevQty + 6 && ((await get('pharmacy_purchases/' + buy.id)).items[0] || {}).qty === 6) break; await new Promise(r => setTimeout(r, 500)); }
   const rewritten = await get('pharmacy_purchases/' + buy.id);
-  assert((await get('pharmacy_stock/37')).qty === 36 && rewritten.items[0].qty === 6 && rewritten.items[0].prevQty === 30 && rewritten.seq === 1, 'the web edits the phone list: ' + JSON.stringify(rewritten));
+  assert((await get('pharmacy_stock/37')).qty === lineA.prevQty + 6 && rewritten.items[0].qty === 6 && rewritten.items[0].prevQty === lineA.prevQty && rewritten.seq === 1, 'the web edits the phone list: ' + JSON.stringify(rewritten));
   await synced(await stockOf([37, 38]));
   await page.evaluate(async id => {
     const old = Swal.fire; Swal.fire = async () => ({ isConfirmed: true });
     await puCancel(id);
     Swal.fire = old;
   }, buy.id);
-  for (let i = 0; i < 60; i++) { if ((await get('pharmacy_purchases/' + buy.id)).cancelled && (await get('pharmacy_stock/37')).qty === 30) break; await new Promise(r => setTimeout(r, 500)); }
+  for (let i = 0; i < 60; i++) { if ((await get('pharmacy_purchases/' + buy.id)).cancelled && (await get('pharmacy_stock/37')).qty === lineA.prevQty) break; await new Promise(r => setTimeout(r, 500)); }
   const back = { a: await item(37), b: await item(38) };
-  for (const [name, x] of Object.entries(back)) {
-    assert(x.s.qty === 30 && !dated(x.s).length && !(x.s.expiryDates || []).length && !(x.s.costPrice > 0) && !x.s.lastPurchase && x.p.price === 1000, name + ' returns as it was: ' + JSON.stringify(x));
+  for (const [name, x, line] of [['a', back.a, lineA], ['b', back.b, lineB]]) {
+    assert(x.s.qty === line.prevQty && !dated(x.s).length && !(x.s.expiryDates || []).length && !(x.s.costPrice > 0) && !x.s.lastPurchase && x.p.price === 1000, name + ' returns as it was: ' + JSON.stringify(x));
   }
   assert((await get('pharmacy_purchases/' + buy.id)).cancelled === true, 'cancelled');
   await say('buy2', { ok: true });

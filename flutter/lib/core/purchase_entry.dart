@@ -352,6 +352,8 @@ List<Write> buildPurchase({
     final limit = scLimitFor(p, scan);
     if (limit != null && (pub['dlim'] == null || num0(pub['dlim']) != limit)) pubData['dlim'] = limit;
     if (mtSet) pubData['mt'] = mt;
+    // data.js stampMeta: newer item data must not lose to an older WhatsApp file
+    if (pubData.keys.any((k) => k != 'inStock' && k != 'dlim')) pubData['metaUpdatedAt'] = mt;
     if (pubData.isNotEmpty) writes.add(_w('update', 'pharmacy_products/$pid', {...pubData, '_su': serverTs}));
 
     // the cost document, or the cost fields of the stock document

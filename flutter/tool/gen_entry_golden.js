@@ -38,11 +38,11 @@ const cases = [
   S('retail_auto_part', [P(1, retail, { ...have, loose: 3 }, cost)], D([L(1, { pprice: '8000' })]), { replace: true }),
   S('retail_manual_part', [P(1, { ...retail, subPrice: 750, subManual: 5000 }, have, cost)], D([L(1, { pprice: '8000' })])),
   S('retail_manual_kept', [P(1, { ...retail, subPrice: 750, subManual: true }, have, cost)], D([L(1, { pprice: '8000' })])),
-  S('setup_mode_uncounted', [P(1, {}, { ...have, counted: false }, cost)], D([L(1, { pprice: '6000', bonus: '1', xb: [{ q: '1', expiry: '2029-05', batch: '' }], q0: '4' })]), { setup: true }),
+  S('setup_mode_uncounted', [P(1, {}, { ...have, counted: false }, cost)], D([L(1, { pprice: '6000', bonus: '1', xb: [{ q: '1', expiry: '2029-05', batch: '' }], q0: '4', qty: '5' })]), { setup: true }),
   S('setup_mode_counted', [P(1, {}, have, cost)], D([L(1, {})]), { setup: true }),
   S('setup_uncounted_no_bt', [P(1, {}, { qty: 2, counted: false }, cost)], D([L(1, {})]), { setup: true }),
   S('extra_batches_and_bonus', [P(1, {}, have, cost)], D([L(1, { q0: '2', qty: '7', bonus: '2', xb: [{ q: '3', expiry: '2029-02', batch: 'X2' }, { q: '2', expiry: '2027-08', batch: '' }] })])),
-  S('bonus_beyond_batches', [P(1, {}, have, cost)], D([L(1, { q0: '0', bonus: '1', xb: [{ q: '6', expiry: '2029-02', batch: '' }] })])),
+  S('bonus_beyond_batches', [P(1, {}, have, cost)], D([L(1, { q0: '0', qty: '6', bonus: '1', xb: [{ q: '6', expiry: '2029-02', batch: '' }] })])),
   S('no_expiry', [P(1, {}, have, cost)], D([L(1, { expiry: '', batch: '' })])),
   S('noexp_cleared', [P(1, { noExp: true }, have, cost)], D([L(1, {})])),
   S('empty_item_no_bt', [P(1, { inStock: false }, empty, {})], D([L(1, {})])),
@@ -99,6 +99,7 @@ const cases = [
       stockMap = Object.fromEntries(sc.products.map(x => [x.pub.id, copy(x.stock)]));
       costMap = Object.fromEntries(sc.products.filter(x => x.cost && sc.split).map(x => [x.pub.id, copy(x.cost)]));
       rebuildProducts();
+      saveLocal();   // as after loading: the web stamps what changes from here on
       puSaveRecord = async r => { rec = copy(r); };
       puSaveSupplierRec = async s => { supplier = copy(s); };
       logAction = (action, p, changes) => logs.push(copy({ action, productId: p.id, name: p.name, changes }));
