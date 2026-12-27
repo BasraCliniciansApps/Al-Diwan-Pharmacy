@@ -61,7 +61,8 @@ extension StockChanges on AppState {
     }
     var asked = body;
     final change = body['edit'];
-    if (change is Map && change['price'] != null) {
+    final newPrice = change is Map ? change['price'] : (type == 'card' && num0(body['price']) != num0(pub['price']) ? body['price'] : null);
+    if (newPrice != null) {
       var cost = 0.0;
       if (isOwner) {
         // the cost has its own document, or is still in the stock one
@@ -72,8 +73,8 @@ extension StockChanges on AppState {
         }
       }
       // only the limit goes into the intent, never the cost
-      final limit = limitForPrice(pub, num0(change['price']), owner: isOwner, cost: cost, scan: this.scan);
-      if (limit != null) asked = {...body, 'edit': {...change, 'dlim': limit}};
+      final limit = limitForPrice(pub, num0(newPrice), owner: isOwner, cost: cost, scan: this.scan);
+      if (limit != null) asked = change is Map ? {...body, 'edit': {...change, 'dlim': limit}} : {...body, 'dlim': limit};
     }
     final me = actor(), at = outbox.serverNow, iso = at.toUtc().toIso8601String();
     final random = Random.secure();

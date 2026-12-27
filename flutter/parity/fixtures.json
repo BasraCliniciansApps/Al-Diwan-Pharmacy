@@ -720,8 +720,19 @@
      "stock"
     ]
    ],
-   "keepToast": true,
-   "specOnly": true
+   "keepToast": true
+  },
+  {
+   "name": "count_button",
+   "steps": [
+    [
+     "countmode"
+    ],
+    [
+     "add",
+     5
+    ]
+   ]
   },
   {
    "name": "dot_error",

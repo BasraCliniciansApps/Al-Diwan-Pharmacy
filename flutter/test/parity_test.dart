@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:diwan_next/core/discount.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
@@ -167,6 +168,11 @@ void main() {
                 });
                 await settle(tester);
               }
+            case 'stock':
+              await tap(find.byKey(Key('stock-${(st['steps'] as List).first[1]}')));
+            case 'countmode':
+              state.engine.setupMode = true;
+              state.scan = scanCfg({'posCount': true});
             case 'fold':
               await tester.ensureVisible(find.byKey(const Key('edit-fold')));
               await tap(find.byKey(const Key('edit-fold')));

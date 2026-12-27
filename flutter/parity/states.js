@@ -59,8 +59,9 @@ const states = [
   { name: 'print_mode', steps: [['native'], ['add', 1], ['issueprint'], ['skip']], keepToast: true },
   { name: 'unknown_code', steps: [['type', '999999999'], ['enter']], keepToast: true },
   { name: 'batch_window', steps: [['add', 3], ['batch']], keepToast: true },
-  // recorded from the web; the app has not built this window, so it is not compared
-  { name: 'stock_window', steps: [['add', 3], ['stock']], keepToast: true, specOnly: true },
+  { name: 'stock_window', steps: [['add', 3], ['stock']], keepToast: true },
+  // an item never counted, in setup mode, with «طلب جرد المادة» on
+  { name: 'count_button', steps: [['countmode'], ['add', 5]] },
   { name: 'dot_error', steps: add(1), dot: 'err' },
   { name: 'dot_busy', steps: add(1), dot: 'busy' },
   // the eye: the frame is compared; the receipt inside it is drawn by each side's printing module

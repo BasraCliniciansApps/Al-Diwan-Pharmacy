@@ -25,7 +25,7 @@ Object? _canon(Object? v) {
 
 String canon(Object? v) => jsonEncode(_canon(v));
 
-const _labels = {'الكمية', 'السعر', 'حد التنبيه', 'الباركود', 'سعر الجزء', 'أجزاء مفتوحة', 'النفاذ'};
+const _labels = {'الكمية', 'السعر', 'حد التنبيه', 'الباركود', 'سعر الجزء', 'أجزاء مفتوحة', 'النفاذ', 'الكمية (شاشة البيع)'};
 
 void main() {
   final file = jsonDecode(File('test/golden/stock_edit.json').readAsStringSync()) as Map;
@@ -45,6 +45,8 @@ void main() {
         'uid': 'VrZUN6AMvTPMklvhlZcwKlqJciY2',
         'email': 'owner@demo.invalid',
         ...(c['op'] as Map).cast<String, dynamic>(),
+        // the app stores a typed count as one row without a date
+        if ((c['op'] as Map)['plain'] == true) 'rows': [{'e': '', 'q': (c['op'] as Map)['q'], 'l': 0}],
       });
       final web = (c['web'] as List).cast<Map>();
       Map<String, dynamic>? data(List<Map> from, String prefix) {

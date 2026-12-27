@@ -32,10 +32,10 @@ import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'customers.dart';
 import 'issued.dart';
-import 'item_sheet.dart';
 import 'print.dart';
 import 'purchases.dart';
 import 'sale_camera.dart';
+import 'sale_stock.dart';
 import 'scanner.dart';
 import 'settings.dart';
 import 'stock.dart';
@@ -384,6 +384,25 @@ class _SaleScreenState extends State<SaleScreen> {
       await _report(r, t.pid);
     }
     if (mounted) _changed();
+  }
+
+  /// The pencil of a card, and «المادة لم تُجرد بعد» (pos.js posStockOpen).
+  Future<void> _stockWindow(int pid) async {
+    if (_issuing || _app.product('$pid') == null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _flushQty();
+    if (!mounted) return;
+    final saved = await Navigator.push<StockSaved>(context, PageRouteBuilder<StockSaved>(pageBuilder: (c, _, _) => SaleStockPage(pid: pid, actions: _pageActions(_app))));
+    if (saved == null || !mounted) return;
+    _app.refresh();
+    final results = _cart.reallocate(pid);
+    _changed();
+    for (final r in results) {
+      await _report(r, pid);
+      if (!mounted) return;
+    }
+    _changed();
+    webToast(context, saved.sent ? 'تم تحديث المخزن' : 'حُفظ على الهاتف ويُرسل عند توفر الاتصال', ms: 1400);
   }
 
   /// pos2.js p2Scan: the camera stays open and adds item after item. A code
@@ -1184,7 +1203,7 @@ class _SaleScreenState extends State<SaleScreen> {
             child: GestureDetector(
               key: Key('stock-${g.pid}'),
               behavior: HitTestBehavior.opaque,
-              onTap: canStock ? () => showItemSheet(context, '${g.pid}') : null,
+              onTap: canStock ? () => _stockWindow(g.pid) : null,
               child: SizedBox(
                 height: 18.52,
                 child: Row(children: [
@@ -1195,6 +1214,23 @@ class _SaleScreenState extends State<SaleScreen> {
                   if (canStock) ...[Text(' ', style: css(12, FontWeight.w400, wMute, 18)), const Padding(padding: EdgeInsets.symmetric(horizontal: .96), child: WebIc('lu_pencil', size: 14.39, color: wMute))],
                 ]),
               ),
+            ),
+          ),
+        // off unless the manager asks for it on the web (scanner.js posCount)
+        if (p != null && canStock && truthy(s.scan['posCount']) && setupSkip(p, cart.env))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Box(
+              key: Key('count-${g.pid}'),
+              height: 44,
+              color: wAmberSoft,
+              radius: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              onTap: () => _stockWindow(g.pid),
+              child: Row(children: [
+                const Padding(padding: EdgeInsets.symmetric(horizontal: .96), child: WebIc('lu_triangle_alert', size: 16, color: wAmber)),
+                Expanded(child: Text(' المادة لم تُجرد بعد — اضغط لإدخال العدد والسعر', maxLines: 2, style: css(13.3333, FontWeight.w400, wAmber, 20))),
+              ]),
             ),
           ),
         if (p != null)

@@ -399,6 +399,33 @@ class Cart {
     return null;
   }
 
+  /// pos.js posStockOpen, after saving: the item's lines are spread over its
+  /// batches again, nearest first. Companions already on the bill stay.
+  List<AddResult> reallocate(int pid) {
+    final out = <AddResult>[];
+    for (final g in groupsOf(bill, env).where((g) => g.pid == pid).toList()) {
+      final total = g.qty, idx = max(0, bill.items.indexOf(g.lines.first));
+      bill.items.removeWhere(g.lines.contains);
+      final n0 = bill.items.length;
+      final was = _linking;
+      _linking = true;
+      try {
+        final r = add(pid, g.unit, total);
+        out.add(r);
+        if (r.added == 0) {
+          bill.items.insertAll(min(idx, bill.items.length), g.lines);
+        } else {
+          final fresh = bill.items.sublist(n0);
+          bill.items.removeRange(n0, bill.items.length);
+          bill.items.insertAll(min(idx, bill.items.length), fresh);
+        }
+      } finally {
+        _linking = was;
+      }
+    }
+    return out;
+  }
+
   /// linkpick.js lkRemoveFor: what [parent] added to its companions' lines.
   void _removeLinked(int parent) {
     for (final it in [...bill.items]) {

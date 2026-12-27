@@ -167,7 +167,8 @@ class SaleCameraState extends State<SaleCamera> {
         color: Colors.white,
         radius: 12,
         border: wPillLine,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        // a button of a set width centres its word; the web's padding is for the others
+        padding: EdgeInsets.symmetric(horizontal: width == null ? 16 : 6),
         onTap: onTap,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(t, style: css(14.08, FontWeight.w700, wNavy, 21.12)),

@@ -20,6 +20,7 @@ const row = (e, q, l, pr) => ({ e, q, l: l || 0, ...(pr ? { pr } : {}) });
 const receive = (q, e, l, pr) => ({ type: 'receive', receive: { q, l: l || 0, e, pr: pr || 0 } });
 const count = rows => ({ type: 'count', rows });
 const edit = e => ({ type: 'edit', edit: e });
+const card = (rows, price) => ({ type: 'card', rows, price });
 const S = (name, product, op, more) => ({ name, product, op, ...more });
 const cases = [
   S('add_new_month', P(1, {}, two), receive(4, '2028-01')),
@@ -52,6 +53,17 @@ const cases = [
   S('barcode_second', P(1, { barcode: '6291041500213', barcodes: ['6291041500213'] }, two), edit({ barcode: '6291041500220' })),
   S('min_qty', P(1, {}, two), edit({ minQty: 4 })),
   S('min_qty_cleared', P(1, {}, { ...two, minQty: 4 }), edit({ minQty: null })),
+  // the stock window of the sales card (pos.js posStockOpen): rows and price
+  S('card_counts', P(1, {}, two), card([row('2027-03', 4), row('2027-08', 2)], 5000)),
+  S('card_price', P(1, {}, two), card([row('2027-03', 1), row('2027-08', 2)], 6000)),
+  S('card_nothing_changed', P(1, {}, two), card([row('2027-03', 1), row('2027-08', 2)], 5000)),
+  S('card_first_count', P(1, {}, { ...two, counted: false }), card([row('2027-03', 1), row('2027-08', 2)], 5000)),
+  S('card_remove_and_add', P(1, {}, two), card([row('2027-08', 2), row('2028-02', 3)], 5000)),
+  S('card_retail_price', P(2, retail, split), card([row('2027-03', 1, 3), row('2027-08', 1)], 7000)),
+  S('card_retail_manual_part', P(2, { ...retail, subPrice: 750, subManual: 5000 }, split), card([row('2027-03', 1, 5), row('2027-08', 1)], 7000)),
+  S('card_typed_no_rows', P(1, {}, { qty: 5, counted: false }), { type: 'card', rows: [], price: 5000, plain: true, q: 7 }),
+  S('card_all_rows_removed', P(1, {}, two), { type: 'card', rows: [], price: 5000, plain: true, q: 4 }),
+  S('card_computed_price', P(1, { pricing: 'syndicate' }, two), card([row('2027-03', 1), row('2027-08', 2)], 5250)),
   // the card's +/− buttons: the same quantity added as an undated receive
   S('quick_qty', P(1, {}, { qty: 5, counted: false }), receive(3, ''), { quick: 3 }),
 ];
@@ -97,7 +109,20 @@ const cases = [
       costMap = {};
       rebuildProducts();
       const id = sc.product.pub.id;
-      if (sc.quick) {
+      if (sc.op.type === 'card') {
+        // the window itself: its page is put in the document, filled, and confirmed
+        Swal = { fire: async o => {
+          if (!o.preConfirm) return { isConfirmed: true };
+          const box = document.createElement('div'); box.innerHTML = o.html; document.body.appendChild(box);
+          posStk.rows = copy(sc.op.rows);
+          if (sc.op.plain) posStk.q = sc.op.q;
+          document.getElementById('psP').value = sc.op.price;
+          const value = o.preConfirm(); box.remove();
+          return { isConfirmed: !!value, value };
+        }, isVisible: () => false, close: () => {}, showValidationMessage: m => { throw new Error(m); } };
+        bill = emptyInvoice();   // the window re-allocates the lines of the open bill afterwards
+        await posStockOpen(id);
+      } else if (sc.quick) {
         quickQty(id, sc.quick); clearTimeout(qtyTimers[id]); await flushQty(id);
       } else {
         openFormModal(id);

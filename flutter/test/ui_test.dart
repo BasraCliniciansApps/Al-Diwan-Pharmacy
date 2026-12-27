@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:diwan_next/ui/web/overlays.dart';
+import 'package:diwan_next/core/discount.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
@@ -866,6 +868,75 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     return (state, server, writer);
   }
+
+  testWidgets('sales card: the stock window saves counts and price, and «لم تُجرد بعد» opens it', (tester) async {
+    debugDisableShadows = false;
+    ScannerScreen.camera = false;
+    addTearDown(() => ScannerScreen.camera = true);
+    final (state, server, writer) = await stockPhone(tester);
+    unawaited(Navigator.of(tester.element(find.byKey(const Key('tile-pos')))).push(MaterialPageRoute<void>(builder: (_) => const SaleScreen())));
+    await longSettle(tester);
+    await tester.enterText(find.byType(TextField).first, 'augmentin');
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('result-99')));
+    webToastClear();
+    Map<String, dynamic> stock() => server.col('pharmacy_stock')['99']!;
+
+    await tap(tester, find.byKey(const Key('stock-99')));
+    expect(find.text('مخزن المادة'), findsOneWidget);
+    // «إلغاء» leaves without writing
+    await tester.enterText(find.byKey(const Key('card-price')), '9000');
+    await tap(tester, find.byKey(const Key('card-cancel')));
+    expect(writer.calls, 0);
+
+    await tap(tester, find.byKey(const Key('stock-99')));
+    await tester.enterText(find.byKey(const Key('card-price')), '');
+    await tap(tester, find.byKey(const Key('card-save')));
+    expect(find.text('أدخل سعر المادة'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('card-price')), '9000');
+    // «+ دفعة» adds a row that has to be filled or deleted (asked)
+    await tap(tester, find.byKey(const Key('card-add')));
+    final n = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('card-q-')).evaluate().length;
+    await tap(tester, find.byKey(const Key('card-save')));
+    expect(find.text('دفعة بلا تاريخ ولا عدد: احذفها أو عبّئها'), findsOneWidget);
+    await tap(tester, find.byKey(Key('card-del-${n - 1}')));
+    expect(find.text('حذف الدفعة؟'), findsOneWidget);
+    await tap(tester, find.text('حذف').last);
+    await tester.enterText(find.byKey(const Key('card-q-0')), '6');
+    await longSettle(tester);
+    expect(writer.calls, 0);
+    await tap(tester, find.byKey(const Key('card-save')));
+    await waitFor(tester, () => find.byKey(const Key('card-save')).evaluate().isEmpty);
+    expect(intOf(stock()['qty']), 6);
+    expect(stock()['counted'], true);
+    expect(server.col('pharmacy_products')['99']!['price'], 9000);
+    expect(server.col('pharmacy_moves').length, 1);
+    expect(state.cart.bill.items.single.price, 9000, reason: 'the line is allocated again at the new price');
+
+    // the button of an item never counted: only with setup mode and the setting
+    expect(find.byKey(const Key('count-98')), findsNothing);
+    state.engine.setupMode = true;
+    state.scan = scanCfg({'posCount': true});
+    webToastClear();
+    await tester.enterText(find.byType(TextField).first, 'sunblock');
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('result-98')));
+    webToastClear();
+    await tap(tester, find.byKey(const Key('count-98')));
+    expect(find.text('مخزن المادة'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('card-cancel')));
+
+    // the switch off: the window saves nothing
+    await tester.runAsync(() => state.outbox.setSelling(false));
+    await longSettle(tester);
+    final calls = writer.calls;
+    await tap(tester, find.byKey(const Key('stock-99')));
+    await tester.enterText(find.byKey(const Key('card-price')), '7000');
+    await tap(tester, find.byKey(const Key('card-save')));
+    expect(find.text('لا تملك صلاحية تعديل المخزون من هذا الهاتف'), findsOneWidget);
+    expect(writer.calls, calls);
+    await close(tester, state);
+  });
 
   testWidgets('stock: the part price follows the pack price; nothing closes a screen while it saves', (tester) async {
     debugDisableShadows = false;

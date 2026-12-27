@@ -84,6 +84,7 @@ async function step(page, [op, a, b]) {
     else if (op === 'scan') { window.startBarcodeCamera = async () => { }; p2Scan(); }
     else if (op === 'read') { p2ByCode(a, true); bcShowLast(a); }
     else if (op === 'readunknown') { p2.unk = a; p2.unkAt = Date.now(); p2ByCode(a, true); }
+    else if (op === 'countmode') { setupMode = true; localStorage.setItem(SC_LS, JSON.stringify({ ...scCfg(), posCount: true })); }
     else if (op === 'fold') document.querySelector('.p2-fold').click();
   }, [op, a, b]);
   await page.waitForTimeout(120);

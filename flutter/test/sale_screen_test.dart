@@ -346,11 +346,16 @@ void main() {
     await wait(tester);
     await read(tester, '6291041500213');
     expect(qtyOf(state, 100), 2);
-    for (var i = 0; i < 2; i++) {
-      await read(tester, '999999999');
-      await read(tester, '999999999');
-      await wait(tester);
-    }
+    // two readings to accept a code with no check digit, then two more to believe it is unknown
+    final camera = tester.state<SaleCameraState>(find.byType(SaleCamera));
+    await tester.runAsync(() async {
+      await camera.detected('999999999');
+      await camera.detected('999999999');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await camera.detected('999999999');
+      await camera.detected('999999999');
+    });
+    await settle(tester);
     expect(find.textContaining('باركود غير مسجّل'), findsOneWidget);
     await tap(tester, find.byKey(const Key('cam-add')));
     expect(find.byType(SaleCamera), findsNothing);

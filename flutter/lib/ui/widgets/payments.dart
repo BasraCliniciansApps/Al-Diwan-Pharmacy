@@ -129,6 +129,7 @@ String stockAsked(OutboxOp o) {
     final parts = intOf(r['l']) > 0 ? ' + ${intOf(r['l'])} أجزاء' : '';
     return 'المستلم: ${intOf(r['q'])} علبة$parts';
   }
+  if (i['type'] == 'card') return 'مخزن المادة من بطاقة البيع';
   if (i['type'] == 'count') return 'تصحيح الرصيد (${(i['rows'] as List).length} دفعة)';
   final e = i['edit'] as Map;
   return [
@@ -152,7 +153,7 @@ class ProblemCard extends StatelessWidget {
   const ProblemCard(this.op, {super.key});
   final OutboxOp op;
 
-  String get _stockName => switch (op.intent['type']) { 'new' => 'إضافة مادة', 'receive' => 'استلام كمية', 'count' => 'تصحيح رصيد', _ => 'تعديل مادة' };
+  String get _stockName => switch (op.intent['type']) { 'new' => 'إضافة مادة', 'receive' => 'استلام كمية', 'count' || 'card' => 'تصحيح رصيد', _ => 'تعديل مادة' };
 
   String _title() => switch (op.kind) {
         'stock' => '$_stockName: ${str(op.data['name'])}',

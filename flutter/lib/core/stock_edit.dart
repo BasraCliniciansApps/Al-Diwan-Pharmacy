@@ -5,7 +5,8 @@
 // Cost fields are never read: the merge gets no cost document.
 //
 // An intent, stored with the operation:
-//   {type: 'receive'|'count'|'edit', pid, key, ts, mt, by, uid, email,
+//   {type: 'receive'|'count'|'edit'|'card', pid, key, ts, mt, by, uid, email,
+//    card (the stock window of the sales card, pos.js posStockOpen): rows, price, dlim?
 //    receive: {q, l, e, pr} | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
 import 'dart:convert';
 
@@ -101,6 +102,9 @@ Object? _canon(Object? v) {
 /// they are still what it was made from.
 String basisOf(Map intent, Map pub, Map stock) {
   final edit = intent['edit'] is Map ? intent['edit'] as Map : const {};
+  if (intent['type'] == 'card') {
+    return jsonEncode(_canon({'qty': intOf(stock['qty']), 'loose': intOf(stock['loose']), 'bt': stock['bt'], 'dates': getProductExpiryDates(stock), 'subCount': pub['subCount'], 'price': pub['price'], 'subPrice': pub['subPrice'], 'pricing': pub['pricing'], 'dlim': pub['dlim']}));
+  }
   return jsonEncode(_canon(intent['type'] == 'edit'
       ? {
           if (edit.containsKey('price') || edit.containsKey('part')) ...{'price': pub['price'], 'subPrice': pub['subPrice'], 'subCount': pub['subCount'], 'pricing': pub['pricing'], 'dlim': pub['dlim']},
@@ -208,13 +212,15 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
     }
     // data.js fbtResult
     final total = rowsTotal(old, rows);
-    final live = [for (final r in rows) if (rowUnits(old, r) > 0) r];
-    final dates = {for (final r in rows) if (str(r['e']).isNotEmpty) str(r['e'])}.toList()..sort();
+    // the card's window without batch rows: the count is typed, no batch is made
+    final plain = intent['plain'] == true;
+    final live = [for (final r in rows) if (!plain && rowUnits(old, r) > 0) r];
+    final dates = plain ? (old['bt'] is Map ? btDateOnly(old) : getProductExpiryDates(old)) : ({for (final r in rows) if (str(r['e']).isNotEmpty) str(r['e'])}.toList()..sort());
     p['qty'] = total.q;
     p['loose'] = total.l;
     p['expiryDates'] = dates;
     p['expiryDate'] = dates.isEmpty ? '' : dates.first;
-    if (live.isEmpty) {
+    if (live.isEmpty && !(plain && old['bt'] is Map)) {
       p.remove('bt');
     } else {
       p['bt'] = btFromArr([...live, ...dateRows(dates).where((x) => !live.any((b) => b['e'] == x['e']))]);
@@ -222,14 +228,39 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
     // A count must leave the server at the counted numbers, so its difference is
     // from the stored values, not from the tidied ones the screens show (more
     // parts than a pack holds, or a quantity below zero).
-    final from = type == 'count' ? stock : old;
+    final card = type == 'card';
+    final from = type == 'count' || card ? stock : old;
     dq = total.q - intOf(from['qty']);
     dl = total.l - intOf(from['loose']);
     final was = getProductExpiryDates(old);
     final added = [for (final d in dates) if (!was.contains(d)) d];
     final removed = [for (final d in was) if (!dates.contains(d)) d];
     final btSet = _batchKey(p) != _batchKey(old);
-    if (dq == 0 && dl == 0 && !btSet && added.isEmpty && removed.isEmpty) throw StockBlocked(noChange);
+    if (card) {
+      // posStockOpen: a price that differs becomes a manual price
+      final price = num0(intent['price']);
+      if (price <= 0) throw StockBlocked('أدخل سعر المادة');
+      if (price != num0(old['price'])) {
+        p['price'] = tidy(price);
+        p['pricing'] = 'manual';
+        pubData['price'] = p['price'];
+        if (str(old['pricing']) != 'manual') pubData['pricing'] = 'manual';
+        final limit = intent['dlim'];
+        if (limit != null && (pub['dlim'] == null || num0(limit) != num0(pub['dlim']))) pubData['dlim'] = limit;
+        // a part price typed by hand under the old pack price is worked out again
+        final m = old['subManual'];
+        if (hasRetail(old) && m != true && !(m is num && m > 0 && m == price)) {
+          p['subPrice'] = subPriceCalc(price, subCountOf(old));
+          if (num0(p['subPrice']) != num0(old['subPrice'])) pubData['subPrice'] = p['subPrice'];
+          if (m is num && m > 0) {
+            p['subManual'] = false;
+            pubData['subManual'] = false;
+          }
+        }
+      }
+    } else if (dq == 0 && dl == 0 && !btSet && added.isEmpty && removed.isEmpty) {
+      throw StockBlocked(noChange);
+    }
 
     // data.js btPrepare
     var btOut = false;
@@ -253,7 +284,8 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
 
     if (dq != 0) stockData['qty'] = increment(dq);
     if (dl != 0) stockData['loose'] = increment(dl);
-    if ((dq != 0 || dl != 0) && old['counted'] != true) stockData['counted'] = true;
+    // the window of the card counts the item whether a number changed or not
+    if (card || ((dq != 0 || dl != 0) && old['counted'] != true)) stockData['counted'] = true;
     if (btOut || added.isNotEmpty || removed.isNotEmpty) {
       stockData['expiryDates'] = p['expiryDates'];
       stockData['expiryDate'] = p['expiryDate'];
@@ -300,11 +332,13 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
       'action': dq != 0 || dl != 0 ? 'qty' : 'edit',
       'productId': pid,
       'name': _clip(str(p['name']), 120),
-      'changes': changes.take(12).toList(),
+      // the window of the card logs one line: the count before and after
+      'changes': type == 'card' ? [{'f': 'الكمية (شاشة البيع)', 'from': _stockTxt(old, old), 'to': _stockTxt(old, p)}] : changes.take(12).toList(),
     }),
   ];
   var move = '';
-  if (dq != 0 || dl != 0) {
+  // as the web, the window of the card always records when the item was counted
+  if (type == 'card' || dq != 0 || dl != 0) {
     move = 'pharmacy_moves/$key';
     final q = intOf(p['qty']), l = intOf(p['loose']);
     writes.add(_w('set', move, {
@@ -321,6 +355,12 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
     }));
   }
   return Chunk(move, writes);
+}
+
+/// invoice.js stockTxt.
+String _stockTxt(Map item, Map s) {
+  final q = intOf(s['qty']), l = intOf(s['loose']);
+  return hasRetail(item) && l != 0 ? '$q+$l' : '$q';
 }
 
 /// A whole number as typed: Arabic digits too, no sign, no fraction.
