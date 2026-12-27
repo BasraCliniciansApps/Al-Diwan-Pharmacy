@@ -75,6 +75,7 @@ def regions(els, size):
     add('issued view', has('#p2Done'))
     add('pop-up', has('.swal2-popup'))
     add('batch window', has('#spCard'))
+    add('camera window', has('.bc-card'))
     add('preview: header', has('.pv-hd'))
     add('preview: paper', has('.pv-pg'))
     add('preview: buttons', has('.pv-ft'))
@@ -154,7 +155,7 @@ def main():
     for name, e in sorted(report.items()):
         g = e['regions']
         worst = max(e['geometry'].items(), key=lambda kv: kv[1], default=('-', 0))
-        extra = g.get('batch window', g.get('pop-up', g.get('menu', g.get('open section', g.get('issued view', g.get('search results', g.get('list of held bills', '-')))))))
+        extra = g.get('camera window', g.get('batch window', g.get('pop-up', g.get('menu', g.get('open section', g.get('issued view', g.get('search results', g.get('list of held bills', '-'))))))))
         lines.append(f"| {name} | {e['all']} | {g.get('header: brand bar', '-')} | {g.get('header: title', '-')} | {g.get('items', '-')} | {g.get('total bar', '-')} | {g.get('buttons', '-')} | {extra} | {worst[0]} {worst[1]} | {' '.join(e['missing'])} |")
     open(os.path.join(OUT, 'report.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))

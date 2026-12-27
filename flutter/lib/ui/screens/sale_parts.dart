@@ -377,10 +377,16 @@ const _calendarSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16
 
 /// What the batch window decided.
 class _Split {
-  const _Split(this.unit, this.rows, this.price);
+  const _Split(this.unit, this.rows, this.price, {this.next = false, this.switchTo});
   final String unit;
   final List<({String e, num pr, num n})> rows;
   final num price;
+
+  /// «إضافة ومسح التالي».
+  final bool next;
+
+  /// «يوجد بديل ينتهي أبكر» accepted: open the window for that item instead.
+  final int? switchTo;
 }
 
 class _Row {
@@ -392,11 +398,17 @@ class _Row {
 
 /// sellpop.js: the count, the batches it comes from, the price.
 class _BatchWindow extends StatefulWidget {
-  const _BatchWindow({required this.cart, required this.p, required this.unit, required this.lines});
+  const _BatchWindow({required this.cart, required this.p, required this.unit, required this.lines, this.add = false, this.opened});
   final Cart cart;
   final Json p;
   final String unit;
   final List<BillLine> lines;
+
+  /// Adding an item with no price (web spOpen without edit).
+  final bool add;
+
+  /// Called once the window shows: its result closes it with another item.
+  final Future<int?> Function()? opened;
 
   @override
   State<_BatchWindow> createState() => _BatchWindowState();
@@ -408,6 +420,19 @@ class _BatchWindowState extends State<_BatchWindow> {
   int _short = 0;
   late final _price = TextEditingController(text: _startPrice());
   String? _note;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.add) return;
+    _auto(1);
+    final opened = widget.opened;
+    if (opened == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final other = await opened();
+      if (other != null && mounted) Navigator.pop(context, _Split(_unit, const [], 0, switchTo: other));
+    });
+  }
 
   String _startPrice() {
     final base = widget.lines.where((l) => !(l.bpr > 0)).firstOrNull;
@@ -445,13 +470,13 @@ class _BatchWindowState extends State<_BatchWindow> {
     _short = 0;
   }
 
-  void _save() {
+  void _save([bool next = false]) {
     setState(_flush);
     final needs = _rows.any((r) => r.n > 0 && !billExpired(r.e, _env.today) && !(r.pr > 0)) || _short > 0;
     if (needs && !(floatOf(_price.text) > 0)) return setState(() => _note = 'أدخل سعر المادة أولاً');
     final rows = [for (final r in _rows) if (r.n > 0 && !billExpired(r.e, _env.today)) (e: r.e, pr: r.pr, n: r.n as num), if (_short > 0) (e: '', pr: 0 as num, n: _short as num)];
     if (rows.isEmpty) return setState(() => _note = 'حدد العدد أولاً');
-    Navigator.pop(context, _Split(_unit, rows, floatOf(_price.text)));
+    Navigator.pop(context, _Split(_unit, rows, floatOf(_price.text), next: next));
   }
 
   Widget _square(String t, String label, double w, VoidCallback onTap, {Key? key}) =>
@@ -474,7 +499,7 @@ class _BatchWindowState extends State<_BatchWindow> {
         f();
       });
 
-  Widget _input(TextEditingController? c, String value, double w, ValueChanged<String> onDone, {Key? key, double size = 16, Color line = wControl}) {
+  Widget _input(TextEditingController? c, String value, double w, ValueChanged<String> onDone, {Key? key, double size = 16, Color line = wControl, bool focus = false}) {
     final id = '${key ?? w}';
     final field = TextFormField(
       key: c == null ? ValueKey('$id-$value') : key,
@@ -483,6 +508,7 @@ class _BatchWindowState extends State<_BatchWindow> {
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
       keyboardType: TextInputType.number,
+      autofocus: focus,
       style: css(size, FontWeight.w400, Colors.black),
       contextMenuBuilder: arabicMenu,
       onFieldSubmitted: c == null ? (_) => setState(_flush) : onDone,
@@ -637,7 +663,7 @@ class _BatchWindowState extends State<_BatchWindow> {
         Expanded(child: Text('سعر $unitName', style: label)),
         byBatch
             ? Container(width: 130, height: 48, alignment: Alignment.center, decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: wSoftLine)), child: Text({for (final r in priced) _rowPrice(r)}.length == 1 ? money(_rowPrice(priced.first)) : 'حسب الدفعة', style: css(16, FontWeight.w400, Colors.black)))
-            : _input(_price, '', 130, (_) => setState(() {}), key: const Key('batch-price'), line: wSoftLine),
+            : _input(_price, '', 130, (_) => setState(() {}), key: const Key('batch-price'), line: wSoftLine, focus: widget.add && !(price > 0)),
       ]),
       Container(
         height: 41.19,
@@ -649,7 +675,8 @@ class _BatchWindowState extends State<_BatchWindow> {
         ]),
       ),
       if (_note != null) alert(_note!),
-      Box(key: const Key('batch-save'), height: 48, color: wNavy, radius: 12, onTap: _save, child: Text('حفظ التعديل', style: css(13.3333, FontWeight.w400, Colors.white))),
+      Box(key: const Key('batch-save'), height: 48, color: wNavy, radius: 12, onTap: _save, child: Text(widget.add ? 'إضافة للفاتورة' : 'حفظ التعديل', style: css(13.3333, FontWeight.w400, Colors.white))),
+      if (widget.add) Box(key: const Key('batch-next'), height: 48, color: const Color(0xFFB45309), radius: 12, onTap: () => _save(true), child: Text('إضافة ومسح التالي', style: css(13.3333, FontWeight.w400, Colors.white))),
     ];
     return BackdropFilter(
       filter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),

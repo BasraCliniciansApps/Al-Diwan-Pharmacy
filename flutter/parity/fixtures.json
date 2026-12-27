@@ -9,7 +9,9 @@
    "pricing": "free",
    "inStock": true,
    "barcode": "",
-   "barcodes": []
+   "barcodes": [
+    "6291041500213"
+   ]
   },
   {
    "id": 2,
@@ -784,6 +786,41 @@
      "fold"
     ]
    ]
+  },
+  {
+   "name": "camera",
+   "steps": [
+    [
+     "scan"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "camera_read",
+   "steps": [
+    [
+     "scan"
+    ],
+    [
+     "read",
+     "6291041500213"
+    ]
+   ],
+   "keepToast": true
+  },
+  {
+   "name": "camera_unknown",
+   "steps": [
+    [
+     "scan"
+    ],
+    [
+     "readunknown",
+     "999999999"
+    ]
+   ],
+   "keepToast": true
   },
   {
    "name": "keyboard",

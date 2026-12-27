@@ -35,6 +35,14 @@ class SettingsScreen extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 
+  Widget _switch(String label, Key key, bool value, ValueChanged<bool> onChanged) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(children: [
+          Expanded(child: Text(label, style: ts(13.5, FontWeight.w700, navy))),
+          Switch(key: key, value: value, onChanged: onChanged),
+        ]),
+      );
+
   Future<void> _reload(BuildContext context) async {
     final s = AppScope.read(context);
     if (!await appConfirm(context, title: 'تحديث كامل؟', text: 'ستُقرأ كل الأصناف من السحابة من جديد.', confirm: 'تحديث')) return;
@@ -95,6 +103,28 @@ class SettingsScreen extends StatelessWidget {
                   ]),
                 ),
                 Text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل وتسديد القوائم والمذاخر وإدخال القوائم واستلام الكميات وتصحيح الأرصدة.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
+              ]),
+            if (r != null && r.owner)
+              _box([
+                Text('البيع فوق المتوفر (لهذا الهاتف)', style: ts(15, FontWeight.w800, navy)),
+                _switch('منع البيع فوق المتوفر للمواد المجرودة', const Key('sg-on'), s.sgOn, (v) => s.setGuard(on: v)),
+                _switch('السماح للمدير بالتجاوز بتأكيد', const Key('sg-own'), s.sgOwnOver, (v) => s.setGuard(ownOver: v)),
+                const SizedBox(height: 6),
+                Text('تنبيه النفاد عند بقاء هذا العدد أو أقل', style: ts(13, FontWeight.w700, textSub)),
+                const SizedBox(height: 6),
+                TextFormField(
+                  key: const Key('sg-alert'),
+                  initialValue: '${s.sgAlert}',
+                  keyboardType: TextInputType.number,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.center,
+                  onChanged: (v) {
+                    final n = int.tryParse(v.trim());
+                    if (n != null && n >= 0) s.setGuard(alert: n);
+                  },
+                  style: ts(16, FontWeight.w800, navy),
+                  decoration: InputDecoration(isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+                ),
               ]),
             _box([
               AppButton('إعدادات الطباعة', key: const Key('print-settings'), color: soft, textColor: navy, onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrintSettingsScreen()))),

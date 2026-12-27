@@ -120,6 +120,9 @@ extension Selling on AppState {
             if (e.value) e.key
         },
         setupMode: engine.setupMode,
+        lowAt: sgAlert,
+        sgOn: sgOn,
+        ownOver: sgOwnOver,
       );
 
   Actor actor() {

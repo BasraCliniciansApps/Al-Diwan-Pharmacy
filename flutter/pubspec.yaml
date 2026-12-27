@@ -19,6 +19,7 @@ dependencies:
   path_provider: ^2.1.0
   flutter_svg: ^2.0.0
   mobile_scanner: ^7.0.0
+  image_picker: ^1.1.0
 
 dev_dependencies:
   flutter_test:

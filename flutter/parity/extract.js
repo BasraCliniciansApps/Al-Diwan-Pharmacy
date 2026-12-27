@@ -81,6 +81,9 @@ async function step(page, [op, a, b]) {
     else if (op === 'stock') document.querySelector('#p2List .pos-stk').click();
     else if (op === 'peek') pvPeek();
     else if (op === 'edit') { bill.issued = true; bill.no = 'INV-1ABC-0001'; bill.date = '2026-12-26'; billEditBase = JSON.parse(JSON.stringify(bill)); bill.editing = true; p2Open(); }   // an issued bill opened for editing, nothing written
+    else if (op === 'scan') { window.startBarcodeCamera = async () => { }; p2Scan(); }
+    else if (op === 'read') { p2ByCode(a, true); bcShowLast(a); }
+    else if (op === 'readunknown') { p2.unk = a; p2.unkAt = Date.now(); p2ByCode(a, true); }
     else if (op === 'fold') document.querySelector('.p2-fold').click();
   }, [op, a, b]);
   await page.waitForTimeout(120);
@@ -89,7 +92,7 @@ async function step(page, [op, a, b]) {
 
 // Every visible element, in document order.
 function collect() {
-  const roots = [document.getElementById('p2Ov'), document.getElementById('hmWrap'), document.getElementById('spModal'), document.querySelector('.swal2-container'), document.getElementById('pvOv'), ...[...document.body.children].filter(e => /toast/i.test(e.id + e.className) && !/swal2/.test(e.className))].filter(Boolean);
+  const roots = [document.getElementById('p2Ov'), document.getElementById('hmWrap'), document.getElementById('spModal'), document.getElementById('barcodeModal'), document.querySelector('.swal2-container'), document.getElementById('pvOv'), ...[...document.body.children].filter(e => /toast/i.test(e.id + e.className) && !/swal2/.test(e.className))].filter(Boolean);
   const out = [];
   const num = v => Math.round(v * 100) / 100;
   for (const root of roots) for (const e of [root, ...root.querySelectorAll('*')]) {

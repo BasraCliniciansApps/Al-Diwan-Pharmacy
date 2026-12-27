@@ -109,7 +109,7 @@ Json _planProduct(({Json p, List<_Hint> hints}) r) {
 
 /// The plan of the edited lines on the restored stock.
 Plan planEdit(Json invoice, Bill bill, SaleEnv env) {
-  if (invoice['deducted'] != true) return Plan._(const [], const [], const {});
+  if (invoice['deducted'] != true) return Plan._(const [], const [], const {}, env);
   final lines = deductedOf(invoice);
   Json? product(int id) {
     final p = env.product(id);

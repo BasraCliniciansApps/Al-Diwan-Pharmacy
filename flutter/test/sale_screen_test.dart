@@ -3,7 +3,9 @@
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/sale.dart';
+import 'package:diwan_next/ui/screens/sale_camera.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
+import 'package:diwan_next/ui/selling.dart';
 import 'package:diwan_next/ui/web/overlays.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,7 +27,7 @@ void main() {
     await settle(tester);
   }
 
-  Future<TestState> open(WidgetTester tester) async {
+  Future<TestState> open(WidgetTester tester, {Role? role, void Function(Map<String, Map<String, dynamic>> pub, Map<String, Map<String, dynamic>> stock)? data}) async {
     ScannerScreen.camera = false;
     tester.view.physicalSize = const Size(1080, 2316);
     tester.view.devicePixelRatio = 2.625;
@@ -34,7 +36,8 @@ void main() {
     await tester.runAsync(() => db.setDevice('dev_tag', 'ABC'));
     final state = TestState(db);
     final d = sampleData();
-    state.seed(Role.owner(ownerUid), pub: d.pub, stock: d.stock, cost: d.cost);
+    data?.call(d.pub, d.stock);
+    state.seed(role ?? Role.owner(ownerUid), pub: d.pub, stock: d.stock, cost: role == null ? d.cost : const {});
     await tester.pumpWidget(DiwanApp(state));
     await tester.runAsync(() => state.outbox.setSelling(true));
     await settle(tester);
@@ -217,7 +220,8 @@ void main() {
     await add(tester, 99, 'augmentin');
     await tap(tester, find.byKey(const Key('issue-print')));
     await tap(tester, find.byKey(const Key('info-date')));
-    expect(find.text('إلغاء'), findsOneWidget);
+    // the picker's own button, not the one of the page behind it
+    expect(find.descendant(of: find.byType(DatePickerDialog), matching: find.text('إلغاء')), findsOneWidget);
     final today = state.today;
     final day = today.day == 1 ? 2 : 1;
     final arabic = '$day'.replaceAllMapped(RegExp(r'\d'), (m) => '٠١٢٣٤٥٦٧٨٩'[int.parse(m[0]!)]);
@@ -317,6 +321,155 @@ void main() {
       await settle(tester);
     }
     expect(printer.shared, hasLength(1));
+    await close(tester, state);
+  });
+
+  num qtyOf(TestState state, int id) => state.cart.bill.items.where((i) => i.pid == id).fold<num>(0, (a, i) => a + i.qty);
+
+  Future<void> read(WidgetTester tester, String code) async {
+    await tester.runAsync(() => tester.state<SaleCameraState>(find.byType(SaleCamera)).detected(code));
+    await settle(tester);
+  }
+
+  Future<void> wait(WidgetTester tester) => tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+
+  testWidgets('camera: stays open and adds again and again; an unknown code is offered after a second reading', (tester) async {
+    final state = await open(tester);
+    await tap(tester, find.bySemanticsLabel('مسح باركود'));
+    expect(find.byType(SaleCamera), findsOneWidget);
+    await read(tester, '6291041500213');
+    expect(qtyOf(state, 100), 1);
+    expect(find.byType(SaleCamera), findsOneWidget);
+    // the same code still in view is one reading
+    await read(tester, '6291041500213');
+    expect(qtyOf(state, 100), 1);
+    await wait(tester);
+    await read(tester, '6291041500213');
+    expect(qtyOf(state, 100), 2);
+    for (var i = 0; i < 2; i++) {
+      await read(tester, '999999999');
+      await read(tester, '999999999');
+      await wait(tester);
+    }
+    expect(find.textContaining('باركود غير مسجّل'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('cam-add')));
+    expect(find.byType(SaleCamera), findsNothing);
+    expect(find.text('صنف جديد'), findsOneWidget);
+    await tap(tester, find.text('إغلاق').last);
+    // typed by hand: the window closes and the item is added
+    await tap(tester, find.bySemanticsLabel('مسح باركود'));
+    await tester.enterText(find.byKey(const Key('cam-code')), '6291041500213');
+    await tap(tester, find.byKey(const Key('cam-search')));
+    expect(find.byType(SaleCamera), findsNothing);
+    expect(qtyOf(state, 100), 3);
+    await tap(tester, find.bySemanticsLabel('مسح باركود'));
+    await tap(tester, find.byKey(const Key('cam-close')));
+    expect(find.byType(SaleCamera), findsNothing);
+    await close(tester, state);
+  });
+
+  testWidgets('an item with no price opens the batch window; «إضافة ومسح التالي» goes on to the camera', (tester) async {
+    final state = await open(tester, data: (pub, stock) => pub['99']!['price'] = 0);
+    await add(tester, 99, 'augmentin');
+    expect(find.byKey(const Key('batch-save')), findsOneWidget);
+    expect(state.cart.bill.items, isEmpty);
+    await tap(tester, find.byKey(const Key('batch-save')));
+    expect(find.text('أدخل سعر المادة أولاً'), findsOneWidget);
+    expect(state.cart.bill.items, isEmpty);
+    await tester.enterText(find.byKey(const Key('batch-price')), '3500');
+    await tap(tester, find.byKey(const Key('batch-save')));
+    expect(state.cart.bill.items.single.price, 3500);
+    webToastClear();
+    await add(tester, 99, 'augmentin');
+    await tester.enterText(find.byKey(const Key('batch-price')), '3500');
+    await tap(tester, find.byKey(const Key('batch-next')));
+    expect(qtyOf(state, 99), 2);
+    expect(find.byType(SaleCamera), findsOneWidget);
+    await tap(tester, find.byKey(const Key('cam-close')));
+    await close(tester, state);
+  });
+
+  testWidgets('«يوجد بديل ينتهي أبكر»: kept or replaced, and not asked for what is already on the bill', (tester) async {
+    // 99 ends in 2029, 100 (same substitute group) in 2027
+    final state = await open(tester, data: (pub, stock) {
+      pub['99']!['subGid'] = 'g1';
+      pub['100']!['subGid'] = 'g1';
+    });
+    await add(tester, 99, 'augmentin');
+    expect(find.text('يوجد بديل ينتهي أبكر'), findsOneWidget);
+    await tap(tester, find.text('كلا'));
+    expect(qtyOf(state, 99), 1);
+    await add(tester, 99, 'augmentin');
+    expect(find.text('يوجد بديل ينتهي أبكر'), findsNothing);
+    expect(qtyOf(state, 99), 2);
+    await tap(tester, find.bySemanticsLabel('حذف المادة'));
+    await tap(tester, find.text('حذف').last);
+    await add(tester, 99, 'augmentin');
+    await tap(tester, find.text('نعم، استبدل'));
+    expect(qtyOf(state, 99), 0);
+    expect(qtyOf(state, 100), 1);
+    await close(tester, state);
+  });
+
+  testWidgets('phone settings: the stock guard, the owner over-stock switch and the low-stock number are obeyed', (tester) async {
+    // 99 is counted, two on the shelf
+    final state = await open(tester, data: (pub, stock) => stock['99']!['counted'] = true);
+    final shelf = state.product('99')!['qty'] as num;
+    final beyond = shelf.toInt() + 3;
+    Future<void> ask(int n) async {
+      await tester.enterText(find.descendant(of: find.byKey(const Key('qty-99')), matching: find.byType(TextField)), '$n');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+    }
+
+    await add(tester, 99, 'augmentin');
+    await ask(beyond);
+    expect(qtyOf(state, 99), shelf, reason: 'the owner is blocked by default');
+    await tester.runAsync(() => state.setGuard(ownOver: true));
+    await settle(tester);
+    await ask(beyond);
+    expect(qtyOf(state, 99), beyond);
+    await ask(1);
+    await tester.runAsync(() => state.setGuard(on: false, ownOver: false, alert: 7));
+    await settle(tester);
+    await ask(beyond);
+    expect(qtyOf(state, 99), beyond, reason: 'the guard is off');
+    expect([state.saleEnv().sgOn, state.saleEnv().ownOver, state.saleEnv().lowAt], [false, false, 7]);
+    // kept on the phone
+    state.sgOn = true;
+    state.sgAlert = 2;
+    await tester.runAsync(state.loadGuard);
+    expect([state.sgOn, state.sgAlert], [false, 7]);
+    await close(tester, state);
+  });
+
+  testWidgets('a seller gets no «تسجيل المنتهي» on the expired warning; the manager does', (tester) async {
+    void expired(Map<String, Map<String, dynamic>> pub, Map<String, Map<String, dynamic>> stock) => stock['99']!.addAll({
+          'qty': 2,
+          'bt': {'2020_01': {'q': 2, 'l': 0}},
+          'expiryDates': ['2020-01'],
+        });
+    for (final seller in [false, true]) {
+      final state = await open(tester, data: expired, role: seller ? Role(uid: 'u1', name: 'بائع', perms: const {'sell': true, 'stockView': true}) : null);
+      await add(tester, 99, 'augmentin');
+      expect(find.text('موافق، انتبهت'), findsOneWidget);
+      expect(find.text('تسجيل المنتهي'), seller ? findsNothing : findsOneWidget);
+      await tap(tester, find.text('موافق، انتبهت'));
+      expect(state.cart.bill.items, isEmpty);
+      await close(tester, state);
+    }
+  });
+
+  testWidgets('«بيع سريع» from the menu: the screen as new again, the bill kept', (tester) async {
+    final state = await open(tester);
+    await add(tester, 99, 'augmentin');
+    await tap(tester, find.text('بيع آجل').last);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('paid')), matching: find.byType(TextField)), '1000');
+    await settle(tester);
+    expect(state.cart.credit, true);
+    await openMenu(tester);
+    await tap(tester, find.text('بيع سريع'));
+    expect([state.cart.credit, state.cart.paidNow, qtyOf(state, 99)], [false, '', 1]);
     await close(tester, state);
   });
 }

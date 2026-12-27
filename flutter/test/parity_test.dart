@@ -9,6 +9,7 @@ import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/sale.dart';
+import 'package:diwan_next/ui/screens/sale_camera.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
 import 'package:diwan_next/ui/web/header.dart';
 import 'package:diwan_next/ui/web/overlays.dart';
@@ -150,6 +151,22 @@ void main() {
               nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => SaleScreen(editing: inv)));
               await settle(tester);
               await settle(tester);
+            case 'scan':
+              await tap(find.bySemanticsLabel('مسح باركود'));
+            case 'read':
+              await tester.runAsync(() => tester.state<SaleCameraState>(find.byType(SaleCamera)).detected(str(a)));
+              await settle(tester);
+            case 'readunknown':
+              // the two readings that make an unknown code believed
+              final camera = tester.state<SaleCameraState>(find.byType(SaleCamera));
+              for (var i = 0; i < 2; i++) {
+                await tester.runAsync(() async {
+                  await camera.detected(str(a));
+                  await Future<void>.delayed(const Duration(milliseconds: 500));
+                  await camera.detected(str(a));
+                });
+                await settle(tester);
+              }
             case 'fold':
               await tester.ensureVisible(find.byKey(const Key('edit-fold')));
               await tap(find.byKey(const Key('edit-fold')));

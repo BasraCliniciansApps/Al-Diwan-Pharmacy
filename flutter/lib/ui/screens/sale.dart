@@ -35,6 +35,7 @@ import 'issued.dart';
 import 'item_sheet.dart';
 import 'print.dart';
 import 'purchases.dart';
+import 'sale_camera.dart';
 import 'scanner.dart';
 import 'settings.dart';
 import 'stock.dart';
@@ -175,7 +176,8 @@ class _SaleScreenState extends State<SaleScreen> {
       _auto = auto;
       _calcOn = calc;
       _held = held;
-      if (_edit == null) _cart.calc = calc;
+      // the calculator counts in an edit too (web p2CrSync)
+      _cart.calc = calc;
     });
     await _loadNo();
     if (auto && _edit == null && ScannerScreen.camera && mounted) unawaited(_scan());
@@ -221,7 +223,8 @@ class _SaleScreenState extends State<SaleScreen> {
           Text(text, style: css(12.48, FontWeight.w500, wMute, 21.216)),
         ]),
         confirm: 'موافق، انتبهت',
-        deny: 'تسجيل المنتهي',
+        // the manager only (stockguard.js sgExpNote)
+        deny: _app.isOwner ? 'تسجيل المنتهي' : null,
         denyIcon: 'lu_trash')
         .then((v) {
       if (v == 'deny' && mounted) _warn('«تسجيل المنتهي» لم يُبنَ في التطبيق بعد: استعمل الموقع');
@@ -257,11 +260,11 @@ class _SaleScreenState extends State<SaleScreen> {
     if (r.companionsFailed.isNotEmpty) _warn('تعذّر إضافة المرافق: ${r.companionsFailed.join(' + ')}');
   }
 
-  /// stockguard.js sgLowNote: two packs or fewer left after this bill.
+  /// stockguard.js sgLowNote: few packs left after this bill.
   void _lowNote(Json p, int pid) {
     final env = _cart.env;
     // while editing, what the invoice already took is still off the shelf
-    if (!sgGuarded(p) || setupSkip(p, env) || _edit != null) {
+    if (!sgGuarded(p, env) || setupSkip(p, env) || _edit != null) {
       beep(Beep.ok);
       return;
     }
@@ -272,12 +275,12 @@ class _SaleScreenState extends State<SaleScreen> {
       lo = a.loose;
     }
     final rem = q + lo / max(1, subCountOf(p));
-    if (rem > 2) {
+    if (rem > env.lowAt) {
       beep(Beep.ok);
       return;
     }
     beep(Beep.low);
-    _warn(sgBlock(p, env) && rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ${hasRetail(p) && lo != 0 ? '$q+$lo' : '$q'} فقط من هذه المادة');
+    _warn(rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ${hasRetail(p) && lo != 0 ? '$q+$lo' : '$q'} فقط من هذه المادة');
   }
 
   Future<void> _add(String id) async {
@@ -285,16 +288,89 @@ class _SaleScreenState extends State<SaleScreen> {
     final pid = intOf(id);
     final p = _app.product(id);
     if (p == null) return;
-    var r = _cart.add(pid, sellDefUnit(p), 1);
-    if (r.needPrice) {
-      final price = await _askPrice(p);
-      if (price == null || !mounted) return;
-      r = _cart.add(pid, sellDefUnit(p), 1, price);
-    }
+    final had = _bill.items.any((i) => i.pid == pid);
+    final unit = sellDefUnit(p);
+    final r = _cart.add(pid, unit, 1);
     _q.clear();
     _changed();
+    // no price: the batch window makes one be typed (web posAdd)
+    if (r.needPrice) return _addWindow(p);
     await _report(r, pid);
     if (mounted) _changed();
+    if (r.added > 0 && !had && mounted) {
+      final other = await _askAlt(p);
+      final g = other == null || !mounted ? null : _cart.group(pid, sellLocked(p) ? sellDefUnit(p) : unit);
+      if (g != null) {
+        final swapped = _cart.swap(pid, g.unit, other!);
+        _changed();
+        await _report(swapped, other);
+        if (mounted) _changed();
+      }
+    }
+  }
+
+  /// sellpop.js spAltAsk: the id of the item chosen instead, or null.
+  Future<int?> _askAlt(Json p) async {
+    final alt = earlierAlt(p, _app.products, _app.today);
+    if (alt == null) return null;
+    Widget row(String label, Json item, String e, {bool best = false}) => Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(color: best ? wOkSoft : Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: best ? const Color(0xFF0B7A5A) : wSoftLine, width: 1.5)),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(label, maxLines: 1, style: css(12, FontWeight.w400, wSec)),
+                Text(str(item['name']), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: css(14, FontWeight.w800, wNavy)),
+              ]),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(color: best ? wOkSoft : wAmberSoft, borderRadius: BorderRadius.circular(999)),
+              child: Text(e, textDirection: TextDirection.ltr, style: css(12, FontWeight.w800, best ? wOkText : wAmber)),
+            ),
+          ]),
+        );
+    final v = await webSheet(context,
+        kind: SheetKind.question,
+        title: 'يوجد بديل ينتهي أبكر',
+        body: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          row('المختارة', p, alt.mine),
+          row('البديل • المتوفر ${stockLabel(alt.p)}', alt.p, alt.theirs, best: true),
+        ]),
+        confirm: 'نعم، استبدل',
+        cancel: 'كلا');
+    return v == 'ok' ? intOf(alt.p['id']) : null;
+  }
+
+  /// sellpop.js spOpen for a new item: count, batches and the price.
+  Future<void> _addWindow(Json p) async {
+    final pid = intOf(p['id']);
+    if (sgExpOnly(p, _app.today)) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final had = _bill.items.any((i) => i.pid == pid);
+    final result = await showGeneralDialog<_Split>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: const Color(0x9E0A1428),
+      pageBuilder: (d, _, _) => _BatchWindow(cart: _cart, p: p, unit: sellDefUnit(p), lines: const [], add: true, opened: had ? null : () => _askAlt(p)),
+    );
+    if (result == null || !mounted) return;
+    final other = result.switchTo;
+    if (other != null) {
+      final q = _app.product('$other');
+      if (q != null) await _addWindow(q);
+      return;
+    }
+    final n = _cart.addRows(pid, result.unit, result.rows, tidy(result.price));
+    final r = _cart.offerLinked(pid, n, result.unit);
+    _changed();
+    await _report(r, pid);
+    if (!mounted) return;
+    _changed();
+    if (result.next) await _scan();
   }
 
   Future<void> _flushQty() async {
@@ -310,28 +386,47 @@ class _SaleScreenState extends State<SaleScreen> {
     if (mounted) _changed();
   }
 
-  Future<num?> _askPrice(Json p) {
-    final c = TextEditingController();
-    return showDialog<num>(
-      context: context,
-      barrierLabel: 'إغلاق',
-      builder: (d) => _FormDialog(
-        title: 'أدخل سعر المادة أولاً',
-        confirm: 'إضافة للفاتورة',
-        fields: [Text(_app.forms.dispName(p), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w700, navy)), AppField(controller: c, hint: 'السعر (د.ع)', keyboard: TextInputType.number, autofocus: true)],
-        onConfirm: () {
-          final v = floatOf(c.text);
-          if (v <= 0) return false;
-          Navigator.pop(d, tidy(v));
-          return true;
-        },
-      ),
-    );
+  /// pos2.js p2Scan: the camera stays open and adds item after item. A code
+  /// typed there, read from a picture or left unregistered is handled after it.
+  Future<void> _scan() async {
+    if (_issuing) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _heldOpen = false);
+    final code = await showSaleCamera(context, (code) async {
+      final hit = _app.barcodes.find(code);
+      if (hit == null || !mounted) return null;
+      final id = jsStr(hit['id']);
+      await _add(id);
+      final p = _app.product(id) ?? hit;
+      final price = floatOf(p['price']);
+      return (name: str(p['name']), price: price > 0 ? '${money(price)} د.ع' : 'بلا سعر');
+    });
+    if (code == null || !mounted) return;
+    final hit = _app.barcodes.find(code);
+    if (hit != null) return _add(jsStr(hit['id']));
+    await _unknownCode(code);
   }
 
-  Future<void> _scan() async {
-    final id = await scanProduct(context);
-    if (id != null && mounted) await _add(id);
+  /// «بيع سريع» (web p2Open): the screen as freshly opened, the bill kept.
+  Future<void> _quick() async {
+    if (_issuing) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final paid = _edit == null ? '' : _bill.paid;
+    _cart
+      ..credit = paid.isNotEmpty
+      ..zero = false
+      ..paidNow = paid
+      ..received = '';
+    _paid.text = paid;
+    _received.clear();
+    _q.clear();
+    setState(() {
+      _done = null;
+      _acc = null;
+      _heldOpen = false;
+    });
+    unawaited(_loadNo());
+    if (_auto && _edit == null && ScannerScreen.camera) await _scan();
   }
 
   /// Enter or a hardware scanner (pos2.js p2Enter): a registered barcode is
@@ -785,7 +880,7 @@ class _SaleScreenState extends State<SaleScreen> {
       if (can('stockView')) MenuItem('المخزن', 'hd_box', () => go(const StockScreen())),
       if (can('purchases')) MenuItem('الوارد', 'hd_cart', () => go(const PurchasesScreen())),
       if (can('catalog')) MenuItem('سجل الأدوية', 'hd_list', () => _notBuilt('سجل الأدوية')),
-      if (can('sell')) MenuItem('بيع سريع', 'hd_flash', () {}),
+      if (can('sell')) MenuItem('بيع سريع', 'hd_flash', _quick),
       if (can('sell') || owner) MenuItem('تبادل واتساب', 'hd_share', () => _notBuilt('تبادل واتساب')),
       if (owner || can('invList')) MenuItem('الجرد', 'hd_inv', () => _notBuilt('الجرد')),
       if (can('stockEdit')) MenuItem('حاسبة الأسعار', 'hd_calc', () => showPriceCalc(context)),
@@ -1747,33 +1842,4 @@ class _SaleScreenState extends State<SaleScreen> {
       ),
     );
   }
-}
-
-/// A small dialog with fields and two buttons.
-class _FormDialog extends StatelessWidget {
-  const _FormDialog({required this.title, required this.confirm, required this.fields, required this.onConfirm});
-  final String title, confirm;
-  final List<Widget> fields;
-  final bool Function() onConfirm;
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(title, textAlign: TextAlign.center, style: ts(17, FontWeight.w800, navy)),
-              for (final f in fields) Padding(padding: const EdgeInsets.only(top: 10), child: f),
-              const SizedBox(height: 16),
-              Row(children: [
-                Expanded(child: AppButton(confirm, onTap: onConfirm)),
-                const SizedBox(width: 10),
-                Expanded(child: AppButton('رجوع', color: soft, textColor: navy, onTap: () => Navigator.pop(context))),
-              ]),
-            ]),
-          ),
-        ),
-      );
 }

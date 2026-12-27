@@ -97,6 +97,25 @@ class AppState extends ChangeNotifier {
   late final SyncEngine engine;
   late final Outbox outbox;
 
+  /// stockguard.js: settings of this phone, as the web keeps them per device.
+  bool sgOn = true, sgOwnOver = false;
+  int sgAlert = 2;
+
+  Future<void> loadGuard() async {
+    sgOn = await db.getMeta('pref_diwanSgOn') != '0';
+    sgOwnOver = await db.getMeta('pref_diwanSgOwn') == '1';
+    final n = int.tryParse(await db.getMeta('pref_diwanSgAlert') ?? '');
+    sgAlert = n == null || n < 0 ? 2 : n;
+  }
+
+  Future<void> setGuard({bool? on, bool? ownOver, int? alert}) async {
+    sgOn = on ?? sgOn;
+    sgOwnOver = ownOver ?? sgOwnOver;
+    sgAlert = alert != null && alert >= 0 ? alert : sgAlert;
+    await db.commit(meta: {'pref_diwanSgOn': sgOn ? '1' : '0', 'pref_diwanSgOwn': sgOwnOver ? '1' : '0', 'pref_diwanSgAlert': '$sgAlert'});
+    _notify();
+  }
+
   /// The last purchase list found to be saved after its answer was lost.
   String? savedList;
 
@@ -223,7 +242,7 @@ class AppState extends ChangeNotifier {
   DateTime get today => clock();
 
   void start() {
-    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;

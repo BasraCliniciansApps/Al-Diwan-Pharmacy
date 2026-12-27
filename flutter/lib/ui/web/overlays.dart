@@ -95,8 +95,13 @@ void _dropToast() {
 }
 
 /// The white notice under the status bar.
+/// The camera window takes the notices into its own bar while it is open
+/// (data.js bcNote). It returns false to let one through.
+bool Function(String text, SheetKind kind)? webToastSink;
+
 void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.info, int ms = 2600}) {
   _dropToast();
+  if (webToastSink?.call(text, kind) ?? false) return;
   final long = text.length > 34;
   final (icon, ink) = switch (kind) {
     SheetKind.danger => ('lu_circle_x', wRed),

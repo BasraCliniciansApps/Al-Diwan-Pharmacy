@@ -18,6 +18,8 @@ class SaleEnv {
     this.perms = const {},
     this.setupMode = false,
     this.lowAt = 2,
+    this.sgOn = true,
+    this.ownOver = false,
     this.restore = const [],
   });
 
@@ -32,6 +34,8 @@ class SaleEnv {
         perms: perms,
         setupMode: setupMode,
         lowAt: lowAt,
+        sgOn: sgOn,
+        ownOver: ownOver,
         restore: restore ?? this.restore,
       );
 
@@ -41,12 +45,16 @@ class SaleEnv {
   final String Function(Json p, bool part) dispName;
   final bool owner, setupMode;
   final Set<String> perms;
+  /// The settings of this phone (stockguard.js keeps them per device): warn
+  /// at this many packs left, the guard itself, and whether the owner may
+  /// sell beyond the shelf after confirming.
   final int lowAt;
+  final bool sgOn, ownOver;
 
   bool can(String p) => owner || perms.contains(p);
 
-  /// The owner is blocked too (web default).
-  bool get canOverSell => !owner && perms.contains('overSell');
+  /// sgCanOver: the owner is blocked too unless this phone allows it.
+  bool get canOverSell => owner ? ownOver : perms.contains('overSell');
 }
 
 bool billExpired(Object? e, DateTime today) {
@@ -71,8 +79,8 @@ bool sellLocked(Map p) => const ['packOnly', 'partOnly'].contains(sellMode(p));
 /// setup mode: an item that was never counted is sold without touching stock.
 bool setupSkip(Map p, SaleEnv env) => env.setupMode && p['counted'] != true;
 
-bool sgGuarded(Map p) => p['counted'] == true;
-bool sgBlock(Map p, SaleEnv env) => sgGuarded(p) && !env.canOverSell;
+bool sgGuarded(Map p, SaleEnv env) => env.sgOn && p['counted'] == true;
+bool sgBlock(Map p, SaleEnv env) => sgGuarded(p, env) && !env.canOverSell;
 
 bool _hasStock(Json b) => intOf(b['q']) > 0 || intOf(b['l']) > 0;
 
@@ -80,6 +88,35 @@ bool _hasStock(Json b) => intOf(b['q']) > 0 || intOf(b['l']) > 0;
 bool sgExpOnly(Map p, DateTime today) {
   final bs = getBatches(p).where(_hasStock).toList();
   return bs.isNotEmpty && bs.every((b) => truthy(b['e']) && billExpired(b['e'], today));
+}
+
+/// sellpop.js spEarly: the nearest sellable batch on the shelf.
+String? earliestExpiry(Map p, DateTime today) {
+  String? best;
+  for (final b in getBatches(p)) {
+    final e = str(b['e']);
+    if (e.isEmpty || !_hasStock(b) || billExpired(e, today)) continue;
+    if (best == null || e.compareTo(best) < 0) best = e;
+  }
+  return best;
+}
+
+/// sellpop.js spEarlierAlts: an item of the same substitute group, in stock,
+/// whose nearest batch ends at least a day earlier.
+({Json p, String mine, String theirs})? earlierAlt(Json p, Iterable<Json> all, DateTime today) {
+  if (!truthy(p['subGid'])) return null;
+  final mine = earliestExpiry(p, today);
+  final dm = mine == null ? null : expiryDaysOf(mine, today);
+  if (mine == null || dm == null) return null;
+  ({Json p, String mine, String theirs})? best;
+  for (final a in all) {
+    if (a['id'] == p['id'] || truthy(a['arch']) || a['subGid'] != p['subGid'] || !isInStock(a)) continue;
+    final theirs = earliestExpiry(a, today);
+    final d = theirs == null ? null : expiryDaysOf(theirs, today);
+    if (theirs == null || d == null || dm - d < 1) continue;
+    if (best == null || theirs.compareTo(best.theirs) < 0) best = (p: a, mine: mine, theirs: theirs);
+  }
+  return best;
 }
 
 /// Expired batches still on the shelf (for the warning).
@@ -360,6 +397,74 @@ class Cart {
     if (t > tot) return add(pid, unit, tidy(t - tot));
     if (t < tot) _reduce(g, tot - t);
     return null;
+  }
+
+  /// linkpick.js lkRemoveFor: what [parent] added to its companions' lines.
+  void _removeLinked(int parent) {
+    for (final it in [...bill.items]) {
+      final n = it.lk?[parent];
+      if (n == null) continue;
+      it.qty = tidy(max<num>(0, it.qty - n));
+      it.lk!.remove(parent);
+      if (it.lk!.isEmpty) it.lk = null;
+      if (it.qty <= 0) bill.items.remove(it);
+    }
+  }
+
+  /// pos.js posSwap: [alt] takes the item's place with the same count. Null:
+  /// it could not be added, and the bill is as it was.
+  AddResult? swap(int pid, String unit, int alt) {
+    final g = group(pid, unit);
+    if (g == null) return null;
+    final idx = max(0, bill.items.indexOf(g.lines.first));
+    final before = [...bill.items];
+    final kept = [for (final it in bill.items) if (it.lk != null) (it: it, qty: it.qty, lk: Map.of(it.lk!))];
+    bill.items.removeWhere(g.lines.contains);
+    _removeLinked(pid);
+    final n0 = bill.items.length;
+    final r = add(alt, unit, g.qty);
+    if (!r.ok || !bill.items.any((it) => it.pid == alt)) {
+      bill.items
+        ..clear()
+        ..addAll(before);
+      for (final k in kept) {
+        k.it
+          ..qty = k.qty
+          ..lk = k.lk;
+      }
+      return null;
+    }
+    final fresh = bill.items.sublist(n0);
+    bill.items.removeRange(n0, bill.items.length);
+    bill.items.insertAll(min(idx, bill.items.length), fresh);
+    return r;
+  }
+
+  /// sellpop.js spCommit when adding: the batch window's counts join the bill.
+  num addRows(int pid, String unit, List<({String e, num pr, num n})> rows, num price) {
+    final p = env.product(pid);
+    if (p == null) return 0;
+    num added = 0;
+    for (final r in rows) {
+      if (!(r.n > 0) || billExpired(r.e, env.today)) continue;
+      final cost = r.pr > 0 ? (unit == 'part' ? btPartPrice(p, r.pr) : tidy(r.pr)) : price;
+      final ex = bill.items.where((it) => it.pid == pid && unitOf(it, env) == unit && it.exp == r.e && it.bpr == r.pr).firstOrNull;
+      added += r.n;
+      if (ex != null) {
+        ex.qty = tidy(ex.qty + r.n);
+        if (!bill.frozen.containsKey(lineKey(pid, unit, r.e, r.pr))) ex.price = cost;
+      } else {
+        bill.items.add(BillLine(pid: pid, name: env.dispName(p, unit == 'part'), qty: tidy(r.n), price: bill.frozen[lineKey(pid, unit, r.e, r.pr)] ?? cost, unit: unit, partType: unit == 'part' ? subTypeOf(p) : '', exp: r.e, bpr: tidy(r.pr)));
+      }
+    }
+    return tidy(added);
+  }
+
+  /// The companions of an item added through the batch window.
+  AddResult offerLinked(int pid, num n, String unit) {
+    final r = AddResult()..added = n..ok = true;
+    if (n > 0) _offer(pid, n, unit, r);
+    return r;
   }
 
   void remove(int pid, String unit) {

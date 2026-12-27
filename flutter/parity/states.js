@@ -2,7 +2,7 @@
 // Each state: {name, who, setup(page)}. See extract.js.
 const P = (id, name, x) => ({ id, name, brand: 'SAMPLE', meta: '30 | Tablet', price: 5000, pricing: 'manual', inStock: true, barcode: '', barcodes: [], ...x });
 const products = [
-  P(1, 'FiSH baby Clean wipes Perfume Free', { brand: 'FiSH', meta: '80 | Wipes', price: 3000, pricing: 'free' }),
+  P(1, 'FiSH baby Clean wipes Perfume Free', { barcodes: ['6291041500213'], brand: 'FiSH', meta: '80 | Wipes', price: 3000, pricing: 'free' }),
   P(2, 'Sample Retail 500mg', { price: 6000, subCount: 10, subType: 'شريط', subPrice: 750, subManual: false, sellPri: 'pack', pricing: 'free' }),
   P(3, 'Sample Two Dates Syrup', { meta: '100 ml | Syrup', price: 4500 }),
   P(4, 'Sample Expired Cream', { meta: '30 g | Cream', price: 2500 }),
@@ -67,6 +67,10 @@ const states = [
   { name: 'preview', steps: [['add', 1], ['peek']], keepToast: true },
   { name: 'edit', steps: [['add', 1], ['add', 3], ['edit']] },
   { name: 'edit_data', steps: [['add', 1], ['edit'], ['fold']] },
+  // the camera window: no camera in either harness, the picture stays dark
+  { name: 'camera', steps: [['scan']], keepToast: true },
+  { name: 'camera_read', steps: [['scan'], ['read', '6291041500213']], keepToast: true },
+  { name: 'camera_unknown', steps: [['scan'], ['readunknown', '999999999']], keepToast: true },
   // the keyboard takes 300 px: Android shortens the window for both
   { name: 'keyboard', steps: add(1, 2, 3), kb: 300 },
   { name: 'keyboard_search', steps: [['type', 'sample']], kb: 300 },

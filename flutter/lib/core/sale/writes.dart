@@ -67,7 +67,8 @@ class _Entry {
 }
 
 class Plan {
-  Plan._(this._entries, this.lines, this._alloc);
+  Plan._(this._entries, this.lines, this._alloc, this._env);
+  final SaleEnv _env;
   final List<_Entry> _entries;
 
   /// deductedLines.
@@ -77,7 +78,7 @@ class Plan {
   int get count => _entries.length;
 
   /// Counted items asked beyond what is on the shelf.
-  List<Json> get shortCounted => [for (final e in _entries) if (e.short && sgGuarded(e.p)) e.p];
+  List<Json> get shortCounted => [for (final e in _entries) if (e.short && sgGuarded(e.p, _env)) e.p];
 }
 
 /// invoice.js billPlan.
@@ -109,7 +110,7 @@ Plan billPlan(Bill bill, SaleEnv env) {
       if (e.track && !a.over) e.hints.add((e: a.e, pr: a.pr, q: unit == 'pack' ? -a.n : 0, l: unit == 'part' ? -a.n : 0));
     }
   }
-  return Plan._(map.values.toList(), lines, alloc);
+  return Plan._(map.values.toList(), lines, alloc, env);
 }
 
 /// invoice.js billSnapCosts (no purchase records here, so only costPrice).
