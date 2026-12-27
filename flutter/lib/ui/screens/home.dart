@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'calc.dart';
+import 'customers.dart';
 import 'issued.dart';
 import 'sale.dart';
 import 'scanner.dart';
@@ -13,7 +14,8 @@ import 'settings.dart';
 import 'stock.dart';
 
 class _Tile {
-  const _Tile(this.id, this.icon, this.label, this.visible, {this.sub = '', this.colors = _navyTile, this.onTap, this.dark = false});
+  const _Tile(this.id, this.icon, this.label, this.visible, {this.sub = '', this.colors = _navyTile, this.onTap, this.dark = false, this.badge = 0});
+  final int badge;
   final String id, icon, label, sub;
   final bool visible, dark;
   final List<Color> colors;
@@ -47,7 +49,7 @@ class HomeScreen extends StatelessWidget {
     ];
     final small = [
       _Tile('scan', 'tile_scan', 'فاحص المادة', scanOn && can('scan'), onTap: () => openInspector(context)),
-      _Tile('cus', 'tile_cus', 'الزبائن', can('customers')),
+      _Tile('cus', 'tile_cus', 'الزبائن', can('customers'), onTap: can('customers') ? () => _open(context, const CustomersScreen()) : null, badge: can('customers') ? s.customers.values.where((g) => g.owed > 0).length : 0),
       _Tile('rxh', 'tile_rxh', 'ركن الأطباء', owner),
       _Tile('inv', 'tile_inv', 'الجرد', can('stockEdit') || can('invList')),
       _Tile('alert', 'tile_alert', 'التنبيهات', can('stockView'), colors: const [Color(0xFFC4504B), Color(0xFF8F2A27)]),
@@ -172,7 +174,8 @@ class _TileView extends StatelessWidget {
       child: GestureDetector(
         key: Key('tile-${tile.id}'),
         onTap: tile.onTap,
-        child: Container(
+        child: Stack(children: [Container(
+          width: double.infinity,
           height: height,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
@@ -208,6 +211,21 @@ class _TileView extends StatelessWidget {
             ),
           ),
         ),
+          if (tile.badge > 0)
+            PositionedDirectional(
+              top: 6,
+              end: 6,
+              child: Container(
+                key: Key('badge-${tile.id}'),
+                height: 22,
+                constraints: const BoxConstraints(minWidth: 22),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: danger, borderRadius: BorderRadius.circular(11)),
+                child: Text('${tile.badge}', maxLines: 1, style: ts(12, FontWeight.w800, Colors.white, 1.2)),
+              ),
+            ),
+        ]),
       ),
     );
   }

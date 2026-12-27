@@ -1,11 +1,15 @@
-// The only file that writes to the cloud. One method: commit one batch.
+// The only file that writes to the cloud: one batch, or one debt payment.
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../core/customers.dart';
+import '../core/js.dart';
 import 'cloud_writer.dart';
+import 'firestore_source.dart';
 import 'remote_source.dart';
 
 class FirestoreWriter implements CloudWriter {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  FirestoreWriter([FirebaseFirestore? db]) : _db = db ?? FirebaseFirestore.instance;
+  final FirebaseFirestore _db;
 
   static Object? _value(Object? v) {
     if (v is Map) {
@@ -39,6 +43,34 @@ class FirestoreWriter implements CloudWriter {
     }
     try {
       await batch.commit();
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  // Keep last: the guard allows the second kind of write from here down only.
+  @override
+  Future<PayResult> commitPayment(String invId, Json pay) async {
+    final path = 'pharmacy_invoices/$invId';
+    checkWritePath(path);
+    final ref = _db.doc(path);
+    try {
+      return await _db.runTransaction((t) async {
+        final data = (await t.get(ref)).data();
+        final doc = data == null ? null : (FirestoreSource.jsonOf(data)..remove('_su'));
+        final outcome = payDecision(doc, pay['pid']);
+        if (outcome != PayOutcome.applied) return PayResult(outcome, doc);
+        // a computed number, never increment: `paid` may be stored as a string
+        final paid = paidAfter(doc!, numberOf(pay['amount']));
+        final at = DateTime.now().toUtc().toIso8601String();
+        t.update(ref, {
+          'payments': FieldValue.arrayUnion([pay]),
+          'paid': paid,
+          '_u': at,
+          '_su': FieldValue.serverTimestamp(),
+        });
+        return PayResult(outcome, {...doc, 'payments': [...paymentsOf(doc), pay], 'paid': paid, '_u': at});
+      }, timeout: const Duration(seconds: 15));
     } on FirebaseException catch (e) {
       throw RemoteError(e.code, e.message ?? '');
     }

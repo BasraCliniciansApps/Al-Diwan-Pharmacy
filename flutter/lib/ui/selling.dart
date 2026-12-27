@@ -1,4 +1,5 @@
 // Selling, as the screens see it: the switch, issuing, cancelling.
+import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/sale/bill.dart';
 import '../core/sale/cart.dart';
@@ -23,9 +24,65 @@ class SaleNotSynced extends Refused {
   String get title => 'لم تتزامن الفاتورة';
 }
 
+const incompleteHistory = 'لم يكتمل تحميل الفواتير، فالأرصدة قد تكون ناقصة';
+
+/// Which invoices of a payment were recorded and which were not.
+String paymentReport(OutboxOp o) {
+  final lines = <String>[];
+  for (var i = 0; i < o.chunks.length; i++) {
+    final no = str(o.chunks[i]['no']);
+    final amount = fmtNum(num0((o.chunks[i]['pay'] as Map)['amount']));
+    final reason = o.bad[i];
+    lines.add(o.done.contains(i)
+        ? 'سُجّلت $amount د.ع على الفاتورة $no'
+        : switch (reason) {
+            null => 'بانتظار الإرسال: $amount د.ع على الفاتورة $no',
+            'cancelled' => 'لم تُسجَّل الدفعة لأن الفاتورة $no أُلغيت. راجِع المبلغ المستلم مع الزبون. ($amount د.ع)',
+            'missing' => 'لم تُسجَّل الدفعة لأن الفاتورة $no لم تعد موجودة. راجِع المبلغ المستلم مع الزبون. ($amount د.ع)',
+            'permission-denied' => 'لا تملك صلاحية تسجيل الدفعة على السحابة. يلزم أن يسجّلها المدير. ($amount د.ع، الفاتورة $no)',
+            _ => 'رفض الخادم تسجيل $amount د.ع على الفاتورة $no ($reason)',
+          });
+  }
+  return lines.join('\n');
+}
+
 extension Selling on AppState {
   bool get canSell => role?.canSell ?? false;
   bool get sellingOn => outbox.sellingEnabled;
+
+  bool get canPay => isOwner || can('customers');
+
+  /// Why a payment cannot be recorded now (null: it can).
+  String? get payBlock {
+    if (!canPay) return 'لا تملك صلاحية تسجيل الدفعات';
+    if (!sellingOn) return 'البيع غير مفعّل على هذا الهاتف';
+    if (!invoices.complete) return incompleteHistory;
+    return null;
+  }
+
+  /// Records the confirmed [parts] of one payment and says what happened.
+  Future<({bool failed, String message})> pay(String customer, List<PayPart> parts, {Duration wait = const Duration(seconds: 6)}) async {
+    final block = payBlock;
+    if (block != null) throw Refused(block);
+    final r = role!;
+    final OutboxOp op;
+    try {
+      op = await outbox.enqueuePayment(user: r.uid, customer: customer, parts: [
+        for (final p in parts)
+          (
+            inv: str(p.invoice['id']),
+            no: str(p.invoice['no']),
+            pay: newPay(pid: newPid(), now: today, amount: p.take, by: r.name.isNotEmpty ? r.name : (r.owner ? 'المدير' : ''), byUid: r.uid),
+          )
+      ]);
+    } on SellingDisabled catch (e) {
+      throw Refused('$e');
+    }
+    await outbox.settle(op, wait);
+    if (op.failed) return (failed: true, message: paymentReport(op));
+    final waiting = outbox.ops.any((o) => o.seq == op.seq);
+    return (failed: false, message: waiting ? 'حُفظت على الهاتف وستُرسل عند توفر الاتصال' : 'تم تسجيل الدفعة');
+  }
 
   SaleEnv saleEnv() => SaleEnv(
         product: (id) => product('$id'),

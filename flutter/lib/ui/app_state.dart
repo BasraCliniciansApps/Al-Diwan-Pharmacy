@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/barcode.dart';
+import '../core/customers.dart';
 import '../core/discount.dart';
 import '../core/display.dart';
 import '../core/js.dart';
@@ -31,6 +32,9 @@ enum StockFilter { all, out, low, expiring }
 class _NoWriter implements CloudWriter {
   @override
   Future<void> commit(List<Map<String, dynamic>> writes) async => throw RemoteError('unavailable');
+
+  @override
+  Future<PayResult> commitPayment(String invId, Json pay) async => throw RemoteError('unavailable');
 }
 
 class AppState extends ChangeNotifier {
@@ -43,11 +47,21 @@ class AppState extends ChangeNotifier {
     this.loadDrugJson,
     DateTime Function()? now,
     this.version = '',
+    String project = '',
   }) : clock = now ?? DateTime.now {
     engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
-    outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt);
+    outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload());
     engine.held = () => outbox.heldPaths;
-    invoices = InvoiceRepo(db: db, remote: remote, onChanged: _schedule);
+    invoices = InvoiceRepo(
+      db: db,
+      remote: remote,
+      onChanged: _schedule,
+      project: project,
+      keep: () => (
+        changing: {for (final o in outbox.ops) if (!o.isPayment) o.inv},
+        pending: {for (final o in outbox.ops) ...o.invoiceIds},
+      ),
+    );
   }
 
   final LocalDb db;
@@ -65,6 +79,32 @@ class AppState extends ChangeNotifier {
 
   /// The stock document as it will be once the unsent sales arrive.
   Json? rawStock(int id) => _stockNow['$id'];
+
+  List<Json> _view = const [];
+  Map<String, CustomerGroup> _groups = const {};
+  List<Json>? _viewOf;
+  int _viewRevision = -1;
+
+  /// Invoices as the screens show them: unsent payments already on top.
+  List<Json> get invoiceView {
+    _derive();
+    return _view;
+  }
+
+  Map<String, CustomerGroup> get customers {
+    _derive();
+    return _groups;
+  }
+
+  void _derive() {
+    if (identical(invoices.list, _viewOf) && outbox.revision == _viewRevision) return;
+    _viewOf = invoices.list;
+    _viewRevision = outbox.revision;
+    _view = [
+      for (final i in invoices.list) mergePays(i, outbox.pendingPays(str(i['id']))),
+    ];
+    _groups = cuGroups(_view);
+  }
 
   /// Rebuilds the derived data now instead of on the next tick.
   void refresh() => _rebuild();
@@ -325,7 +365,8 @@ class AppState extends ChangeNotifier {
     _busy++;
     _notify();
     try {
-      return await engine.fullReload();
+      final catalogue = await engine.fullReload();
+      return await invoices.fullReload() && catalogue;
     } finally {
       _busy--;
       _notify();

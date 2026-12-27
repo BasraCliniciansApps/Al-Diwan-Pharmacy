@@ -47,6 +47,9 @@ abstract class RemoteSource {
 
   Stream<Json?> watchDoc(String collection, String id);
 
+  /// The newest `_su` in [collection] (0: none), one document read.
+  Future<int> latestSu(String collection);
+
   /// Server read of invoices: one user's own, or the newest [limit] of all.
   Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300});
 }

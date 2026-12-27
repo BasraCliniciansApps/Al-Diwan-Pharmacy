@@ -1,0 +1,225 @@
+// Recording debt payments, and operations that need someone's decision.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../core/customers.dart';
+import '../../core/js.dart';
+import '../../data/outbox.dart';
+import '../app_state.dart';
+import '../selling.dart';
+import '../theme.dart';
+import 'common.dart';
+import 'selling.dart';
+
+String money(Object? n) => fmtNum(tidy(num0(n)));
+
+/// The amount dialog, prefilled with all that is owed. Null: given up.
+Future<double?> _askAmount(BuildContext context, {required String title, required double owed, required String note, required String confirm}) => showDialog<double>(
+      context: context,
+      barrierLabel: 'إغلاق',
+      builder: (_) => _AmountDialog(title: title, owed: owed, note: note, confirm: confirm),
+    );
+
+class _AmountDialog extends StatefulWidget {
+  const _AmountDialog({required this.title, required this.owed, required this.note, required this.confirm});
+  final String title, note, confirm;
+  final double owed;
+
+  @override
+  State<_AmountDialog> createState() => _AmountDialogState();
+}
+
+class _AmountDialogState extends State<_AmountDialog> {
+  late final _c = TextEditingController(text: jsStr(tidy(widget.owed)));
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(widget.title, textAlign: TextAlign.center, style: ts(17, FontWeight.w800, navy)),
+              const SizedBox(height: 8),
+              Text(widget.note, textAlign: TextAlign.center, style: ts(13, FontWeight.w700, textSub)),
+              const SizedBox(height: 10),
+              AppField(key: const Key('pay-amount'), controller: _c, hint: 'المبلغ (د.ع)', keyboard: const TextInputType.numberWithOptions(decimal: true), autofocus: true),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(
+                  child: AppButton(widget.confirm, onTap: () {
+                    final v = parseAmount(_c.text);
+                    if (v > 0) Navigator.pop(context, v);
+                  }),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: AppButton('إلغاء', color: soft, textColor: navy, onTap: () => Navigator.pop(context))),
+              ]),
+            ]),
+          ),
+        ),
+      );
+}
+
+Future<void> _record(BuildContext context, String customer, List<PayPart> parts) async {
+  final s = AppScope.read(context);
+  try {
+    final r = await s.busy(() => s.pay(customer, parts));
+    if (!context.mounted) return;
+    if (r.failed) {
+      await appNotice(context, title: 'دفعة لم تُسجَّل كاملة', text: r.message);
+    } else {
+      appToast(context, r.message);
+    }
+  } on Refused catch (e) {
+    if (context.mounted) await appNotice(context, title: 'لم تُسجَّل الدفعة', text: e.message);
+  }
+}
+
+/// cuPay: one amount spread over the oldest invoices, then confirmed.
+Future<void> payCustomer(BuildContext context, String key) async {
+  final s = AppScope.read(context);
+  final g = s.customers[key];
+  if (g == null || !(g.owed > 0)) return;
+  final input = await _askAmount(context,
+      title: 'تسديد دفعة — ${g.name}', owed: g.owed, note: 'المتبقي على الزبون: ${money(g.owed)} د.ع\nتُوزَّع الدفعة على أقدم الفواتير أولاً.', confirm: 'متابعة');
+  if (input == null || !context.mounted) return;
+  // what is owed now, after anything that arrived while typing
+  final now = s.customers[key];
+  if (now == null) return;
+  final plan = cuAllocate(now, input);
+  if (!(plan.amount > 0) || plan.parts.isEmpty) return;
+  final ok = await appConfirm(context,
+      title: 'تأكيد تسجيل الدفعة',
+      text: 'سيُسجَّل ${money(plan.amount)} د.ع موزَّعاً على:\n${[for (final p in plan.parts) '${str(p.invoice['no'])}  :  ${money(p.take)}'].join('\n')}',
+      confirm: 'تسجيل الدفعة');
+  if (!ok || !context.mounted) return;
+  await _record(context, now.name, plan.parts);
+}
+
+/// payDebt: a payment on one invoice.
+Future<void> payInvoice(BuildContext context, Json invoice) async {
+  final rem = invRemaining(invoice);
+  if (!(rem > 0)) return;
+  final input = await _askAmount(context, title: 'تسديد دفعة — ${str(invoice['no'])}', owed: rem, note: 'المتبقي: ${money(rem)} د.ع', confirm: 'تسجيل الدفعة');
+  if (input == null || !context.mounted) return;
+  final amount = singlePay(invoice, input);
+  if (!(amount > 0)) return;
+  await _record(context, cuNameOf(invoice), [(invoice: invoice, take: amount)]);
+}
+
+/// Operations the server refused, or waiting for more than a day.
+List<OutboxOp> problemOps(AppState s) => [for (final o in s.outbox.ops) if (o.failed || s.outbox.isStale(o)) o];
+
+class ProblemCard extends StatelessWidget {
+  const ProblemCard(this.op, {super.key});
+  final OutboxOp op;
+
+  String _title() => switch (op.kind) {
+        'cancel' => 'إلغاء فاتورة ${op.no}',
+        'payment' => 'دفعة ${str(op.data['customer'])}',
+        _ => 'فاتورة ${op.no}',
+      };
+
+  String get _what => switch (op.kind) { 'cancel' => 'عملية الإلغاء ${op.no}', 'payment' => 'الدفعة', _ => 'الفاتورة ${op.no}' };
+
+  String _reason() {
+    if (op.isPayment) return paymentReport(op);
+    if (!op.failed) return 'مرّ عليها أكثر من يوم دون إرسال';
+    return op.error == 'permission-denied' ? 'رفض الخادم العملية: لا تملك الصلاحية' : (op.error == 'not-found' ? 'رفض الخادم العملية: مادة غير موجودة في المخزن' : 'رفض الخادم العملية (${op.error ?? ''})');
+  }
+
+  Future<void> _retry(BuildContext context) async {
+    final s = AppScope.read(context);
+    if (!await appConfirm(context, title: 'إرسال العملية؟', text: 'ستُرسل $_what إلى السحابة.', confirm: 'إرسال')) return;
+    await s.busy(() => s.outbox.retry(op.seq).timeout(const Duration(seconds: 4), onTimeout: () {}));
+  }
+
+  String _warning(DiscardState state) {
+    if (op.isPayment) {
+      return state == DiscardState.partial
+          ? 'وصل جزء من الدفعة إلى السحابة. لن يُرسل الباقي أبداً:\n${paymentReport(op)}'
+          : 'لن تُرسل هذه الدفعة أبداً، ولن يتغير دين الزبون في السحابة. راجِع المبلغ المستلم مع الزبون.';
+    }
+    return state == DiscardState.partial
+        ? 'وصل جزء من ${op.no} إلى السحابة وتغيّر به المخزون. لن يُرسل الباقي أبداً، فصحّحه من التطبيق الحالي.'
+        : 'لن تُرسل ${op.no} أبداً، ولن يتغير المخزون في السحابة. تأكد أنك سجّلتها بطريقة أخرى.';
+  }
+
+  Future<void> _discard(BuildContext context) async {
+    final s = AppScope.read(context);
+    final navigator = Navigator.of(context);
+    final user = s.role?.uid ?? '', owner = s.isOwner;
+    // first ask the server what really happened to it
+    final state = await s.busy(() => s.outbox.probeDiscard(op.seq, user: user, owner: owner));
+    if (!navigator.mounted) return;
+    if (state != DiscardState.none && state != DiscardState.partial) return _explain(navigator.context, state);
+    final ok = await appConfirm(navigator.context, title: 'حذف العملية من الانتظار؟', text: _warning(state), confirm: 'نعم، حُلّت');
+    if (!ok) return;
+    final result = await s.busy(() => s.outbox.discard(op.seq, user: user, owner: owner, expected: state));
+    await s.invoices.reload();
+    if (navigator.mounted && result != state) await _explain(navigator.context, result);
+  }
+
+  Future<void> _explain(BuildContext context, DiscardState state) {
+    unawaited(AppScope.read(context).invoices.reload());
+    return appNotice(context,
+        title: 'لم تُحذف العملية',
+        text: switch (state) {
+          DiscardState.arrived => 'تبيّن أنها وصلت إلى السحابة كاملة.',
+          DiscardState.sending => 'العملية قيد الإرسال الآن، انتظر قليلاً.',
+          DiscardState.offline => 'يلزم اتصال بالإنترنت للتأكد من أنها لم تصل.',
+          DiscardState.forbidden => 'يحذفها المدير أو من أصدرها.',
+          _ => 'تغيّرت حالتها، أعد المحاولة.',
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final mine = op.uid == s.role?.uid;
+    final mayDiscard = (mine || s.isOwner) && !s.outbox.isSending(op.seq);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: const Color(0xFFFEF2F2), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFFCA5A5))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(_title(), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy)),
+        Text(_reason(), style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
+        if (!mine) Text('أصدرها مستخدم آخر على هذا الهاتف', style: ts(12.5, FontWeight.w700, textSub)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: AppButton(op.failed ? 'إعادة المحاولة' : 'إرسال الآن', onTap: mine ? () => _retry(context) : null)),
+          const SizedBox(width: 8),
+          Expanded(child: AppButton('تم حلها يدوياً', color: Colors.white, textColor: navy, onTap: mayDiscard ? () => _discard(context) : null)),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Shown while the history is still being downloaded.
+class IncompleteBar extends StatelessWidget {
+  const IncompleteBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    if (s.invoices.complete) return const SizedBox.shrink();
+    return Container(
+      key: const Key('incomplete'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      color: const Color(0xFFFEF3C7),
+      child: FittedBox(fit: BoxFit.scaleDown, child: Text(incompleteHistory, maxLines: 1, style: ts(13, FontWeight.w800, const Color(0xFF92400E)))),
+    );
+  }
+}

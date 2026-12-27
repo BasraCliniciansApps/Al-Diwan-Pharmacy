@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
@@ -85,8 +86,22 @@ Future<void> until(Future<bool> Function() ok, String what, [Duration limit = co
 late LocalDb db;
 AppState? current;
 
+/// The real read side, which can lose the network after some pages.
+class Flaky extends FirestoreSource {
+  int? pagesLeft;
+  @override
+  Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit) {
+    if (collection == 'pharmacy_invoices' && pagesLeft != null && pagesLeft!-- <= 0) throw RemoteError('unavailable');
+    return super.fetchPage(collection, afterId, limit);
+  }
+}
+
 /// The real writer; keeps what was sent so a test can send it again.
 class Recorder implements CloudWriter {
+  @override
+  Future<PayResult> commitPayment(String invId, Json pay) => offline ? Future.error(RemoteError('unavailable')) : _real.commitPayment(invId, pay);
+  /// Simulates a lost network for payments.
+  bool offline = false;
   final batches = <List<Map<String, dynamic>>>[];
   final _real = FirestoreWriter();
   @override
@@ -98,7 +113,25 @@ class Recorder implements CloudWriter {
 
 final sent = Recorder();
 
-AppState newApp() => current = AppState(db: db, remote: FirestoreSource(), auth: FirebaseAuthSource(), writer: sent)..start();
+AppState newApp({RemoteSource? remote}) => current = AppState(db: db, remote: remote ?? FirestoreSource(), auth: FirebaseAuthSource(), writer: sent, project: 'demo-diwan')..start();
+
+/// Sells [n] of item [id] on credit, [paid] received now.
+Future<Json> sellOnCredit(AppState app, int id, int n, String paid, String customer) async {
+  final bill = billOf(app, [(id, 'pack', n)])
+    ..paid = paid
+    ..customer = customer;
+  final inv = await app.issue(bill);
+  await until(() async => !app.outbox.hasOpFor('${inv['id']}'), 'credit sale sent');
+  return inv;
+}
+
+Json viewOf(AppState app, String id) => app.invoiceView.firstWhere((i) => i['id'] == id);
+Future<void> history(AppState app) => until(() async => app.invoices.complete, 'history complete');
+
+Future<String> payOn(AppState app, String id, num amount) async {
+  final r = await app.pay('x', [(invoice: viewOf(app, id), take: amount.toDouble())]);
+  return r.message;
+}
 
 Future<AppState> signIn(String who) async {
   final old = current;
@@ -290,6 +323,127 @@ void main() {
     }
   });
 
+  // ---- debt payments ----
+  Map<String, Object?> payRecord(String pid, int amount) => {'pid': pid, 'at': '2026-12-26', 'amount': amount, 'by': 'المدير', 'byUid': 'x'};
+
+  test('a down payment stored as text: paying 2000 gives the number 7000, once per pid', () async {
+    final app = await signIn('owner');
+    await history(app);
+    final inv = await sellOnCredit(app, 35, 10, '5000', 'زبون الدفعات');
+    final id = '${inv['id']}';
+    expect((await server('pharmacy_invoices/$id'))!['paid'], '5000');
+    await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
+    expect(await payOn(app, id, 2000), 'تم تسجيل الدفعة');
+    var doc = (await server('pharmacy_invoices/$id'))!;
+    expect(doc['paid'], 7000);
+    expect((doc['payments'] as List), hasLength(1));
+    expect(invRemaining(viewOf(app, id)), 3000);
+    // the same pid again, then a new one sent twice at once
+    final first = ((doc['payments'] as List).single as Map).cast<String, dynamic>();
+    final writer = FirestoreWriter();
+    expect((await writer.commitPayment(id, first)).outcome, PayOutcome.duplicate);
+    final two = payRecord('pid-concurrent', 500);
+    final both = await Future.wait([writer.commitPayment(id, two), writer.commitPayment(id, two)]);
+    expect(both.map((r) => r.outcome).toSet(), {PayOutcome.applied, PayOutcome.duplicate});
+    doc = (await server('pharmacy_invoices/$id'))!;
+    expect(doc['paid'], 7500);
+    expect((doc['payments'] as List), hasLength(2));
+    expect((await writer.commitPayment('nosuchinvoice', payRecord('p', 1))).outcome, PayOutcome.missing);
+    expect(await server('pharmacy_invoices/nosuchinvoice'), isNull);
+  });
+
+  test('«الزبائن» alone pays another user\'s invoice; a seller without it is refused', () async {
+    var app = await signIn('owner');
+    final id = '${(await sellOnCredit(app, 35, 2, '0', 'زبون المحاسب'))['id']}';
+    app = await signIn('seller');
+    await expectLater(FirestoreWriter().commitPayment(id, payRecord('by-seller', 100)), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+    expect((await server('pharmacy_invoices/$id'))!['paid'], '0');
+    // no products to wait for: this account sees customers only
+    await current!.logout();
+    current!.dispose();
+    app = newApp();
+    await app.login('cashier@demo.invalid', password);
+    await until(() async => app.role != null && app.invoices.complete, 'cashier: ${app.loginError}');
+    await until(() async => app.invoiceView.any((i) => i['id'] == id), 'sees it');
+    // the switch stays with the phone
+    expect(await payOn(app, id, 800), 'تم تسجيل الدفعة');
+    expect((await server('pharmacy_invoices/$id'))!['paid'], 800);
+  });
+
+  test('cancelled before the payment is sent: nothing written', () async {
+    final app = await signIn('owner');
+    await history(app);
+    final id = '${(await sellOnCredit(app, 35, 1, '0', 'زبون ملغى'))['id']}';
+    await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
+    final part = (invoice: viewOf(app, id), take: 100.0);
+    await rest('PATCH', 'pharmacy_invoices/$id', {'cancelled': true}, '?updateMask.fieldPaths=cancelled');
+    final r = await app.pay('x', [part]);
+    expect(r.failed, isTrue);
+    expect(r.message, contains('أُلغيت'));
+    final doc = (await server('pharmacy_invoices/$id'))!;
+    expect(doc['paid'], '0');
+    expect(doc['payments'], anyOf(isNull, isEmpty));
+    expect(await app.outbox.discard(app.outbox.ops.single.seq, user: app.role!.uid, owner: true), DiscardState.none);
+  });
+
+  test('no network: the real transaction fails as something to retry', () async {
+    final dead = await Firebase.initializeApp(name: 'dead', options: const FirebaseOptions(apiKey: 'fake-key', appId: '1:1:android:demo', messagingSenderId: '1', projectId: 'demo-diwan'));
+    final store = FirebaseFirestore.instanceFor(app: dead)..settings = const Settings(persistenceEnabled: false, host: '$host:9', sslEnabled: false);
+    Object? error;
+    try {
+      await FirestoreWriter(store).commitPayment('whatever', payRecord('p', 1));
+    } catch (e) {
+      error = e;
+    }
+    expect(error, isA<RemoteError>());
+    // the outbox waits on these and marks anything else as refused
+    expect(['unavailable', 'deadline-exceeded', 'unknown', 'timeout', 'aborted', 'cancelled', 'internal'], contains((error! as RemoteError).code));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('paid offline, app killed, restarted, reconnected: applied once', () async {
+    var app = await signIn('owner');
+    await history(app);
+    final id = '${(await sellOnCredit(app, 35, 3, '1000', 'زبون بلا شبكة'))['id']}';
+    await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
+    sent.offline = true;
+    expect(await payOn(app, id, 500), 'حُفظت على الهاتف وستُرسل عند توفر الاتصال');
+    expect((await server('pharmacy_invoices/$id'))!['paid'], '1000');
+    app.dispose();
+    app = newApp();
+    await until(() async => app.role != null && app.ready && app.invoiceView.any((i) => i['id'] == id), 'reopened');
+    expect(invRemaining(viewOf(app, id)), 1500, reason: 'the unsent payment shows');
+    sent.offline = false;
+    await until(() async {
+      await app.outbox.pump().timeout(const Duration(seconds: 5), onTimeout: () {});
+      return app.outbox.pendingCount == 0;
+    }, 'sent after reconnect');
+    final doc = (await server('pharmacy_invoices/$id'))!;
+    expect(doc['paid'], 1500);
+    expect((doc['payments'] as List), hasLength(1));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('history over 400 invoices: interrupted, resumed; an old invoice paid while closed appears', () async {
+    await current!.logout();
+    current!.dispose();
+    final flaky = Flaky()..pagesLeft = 1;
+    var app = newApp(remote: flaky);
+    await app.login('owner@demo.invalid', password);
+    await until(() async => app.role != null && app.invoices.offline, 'interrupted');
+    expect(app.invoices.complete, isFalse);
+    expect(app.payBlock, isNotNull);
+    app.dispose();
+    app = newApp();
+    await history(app);
+    expect(app.invoiceView.length, greaterThan(450));
+    expect(invRemaining(viewOf(app, 'old1000')), 3000);
+    app.dispose();
+    // another device collects on the oldest one while this phone is closed
+    final writer = FirestoreWriter();
+    expect((await writer.commitPayment('old1000', payRecord('while-closed', 1000))).outcome, PayOutcome.applied);
+    app = newApp();
+    await until(() async => app.role != null && app.invoiceView.any((i) => i['id'] == 'old1000' && invRemaining(i) == 2000), 'seen by delta');
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
   // Together with tool/emulator/roundtrip.js, which drives the real web app.
   test('round trip with the web app', () async {
     final app = await signIn('owner');
@@ -333,6 +487,20 @@ void main() {
       await mirrors((r['stock'] as Map).cast<String, dynamic>());
     }
     expect(await qtyOf(34), 26);
+    // 5: a debt paid from the phone, then from the web
+    await history(app);
+    final debt = '${(await sellOnCredit(app, 36, 10, '5000', 'زبون الجولة'))['id']}';
+    await until(() async => app.invoiceView.any((i) => i['id'] == debt), 'listed');
+    expect(await payOn(app, debt, 2000), 'تم تسجيل الدفعة');
+    final group = app.customers.values.firstWhere((g) => g.name == 'زبون الجولة');
+    await say('pay1', {
+      'id': debt,
+      'owed': group.owed.round(),
+      'stmt': [for (final x in cuStmt(group)) '${x.date}|${x.kind}|${x.no}|${x.debit.round()}|${x.credit.round()}|${x.bal.round()}'].join(';'),
+    });
+    await hear('pay2');
+    await until(() async => invRemaining(viewOf(app, debt)) == 2000, 'the web payment arrives: ${viewOf(app, debt)['paid']}');
+    expect(paymentsOf(viewOf(app, debt)), hasLength(2));
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

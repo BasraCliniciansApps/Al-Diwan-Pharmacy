@@ -3,12 +3,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/customers.dart';
 import '../../core/js.dart';
-import '../../data/outbox.dart';
+import '../../core/roles.dart';
+import '../../data/invoice_repo.dart';
 import '../app_state.dart';
 import '../selling.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/payments.dart';
 import '../widgets/selling.dart';
 
 String _money(Object? n) => fmtNum(tidy(num0(n)));
@@ -17,11 +20,11 @@ String _date(Object? iso) {
   return m == null ? str(iso) : '${m.group(3)}/${m.group(2)}/${m.group(1)}';
 }
 
-bool _credit(Json inv) => str(inv['paid']).isNotEmpty && num0(inv['paid']) < num0(inv['total']);
+bool _credit(Json inv) => invRemaining(inv) > 0;
 
 /// The synchronisation state of one invoice, as a label and a colour.
 (String, Color) syncStateOf(AppState s, String id) {
-  final ops = s.outbox.ops.where((o) => o.inv == id);
+  final ops = s.outbox.ops.where((o) => o.touches(id));
   if (ops.any((o) => o.failed || s.outbox.isStale(o))) return ('لم تتزامن', danger);
   if (ops.isNotEmpty) return ('بانتظار الإرسال', amber);
   return ('متزامنة', okGreen);
@@ -49,78 +52,16 @@ class _IssuedScreenState extends State<IssuedScreen> {
     });
   }
 
-  String _reason(OutboxOp o) => o.error == 'permission-denied' ? 'رفض الخادم العملية: لا تملك الصلاحية' : (o.error == 'not-found' ? 'رفض الخادم العملية: مادة غير موجودة في المخزن' : 'رفض الخادم العملية (${o.error ?? ''})');
-
-  Widget _problem(AppState s, OutboxOp o) {
-    final mine = o.uid == s.role?.uid;
-    final mayDiscard = (mine || s.isOwner) && !s.outbox.isSending(o.seq);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: const Color(0xFFFEF2F2), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFFCA5A5))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('${o.kind == 'cancel' ? 'إلغاء فاتورة' : 'فاتورة'} ${o.no}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy)),
-        Text(o.failed ? _reason(o) : 'مرّ عليها أكثر من يوم دون إرسال', style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
-        if (!mine) Text('أصدرها مستخدم آخر على هذا الهاتف', style: ts(12.5, FontWeight.w700, textSub)),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: AppButton(o.failed ? 'إعادة المحاولة' : 'إرسال الآن', onTap: mine ? () => _retry(o) : null)),
-          const SizedBox(width: 8),
-          Expanded(child: AppButton('تم حلها يدوياً', color: Colors.white, textColor: navy, onTap: mayDiscard ? () => _discard(o) : null)),
-        ]),
-      ]),
-    );
-  }
-
-  Future<void> _retry(OutboxOp o) async {
-    final s = AppScope.read(context);
-    if (!await appConfirm(context, title: 'إرسال العملية؟', text: 'ستُرسل ${o.kind == 'cancel' ? 'عملية الإلغاء' : 'الفاتورة'} ${o.no} إلى السحابة.', confirm: 'إرسال')) return;
-    await s.busy(() => s.outbox.retry(o.seq).timeout(const Duration(seconds: 4), onTimeout: () {}));
-  }
-
-  Future<void> _discard(OutboxOp o) async {
-    final s = AppScope.read(context);
-    final user = s.role?.uid ?? '', owner = s.isOwner;
-    // first ask the server what really happened to it
-    final state = await s.busy(() => s.outbox.probeDiscard(o.seq, user: user, owner: owner));
-    if (!mounted) return;
-    if (state != DiscardState.none && state != DiscardState.partial) return _explain(state);
-    final ok = await appConfirm(
-      context,
-      title: 'حذف العملية من الانتظار؟',
-      text: state == DiscardState.partial
-          ? 'وصل جزء من ${o.no} إلى السحابة وتغيّر به المخزون. لن يُرسل الباقي أبداً، فصحّحه من التطبيق الحالي.'
-          : 'لن تُرسل ${o.no} أبداً، ولن يتغير المخزون في السحابة. تأكد أنك سجّلتها بطريقة أخرى.',
-      confirm: 'نعم، حُلّت',
-    );
-    if (!ok || !mounted) return;
-    final result = await s.busy(() => s.outbox.discard(o.seq, user: user, owner: owner, expected: state));
-    await s.invoices.reload();
-    if (mounted && result != state) await _explain(result);
-  }
-
-  Future<void> _explain(DiscardState state) {
-    unawaited(AppScope.read(context).invoices.reload());
-    return appNotice(context,
-        title: 'لم تُحذف العملية',
-        text: switch (state) {
-          DiscardState.arrived => 'تبيّن أنها وصلت إلى السحابة كاملة.',
-          DiscardState.sending => 'العملية قيد الإرسال الآن، انتظر قليلاً.',
-          DiscardState.offline => 'يلزم اتصال بالإنترنت للتأكد من أنها لم تصل.',
-          DiscardState.forbidden => 'يحذفها المدير أو من أصدرها.',
-          _ => 'تغيّرت حالتها، أعد المحاولة.',
-        });
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final problems = [for (final o in s.outbox.ops) if (o.failed || s.outbox.isStale(o)) o];
-    final list = s.invoices.list;
+    final problems = problemOps(s);
+    final list = s.invoiceView;
     return Scaffold(
       body: Column(children: [
         const AppHeader(title: 'الصادرة', icon: 'tile_bill', brand: false),
         const PendingBar(),
+        if (InvoiceRepo.fullHistory(s.role ?? Role.provisional(''))) const IncompleteBar(),
         if (s.invoices.offline)
           Container(width: double.infinity, height: 28, alignment: Alignment.center, color: const Color(0xFFE2E8F0), child: Text('تعذّر الاتصال: المعروض هو المحفوظ على الهاتف', maxLines: 1, style: ts(12.5, FontWeight.w800, navy))),
         Expanded(
@@ -128,7 +69,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
             padding: EdgeInsets.fromLTRB(16, 10, 16, 20 + MediaQuery.paddingOf(context).bottom),
             itemCount: list.length + problems.length + 1,
             itemBuilder: (c, i) {
-              if (i < problems.length) return _problem(s, problems[i]);
+              if (i < problems.length) return ProblemCard(problems[i]);
               final j = i - problems.length;
               if (j == list.length) {
                 return Padding(
@@ -227,7 +168,7 @@ class InvoiceScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final inv = s.invoices.list.where((i) => i['id'] == id).firstOrNull;
+    final inv = s.invoiceView.where((i) => i['id'] == id).firstOrNull;
     final r = s.role;
     if (inv == null || r == null) {
       return const Scaffold(body: Column(children: [AppHeader(title: 'الفاتورة', icon: 'tile_bill', brand: false)]));
@@ -238,6 +179,10 @@ class InvoiceScreen extends StatelessWidget {
     // cancelling exists only while selling is enabled on this phone
     final mayCancel = !cancelled && s.sellingOn && !s.outbox.hasOpFor(id) && (r.owner || (r.can('cancelOwn') && inv['byUid'] == r.uid));
     final discount = num0(inv['discount']);
+    final remaining = invRemaining(inv), excess = invExcess(inv);
+    final block = s.payBlock;
+    final unsent = {for (final p in s.outbox.pendingPays(id)) p['pid']};
+    final payments = cuPayments([inv]);
     return Scaffold(
       body: Column(children: [
         const AppHeader(title: 'الفاتورة', icon: 'tile_bill', brand: false),
@@ -269,11 +214,21 @@ class InvoiceScreen extends StatelessWidget {
             _box([
               if (discount > 0) _row('الخصم', '${_money(discount)} د.ع'),
               _row('الصافي', '${_money(inv['total'])} د.ع'),
-              if (_credit(inv)) ...[
+              if (str(inv['paid']).isNotEmpty || payments.isNotEmpty) ...[
                 _row('المدفوع', '${_money(inv['paid'])} د.ع'),
-                _row('المتبقي آجل', '${_money(num0(inv['total']) - num0(inv['paid']))} د.ع'),
+                _row('المتبقي آجل', '${_money(remaining)} د.ع'),
               ],
+              if (excess > 0) _row('المدفوع يتجاوز قيمة الفاتورة', '${_money(excess)} د.ع'),
             ]),
+            if (payments.isNotEmpty)
+              _box([
+                for (final p in payments) _row('${_date(p.at)}${p.by.isEmpty ? '' : ' • ${p.by}'}${unsent.contains(p.pid) ? ' • لم تُرسل بعد' : ''}', '${_money(p.amount)} د.ع'),
+              ]),
+            if (s.canPay && remaining > 0) ...[
+              AppButton('تسديد دفعة', key: const Key('pay-invoice'), onTap: block == null && !s.showProgress ? () => payInvoice(context, inv) : null),
+              if (block != null) Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(block, maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),
+              const SizedBox(height: 10),
+            ],
             if (mayCancel) AppButton('إلغاء الفاتورة', key: const Key('cancel-invoice'), color: danger, onTap: s.showProgress ? null : () => _cancel(context, inv)),
           ]),
         ),

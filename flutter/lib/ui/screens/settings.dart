@@ -93,7 +93,7 @@ class SettingsScreen extends StatelessWidget {
                     Switch(key: const Key('selling-switch'), value: s.sellingOn, onChanged: (v) => _selling(context, v)),
                   ]),
                 ),
-                Text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
+                Text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
               ]),
             _box([
               Text('تعديل المواد والوارد والجرد يبقى في التطبيق الحالي.', style: ts(13, FontWeight.w700, textSub, 1.6)),

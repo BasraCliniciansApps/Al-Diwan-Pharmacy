@@ -22,7 +22,8 @@ class FirestoreSource implements RemoteSource {
     return v.toString();
   }
 
-  static Json _json(Map<String, dynamic> m) => {for (final e in m.entries) e.key: _safe(e.value)};
+  /// JSON-safe fields of one document.
+  static Json jsonOf(Map<String, dynamic> m) => {for (final e in m.entries) e.key: _safe(e.value)};
 
   RemoteError _err(Object e) => e is FirebaseException ? RemoteError(e.code, e.message ?? '') : RemoteError('unknown', '$e');
 
@@ -31,7 +32,7 @@ class FirestoreSource implements RemoteSource {
     try {
       final d = await _db.collection(collection).doc(id).get(_server);
       final data = d.data();
-      return d.exists && data != null ? _json(data) : null;
+      return d.exists && data != null ? jsonOf(data) : null;
     } catch (e) {
       throw _err(e);
     }
@@ -43,7 +44,7 @@ class FirestoreSource implements RemoteSource {
       var q = _db.collection(collection).orderBy(FieldPath.documentId).limit(limit);
       if (afterId != null) q = q.startAfter([afterId]);
       final s = await q.get(_server);
-      return [for (final d in s.docs) RemoteDoc(d.id, _json(d.data()))];
+      return [for (final d in s.docs) RemoteDoc(d.id, jsonOf(d.data()))];
     } catch (e) {
       throw _err(e);
     }
@@ -57,7 +58,7 @@ class FirestoreSource implements RemoteSource {
       .map((s) => RemoteSnapshot(
             [
               for (final c in s.docChanges)
-                RemoteChange(RemoteDoc(c.doc.id, _json(c.doc.data() ?? const {})), removed: c.type == DocumentChangeType.removed, pending: c.doc.metadata.hasPendingWrites)
+                RemoteChange(RemoteDoc(c.doc.id, jsonOf(c.doc.data() ?? const {})), removed: c.type == DocumentChangeType.removed, pending: c.doc.metadata.hasPendingWrites)
             ],
             fromCache: s.metadata.isFromCache,
           ))
@@ -66,8 +67,19 @@ class FirestoreSource implements RemoteSource {
   @override
   Stream<Json?> watchDoc(String collection, String id) => _db.collection(collection).doc(id).snapshots(includeMetadataChanges: true).where((d) => !d.metadata.isFromCache).map((d) {
         final data = d.data();
-        return data == null ? null : _json(data);
+        return data == null ? null : jsonOf(data);
       }).handleError((Object e) => throw _err(e));
+
+  @override
+  Future<int> latestSu(String collection) async {
+    try {
+      final s = await _db.collection(collection).orderBy('_su', descending: true).limit(1).get(_server);
+      final v = s.docs.isEmpty ? null : s.docs.first.data()['_su'];
+      return v is Timestamp ? v.millisecondsSinceEpoch : 0;
+    } catch (e) {
+      throw _err(e);
+    }
+  }
 
   @override
   Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300}) async {
@@ -76,7 +88,7 @@ class FirestoreSource implements RemoteSource {
       // own invoices: an equality filter only (no composite index needed)
       final q = byUid != null ? c.where('byUid', isEqualTo: byUid) : c.orderBy('date', descending: true).limit(limit);
       final s = await q.get(_server);
-      return [for (final d in s.docs) RemoteDoc(d.id, _json(d.data()))];
+      return [for (final d in s.docs) RemoteDoc(d.id, jsonOf(d.data()))];
     } catch (e) {
       throw _err(e);
     }

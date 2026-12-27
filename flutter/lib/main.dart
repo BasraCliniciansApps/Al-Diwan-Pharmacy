@@ -39,6 +39,7 @@ Future<void> main() async {
       images: ImageStore(Directory(path.join(support.path, 'images'))),
       loadDrugJson: () => rootBundle.loadString('assets/drugdb.json'),
       version: '0.1.0 ($_build)',
+      project: firebaseOptions.projectId,
     )..start();
   } catch (e) {
     runApp(StartupError('$e'));

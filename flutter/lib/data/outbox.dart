@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/sale/apply.dart';
 import '../core/sale/writes.dart';
@@ -53,8 +54,19 @@ class OutboxOp {
   final int seq, createdMs;
   final String uid, inv;
 
-  /// 'sale' or 'cancel'.
+  /// 'sale', 'cancel' or 'payment'.
   final String kind;
+
+  bool get isPayment => kind == 'payment';
+
+  /// Payment chunks the server refused: index -> reason.
+  Map<int, String> get bad => {for (final e in ((data['bad'] as Map?) ?? const {}).entries) intOf(e.key): str(e.value)};
+
+  /// Whether something of this operation for [invId] has not arrived.
+  bool touches(String invId) => isPayment ? [for (var i = 0; i < chunks.length; i++) if (!done.contains(i)) chunks[i]['inv']].contains(invId) : inv == invId;
+
+  /// Every invoice the operation is about.
+  Iterable<String> get invoiceIds => isPayment ? [for (final c in chunks) str(c['inv'])] : [inv];
 
   /// 'pending' or 'failed'.
   String state;
@@ -85,6 +97,7 @@ class Outbox {
     required this.uid,
     required this.onChanged,
     this.onConfirmed,
+    this.onPaid,
     DateTime Function()? now,
     this.retryDelay = const Duration(seconds: 30),
     Random? random,
@@ -101,6 +114,9 @@ class Outbox {
 
   /// Server copies of documents after a chunk is confirmed (null: missing).
   final Future<void> Function(Map<String, Json?> docs)? onConfirmed;
+
+  /// The invoice cache changed with a payment.
+  final Future<void> Function()? onPaid;
   final DateTime Function() _now;
   final Duration retryDelay;
   final Random _random;
@@ -162,12 +178,11 @@ class Outbox {
 
   String _chars(String abc, int n) => [for (var i = 0; i < n; i++) abc[_random.nextInt(abc.length)]].join();
 
-  /// The ONE place an operation is created; refused while the switch is off.
+  /// Sales and cancels are created here; refused while the switch is off.
   Future<OutboxOp> _create(String kind, String user, Future<({String inv, SaleDocs docs})> Function(Transaction t) build, {Json? before}) async {
     final created = _now().millisecondsSinceEpoch;
     final op = await db.raw.transaction((t) async {
-      final s = await t.query('device', where: 'key = ?', whereArgs: [_sellingKey]);
-      if (s.isEmpty || s.first['value'] != '1') throw SellingDisabled();
+      await _requireSelling(t);
       final r = await build(t);
       final data = <String, dynamic>{
         'no': r.docs.invoice['no'],
@@ -231,11 +246,51 @@ class Outbox {
   /// [before] is the invoice as it was, put back if the cancel is given up.
   Future<OutboxOp> enqueueCancel({required String user, required String invId, required SaleDocs Function() build, Json? before}) => _create('cancel', user, before: before, (t) async {
         final r = await t.query('outbox', where: 'inv = ?', whereArgs: [invId]);
-        if (r.isNotEmpty) throw StateError('unsent operation for this invoice');
+        if (r.isNotEmpty || hasOpFor(invId)) throw StateError('unsent operation for this invoice');
         return (inv: invId, docs: build());
       });
 
-  bool hasOpFor(String invId) => _ops.any((o) => o.inv == invId);
+  bool hasOpFor(String invId) => _ops.any((o) => o.touches(invId));
+
+  /// Payments on this invoice that are on the phone and not refused.
+  List<Json> pendingPays(String invId) => [
+        for (final o in _ops)
+          if (o.isPayment)
+            for (var i = 0; i < o.chunks.length; i++)
+              if (o.chunks[i]['inv'] == invId && !o.done.contains(i) && !o.bad.containsKey(i)) (o.chunks[i]['pay'] as Map).cast<String, dynamic>()
+      ];
+
+  /// One operation for one confirmed payment: a part per invoice, every pid
+  /// fixed now, so that any number of retries records each once.
+  Future<OutboxOp> enqueuePayment({required String user, required String customer, required List<({String inv, String no, Json pay})> parts}) async {
+    if (parts.isEmpty) throw ArgumentError('empty payment');
+    for (final p in parts) {
+      checkWritePath('pharmacy_invoices/${p.inv}');
+    }
+    final created = _now().millisecondsSinceEpoch;
+    final data = <String, dynamic>{
+      'no': parts.length == 1 ? parts.single.no : 'دفعة موزعة (${parts.length})',
+      'customer': customer,
+      'chunks': [for (final p in parts) {'inv': p.inv, 'no': p.no, 'pay': p.pay, 'writes': <Object>[]}],
+      'sent': <int>[],
+      'done': <int>[],
+    };
+    final json = jsonEncode(data);
+    final seq = await db.raw.transaction((t) async {
+      await _requireSelling(t);
+      return t.insert('outbox', {'uid': user, 'inv': parts.first.inv, 'kind': 'payment', 'state': 'pending', 'created_ms': created, 'json': json});
+    });
+    final op = OutboxOp(seq: seq, uid: user, inv: parts.first.inv, kind: 'payment', createdMs: created, data: (jsonDecode(json) as Map).cast<String, dynamic>());
+    _ops.add(op);
+    revision++;
+    onChanged();
+    return op;
+  }
+
+  Future<void> _requireSelling(Transaction t) async {
+    final s = await t.query('device', where: 'key = ?', whereArgs: [_sellingKey]);
+    if (s.isEmpty || s.first['value'] != '1') throw SellingDisabled();
+  }
 
   /// A cancel of this invoice that the server has not confirmed yet.
   bool cancelPending(String invId) => _ops.any((o) => o.inv == invId && o.kind == 'cancel');
@@ -244,7 +299,8 @@ class Outbox {
   /// being re-read.
   bool isSending(int seq) => _outstanding.keys.any((k) => k.startsWith('$seq:')) && !_ops.any((o) => o.seq == seq && o.failed);
 
-  bool isStale(OutboxOp o) => !o.failed && !o.approved && _now().millisecondsSinceEpoch - o.createdMs > staleAfter.inMilliseconds;
+  /// Payments have no stock effect and re-read the server: no approval by age.
+  bool isStale(OutboxOp o) => !o.isPayment && !o.failed && !o.approved && _now().millisecondsSinceEpoch - o.createdMs > staleAfter.inMilliseconds;
 
   /// Cached documents of [collection] with the unconfirmed writes on top.
   Map<String, Json> overlay(Map<String, Json> docs, String collection) {
@@ -329,6 +385,13 @@ class Outbox {
       if (o.uid != user) {
         // never sent from here, but a read may show that it had arrived
         await _settleArrived(gen, o);
+        // a payment on a sale that has not arrived waits for it
+        if (o.kind == 'sale' && _ops.any((x) => x.seq == o.seq)) held.add(o.inv);
+        continue;
+      }
+      if (o.isPayment) {
+        if (!o.failed) await _sendPayments(gen, o, held);
+        if (gen != _gen) return;
         continue;
       }
       if (held.contains(o.inv)) continue;
@@ -345,6 +408,16 @@ class Outbox {
   Future<void> _settleArrived(int gen, OutboxOp o) async {
     for (final i in o.sent.difference(o.done)) {
       if (_outstanding.containsKey('${o.seq}:$i')) continue;
+      if (o.isPayment) {
+        try {
+          final doc = await _invoice(str(o.chunks[i]['inv']));
+          if (gen != _gen || _closed) return;
+          if (hasPid(doc, (o.chunks[i]['pay'] as Map)['pid'])) await _confirmPay(o, i, doc);
+        } catch (_) {
+          return;
+        }
+        continue;
+      }
       final path = (o.chunks[i]['move'] as String).split('/');
       try {
         final move = await remote.getDoc(path[0], path[1]).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
@@ -354,6 +427,103 @@ class Outbox {
         return;
       }
     }
+  }
+
+  Future<Json?> _invoice(String id) => remote.getDoc('pharmacy_invoices', id).timeout(const Duration(seconds: 10), onTimeout: () => throw RemoteError('timeout'));
+
+  /// Each invoice of a payment stands alone: one refusal does not stop the rest.
+  Future<void> _sendPayments(int gen, OutboxOp o, Set<String> held) async {
+    for (var i = 0; i < o.chunks.length; i++) {
+      if (o.done.contains(i) || o.bad.containsKey(i) || held.contains(o.chunks[i]['inv'])) continue;
+      if (_discarding.contains(o.seq)) return;
+      final key = '${o.seq}:$i';
+      final running = _outstanding[key] ??= _pay(o, i).whenComplete(() {
+        _outstanding.remove(key);
+        if (!_closed) onChanged();
+      });
+      if (!await running || gen != _gen) return;
+    }
+    if (_closed || o.failed || o.bad.isEmpty || o.done.length + o.bad.length < o.chunks.length) return;
+    o
+      ..state = 'failed'
+      ..error = 'payment';
+    await _save(o);
+    revision++;
+    onChanged();
+    _wake(o.seq);
+  }
+
+  /// False: try again later.
+  Future<bool> _pay(OutboxOp o, int i) async {
+    final inv = str(o.chunks[i]['inv']);
+    final pay = (o.chunks[i]['pay'] as Map).cast<String, dynamic>();
+    if (!o.sent.contains(i)) (o.data['sent'] as List).add(i);
+    await _save(o);
+    final PayResult r;
+    try {
+      r = await writer.commitPayment(inv, pay);
+    } catch (e) {
+      final code = e is RemoteError ? e.code : (e is ArgumentError ? 'invalid-argument' : 'unknown');
+      if (_transient.contains(code) || code == 'failed-precondition') return false;
+      try {
+        final doc = await _invoice(inv);
+        if (hasPid(doc, pay['pid'])) return _confirmPay(o, i, doc);
+      } on RemoteError catch (read) {
+        if (!read.isPermission) return false;
+      } catch (_) {
+        return false;
+      }
+      return _refusePay(o, i, code);
+    }
+    if (r.outcome == PayOutcome.applied || r.outcome == PayOutcome.duplicate) return _confirmPay(o, i, r.invoice);
+    return _refusePay(o, i, r.outcome.name, cache: true, invoice: r.invoice);
+  }
+
+  Future<bool> _refusePay(OutboxOp o, int i, String reason, {bool cache = false, Json? invoice}) async {
+    if (_closed) return false;
+    (o.data['bad'] ??= <String, dynamic>{})['$i'] = reason;
+    await db.raw.transaction((t) async {
+      if (cache) await _cacheInvoice(t, str(o.chunks[i]['inv']), invoice, null);
+      await t.update('outbox', {'json': jsonEncode(o.data)}, where: 'seq = ?', whereArgs: [o.seq]);
+    });
+    await onPaid?.call();
+    revision++;
+    onChanged();
+    return true;
+  }
+
+  /// The server's copy of a paid invoice. A cached copy that already shows
+  /// [pid] may be newer (another payment since) and stays.
+  Future<void> _cacheInvoice(Transaction t, String id, Json? doc, Object? pid) async {
+    final old = await t.query('invoices', where: 'id = ?', whereArgs: [id]);
+    if (doc == null || doc['deleted'] == true) {
+      await t.delete('invoices', where: 'id = ?', whereArgs: [id]);
+      return;
+    }
+    if (pid != null && old.isNotEmpty && hasPid((jsonDecode(old.first['json'] as String) as Map).cast<String, dynamic>(), pid)) return;
+    await t.insert('invoices', {'id': id, 'su_ms': old.isEmpty ? 0 : old.first['su_ms'], 'json': jsonEncode({...doc, 'id': id}..remove('_su'))}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<bool> _confirmPay(OutboxOp o, int i, Json? doc) async {
+    if (_closed) return false;
+    if (!o.done.contains(i)) (o.data['done'] as List).add(i);
+    (o.data['bad'] as Map?)?.remove('$i');
+    final finished = o.done.length == o.chunks.length;
+    await db.raw.transaction((t) async {
+      await _cacheInvoice(t, str(o.chunks[i]['inv']), doc, (o.chunks[i]['pay'] as Map)['pid']);
+      if (finished) {
+        await t.delete('outbox', where: 'seq = ?', whereArgs: [o.seq]);
+      } else {
+        await t.update('outbox', {'json': jsonEncode(o.data)}, where: 'seq = ?', whereArgs: [o.seq]);
+      }
+    });
+    // the list takes the server copy before the pending mark goes
+    await onPaid?.call();
+    if (finished) _ops.removeWhere((x) => x.seq == o.seq);
+    revision++;
+    onChanged();
+    if (finished) _wake(o.seq);
+    return true;
   }
 
   /// True when every chunk of [o] is confirmed.
@@ -517,6 +687,7 @@ class Outbox {
       ..state = 'pending'
       ..error = null;
     o.data['approved'] = true;
+    o.data.remove('bad');
     await _save(o);
     revision++;
     onChanged();
@@ -531,6 +702,16 @@ class Outbox {
     if (!owner && o.uid != user) return DiscardState.forbidden;
     if (isSending(seq)) return DiscardState.sending;
     for (final i in o.sent.difference(o.done)) {
+      if (o.isPayment) {
+        // a payment has no move: the invoice says whether its pid is there
+        try {
+          final doc = await _invoice(str(o.chunks[i]['inv']));
+          if (hasPid(doc, (o.chunks[i]['pay'] as Map)['pid']) && !await _confirmPay(o, i, doc)) return DiscardState.offline;
+        } catch (_) {
+          return DiscardState.offline;
+        }
+        continue;
+      }
       final path = (o.chunks[i]['move'] as String).split('/');
       final Json? move;
       try {

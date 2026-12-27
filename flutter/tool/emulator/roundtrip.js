@@ -81,6 +81,21 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
     await say('alt_web' + i, { stock: await stockOf([34]) });
   }
   assert((await stockOf([34]))['34'].qty === start['34'].qty - 4, 'alternating sales add up');
+  const pay1 = await hear('pay1');
+  await issued();
+  const seen = await page.evaluate(i => { const g = cuGroups().get(cuKeyOf(billAll.find(x => x.id === i))); return { owed: g.owed, stmt: cuStmt(g).map(x => [x.date, x.kind, x.no, Math.round(x.debit), Math.round(x.credit), Math.round(x.bal)].join('|')).join(';') }; }, pay1.id);
+  assert(seen.owed === pay1.owed && seen.owed === 3000, 'the web shows the same remaining: ' + JSON.stringify([seen.owed, pay1.owed]));
+  assert(seen.stmt === pay1.stmt, 'the same statement: ' + seen.stmt + ' / ' + pay1.stmt);
+  // the web pays more: its increment on the NUMBER the phone wrote adds up
+  await page.evaluate(async id => {
+    cuEnsureDom(); cuCur = cuKeyOf(billAll.find(x => x.id === id));
+    const answers = [{ isConfirmed: true, value: '1000' }, { isConfirmed: true }], old = Swal.fire;
+    Swal.fire = async () => answers.shift() || { isConfirmed: true };
+    await cuPay(); Swal.fire = old;
+  }, pay1.id);
+  for (let i = 0; (await get('pharmacy_invoices/' + pay1.id)).paid !== 8000; i++) { assert(i < 120, 'web payment: ' + JSON.stringify(await get('pharmacy_invoices/' + pay1.id))); await new Promise(r => setTimeout(r, 500)); }
+  await say('pay2', { ok: true });
+  console.log('web: same balance and statement, then paid');
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('web: round trip ok');

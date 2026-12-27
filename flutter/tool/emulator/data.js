@@ -6,6 +6,7 @@ const users = {
   seller: { uid: 'sellerUid0001', email: 'seller@demo.invalid', name: 'بائع', perms: { sell: true, cancelOwn: true }, ord: 2 },
   own: { uid: 'ownUid0000001', email: 'own@demo.invalid', name: 'بائع فواتيره', perms: { sell: true, ownInv: true }, ord: 3 },
   invlist: { uid: 'invUid0000001', email: 'invlist@demo.invalid', name: 'جرد', perms: { sell: true, invList: true }, ord: 4 },
+  cashier: { uid: 'cashUid000001', email: 'cashier@demo.invalid', name: 'محاسب', perms: { customers: true }, ord: 6 },
   disabled: { uid: 'offUid0000001', email: 'disabled@demo.invalid', name: 'معطل', perms: { sell: true }, ord: 5, active: false },
 };
 const products = [];

@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/sale/apply.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
@@ -44,10 +45,17 @@ class FakeRemote implements RemoteSource {
 
   @override
   Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit) async {
+    if (down) throw RemoteError('unavailable');
     final n = pageCalls[collection] = (pageCalls[collection] ?? 0) + 1;
     if (failAfter.containsKey(collection) && n > failAfter[collection]!) throw RemoteError(failCode);
     final ids = col(collection).keys.toList()..sort();
     return [for (final id in ids.where((i) => afterId == null || i.compareTo(afterId) > 0).take(limit)) RemoteDoc(id, col(collection)[id]!)];
+  }
+
+  @override
+  Future<int> latestSu(String collection) async {
+    if (down) throw RemoteError('unavailable');
+    return col(collection).values.fold<int>(0, (m, d) => d['_su'] is int && (d['_su'] as int) > m ? d['_su'] as int : m);
   }
 
   @override
@@ -119,6 +127,27 @@ class FakeWriter implements CloudWriter {
   final List<Mode> script = [];
   Mode mode = Mode.ok;
   int calls = 0;
+
+  /// Payment transactions that changed a document.
+  int paid = 0;
+
+  @override
+  Future<PayResult> commitPayment(String invId, Json pay) async {
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<PayResult>().future;
+    checkWritePath('pharmacy_invoices/$invId');
+    var doc = server.col('pharmacy_invoices')[invId];
+    final outcome = payDecision(doc, pay['pid']);
+    if (outcome == PayOutcome.applied) {
+      paid++;
+      doc = server.col('pharmacy_invoices')[invId] = {...doc!, 'payments': [...paymentsOf(doc), pay], 'paid': paidAfter(doc, pay['amount'] as num)};
+    }
+    if (m == Mode.hangAfterApply) return Completer<PayResult>().future;
+    return PayResult(outcome, doc == null ? null : (Map.of(doc)..remove('_su')));
+  }
 
   @override
   Future<void> commit(List<Map<String, dynamic>> writes) async {

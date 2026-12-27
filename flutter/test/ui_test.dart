@@ -39,13 +39,13 @@ void main() {
     }
   }
 
-  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now}) async {
+  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now, FakeRemote? server}) async {
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    final state = TestState(own ?? db, writer: writer, now: now);
+    final state = TestState(own ?? db, writer: writer, now: now, server: server);
     final d = sampleData();
     if (role == null) {
       state.booting = false;
@@ -414,6 +414,53 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('customers: badge, list, statement, a payment waiting to be sent', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    for (final (id, name, paid) in [('a', 'زبون تجريبي', '5000'), ('b', 'زبون تجريبي', '0'), ('c', 'آخر مسدَّد', '')]) {
+      server.put('pharmacy_invoices', id, {'id': id, 'no': 'INV-1ABC-000$id', 'issued': true, 'customer': name, 'date': '2026-12-0${id == 'a' ? 1 : 2}', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'paid': paid, 'byUid': 'u9', '_su': 1});
+    }
+    final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server)..mode = Mode.offline);
+    await tester.runAsync(() async {
+      await state.outbox.setSelling(true);
+      await state.invoices.start(owner);
+    });
+    await longSettle(tester);
+    expect(find.descendant(of: find.byKey(const Key('badge-cus')), matching: find.text('1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tile-cus')));
+    await longSettle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('owed-all'))).data, '15,000 د.ع');
+    expect(find.text('آخر مسدَّد'), findsNothing);
+    expect(find.byKey(const Key('incomplete')), findsNothing);
+    await shot(tester, 'customers');
+    await tester.tap(find.byKey(const Key('cu-زبون تجريبي')));
+    await longSettle(tester);
+    expect(find.text('متاحة حالياً في تطبيق الويب'), findsOneWidget);
+    await shot(tester, 'statement');
+    await tester.tap(find.byKey(const Key('pay-customer')));
+    await longSettle(tester);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('pay-amount')), matching: find.byType(TextField)), '٧٠٠٠');
+    await tester.tap(find.text('متابعة'));
+    await longSettle(tester);
+    expect(find.textContaining('INV-1ABC-000a  :  5,000\nINV-1ABC-000b  :  2,000'), findsOneWidget);
+    await shot(tester, 'payment_confirm');
+    await tester.tap(find.text('تسجيل الدفعة'));
+    final queued = find.text('حُفظت على الهاتف وستُرسل عند توفر الاتصال');
+    for (var i = 0; i < 16 && queued.evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
+    expect(queued, findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('owed'))).data, '8,000 د.ع');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await longSettle(tester);
+    expect(find.textContaining('لم تُرسل بعد'), findsWidgets);
+    await shot(tester, 'statement_pending');
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(state.invoices.stop);
+    await close(tester, state);
+  });
+
   testWidgets('settings: the switch is for the manager only and asks first', (tester) async {
     debugDisableShadows = false;
     var state = await open(tester, seller);
@@ -429,7 +476,7 @@ void main() {
     await shot(tester, 'settings');
     await tester.tap(find.byKey(const Key('selling-switch')));
     await longSettle(tester);
-    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب.'), findsOneWidget);
+    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل.'), findsOneWidget);
     expect(
       find.text('سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\n'
           'لا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\n'
