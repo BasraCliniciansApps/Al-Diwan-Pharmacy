@@ -1510,7 +1510,7 @@ void main() {
     await tap(tester, find.byKey(const Key('lp-sup-many')));
     await settle(tester);
     // the 101 shares come before the buttons
-    await tester.scrollUntilVisible(find.byKey(const Key('lp-save')), 600, scrollable: find.byType(Scrollable).last, maxScrolls: 100);
+    await tester.scrollUntilVisible(find.byKey(const Key('lp-save')), 600, scrollable: find.byType(Scrollable).first, maxScrolls: 100);
     await tap(tester, find.byKey(const Key('lp-save')));
     await longSettle(tester);
     expect(find.textContaining('سدّد مبلغاً أصغر'), findsOneWidget);
