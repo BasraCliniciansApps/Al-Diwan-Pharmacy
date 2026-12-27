@@ -170,6 +170,21 @@ class FakeWriter implements CloudWriter {
   FakeWriter(this.server);
   final FakeRemote server;
 
+  /// As the rules: a second write of an id by a seller is refused.
+  @override
+  Future<void> commitMissed(Role by, Json request) async {
+    checkMissed(by, request);
+    calls++;
+    final m = script.isEmpty ? mode : script.removeAt(0);
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (server.col('pharmacy_missed').containsKey(request['id'])) {
+      if (!(by.owner || by.can('followups'))) throw RemoteError('permission-denied');
+      return;
+    }
+    server.put('pharmacy_missed', request['id'] as String, Map.of(request));
+    if (m != Mode.ok) throw RemoteError('unavailable');
+  }
+
   /// Mode per call, then [mode].
   final List<Mode> script = [];
   Mode mode = Mode.ok;

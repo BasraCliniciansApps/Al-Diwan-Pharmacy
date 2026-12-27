@@ -72,6 +72,7 @@ const states = [
   { name: 'camera', steps: [['scan']], keepToast: true },
   { name: 'camera_read', steps: [['scan'], ['read', '6291041500213']], keepToast: true },
   { name: 'camera_unknown', steps: [['scan'], ['readunknown', '999999999']], keepToast: true },
+  { name: 'missed_form', steps: [['type', 'zzzz'], ['miss', 'zzzz']], keepToast: true },
   // the keyboard takes 300 px: Android shortens the window for both
   { name: 'keyboard', steps: add(1, 2, 3), kb: 300 },
   { name: 'keyboard_search', steps: [['type', 'sample']], kb: 300 },

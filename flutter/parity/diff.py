@@ -75,6 +75,7 @@ def regions(els, size):
     add('issued view', has('#p2Done'))
     add('pop-up', has('.swal2-popup'))
     add('batch window', has('#spCard'))
+    add('missed form', has('.fm-q'))
     add('stock window', has('.dw-page', '.swal2-popup'))
     add('camera window', has('.bc-card'))
     add('preview: header', has('.pv-hd'))

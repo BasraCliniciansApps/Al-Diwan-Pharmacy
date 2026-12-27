@@ -2,7 +2,10 @@
 import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/list_pay.dart';
+import '../core/missed.dart';
 import '../core/roles.dart';
+
+export '../core/missed.dart' show checkMissed;
 
 const writableCollections = {'pharmacy_invoices', 'pharmacy_moves', 'pharmacy_stock', 'pharmacy_products', 'pharmacy_log'};
 
@@ -149,6 +152,10 @@ abstract class CloudWriter {
   /// [plan] returns is written (checked by [checkPurchaseWrites]), or nothing.
   /// Throws what [plan] throws, or RemoteError.
   Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan);
+
+  /// Creates one «لم تجد المادة؟» request under its own id (never a second
+  /// one). Throws RemoteError.
+  Future<void> commitMissed(Role by, Json request);
 
   /// One WriteBatch. Completes when the server has accepted it, which may be
   /// long after the call when there is no network. Throws RemoteError.

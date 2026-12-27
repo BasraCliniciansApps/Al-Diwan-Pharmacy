@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:diwan_next/core/missed.dart';
 import 'package:diwan_next/core/purchase_entry.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
@@ -121,6 +122,8 @@ class Flaky extends FirestoreSource {
 
 /// The real writer; keeps what was sent so a test can send it again.
 class Recorder implements CloudWriter {
+  @override
+  Future<void> commitMissed(Role by, Json request) => _real.commitMissed(by, request);
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) => _real.commitSupplierPay(by, pay);
   @override
@@ -259,6 +262,20 @@ void main() {
       expect(await server('pharmacy_log/${inv['id']}_1'), isNotNull);
       // the phone's own view follows
       await until(() async => intOf(app.rawStock(1)?['qty']) == q1 - 2, 'own stock');
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('«لم تجد المادة؟»: a seller and the manager create one request each, never two', () async {
+    for (final (who, id) in [('seller', 'fmit00000001'), ('owner', 'fmit00000002')]) {
+      final app = await signIn(who);
+      final record = buildMissed(id: id, pid: null, item: 'مادة تجريبية', alt: 'none', reason: 'never', qty: 1, rx: false, doctor: '', customer: '', phone: '', date: '2026-12-26', now: DateTime.utc(2026, 12, 26), by: who);
+      await FirestoreWriter().commitMissed(app.role!, record);
+      if (who == 'owner') {
+        await FirestoreWriter().commitMissed(app.role!, {...record, 'item': 'غيرها'});
+        expect((await server('pharmacy_missed/$id'))?['item'], 'مادة تجريبية');
+      } else {
+        await expectLater(FirestoreWriter().commitMissed(app.role!, record), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+      }
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 

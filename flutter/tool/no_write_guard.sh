@@ -41,7 +41,11 @@ purchase=$(grep -n 'Future<void> commitPurchase(' "$writer" | cut -d: -f1)
 [ -n "$purchase" ] || fail "commitPurchase is missing"
 [ "$listpay" -lt "$purchase" ] || fail "commitListPay comes before commitPurchase"
 listpart=$(sed -n "${listpay},$((purchase - 1))p" "$writer")
-purchasepart=$(tail -n +"$purchase" "$writer")
+missed=$(grep -n 'Future<void> commitMissed(' "$writer" | cut -d: -f1)
+[ -n "$missed" ] || fail "commitMissed is missing"
+[ "$purchase" -lt "$missed" ] || fail "commitPurchase comes before commitMissed"
+purchasepart=$(sed -n "${purchase},$((missed - 1))p" "$writer")
+missedpart=$(tail -n +"$missed" "$writer")
 for word in 'runTransaction' 'arrayUnion' '.update(ref, {' 't.set(' 't.update('; do
   if grep -nF -- "$word" <<<"$batchpart"; then fail "outside the transactions: $word"; fi
 done
@@ -89,7 +93,19 @@ grep -q 'checkPurchaseWrites(by, reads, writes);' <<<"$purchasepart" || fail "a 
 for word in 'arrayUnion' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' '.update(ref, {'; do
   if grep -nF -- "$word" <<<"$purchasepart"; then fail "forbidden in commitPurchase: $word"; fi
 done
-[ "$(grep -c 'Future<' <<<"$purchasepart")" = 1 ] || fail "nothing after commitPurchase"
+[ "$(grep -c 'Future<' <<<"$purchasepart")" = 1 ] || fail "nothing else between the last transactions"
+# «لم تجد المادة؟»: one new document of pharmacy_missed, never an update
+[ "$(grep -o 'runTransaction' <<<"$missedpart" | wc -l)" = 1 ] || fail "one transaction in commitMissed"
+grep -q 'checkMissed(by, request);' <<<"$missedpart" || fail "the request must be checked"
+grep -qF "doc('pharmacy_missed/\${request['id']}')" <<<"$missedpart" || fail "requests write pharmacy_missed only"
+grep -qF 'if (!(await t.get(ref)).exists) t.set(ref, data);' <<<"$missedpart" || fail "create only if absent"
+[ "$(grep -o 't\.set(\| ref\.set(' <<<"$missedpart" | wc -l)" = 2 ] || fail "two creates in commitMissed"
+for word in 'arrayUnion' '.update(' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
+  if grep -nF -- "$word" <<<"$missedpart"; then fail "forbidden in commitMissed: $word"; fi
+done
+[ "$(grep -c 'pharmacy_missed' "$writer")" = 1 ] || fail "requests are named once in the writer"
+[ "$(grep -c 'Future<' <<<"$missedpart")" = 1 ] || fail "nothing after commitMissed"
+if grep -rn "\.commitMissed(" lib | grep -v "^lib/data/missed.dart"; then fail "request sent elsewhere"; fi
 if grep -rn "\.commitPurchase(" lib | grep -v "^lib/data/outbox.dart"; then fail "purchase sent elsewhere"; fi
 if grep -rn "\.commitListPay(" lib | grep -v "^lib/data/list_pay.dart"; then fail "list payment sent elsewhere"; fi
 if grep -rn "\.commitSupplierPay(" lib | grep -v "^lib/data/supplier_pay.dart"; then fail "supplier payment sent elsewhere"; fi
@@ -106,7 +122,7 @@ others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "
 [ "$(grep -c 'FirestoreWriter()' lib/main.dart)" = 1 ] || fail "main.dart must build the writer once"
 # only the outbox commits
 if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart"; then fail "commit outside the outbox"; fi
-if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay("; then fail "writer used outside the outbox"; fi
+if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed("; then fail "writer used outside the outbox"; fi
 
 # Firebase Auth: sign in, sign out, the state stream and the signed-in user.
 if grep -rn "FirebaseAuth\b\|\b_auth\." lib | grep -v "^lib/data/firebase_source.dart"; then fail "Firebase Auth used outside firebase_source.dart"; fi

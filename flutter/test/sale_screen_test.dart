@@ -477,4 +477,44 @@ void main() {
     expect([state.cart.credit, state.cart.paidNow, qtyOf(state, 99)], [false, '', 1]);
     await close(tester, state);
   });
+
+  testWidgets('«لم تجد المادة؟»: the form, its checks, and nothing while writing is off', (tester) async {
+    final state = await open(tester);
+    // this phone has no cloud: what is sent stays waiting
+    await tester.enterText(search, 'zzzz');
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('miss-link')));
+    expect(find.text('تسجيل طلب غير متوفر'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('miss-item')), '');
+    await tap(tester, find.byKey(const Key('miss-save')));
+    expect(find.text('اكتب اسم المادة'), findsOneWidget);
+    // a close name in the catalogue is offered first
+    await tester.enterText(find.byKey(const Key('miss-item')), 'augmentin');
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('miss-save')));
+    expect(find.textContaining('توجد مادة مشابهة'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('miss-sug-99')));
+    expect(find.textContaining('تم اختيار المادة'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('miss-alt-other')));
+    await tap(tester, find.byKey(const Key('miss-why-price')));
+    await tester.ensureVisible(find.byKey(const Key('miss-rx')));
+    await tap(tester, find.byKey(const Key('miss-rx')));
+    await tester.ensureVisible(find.byKey(const Key('miss-phone')));
+    await tester.enterText(find.byKey(const Key('miss-phone')), '0770 000 0000');
+    await tap(tester, find.byKey(const Key('miss-save')));
+    expect(find.byKey(const Key('miss-save')), findsNothing);
+    final kept = state.missed.waiting.single['rec'] as Map;
+    expect([kept['pid'], kept['alt'], kept['reason'], kept['rx'], kept['phone'], kept['status'], kept['qty'], kept['by']], [99, 'other', 'price', true, '07700000000', 'open', 1, 'المدير']);
+    // the switch off: nothing is kept or sent
+    await tester.runAsync(() => state.outbox.setSelling(false));
+    await settle(tester);
+    webToastClear();
+    await tap(tester, find.byKey(const Key('miss-link')));
+    await tester.enterText(find.byKey(const Key('miss-item')), 'مادة أخرى');
+    await tap(tester, find.byKey(const Key('miss-save')));
+    expect(find.textContaining('يحتاج تفعيل'), findsOneWidget);
+    expect(state.missed.waiting.length, 1);
+    await tap(tester, find.byKey(const Key('miss-cancel')));
+    await close(tester, state);
+  });
 }

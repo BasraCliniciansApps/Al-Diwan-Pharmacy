@@ -219,4 +219,24 @@ class FirestoreWriter implements CloudWriter {
     }
     if (refused != null) Error.throwWithStackTrace(refused!, where!);
   }
+
+  @override
+  Future<void> commitMissed(Role by, Json request) async {
+    checkMissed(by, request);
+    final ref = _db.doc('pharmacy_missed/${request['id']}');
+    final data = {...request, '_su': FieldValue.serverTimestamp()};
+    try {
+      if (by.owner || by.can('followups')) {
+        // who may change a request reads it first, so a second send changes nothing
+        await _db.runTransaction((t) async {
+          if (!(await t.get(ref)).exists) t.set(ref, data);
+        }, timeout: const Duration(seconds: 15));
+      } else {
+        // a seller may only create: the rules refuse a second write of the id
+        await ref.set(data).timeout(const Duration(seconds: 15), onTimeout: () => throw RemoteError('timeout'));
+      }
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
 }

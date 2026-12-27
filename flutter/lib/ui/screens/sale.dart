@@ -35,6 +35,7 @@ import 'issued.dart';
 import 'print.dart';
 import 'purchases.dart';
 import 'sale_camera.dart';
+import 'sale_missed.dart';
 import 'sale_stock.dart';
 import 'scanner.dart';
 import 'settings.dart';
@@ -384,6 +385,14 @@ class _SaleScreenState extends State<SaleScreen> {
       await _report(r, t.pid);
     }
     if (mounted) _changed();
+  }
+
+  /// «لم تجد المادة؟» (followups.js fmQuick).
+  Future<void> _missed() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final sent = await Navigator.push<bool>(context, PageRouteBuilder<bool>(pageBuilder: (c, _, _) => MissedPage(typed: _q.text.trim(), actions: _pageActions(_app))));
+    if (sent == null || !mounted) return;
+    webToast(context, sent ? 'تم تسجيل الطلب' : 'حُفظ على هذا الهاتف فقط، ويُرفع مع التسجيل القادم');
   }
 
   /// The pencil of a card, and «المادة لم تُجرد بعد» (pos.js posStockOpen).
@@ -1084,7 +1093,8 @@ class _SaleScreenState extends State<SaleScreen> {
     final miss = Padding(
       padding: const EdgeInsets.fromLTRB(0, 6, 0, 2),
       child: GestureDetector(
-        onTap: () => _notBuilt('تسجيل مادة مطلوبة'),
+        key: const Key('miss-link'),
+        onTap: _missed,
         child: CustomPaint(
           foregroundPainter: const _Dashed(),
           child: SizedBox(height: 39.5, child: Center(child: Text('لم تجد المادة؟ سجّل أنها مطلوبة وغير متوفرة', maxLines: 1, style: css(13, FontWeight.w400, wSec, 19.5)))),

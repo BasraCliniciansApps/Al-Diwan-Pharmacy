@@ -24,6 +24,7 @@ import '../data/cloud_writer.dart';
 import '../data/image_store.dart';
 import '../data/invoice_repo.dart';
 import '../data/list_pay.dart';
+import '../data/missed.dart';
 import '../data/local_db.dart';
 import '../data/outbox.dart';
 import '../data/purchase_repo.dart';
@@ -36,6 +37,8 @@ enum StockFilter { all, out, low, expiring }
 
 /// Without a writer nothing is ever sent.
 class _NoWriter implements CloudWriter {
+  @override
+  Future<void> commitMissed(Role by, Json request) async => throw RemoteError('unavailable');
   @override
   Future<void> commit(List<Map<String, dynamic>> writes) async => throw RemoteError('unavailable');
 
@@ -74,6 +77,7 @@ class AppState extends ChangeNotifier {
     engine.held = () => outbox.heldPaths;
     purchases = PurchaseRepo(db: db, remote: remote, onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
     supplierPay = SupplierPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
+    missed = MissedRequests(db: db, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled);
     listPay = ListPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, now: clock, onChanged: _schedule);
     invoices = InvoiceRepo(
       db: db,
@@ -130,6 +134,9 @@ class AppState extends ChangeNotifier {
 
   /// «مسدَّد للمذاخر» (manager only).
   late final SupplierPayments supplierPay;
+
+  /// «لم تجد المادة؟».
+  late final MissedRequests missed;
 
   /// «تسديد» on purchase lists (manager only).
   late final ListPayments listPay;
@@ -242,7 +249,7 @@ class AppState extends ChangeNotifier {
   DateTime get today => clock();
 
   void start() {
-    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;

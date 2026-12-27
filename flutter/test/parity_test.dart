@@ -173,6 +173,8 @@ void main() {
             case 'countmode':
               state.engine.setupMode = true;
               state.scan = scanCfg({'posCount': true});
+            case 'miss':
+              await tap(find.byKey(const Key('miss-link')));
             case 'fold':
               await tester.ensureVisible(find.byKey(const Key('edit-fold')));
               await tap(find.byKey(const Key('edit-fold')));
