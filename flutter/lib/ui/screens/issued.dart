@@ -56,7 +56,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final problems = problemOps(s);
+    // problems first, then stock changes still on their way
+    final problems = [...problemOps(s), ...waitingStock(s)];
     final list = s.invoiceView;
     return Scaffold(
       body: Column(children: [

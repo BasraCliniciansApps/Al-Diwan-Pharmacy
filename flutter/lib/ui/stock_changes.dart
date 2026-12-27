@@ -1,0 +1,89 @@
+// Stock changes, as the screens see them: who may, and saving one.
+import 'dart:math';
+
+import '../core/barcode.dart';
+import '../core/js.dart';
+import '../core/merge.dart';
+import '../core/stock_edit.dart';
+import '../data/outbox.dart';
+import '../data/remote_source.dart';
+import 'app_state.dart';
+import 'selling.dart';
+
+class StockRefused extends Refused {
+  StockRefused(super.message, {this.reload = false});
+
+  /// The item changed on the server: the screen loads it again.
+  final bool reload;
+  @override
+  String get title => reload ? 'تغيّر المخزون' : 'لم يُحفظ التعديل';
+}
+
+extension StockChanges on AppState {
+  /// The manager or «stockEdit», with the switch on (the rules refuse others).
+  bool get canEditStock => sellingOn && seesStock && (isOwner || can('stockEdit'));
+
+  String? stockBlock(int pid) => outbox.hasOpForItem(pid) ? 'على هذه المادة عملية لم تُرسل أو رفضها الخادم. عالجها أولاً.' : null;
+
+  /// Saves one change of one item. [body] is the intent's own part, [shown]
+  /// what the screen was opened on. True when the server has it.
+  Future<bool> saveStock({required int pid, required String type, required Json body, String? shown}) async {
+    if (!canEditStock) throw StockRefused('لا تملك صلاحية تعديل المخزون من هذا الهاتف');
+    if (!ready) throw StockRefused('لم تكتمل المزامنة بعد');
+    final held = stockBlock(pid);
+    if (held != null) throw StockRefused(held);
+    Future<Json?> server(String c) => remote.getDoc(c, '$pid').timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+    final Json pub, stock;
+    try {
+      final a = await server('pharmacy_products'), b = await server('pharmacy_stock');
+      if (a == null || b == null) throw StockRefused('أضف المادة إلى المخزن من الموقع');
+      pub = a;
+      stock = b;
+    } on RemoteError {
+      throw StockRefused('الحفظ يحتاج اتصالاً بالإنترنت');
+    }
+    await engine.adopt({'pharmacy_products/$pid': pub, 'pharmacy_stock/$pid': stock});
+    refresh();
+    final now = mergeProduct(pub, stock, null);
+    if (shown != null && shown != (type == 'edit' ? editMeaning(now) : stockMeaning(now))) {
+      throw StockRefused(type == 'edit' ? 'تغيّرت بيانات المادة في السحابة منذ فتح الشاشة. راجِع القيم الحالية ثم احفظ.' : 'تغيّر مخزون المادة في السحابة منذ فتح الشاشة. عُدّ من جديد على الرصيد الحالي.', reload: true);
+    }
+    final code = body['edit'] is Map ? cleanBarcode((body['edit'] as Map)['barcode']) : '';
+    if (code.isNotEmpty) {
+      final keys = barcodeKeys(code);
+      for (final other in products) {
+        if (intOf(other['id']) != pid && barcodesOf(other).any((b) => barcodeKeys(b).any(keys.contains))) {
+          throw StockRefused('هذا الباركود مسجَّل على مادة أخرى: ${str(other['name'])}');
+        }
+      }
+    }
+    final me = actor(), at = outbox.serverNow, iso = at.toUtc().toIso8601String();
+    final random = Random.secure();
+    const abc = '0123456789abcdefghijklmnopqrstuvwxyz';
+    final intent = <String, dynamic>{
+      'type': type,
+      'pid': pid,
+      'key': 'c${at.millisecondsSinceEpoch.toRadixString(36)}${[for (var i = 0; i < 5; i++) abc[random.nextInt(36)]].join()}',
+      'ts': '${iso.substring(0, 23)}Z',
+      'mt': at.millisecondsSinceEpoch,
+      'by': me.by,
+      'uid': me.uid,
+      'email': me.email,
+      ...body,
+    };
+    final OutboxOp op;
+    try {
+      op = await outbox.enqueueStock(user: me.uid, name: str(pub['name']), intent: intent, chunk: buildStockChunk(pub: pub, stock: stock, intent: intent), basis: basisOf(intent, pub, stock));
+    } on StockBlocked catch (e) {
+      throw StockRefused(e.message);
+    } on SellingDisabled catch (e) {
+      throw StockRefused('$e');
+    } on StateError {
+      throw StockRefused(stockBlock(pid) ?? 'تعذّر الحفظ، أعد المحاولة');
+    }
+    refresh();
+    await outbox.settle(op, const Duration(seconds: 6));
+    if (op.failed) throw StockRefused('رفض الخادم التعديل، وهو محفوظ ضمن ما لم يتزامن. عالجه من هناك.');
+    return !outbox.ops.any((o) => o.seq == op.seq);
+  }
+}

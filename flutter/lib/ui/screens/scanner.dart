@@ -14,6 +14,9 @@ import 'inspector.dart';
 /// Returns the id of the chosen product, or null.
 Future<String?> scanProduct(BuildContext context) => Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScannerScreen()));
 
+/// The camera for one code: returns what was read, registered or not.
+Future<String?> scanCode(BuildContext context) => Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScannerScreen(capture: true)));
+
 /// The home tile: camera first; the inspector opens once an item is chosen.
 Future<void> openInspector(BuildContext context) async {
   final id = await scanProduct(context);
@@ -23,7 +26,8 @@ Future<void> openInspector(BuildContext context) async {
 }
 
 class ScannerScreen extends StatefulWidget {
-  const ScannerScreen({super.key});
+  const ScannerScreen({super.key, this.capture = false});
+  final bool capture;
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
@@ -50,6 +54,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
   }
 
   void _lookup(String code) {
+    if (widget.capture) return _finish(code);
     final p = AppScope.read(context).barcodes.find(code);
     if (p != null) {
       _finish(jsStr(p['id']));
@@ -125,7 +130,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
               SizedBox(width: 90, child: AppButton('بحث', onTap: _manual)),
             ]),
             const SizedBox(height: 8),
-            AppField(controller: _name, hint: 'بحث يدوي (اكتب اسم المادة)', onChanged: (_) => setState(() {})),
+            if (!widget.capture) AppField(controller: _name, hint: 'بحث يدوي (اكتب اسم المادة)', onChanged: (_) => setState(() {})),
             for (final m in matches)
               InkWell(
                 onTap: () => _finish(jsStr(m['id'])),

@@ -21,6 +21,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:diwan_next/ui/print/job.dart';
+import 'package:diwan_next/ui/screens/stock_forms.dart';
+import 'package:diwan_next/ui/widgets/payments.dart';
 import 'support.dart';
 
 final owner = Role.owner(ownerUid);
@@ -745,9 +747,11 @@ void main() {
     await shot(tester, 'settings');
     await tester.tap(find.byKey(const Key('selling-switch')));
     await longSettle(tester);
-    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل.'), findsOneWidget);
+    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل واستلام الكميات وتصحيح الأرصدة.'), findsOneWidget);
+    expect(find.text('البيع وتعديل المخزون'), findsOneWidget);
     expect(
       find.text('سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\n'
+          'ويسمح للمدير ولمن يملك تعديل المخزون باستلام الكميات وتصحيح الأرصدة وتعديل السعر والباركود.\n'
           'لا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\n'
           'لا تفعّله على هاتف يعمل بوضع واتساب أو المزامنة عبر الحاسوب، ولا على هاتف بلا إنترنت.\n'
           'فعّله على هذا الهاتف؟'),
@@ -759,4 +763,88 @@ void main() {
     expect(state.sellingOn, isFalse);
     await close(tester, state);
   });
+
+  testWidgets('stock: the buttons need the right and the switch; receive, count and edit', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    final d = sampleData();
+    for (final id in d.pub.keys) {
+      server.put('pharmacy_products', id, d.pub[id]!);
+      server.put('pharmacy_stock', id, Map.of(d.stock[id]!));
+    }
+    final writer = FakeWriter(server);
+    var state = await open(tester, seller, own: own, server: server, writer: writer);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
+    await longSettle(tester);
+    expect(find.byKey(const Key('stock-receive')), findsNothing, reason: 'a seller');
+    await close(tester, state);
+
+    await tester.runAsync(() => state.db.setDevice('selling', '0'));
+    debugDisableShadows = false;
+    state = await open(tester, owner, own: own, server: server, writer: writer);
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
+    await longSettle(tester);
+    expect(find.byKey(const Key('stock-receive')), findsNothing, reason: 'the switch is off');
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await longSettle(tester);
+    expect(find.byKey(const Key('stock-receive')), findsOneWidget);
+    await shot(tester, 'stock_card');
+
+    await tester.tap(find.byKey(const Key('stock-receive')));
+    await longSettle(tester);
+    expect(find.text(receiveNote), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('receive-packs')), '٣');
+    await tester.tap(find.byKey(const Key('receive-month')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('month-3')));
+    await longSettle(tester);
+    expect(find.text(oldMonthNote), findsOneWidget, reason: '03/2026 has passed');
+    await shot(tester, 'stock_receive');
+    await tester.tap(find.byKey(const Key('stock-save')));
+    await waitFor(tester, () => intOf(server.col('pharmacy_stock')['100']!['qty']) == 5);
+    expect(find.text(receiveNote), findsNothing, reason: 'no confirmation, no popup: the screen closes');
+
+    await tester.tap(find.byKey(const Key('stock-count')));
+    await longSettle(tester);
+    expect(find.text(countNote), findsOneWidget);
+    // the fake engine keeps the old copy: the screen is opened on it, so the
+    // save finds the server changed and loads it again
+    await tester.enterText(find.byKey(const Key('row-packs-0')), '4');
+    await longSettle(tester);
+    await shot(tester, 'stock_count');
+    await tester.ensureVisible(find.byKey(const Key('stock-save')));
+    await tester.tap(find.byKey(const Key('stock-save')));
+    await longSettle(tester);
+    expect(find.text('حفظ الرصيد الجديد؟'), findsOneWidget);
+    await shot(tester, 'stock_count_confirm');
+    await tester.tap(find.text('حفظ').last);
+    await waitFor(tester, () => find.text('تغيّر المخزون').evaluate().isNotEmpty);
+    expect(intOf(server.col('pharmacy_stock')['100']!['qty']), 5);
+    await tester.tap(find.text('حسناً'));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('row-delete-0')));
+    await longSettle(tester);
+    expect(find.text('حذف الدفعة؟'), findsOneWidget);
+    await tester.tap(find.text('إلغاء'));
+    await longSettle(tester);
+    Navigator.pop(tester.element(find.text(countNote)));
+    await longSettle(tester);
+
+    await tester.tap(find.byKey(const Key('stock-edit')));
+    await longSettle(tester);
+    await shot(tester, 'stock_edit');
+    await tester.enterText(find.byKey(const Key('edit-min')), '7');
+    writer.mode = Mode.offline;
+    await tester.tap(find.byKey(const Key('stock-save')));
+    await waitFor(tester, () => state.outbox.pendingCount == 1 && find.byKey(const Key('edit-min')).evaluate().isEmpty);
+    // the pending change is listed by item
+    Navigator.push(tester.element(find.byKey(const Key('stock-edit'))), MaterialPageRoute<void>(builder: (_) => const UnsyncedScreen()));
+    await longSettle(tester);
+    expect(find.textContaining('تعديل مادة: '), findsOneWidget);
+    await shot(tester, 'stock_unsynced');
+    await close(tester, state);
+  });
+
 }

@@ -9,6 +9,7 @@ import '../../core/stock.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'stock_forms.dart';
 
 Future<void> showItemSheet(BuildContext context, String id) => showModalBottomSheet<void>(
       context: context,
@@ -113,6 +114,7 @@ class ItemCard extends StatelessWidget {
         ]),
         // As on the web, quantity and expiry are shown here to editors only.
         if (s.can('stockEdit') && s.seesStock) ...[const SizedBox(height: 14), _AdminBox(p)],
+        StockButtons(p),
         if (hasRetail(p)) ...[
           const SizedBox(height: 14),
           _Section(children: [

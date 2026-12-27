@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'item_sheet.dart';
+import 'stock_forms.dart';
 import 'scanner.dart';
 
 class InspectorScreen extends StatefulWidget {
@@ -91,6 +92,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
             ]),
           ),
         ]),
+        StockButtons(p),
       ]));
       if (on('price')) {
         cards.add(_card(null, [

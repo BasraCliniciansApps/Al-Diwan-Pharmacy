@@ -116,6 +116,27 @@ Future<void> payInvoice(BuildContext context, Json invoice) async {
   await _record(context, cuNameOf(invoice), [(invoice: invoice, take: amount)]);
 }
 
+/// What a stock change asked for, on one line.
+String stockAsked(OutboxOp o) {
+  final i = o.intent;
+  if (i['type'] == 'receive') {
+    final r = i['receive'] as Map;
+    final parts = intOf(r['l']) > 0 ? ' + ${intOf(r['l'])} أجزاء' : '';
+    return 'المستلم: ${intOf(r['q'])} علبة$parts';
+  }
+  if (i['type'] == 'count') return 'تصحيح الرصيد (${(i['rows'] as List).length} دفعة)';
+  final e = i['edit'] as Map;
+  return [
+    if (e.containsKey('price')) 'السعر ${jsStr(e['price'])}',
+    if (e.containsKey('part')) 'سعر الجزء',
+    if (e.containsKey('barcode')) 'باركود',
+    if (e.containsKey('minQty')) 'حد التنبيه',
+  ].join('، ');
+}
+
+/// Stock changes still waiting: listed by item, next to the problems.
+List<OutboxOp> waitingStock(AppState s) => [for (final o in s.outbox.ops) if (o.isStock && !o.failed && !s.outbox.isStale(o)) o];
+
 /// Operations the server refused, or waiting for more than a day.
 List<OutboxOp> problemOps(AppState s) => [for (final o in s.outbox.ops) if (o.failed || s.outbox.isStale(o)) o];
 
@@ -123,18 +144,35 @@ class ProblemCard extends StatelessWidget {
   const ProblemCard(this.op, {super.key});
   final OutboxOp op;
 
+  String get _stockName => switch (op.intent['type']) { 'receive' => 'استلام كمية', 'count' => 'تصحيح رصيد', _ => 'تعديل مادة' };
+
   String _title() => switch (op.kind) {
+        'stock' => '$_stockName: ${str(op.data['name'])}',
         'cancel' => 'إلغاء فاتورة ${op.no}',
         'payment' => 'دفعة ${str(op.data['customer'])}',
         _ => 'فاتورة ${op.no}',
       };
 
-  String get _what => switch (op.kind) { 'cancel' => 'عملية الإلغاء ${op.no}', 'payment' => 'الدفعة', _ => 'الفاتورة ${op.no}' };
+  String get _what => switch (op.kind) { 'stock' => _stockName, 'cancel' => 'عملية الإلغاء ${op.no}', 'payment' => 'الدفعة', _ => 'الفاتورة ${op.no}' };
 
-  String _reason() {
+  String _reason(bool stale) {
     if (op.isPayment) return paymentReport(op);
+    if (op.isStock) return _stockReason(stale);
     if (!op.failed) return 'مرّ عليها أكثر من يوم دون إرسال';
     return op.error == 'permission-denied' ? 'رفض الخادم العملية: لا تملك الصلاحية' : (op.error == 'not-found' ? 'رفض الخادم العملية: مادة غير موجودة في المخزن' : 'رفض الخادم العملية (${op.error ?? ''})');
+  }
+
+  String _stockReason(bool stale) {
+    if (op.failed) {
+      return switch (op.error) {
+        'changed' => 'تغيّر مخزون المادة أو بياناتها في السحابة قبل وصول التعديل، فلم يُحفظ. احذفه وأعده على الرصيد الحالي.',
+        'permission-denied' => 'رفض الخادم التعديل: لا تملك الصلاحية',
+        'not-found' => 'رفض الخادم التعديل: المادة غير موجودة في المخزن',
+        _ => 'رفض الخادم التعديل (${op.error ?? ''})',
+      };
+    }
+    if (!stale) return 'بانتظار الإرسال';
+    return op.isReceive ? 'مرّ عليه أكثر من يوم دون إرسال. عند إرساله تُضاف الكمية على الرصيد الحالي.' : 'مرّ عليه أكثر من يوم دون إرسال، فلن يُرسل. احذفه وأعده على الرصيد الحالي.';
   }
 
   /// What each unsent part of a payment would be added to, as of now.
@@ -168,6 +206,11 @@ class ProblemCard extends StatelessWidget {
   }
 
   String _warning(DiscardState state) {
+    if (op.isStock) {
+      return op.chunks.first['move'] == ''
+          ? 'لن يُرسل هذا التعديل بعد الحذف. تأكد بعدها من بيانات المادة.'
+          : 'لن يُرسل هذا التعديل أبداً، ولن يتغير المخزون في السحابة. أعده من بطاقة المادة إن لزم.';
+    }
     if (op.isPayment) {
       return state == DiscardState.partial
           ? 'وصل جزء من الدفعة إلى السحابة. لن يُرسل الباقي أبداً:\n${paymentReport(op)}'
@@ -186,7 +229,7 @@ class ProblemCard extends StatelessWidget {
     final state = await s.busy(() => s.outbox.probeDiscard(op.seq, user: user, owner: owner));
     if (!navigator.mounted) return;
     if (state != DiscardState.none && state != DiscardState.partial) return _explain(navigator.context, state);
-    final ok = await appConfirm(navigator.context, title: 'حذف العملية من الانتظار؟', text: _warning(state), confirm: 'نعم، حُلّت');
+    final ok = await appConfirm(navigator.context, title: 'حذف العملية من الانتظار؟', text: _warning(state), confirm: op.isStock ? 'حذف' : 'نعم، حُلّت');
     if (!ok) return;
     final result = await s.busy(() => s.outbox.discard(op.seq, user: user, owner: owner, expected: state));
     await s.invoices.reload();
@@ -211,19 +254,25 @@ class ProblemCard extends StatelessWidget {
     final s = AppScope.of(context);
     final mine = op.uid == s.role?.uid;
     final mayDiscard = (mine || s.isOwner) && !s.outbox.isSending(op.seq);
+    final problem = op.failed || s.outbox.isStale(op);
+    // a refused or old count is never sent again: only removed
+    final maySend = !op.isFinalOnce || !problem;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: const Color(0xFFFEF2F2), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFFCA5A5))),
+      decoration: BoxDecoration(color: problem ? const Color(0xFFFEF2F2) : goldSoft, borderRadius: BorderRadius.circular(14), border: Border.all(color: problem ? const Color(0xFFFCA5A5) : gold)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(_title(), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy)),
-        Text(_reason(), style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
+        if (op.isStock) Text(stockAsked(op), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, FontWeight.w800, navy)),
+        Text(_reason(s.outbox.isStale(op)), style: ts(12.5, FontWeight.w700, problem ? const Color(0xFFB91C1C) : goldDark)),
         if (!mine) Text('أصدرها مستخدم آخر على هذا الهاتف', style: ts(12.5, FontWeight.w700, textSub)),
         const SizedBox(height: 8),
         Row(children: [
-          Expanded(child: AppButton(op.failed ? 'إعادة المحاولة' : 'إرسال الآن', onTap: mine ? () => _retry(context) : null)),
-          const SizedBox(width: 8),
-          Expanded(child: AppButton('تم حلها يدوياً', color: Colors.white, textColor: navy, onTap: mayDiscard ? () => _discard(context) : null)),
+          if (maySend) ...[
+            Expanded(child: AppButton(op.failed ? 'إعادة المحاولة' : 'إرسال الآن', onTap: mine ? () => _retry(context) : null)),
+            const SizedBox(width: 8),
+          ],
+          Expanded(child: AppButton(op.isStock ? 'حذف العملية' : 'تم حلها يدوياً', color: Colors.white, textColor: navy, onTap: mayDiscard ? () => _discard(context) : null)),
         ]),
       ]),
     );
@@ -265,6 +314,28 @@ class IncompleteBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       color: const Color(0xFFFEF3C7),
       child: FittedBox(fit: BoxFit.scaleDown, child: Text(incompleteHistory, maxLines: 1, style: ts(13, FontWeight.w800, const Color(0xFF92400E)))),
+    );
+  }
+}
+
+/// «لم تتزامن» for stock changes, also for staff without «الصادرة».
+class UnsyncedScreen extends StatelessWidget {
+  const UnsyncedScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final ops = [...problemOps(s).where((o) => o.isStock), ...waitingStock(s)];
+    return Scaffold(
+      body: Column(children: [
+        const AppHeader(title: 'لم تتزامن', icon: 'tile_stock', brand: false),
+        Expanded(
+          child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
+            for (final o in ops) ProblemCard(o, key: ValueKey(o.seq)),
+            if (ops.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('لا توجد عمليات مخزون معلّقة', textAlign: TextAlign.center, style: ts(14, FontWeight.w700, textSub))),
+          ]),
+        ),
+      ]),
     );
   }
 }

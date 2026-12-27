@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'payments.dart';
 
 /// A message with one button.
 Future<void> appNotice(BuildContext context, {required String title, String? text, String button = 'حسناً'}) => showDialog<void>(
@@ -39,13 +40,19 @@ class PendingBar extends StatelessWidget {
     // refused, or waiting for more than a day: needs someone
     final stuck = s.outbox.ops.where((o) => o.failed || s.outbox.isStale(o)).length;
     final failed = stuck > 0;
-    return Container(
-      key: const Key('pending'),
-      width: double.infinity,
-      height: 30,
-      alignment: Alignment.center,
-      color: failed ? const Color(0xFFFEE2E2) : goldSoft,
-      child: Text(failed ? '${opsCount(stuck)} لم تتزامن: راجع «الصادرة»' : '${opsCount(n)} بانتظار الإرسال', maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
+    // stock changes open their own list: not everyone has «الصادرة»
+    final stock = s.outbox.ops.any((o) => o.isStock);
+    final where = stock ? 'اضغط للمراجعة' : 'راجع «الصادرة»';
+    return GestureDetector(
+      onTap: stock ? () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const UnsyncedScreen())) : null,
+      child: Container(
+        key: const Key('pending'),
+        width: double.infinity,
+        height: 30,
+        alignment: Alignment.center,
+        color: failed ? const Color(0xFFFEE2E2) : goldSoft,
+        child: Text(failed ? '${opsCount(stuck)} لم تتزامن: $where' : '${opsCount(n)} بانتظار الإرسال', maxLines: 1, style: ts(13, FontWeight.w800, failed ? const Color(0xFFB91C1C) : goldDark)),
+      ),
     );
   }
 }
