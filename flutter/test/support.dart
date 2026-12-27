@@ -63,6 +63,7 @@ class FakeRemote implements RemoteSource {
   @override
   Future<List<RemoteDoc>> fetchPage(String collection, String? afterId, int limit) async {
     if (down) throw RemoteError('unavailable');
+    if (denied.contains(collection)) throw RemoteError('permission-denied');
     final n = pageCalls[collection] = (pageCalls[collection] ?? 0) + 1;
     if (failAfter.containsKey(collection) && n > failAfter[collection]!) throw RemoteError(failCode);
     final ids = col(collection).keys.toList()..sort();
@@ -73,6 +74,20 @@ class FakeRemote implements RemoteSource {
   Future<int> latestSu(String collection) async {
     if (down) throw RemoteError('unavailable');
     return col(collection).values.fold<int>(0, (m, d) => d['_su'] is int && (d['_su'] as int) > m ? d['_su'] as int : m);
+  }
+
+  /// Collection name -> delta reads.
+  final Map<String, int> sinceCalls = {};
+
+  @override
+  Future<List<RemoteDoc>> fetchSince(String collection, int sinceMs) async {
+    if (down) throw RemoteError('unavailable');
+    if (denied.contains(collection)) throw RemoteError('permission-denied');
+    sinceCalls[collection] = (sinceCalls[collection] ?? 0) + 1;
+    return [
+      for (final e in col(collection).entries)
+        if (e.value['_su'] is int && (e.value['_su'] as int) > sinceMs) RemoteDoc(e.key, e.value)
+    ];
   }
 
   @override

@@ -24,6 +24,7 @@ import '../data/image_store.dart';
 import '../data/invoice_repo.dart';
 import '../data/local_db.dart';
 import '../data/outbox.dart';
+import '../data/purchase_repo.dart';
 import '../data/remote_source.dart';
 import '../data/sync_engine.dart';
 import 'selling.dart';
@@ -60,6 +61,7 @@ class AppState extends ChangeNotifier {
     outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload());
     outbox.codeCheck = (codes, exceptId) => (ready: engine.ready, taken: itemWithCode(codes, exceptId) != null);
     engine.held = () => outbox.heldPaths;
+    purchases = PurchaseRepo(db: db, remote: remote, onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
     invoices = InvoiceRepo(
       db: db,
       remote: remote,
@@ -82,6 +84,9 @@ class AppState extends ChangeNotifier {
   late final SyncEngine engine;
   late final Outbox outbox;
   late final InvoiceRepo invoices;
+
+  /// «الوارد»: read only, and only for who may see cost prices there.
+  late final PurchaseRepo purchases;
   Map<String, Json> _stockNow = const {};
   int _seenOutbox = -1;
 
@@ -228,6 +233,7 @@ class AppState extends ChangeNotifier {
     _session++;
     outbox.userChanged();
     if (_cart != null && (uid == null || uid != role?.uid)) _cart = null;
+    await purchases.stop();
     if (uid == null) {
       _roleTimer?.cancel();
       await invoices.stop();
@@ -247,6 +253,7 @@ class AppState extends ChangeNotifier {
     final cached = uid == ownerUid ? null : await _cachedRole(uid);
     final r = cached ?? await _resolveRole(uid);
     if (r == null) return;
+    await purchases.setRole(r);
     role = r;
     booting = false;
     loginError = loginCode = null;
@@ -276,6 +283,7 @@ class AppState extends ChangeNotifier {
       if (doc == null || doc['active'] == false) {
         loginError = doc != null ? 'هذا الحساب معطّل. راجع المدير.' : 'هذا الحساب غير مفعّل في النظام. راجع المدير.';
         loginCode = null;
+        await purchases.stop();
         await engine.wipe();
         role = null;
         booting = false;
@@ -303,6 +311,7 @@ class AppState extends ChangeNotifier {
     final r = await _resolveRole(current.uid);
     if (r == null || role?.uid != current.uid) return true;
     if (r.sameAs(current)) return false;
+    await purchases.setRole(r);
     role = r;
     _notify();
     unawaited(invoices.start(r));
@@ -364,6 +373,7 @@ class AppState extends ChangeNotifier {
       _session++;
       outbox.userChanged();
       await invoices.stop();
+      await purchases.stop();
       _cart = null;
       await engine.wipe();
       try {
@@ -491,6 +501,7 @@ class AppState extends ChangeNotifier {
       ..cost = cost
       ..settings = settings ?? {}
       ..ready = true;
+    if (r.can('purchases')) unawaited(purchases.setRole(r));
     _rebuild();
   }
 
