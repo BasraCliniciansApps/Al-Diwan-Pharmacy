@@ -605,7 +605,7 @@ void main() {
       expect(await count(app, id, [{'e': '2027-07', 'q': 12, 'l': 0, 'pr': 0}, {'e': '2028-05', 'q': 3, 'l': 0, 'pr': 1750}]), isTrue);
       expect(await qtyOf(id), 15);
       expect(await batchUnits(id), 15);
-      expect(await editItem(app, id, {'price': 1250, 'barcode': '62910415002$id', 'minQty': 4}), isTrue);
+      expect(await editItem(app, id, {'price': 1250, 'barcode': '${id}55550000111', 'minQty': 4}), isTrue);
       expect((await server('pharmacy_products/$id'))?['price'], 1250);
       expect((await server('pharmacy_stock/$id'))?['minQty'], 4);
       expect(await server('pharmacy_cost/$id'), isNull);
