@@ -8,6 +8,8 @@ import '../stock.dart';
 import 'bill.dart';
 import 'cart.dart';
 
+part 'edit.dart';
+
 typedef Write = Map<String, dynamic>;
 
 const serverTs = <String, dynamic>{r'$serverTs': 1};
@@ -184,8 +186,10 @@ List<Chunk> _chunks({
   required String no,
   required String kind,
   required String nowIso,
+  int? editMs,
 }) {
-  final key = '$invId:$kind';
+  final edit = editMs != null;
+  final key = edit ? '$invId:$kind:$editMs' : '$invId:$kind';
   final n = entries.isEmpty ? 1 : (entries.length / 15).ceil();
   final out = <Chunk>[];
   for (var c = 0; c < n; c++) {
@@ -232,14 +236,19 @@ List<Chunk> _chunks({
       }
       moveLines.add({'p': pid, 'dq': dq, 'dl': dl, 'q': e.toQ, 'l': e.toL, 'countedQty': e.toQ, 'systemQtyAtCount': e.toQ - dq});
       final name = str(p['name']);
-      writes.add(_w('set', 'pharmacy_log/${kind == 'cancel' ? 'c_' : ''}${invId}_$pid', {
+      // an edit logs only what changed, under a new id each time: staff may
+      // create a log entry but not rewrite one
+      if (edit && dq == 0 && dl == 0) continue;
+      final logId = edit ? 'e${editMs}_${invId}_$pid' : '${kind == 'cancel' ? 'c_' : ''}${invId}_$pid';
+      final label = edit ? 'تعديل' : (kind == 'cancel' ? 'إلغاء' : null);
+      writes.add(_w('set', 'pharmacy_log/$logId', {
         'at': nowIso,
         'by': actor.email.isEmpty ? 'غير معروف' : actor.email,
         'action': 'qty',
         'productId': pid,
         'name': name.length > 120 ? name.substring(0, 120) : name,
         'changes': [
-          {'f': kind == 'cancel' ? 'الكمية (إلغاء فاتورة $no)' : 'الكمية (فاتورة $no)', 'from': _stockTxt(p, e.fromQ, e.fromL), 'to': _stockTxt(p, e.toQ, e.toL)}
+          {'f': label == null ? 'الكمية (فاتورة $no)' : 'الكمية ($label فاتورة $no)', 'from': _stockTxt(p, e.fromQ, e.fromL), 'to': _stockTxt(p, e.toQ, e.toL)}
         ],
       }));
     }

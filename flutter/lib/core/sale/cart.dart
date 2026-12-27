@@ -18,7 +18,22 @@ class SaleEnv {
     this.perms = const {},
     this.setupMode = false,
     this.lowAt = 2,
+    this.restore = const [],
   });
+
+  /// Editing an issued invoice: what it had deducted counts as available again.
+  final List<Map> restore;
+
+  SaleEnv copyWith({Json? Function(int id)? product, List<Map>? restore}) => SaleEnv(
+        product: product ?? this.product,
+        today: today,
+        dispName: dispName,
+        owner: owner,
+        perms: perms,
+        setupMode: setupMode,
+        lowAt: lowAt,
+        restore: restore ?? this.restore,
+      );
 
   /// Merged, normalised product by id, or null.
   final Json? Function(int id) product;
@@ -136,6 +151,16 @@ String unitOf(BillLine it, SaleEnv env) {
 List<UnitBatch> saleSim(Bill bill, SaleEnv env, Json p, String unit, {bool editing = false}) {
   final bat = unitBatches(p);
   final pid = intOf(p['id']);
+  // sellpop.js spSim in edit mode
+  for (final l in env.restore) {
+    if (intOf(l['pid']) != pid || truthy(l['over']) || !(num0(l['n']) > 0)) continue;
+    final per = l['unit'] == 'part' && hasRetail(p) ? 1 : btSc(p);
+    final e = str(l['exp']);
+    final pr = num0(l['pr']);
+    var b = bat.where((x) => x.e == e && x.pr == pr).firstOrNull;
+    if (b == null) bat.add(b = UnitBatch(e, pr, 0));
+    b.u += (num0(l['n']) * per).toInt();
+  }
   for (final it in bill.items) {
     if (it.pid != pid) continue;
     if (editing && it.unit == unit) continue;
@@ -144,6 +169,9 @@ List<UnitBatch> saleSim(Bill bill, SaleEnv env, Json p, String unit, {bool editi
   }
   return bat;
 }
+
+/// What makes two lines of one item the same line.
+String lineKey(int pid, String unit, String exp, num bpr) => '$pid|$unit|$exp|${tidy(bpr)}';
 
 class Group {
   Group(this.pid, this.unit, this.lines);
@@ -214,7 +242,7 @@ class Cart {
       final ex = bill.items.where((it) => it.pid == pid && unitOf(it, env) == unit && it.exp == a.e && it.bpr == a.pr).firstOrNull;
       if (ex != null) {
         ex.qty = tidy(ex.qty + a.n);
-        ex.price = linePrice;
+        if (!bill.frozen.contains(lineKey(pid, unit, a.e, a.pr))) ex.price = linePrice;
         if (_tag != 0) (ex.lk ??= {})[_tag] = tidy((ex.lk![_tag] ?? 0) + a.n);
       } else {
         bill.items.add(BillLine(
@@ -464,7 +492,7 @@ class Cart {
 
   ({int allow, bool unknown}) limits() {
     var allow = 0.0;
-    var unknown = false;
+    var unknown = env.owner && bill.extra > 0;
     for (final it in bill.items) {
       final p = env.product(it.pid);
       final lim = p == null ? null : _limit(p);
@@ -478,7 +506,7 @@ class Cart {
   }
 
   double _costRaw() {
-    var cost = 0.0;
+    var cost = bill.extra;
     for (final it in bill.items) {
       final p = env.product(it.pid);
       final lim = p == null ? null : (env.owner ? scExact(p) : _limit(p));
@@ -611,6 +639,8 @@ class Cart {
     credit = zero = calc = false;
     paidNow = received = '';
     bill.items.clear();
+    bill.frozen.clear();
+    bill.extra = 0;
     bill
       ..discount = ''
       ..paid = ''

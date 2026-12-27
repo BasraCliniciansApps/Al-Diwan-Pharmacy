@@ -52,9 +52,14 @@ class Bill {
   /// Strings, as the web stores them.
   String discount = '', paid = '', customer = '', doctor = '', notes = '';
 
+  /// Editing an issued invoice: the total of its lines without a product (kept
+  /// as they are), and the lines whose price stays when more is added.
+  double extra = 0;
+  final Set<String> frozen = {};
+
   bool get isEmpty => items.isEmpty;
 
-  double get sub => items.fold(0.0, (s, it) => s + it.qty * it.price);
+  double get sub => items.fold(extra, (s, it) => s + it.qty * it.price);
   double get disc {
     final d = floatOf(discount);
     final s = sub;
