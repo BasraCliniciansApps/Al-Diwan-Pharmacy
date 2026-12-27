@@ -53,7 +53,7 @@ class SettingsScreen extends StatelessWidget {
   Future<void> _selling(BuildContext context, bool on) async {
     final s = AppScope.read(context);
     final ok = on
-        ? await appConfirm(context, title: 'تفعيل البيع وتعديل المخزون؟', text: 'سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\nويسمح للمدير ولمن يملك تعديل المخزون باستلام الكميات وتصحيح الأرصدة وتعديل السعر والباركود.\nلا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\nلا تفعّله على هاتف يعمل بوضع واتساب أو المزامنة عبر الحاسوب، ولا على هاتف بلا إنترنت.\nفعّله على هذا الهاتف؟', confirm: 'تفعيل')
+        ? await appConfirm(context, title: 'تفعيل البيع وتعديل المخزون؟', text: 'سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\nويسمح للمدير ولمن يملك تعديل المخزون باستلام الكميات وتصحيح الأرصدة وتعديل السعر والباركود، ويسمح للمدير بتسجيل تسديد المذاخر.\nلا تحتاج مبيعاته إلى ملف واتساب، فلا تُدخلها مرة ثانية في التطبيق الحالي، وإلا خُصمت مرتين.\nلا تفعّله على هاتف يعمل بوضع واتساب أو المزامنة عبر الحاسوب، ولا على هاتف بلا إنترنت.\nفعّله على هذا الهاتف؟', confirm: 'تفعيل')
         : await appConfirm(context, title: 'إيقاف البيع وتعديل المخزون؟', text: 'لن يُصدر هذا الهاتف فواتير جديدة ولن يعدّل المخزون. ما صدر وينتظر الإرسال يُرسل كالمعتاد.', confirm: 'إيقاف');
     if (!ok) return;
     try {
@@ -94,7 +94,7 @@ class SettingsScreen extends StatelessWidget {
                     Switch(key: const Key('selling-switch'), value: s.sellingOn, onChanged: (v) => _selling(context, v)),
                   ]),
                 ),
-                Text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل واستلام الكميات وتصحيح الأرصدة.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
+                Text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل وتسديد المذاخر واستلام الكميات وتصحيح الأرصدة.', style: ts(12.5, FontWeight.w700, textSub, 1.6)),
               ]),
             _box([
               AppButton('إعدادات الطباعة', key: const Key('print-settings'), color: soft, textColor: navy, onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrintSettingsScreen()))),

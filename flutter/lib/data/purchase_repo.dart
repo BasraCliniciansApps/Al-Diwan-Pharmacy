@@ -1,5 +1,5 @@
-// The cache of «الوارد»: purchase lists, suppliers, and the ledger's returns and
-// payments. It holds COST PRICES: only the manager and «purchases» ever read it,
+// The cache of «الوارد»: purchase lists, suppliers, and the ledger's returns,
+// payments and closed months. It holds COST PRICES: only the manager and «purchases» ever read it,
 // it is deleted when that right goes, and logout or an account change deletes it
 // with the rest of the database. Nothing else in the app reads it. Read only.
 import 'dart:async';
@@ -91,15 +91,16 @@ class PurchaseRepo {
   }
 
   /// [full] («تحديث»): everything again, so what was deleted goes.
-  Future<void> refresh({bool full = false}) async {
+  /// [soon]: read what changed even if the last read was a moment ago.
+  Future<void> refresh({bool full = false, bool soon = false}) async {
     if (!allowed) return;
     final running = _running;
     if (running != null) {
       await running;
-      if (!full || !allowed) return;
+      if ((!full && !soon) || !allowed) return;
     }
     final gen = _gen;
-    final f = _sync(gen, full);
+    final f = _sync(gen, full, soon);
     _running = f;
     try {
       await f;
@@ -125,19 +126,19 @@ class PurchaseRepo {
   /// What the cache keeps of a document; null: not kept (or no longer).
   static DocRow? _row(String kind, RemoteDoc d) {
     if (!truthy(d.data['id'])) return null;
-    if (kind == 'pulg' && (truthy(d.data['del']) || !const ['ret', 'pay'].contains(d.data['kind']))) return null;
+    if (kind == 'pulg' && (truthy(d.data['del']) || !const ['ret', 'pay', 'close'].contains(d.data['kind']))) return null;
     return (id: d.id, su: intOf(d.data['_su']), data: Map<String, dynamic>.of(d.data)..remove('_su'));
   }
 
   Future<T> _net<T>(Future<T> f) => f.timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
 
-  Future<void> _sync(int gen, bool force) async {
+  Future<void> _sync(int gen, bool force, bool soon) async {
     final at = int.tryParse(await db.getMeta('pu_at') ?? '');
     final fullAt = int.tryParse(await db.getMeta('pu_full') ?? '');
     if (gen != _gen) return;
     final t = now().millisecondsSinceEpoch;
     final full = force || fullAt == null || t < fullAt || t - fullAt >= fullEvery.inMilliseconds;
-    if (!full && !offline && !failed && at != null && t >= at && t - at < every.inMilliseconds) return;
+    if (!full && !soon && !offline && !failed && at != null && t >= at && t - at < every.inMilliseconds) return;
     loading = true;
     denied = false;
     onChanged();

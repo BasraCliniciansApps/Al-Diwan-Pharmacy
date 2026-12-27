@@ -1,14 +1,17 @@
-// «الوارد», read only (slice 8a): the suppliers' two balances, the purchase
-// lists and one list. Nothing here writes; cost prices stay inside this screen.
+// «الوارد»: the suppliers' two balances, the purchase lists and one list, read
+// only; cost prices stay inside this screen. The one thing written from here is
+// a new «مسدَّد للمذاخر» record (supplier_pay.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/js.dart';
 import '../../core/purchases.dart';
+import '../../data/supplier_pay.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
+import 'supplier_pay_form.dart';
 
 const _red = Color(0xFFB91C1C);
 
@@ -42,6 +45,57 @@ Widget _pair(String label, String value, {Color color = navy, Color labelColor =
       ]),
     );
 
+/// A list to pick one value from, under a field-like box.
+class PickField extends StatelessWidget {
+  const PickField({super.key, required this.label, required this.options, required this.value, required this.onPicked});
+  final String label;
+  final List<(String?, String)> options;
+  final String? value;
+  final ValueChanged<String?> onPicked;
+
+  Future<void> _open(BuildContext context) async {
+    final picked = await showModalBottomSheet<(String?,)>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), children: [
+            for (final (v, text) in options)
+              InkWell(
+                onTap: () => Navigator.pop(c, (v,)),
+                child: SizedBox(
+                  height: 46,
+                  child: Row(children: [
+                    Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, FontWeight.w700, navy))),
+                    if (v == value) const Ic('lu_check', color: okGreen),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (picked != null && context.mounted) onPicked(picked.$1);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(context),
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
+          child: Row(children: [
+            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w700, navy))),
+            const Ic('lu_chevron_down', size: 16, color: textSub),
+          ]),
+        ),
+      );
+}
+
 class PurchasesScreen extends StatefulWidget {
   const PurchasesScreen({super.key});
   @override
@@ -61,7 +115,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     _opened = true;
     final s = AppScope.read(context);
     // after the first frame: these notify listeners
-    WidgetsBinding.instance.addPostFrameCallback((_) => s.busy(s.purchases.open));
+    WidgetsBinding.instance.addPostFrameCallback((_) => s.busy(() async {
+          await s.purchases.open();
+          await s.supplierPay.check();
+        }));
   }
 
   @override
@@ -72,45 +129,71 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   Future<void> _reload(AppState s) => s.busy(() => s.purchases.refresh(full: true));
 
-  /// A list to pick one value from, under a field-like box.
-  Widget _dropdown(Key key, String label, List<(String?, String)> options, String? value, ValueChanged<String?> onPicked) => GestureDetector(
-        key: key,
-        onTap: () async {
-          final picked = await showModalBottomSheet<(String?,)>(
-            context: context,
-            isScrollControlled: true,
-            backgroundColor: Colors.white,
-            builder: (c) => SafeArea(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
-                child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), children: [
-                  for (final (v, text) in options)
-                    InkWell(
-                      onTap: () => Navigator.pop(c, (v,)),
-                      child: SizedBox(
-                        height: 46,
-                        child: Row(children: [
-                          Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, FontWeight.w700, navy))),
-                          if (v == value) const Ic('lu_check', color: okGreen),
-                        ]),
-                      ),
-                    ),
-                ]),
-              ),
-            ),
-          );
-          if (picked != null && mounted) onPicked(picked.$1);
-        },
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
-          child: Row(children: [
-            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w700, navy))),
-            const Ic('lu_chevron_down', size: 16, color: textSub),
-          ]),
-        ),
+  Future<void> _pay(AppState s) async {
+    final sent = await Navigator.push(context, MaterialPageRoute<PaySent>(builder: (_) => const SupplierPayScreen()));
+    if (sent == null || !mounted) return;
+    await showPayOutcome(context, sent);
+    if (sent == PaySent.saved) await s.busy(() => s.purchases.refresh(soon: true));
+  }
+
+  Future<void> _check(AppState s) async {
+    final found = await s.busy(s.supplierPay.check);
+    if (!mounted) return;
+    if (found == PayCheck.saved) {
+      appToast(context, 'التسديد محفوظ في الخادم');
+      await s.busy(() => s.purchases.refresh(soon: true));
+    } else if (found == PayCheck.unknown) {
+      appToast(context, 'تعذّر الفحص. حاول لاحقاً.');
+    }
+  }
+
+  Future<void> _resend(AppState s) async {
+    if (!await appConfirm(context, title: 'إعادة إرسال التسديد؟', text: 'يُرسل السجل نفسه، فلا يتكرر.', confirm: 'إرسال') || !mounted) return;
+    final sent = await s.busy(s.supplierPay.resend);
+    if (!mounted) return;
+    await showPayOutcome(context, sent);
+    if (sent == PaySent.saved) await s.busy(() => s.purchases.refresh(soon: true));
+  }
+
+  Future<void> _discard(AppState s) async {
+    if (!await appConfirm(context, title: 'حذف التسديد المعلّق؟', text: 'راجع تسديدات المذخر قبل تسجيله من جديد.', confirm: 'حذف') || !mounted) return;
+    await s.busy(s.supplierPay.discard);
+  }
+
+  /// The record button, or the unanswered payment that comes first.
+  Widget _payBox(AppState s) {
+    final p = s.supplierPay, pay = p.pending;
+    if (pay != null) {
+      return Container(
+        key: const Key('pay-pending'),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: _card(const Color(0xFFFFF7E6)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(p.missing ? 'لم يصل هذا التسديد إلى الخادم.' : 'تسديد لم يتأكد وصوله.', maxLines: 1, style: ts(14, FontWeight.w800, _red)),
+          _pair(str(pay['supplier']), '${fmtNum(pay['gross'])} د.ع'),
+          _pair('التاريخ', _date(pay['date']), ltr: true),
+          const SizedBox(height: 6),
+          if (!p.missing)
+            AppButton('تحقّق الآن', key: const Key('pay-check'), onTap: () => _check(s))
+          else
+            Row(children: [
+              Expanded(child: AppButton('إعادة الإرسال', key: const Key('pay-resend'), onTap: p.blocked == null ? () => _resend(s) : null)),
+              const SizedBox(width: 8),
+              Expanded(child: AppButton('حذف', key: const Key('pay-discard'), color: soft, textColor: navy, onTap: () => _discard(s))),
+            ]),
+        ]),
       );
+    }
+    final why = p.blocked;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppButton('تسجيل تسديد لمذخر', key: const Key('pay-supplier'), onTap: why == null ? () => _pay(s) : null),
+        if (why != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: ts(12.5, FontWeight.w700, textSub))),
+      ]),
+    );
+  }
 
   Widget _message(String text, [Widget? action]) => Center(
         child: Padding(
@@ -146,8 +229,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(16)),
         child: Column(children: [
-          _pair('المستحق على القوائم', '${fmtNum(d.owedTotal)} د.ع', color: gold, labelColor: titleGrey, key: const Key('pu-owed-all'), size: 16),
-          _pair('الرصيد التقديري (تقديري)', '${fmtNum(d.estimateTotal)} د.ع', color: Colors.white, labelColor: titleGrey, key: const Key('pu-est-all'), size: 16),
+          _pair('المستحقات', '${fmtNum(d.owedTotal)} د.ع', color: gold, labelColor: titleGrey, key: const Key('pu-owed-all'), size: 17),
+          _pair('الرصيد التقديري (تقديري)', '${fmtNum(d.estimateTotal)} د.ع', color: titleGrey, labelColor: titleGrey, key: const Key('pu-est-all'), size: 12.5),
         ]),
       );
 
@@ -176,8 +259,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               ],
             ]),
           ),
-          _pair('المستحق على القوائم', fmtNum(r.owed), color: r.owed > 0 ? _red : okGreen, key: Key('owed-${r.key}')),
-          _pair('الرصيد التقديري', fmtNum(r.estimate), key: Key('est-${r.key}')),
+          _pair('المستحقات', fmtNum(r.owed), color: r.owed > 0 ? _red : okGreen, key: Key('owed-${r.key}'), size: 15),
+          _pair('الرصيد التقديري (تقديري)', fmtNum(r.estimate), color: textSub, key: Key('est-${r.key}'), size: 12),
         ]),
       );
 
@@ -221,15 +304,15 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     } else if (!_lists) {
       final rows = d.supplierRows;
       // a read that failed for another reason than no network: no totals
-      final head = p.failed ? 0 : 1;
+      final head = [if (!p.failed) _totals(d), if (s.isOwner) _payBox(s)];
       body = Expanded(
         child: ListView.builder(
           padding: EdgeInsets.fromLTRB(16, 10, 16, 20 + MediaQuery.paddingOf(context).bottom),
-          itemCount: rows.length + head + (rows.isEmpty ? 1 : 0),
+          itemCount: rows.length + head.length + (rows.isEmpty ? 1 : 0),
           itemBuilder: (c, i) {
-            if (i < head) return _totals(d);
+            if (i < head.length) return head[i];
             if (rows.isEmpty) return _message('لا توجد مذاخر بعد.');
-            return _supplierCard(rows[i - head]);
+            return _supplierCard(rows[i - head.length]);
           },
         ),
       );
@@ -245,9 +328,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Column(children: [
               Row(children: [
-                Expanded(child: _dropdown(const Key('pu-month'), month.isEmpty ? 'كل الأشهر' : _month(month), [('', 'كل الأشهر'), for (final m in months) (m, _month(m))], month, (v) => setState(() => _monthPick = v ?? ''))),
+                Expanded(child: PickField(key: const Key('pu-month'), label: month.isEmpty ? 'كل الأشهر' : _month(month), options: [('', 'كل الأشهر'), for (final m in months) (m, _month(m))], value: month, onPicked: (v) => setState(() => _monthPick = v ?? ''))),
                 const SizedBox(width: 8),
-                Expanded(child: _dropdown(const Key('pu-supplier'), supplier == null ? 'كل المذاخر' : d.names[supplier]!, [(null, 'كل المذاخر'), for (final e in suppliers) (e.key, e.value)], supplier, (v) => setState(() => _supplier = v))),
+                Expanded(child: PickField(key: const Key('pu-supplier'), label: supplier == null ? 'كل المذاخر' : d.names[supplier]!, options: [(null, 'كل المذاخر'), for (final e in suppliers) (e.key, e.value)], value: supplier, onPicked: (v) => setState(() => _supplier = v))),
               ]),
               const SizedBox(height: 8),
               AppField(key: const Key('pu-search'), controller: _q, hint: 'المذخر أو الرقم أو المادة', onChanged: (_) => setState(() {})),

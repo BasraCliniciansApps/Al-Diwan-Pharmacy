@@ -42,14 +42,14 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('paged full read; the ledger keeps only live returns and payments', () async {
+  test('paged full read; the ledger keeps only live returns, payments and closed months', () async {
     await repo.setRole(Role.owner(ownerUid));
     await repo.open();
     final d = repo.data!;
     expect(d.purchases.length, 3);
     expect([for (final e in d.returns) e['id']], ['r1']);
     expect([for (final e in d.pays) e['id']], ['y1']);
-    expect(await db.count('pulg'), 2);
+    expect(await db.count('pulg'), 3);
     expect(d.owedTotal, 9700 + 500 + 700);
     expect(d.estimateTotal, 9700 + 500 + 700 - 2000);
     expect(remote.pageCalls[_cols[2]], 3, reason: 'four documents, two a page, and the empty one');

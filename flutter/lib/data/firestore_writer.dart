@@ -1,8 +1,10 @@
-// The only file that writes to the cloud: one batch, or one debt payment.
+// The only file that writes to the cloud: one batch, one invoice edit, one debt
+// payment, or one new supplier payment.
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/roles.dart';
 import 'cloud_writer.dart';
 import 'firestore_source.dart';
 import 'remote_source.dart';
@@ -48,7 +50,7 @@ class FirestoreWriter implements CloudWriter {
     }
   }
 
-  // Keep these two last, in this order: the guard allows a transaction in each
+  // Keep these three last, in this order: the guard allows a transaction in each
   // and nowhere else.
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async {
@@ -114,6 +116,21 @@ class FirestoreWriter implements CloudWriter {
           '_su': FieldValue.serverTimestamp(),
         });
         return PayResult(outcome, {...doc, 'payments': [...paymentsOf(doc), pay], 'paid': paid, '_u': at});
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<bool> commitSupplierPay(Role by, Json pay) async {
+    checkSupplierPay(by, pay);
+    final ref = _db.doc('pharmacy_ledger/${pay['id']}');
+    try {
+      return await _db.runTransaction((t) async {
+        if ((await t.get(ref)).exists) return false;
+        t.set(ref, {...pay, '_su': FieldValue.serverTimestamp()});
+        return true;
       }, timeout: const Duration(seconds: 15));
     } on FirebaseException catch (e) {
       throw RemoteError(e.code, e.message ?? '');

@@ -1205,7 +1205,7 @@ void main() {
     // 9700 + 500 + 700 + (102000 - 8500 - 5000)
     expect(text('pu-owed-all'), '99,400 د.ع');
     expect(text('pu-est-all'), '97,400 د.ع');
-    expect(find.text('الرصيد التقديري (تقديري)'), findsOneWidget);
+    expect(find.text('الرصيد التقديري (تقديري)'), findsWidgets);
     expect(text('pu-updated'), 'آخر تحديث: 26/12/2026 12:00');
     expect(tester.takeException(), isNull);
     await shot(tester, 'purchases_suppliers');
@@ -1278,6 +1278,98 @@ void main() {
     expect(find.byKey(const Key('pu-owed-all')), findsOneWidget);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('supplier payment: manager only, switch on, warned, confirmed, once', (tester) async {
+    debugDisableShadows = false;
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    AppButton button() => tester.widget<AppButton>(find.byKey(const Key('pay-supplier')));
+    expect(button().onTap, isNull, reason: 'the write switch is off');
+    expect(find.text('الكتابة متوقفة. فعّلها من الإعدادات.'), findsOneWidget);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('pay-supplier')));
+    await settle(tester);
+
+    await tap(tester, find.byKey(const Key('pay-who')));
+    await settle(tester);
+    await tap(tester, find.text('Sample Store').last);
+    Future<void> type(String key, String text) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.enterText(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField)), text);
+      await settle(tester);
+    }
+
+    await type('pay-net', '97000');
+    await type('pay-pct', '3');
+    expect(tester.widget<TextField>(find.descendant(of: find.byKey(const Key('pay-disc')), matching: find.byType(TextField))).controller!.text, '3000');
+    expect(tester.widget<Text>(find.byKey(const Key('pay-gross'))).data, 'المبلغ قبل الخصم: 100,000 د.ع');
+    expect(find.text('ينقص هذا التسديد «الرصيد التقديري».'), findsOneWidget);
+    expect(find.text('ولا ينقص «المستحقات».'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'supplier_pay_form');
+    await tester.ensureVisible(find.byKey(const Key('pay-warning')));
+    await shot(tester, 'supplier_pay_form_end');
+
+    await tap(tester, find.byKey(const Key('pay-save')));
+    await longSettle(tester);
+    expect(find.text('تأكيد التسديد'), findsOneWidget);
+    await shot(tester, 'supplier_pay_confirm');
+    expect(writer.calls, 0);
+    await tap(tester, find.text('حفظ').last);
+    await waitFor(tester, () => find.byKey(const Key('pay-save')).evaluate().isEmpty && writer.ledgered == 1);
+    await longSettle(tester);
+    String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+    // «المستحقات» stays, the estimate drops by the amount before discount
+    expect(text('pu-owed-all'), '10,900 د.ع');
+    expect(text('pu-est-all'), '-91,100 د.ع');
+    final saved = server.col('pharmacy_ledger').values.firstWhere((e) => e['gross'] == 100000);
+    expect(saved['supplier'], 'Sample Store');
+    expect(saved['net'], 97000);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'purchases_after_pay');
+
+    // the same supplier, date and amount again: warned; «رجوع» sends nothing
+    await tap(tester, find.byKey(const Key('pay-supplier')));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('pay-who')));
+    await settle(tester);
+    await tap(tester, find.text('Sample Store').last);
+    await type('pay-net', '100000');
+    await tap(tester, find.byKey(const Key('pay-save')));
+    await longSettle(tester);
+    expect(find.text('تسديد مشابه موجود'), findsOneWidget);
+    await tap(tester, find.text('رجوع'));
+    expect(writer.ledgered, 1);
+    // leaving a filled form asks first
+    await tap(tester, find.byKey(const Key('pay-cancel')));
+    await settle(tester);
+    expect(find.text('إلغاء التسديد؟'), findsOneWidget);
+    await tap(tester, find.text('نعم، إلغاء'));
+    await longSettle(tester);
+    expect(find.byKey(const Key('pay-save')), findsNothing);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+
+    // «purchases» without being the manager: reads, no button
+    final other = await tester.runAsync(() => tempDb(noIsolate: true));
+    final shared = FakeRemote();
+    seedPurchases(shared);
+    shared.put('pharmacy_users', 'b1', {'name': 'مشتريات', 'perms': {'purchases': true}, 'active': true});
+    final buying = await open(tester, buyer, own: other, server: shared);
+    await tester.runAsync(() => buying.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('pu-owed-all')), findsOneWidget);
+    expect(find.byKey(const Key('pay-supplier')), findsNothing);
+    await close(tester, buying);
+    await tester.runAsync(() => other!.close());
   });
 }
 

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/core/sale/apply.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/local_db.dart';
@@ -173,6 +174,28 @@ class FakeWriter implements CloudWriter {
 
   /// Edit transactions that wrote something.
   int edited = 0;
+
+  /// Supplier payments created.
+  int ledgered = 0;
+
+  @override
+  Future<bool> commitSupplierPay(Role by, Json pay) async {
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<bool>().future;
+    checkSupplierPay(by, pay);
+    final ledger = server.col('pharmacy_ledger');
+    final created = !ledger.containsKey(pay['id']);
+    if (created) {
+      ledger['${pay['id']}'] = {...pay, '_su': DateTime.parse('${pay['upd']}').millisecondsSinceEpoch};
+      ledgered++;
+    }
+    if (m == Mode.lost) throw RemoteError('unavailable');
+    if (m == Mode.hangAfterApply) return Completer<bool>().future;
+    return created;
+  }
 
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async {

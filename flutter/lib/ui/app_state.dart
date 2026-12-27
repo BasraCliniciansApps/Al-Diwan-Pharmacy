@@ -25,6 +25,7 @@ import '../data/invoice_repo.dart';
 import '../data/local_db.dart';
 import '../data/outbox.dart';
 import '../data/purchase_repo.dart';
+import '../data/supplier_pay.dart';
 import '../data/remote_source.dart';
 import '../data/sync_engine.dart';
 import 'selling.dart';
@@ -41,6 +42,9 @@ class _NoWriter implements CloudWriter {
 
   @override
   Future<void> commitEdit(List<String> reads, EditPlan plan) async => throw RemoteError('unavailable');
+
+  @override
+  Future<bool> commitSupplierPay(Role by, Json pay) async => throw RemoteError('unavailable');
 }
 
 class AppState extends ChangeNotifier {
@@ -62,6 +66,7 @@ class AppState extends ChangeNotifier {
     outbox.codeCheck = (codes, exceptId) => (ready: engine.ready, taken: itemWithCode(codes, exceptId) != null);
     engine.held = () => outbox.heldPaths;
     purchases = PurchaseRepo(db: db, remote: remote, onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
+    supplierPay = SupplierPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     invoices = InvoiceRepo(
       db: db,
       remote: remote,
@@ -87,6 +92,9 @@ class AppState extends ChangeNotifier {
 
   /// «الوارد»: read only, and only for who may see cost prices there.
   late final PurchaseRepo purchases;
+
+  /// «مسدَّد للمذاخر» (manager only).
+  late final SupplierPayments supplierPay;
   Map<String, Json> _stockNow = const {};
   int _seenOutbox = -1;
 
@@ -196,7 +204,7 @@ class AppState extends ChangeNotifier {
   DateTime get today => clock();
 
   void start() {
-    _authQueue = outbox.load().catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => supplierPay.load()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -325,6 +333,7 @@ class AppState extends ChangeNotifier {
     _startHourly();
     unawaited(outbox.pump());
     unawaited(invoices.resume());
+    unawaited(supplierPay.check().then((_) {}, onError: (Object _) {}));
     if (!await recheckRole() && role != null) await engine.resume();
   }
 

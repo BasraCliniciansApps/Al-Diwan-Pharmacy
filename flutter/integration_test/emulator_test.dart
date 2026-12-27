@@ -9,6 +9,9 @@ import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/new_item.dart';
 import 'package:diwan_next/core/print/document.dart';
 import 'package:diwan_next/core/print/escpos.dart';
+import 'package:diwan_next/core/purchases.dart';
+import 'package:diwan_next/core/roles.dart';
+import 'package:diwan_next/core/supplier_pay.dart';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/sale/bill.dart';
 import 'package:diwan_next/core/sale/cart.dart';
@@ -22,6 +25,7 @@ import 'package:diwan_next/data/invoice_repo.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
 import 'package:diwan_next/data/purchase_repo.dart';
+import 'package:diwan_next/data/supplier_pay.dart';
 import 'package:diwan_next/data/remote_source.dart';
 import 'package:diwan_next/ui/app_state.dart';
 import 'package:diwan_next/ui/selling.dart';
@@ -114,6 +118,8 @@ class Flaky extends FirestoreSource {
 
 /// The real writer; keeps what was sent so a test can send it again.
 class Recorder implements CloudWriter {
+  @override
+  Future<bool> commitSupplierPay(Role by, Json pay) => _real.commitSupplierPay(by, pay);
   @override
   Future<PayResult> commitPayment(String invId, Json pay) => offline ? Future.error(RemoteError('unavailable')) : _real.commitPayment(invId, pay);
   @override
@@ -889,6 +895,35 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 4)));
 
+  test('supplier payment: written once under the rules; only the manager', () async {
+    var app = await signIn('owner');
+    await app.setSelling(true);
+    await app.purchases.open();
+    final before = app.purchases.data!.estimateTotal, owed = app.purchases.data!.owedTotal;
+    final now = app.outbox.serverNow;
+    final pay = buildSupplierPay(id: newLedgerId(now), now: now, supplier: 'Sample Store', date: '2026-10-20', math: supplierPayMath(net: '970', pct: '3')!, by: 'me', note: 'emulator');
+    expect(await app.supplierPay.send(pay), PaySent.saved);
+    final stored = (await server('pharmacy_ledger/${pay['id']}'))!;
+    expect([stored['gross'], stored['disc'], stored['net'], stored['kind']], [1000, 30, 970, 'pay']);
+    expect(stored['_su'], isNotNull);
+    // a second try, even a different one under the same id, creates nothing
+    expect(await FirestoreWriter().commitSupplierPay(app.role!, {...pay, 'note': 'other'}), isFalse);
+    expect((await server('pharmacy_ledger/${pay['id']}'))!['note'], 'emulator');
+    await app.purchases.refresh(soon: true);
+    expect(app.purchases.data!.estimateTotal, before - 1000);
+    expect(app.purchases.data!.owedTotal, owed);
+
+    // «purchases» may by the rules, but not from this app
+    app = await signIn('buyer');
+    expect(app.supplierPay.blocked, isNotNull);
+    await expectLater(app.supplierPay.send(pay), throwsStateError);
+    // a seller claiming to be the manager is refused by the rules
+    await signIn('seller');
+    final second = {...pay, 'id': newLedgerId(now.add(const Duration(seconds: 1)))};
+    await expectLater(FirestoreWriter().commitSupplierPay(Role.owner(ownerUid), second), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+    expect(await server('pharmacy_ledger/${second['id']}'), isNull);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
   test('round trip with the web app', () async {
     final app = await signIn('owner');
     Future<void> say(String step, Map<String, Object?> data) async => rest('PATCH', 'rt_signal/$step', data);
@@ -993,6 +1028,15 @@ void main() {
     await mirrors((back['stock'] as Map).cast<String, dynamic>());
     await app.invoices.refresh();
     await until(() async => app.invoices.list.any((i) => i['id'] == made && i['cancelled'] == true), 'the web cancel of the edited invoice shown');
+    // 10: a supplier payment recorded on the phone is counted by the web
+    final now = app.outbox.serverNow;
+    final supplierPaid = buildSupplierPay(id: newLedgerId(now), now: now, supplier: 'Sample Store', date: '2026-10-21', math: supplierPayMath(net: '500')!, by: 'accounts');
+    expect(await app.supplierPay.send(supplierPaid), PaySent.saved);
+    await app.purchases.open();
+    await app.purchases.refresh(full: true);
+    final numbers = app.purchases.data!;
+    await say('supay', {'id': supplierPaid['id'], 'owed': numbers.debt[puKey('Sample Store')]!.owed.round(), 'estimate': numbers.balances[puKey('Sample Store')]!.bal.round()});
+    await hear('supayweb');
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

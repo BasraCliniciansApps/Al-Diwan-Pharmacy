@@ -1,6 +1,7 @@
 // The write side of the cloud, and what it is allowed to touch.
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/roles.dart';
 
 const writableCollections = {'pharmacy_invoices', 'pharmacy_moves', 'pharmacy_stock', 'pharmacy_products', 'pharmacy_log'};
 
@@ -11,6 +12,31 @@ void checkWritePath(String path) {
   if (parts.length != 2 || !writableCollections.contains(parts[0]) || parts[1].isEmpty || parts[1].startsWith('_')) {
     throw ArgumentError('write refused: $path');
   }
+}
+
+const _supplierPayFields = {'id', 'kind', 'createdTs', 'supplier', 'date', 'gross', 'pct', 'disc', 'net', 'by', 'no', 'note', 'stmt', 'upd', '_u'};
+
+/// The only ledger document this app writes: a NEW supplier payment by the
+/// manager. The ledger is not a writable collection for anything else.
+void checkSupplierPay(Role by, Json pay) {
+  num n(String k) => pay[k] is num && (pay[k] as num).isFinite ? pay[k] as num : double.nan;
+  final ok = by.owner &&
+      by.uid == ownerUid &&
+      pay.keys.toSet().difference(_supplierPayFields).isEmpty &&
+      pay.length == _supplierPayFields.length &&
+      pay['id'] is String &&
+      RegExp(r'^lg\d{10,16}$').hasMatch(pay['id'] as String) &&
+      pay['kind'] == 'pay' &&
+      pay['supplier'] is String &&
+      (pay['supplier'] as String).trim().isNotEmpty &&
+      pay['date'] is String &&
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(pay['date'] as String) &&
+      n('net') > 0 &&
+      n('disc') >= 0 &&
+      (n('gross') - n('net') - n('disc')).abs() < 1e-6 &&
+      const ['accounts', 'me'].contains(pay['by']) &&
+      pay['stmt'] is bool;
+  if (!ok) throw ArgumentError('write refused: supplier payment');
 }
 
 /// What happened to one debt payment.
@@ -46,6 +72,10 @@ abstract class CloudWriter {
   /// One payment on one invoice, in one transaction: applied once per `pid`.
   /// Throws RemoteError.
   Future<PayResult> commitPayment(String invId, Json pay);
+
+  /// Creates one supplier payment in the ledger, in one transaction, only if
+  /// no document has its id. False: it was already there. Throws RemoteError.
+  Future<bool> commitSupplierPay(Role by, Json pay);
 
   /// One WriteBatch. Completes when the server has accepted it, which may be
   /// long after the call when there is no network. Throws RemoteError.
