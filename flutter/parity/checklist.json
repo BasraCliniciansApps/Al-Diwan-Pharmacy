@@ -17,7 +17,7 @@
    "permission": "all",
    "status": "works",
    "tested": "render (grey/green)",
-   "note": "amber and red not rendered"
+   "note": "dot green/grey/red/amber rendered and compared"
   },
   {
    "area": "header",
@@ -53,43 +53,43 @@
    "permission": "all",
    "status": "works",
    "tested": "render (edit title not rendered)",
-   "note": ""
+   "note": "sale and edit titles compared"
   },
   {
    "area": "menu",
    "control": "الرئيسية",
    "behaviour": "opens the page",
    "permission": "all",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only",
-   "note": ""
+   "note": "headless control test: leaves to the home screen"
   },
   {
    "area": "menu",
    "control": "الفواتير",
    "behaviour": "opens the page",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only",
-   "note": ""
+   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
   },
   {
    "area": "menu",
    "control": "المخزن",
    "behaviour": "opens the page",
    "permission": "stockView",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only",
-   "note": "target screen not matched yet"
+   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
   },
   {
    "area": "menu",
    "control": "الوارد",
    "behaviour": "opens the page",
    "permission": "purchases",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only",
-   "note": "target screen not matched yet"
+   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
   },
   {
    "area": "menu",
@@ -105,9 +105,9 @@
    "control": "بيع سريع",
    "behaviour": "opens the page",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only",
-   "note": "closes the menu: already on the sale screen"
+   "note": "headless control test"
   },
   {
    "area": "menu",
@@ -132,9 +132,9 @@
    "control": "حاسبة الأسعار",
    "behaviour": "opens the page",
    "permission": "stockEdit",
-   "status": "built_untested",
+   "status": "partial",
    "tested": "render only",
-   "note": "dialog not matched yet"
+   "note": "headless control test: opens; the calculator dialog itself is not matched"
   },
   {
    "area": "menu",
@@ -168,9 +168,9 @@
    "control": "الإعدادات",
    "behaviour": "opens the page",
    "permission": "owner",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only",
-   "note": "target screen not matched yet"
+   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
   },
   {
    "area": "menu",
@@ -186,45 +186,45 @@
    "control": "تسجيل الخروج",
    "behaviour": "opens the page",
    "permission": "all",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only",
-   "note": "asks first"
+   "note": "headless control test: asks, «رجوع» stays; the sign-out itself is not pressed here"
   },
   {
    "area": "hold",
    "control": "hold bar",
    "behaviour": "opens the held list; shown when there is a bill or a held one, hidden while editing",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render",
-   "note": ""
+   "note": "headless control test: park, list, resume, delete after the question"
   },
   {
    "area": "hold",
    "control": "تعليق الفاتورة",
    "behaviour": "parks the bill (max 5, per user, kept on the phone); the screen empties",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render only (the hold itself is run by the parity steps, nothing asserts it)",
-   "note": ""
+   "note": "headless control test: park, list, resume, delete after the question"
   },
   {
    "area": "hold",
    "control": "held row",
    "behaviour": "brings the bill back; the current one takes its place",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "none",
-   "note": ""
+   "note": "headless control test: park, list, resume, delete after the question"
   },
   {
    "area": "hold",
    "control": "✕ on a held row",
    "behaviour": "asks, then deletes it",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render of the question only",
-   "note": ""
+   "note": "headless control test: park, list, resume, delete after the question"
   },
   {
    "area": "search",
@@ -240,9 +240,9 @@
    "control": "Enter key / hardware scanner",
    "behaviour": "web: known barcode adds it; unknown code (6+ digits) offers new item or linking; else first result",
    "permission": "sell",
-   "status": "partial",
+   "status": "works",
    "tested": "none",
-   "note": "app: only 6+ digit codes are looked up as barcodes, no new-item/link offer, and «no match» shows a warning (the web stays silent)"
+   "note": "headless control test: barcode, unknown number (the two offers), name, silent. Enter is sent as the keyboard action; no physical scanner was tried"
   },
   {
    "area": "search",
@@ -267,18 +267,18 @@
    "control": "👁 preview",
    "behaviour": "shows the receipt of the current bill without issuing",
    "permission": "sell",
-   "status": "partial",
+   "status": "works",
    "tested": "none",
-   "note": "a plain receipt dialog, not the web preview window"
+   "note": "frame compared with the web; headless control test: draws, shares its PDF, closes. The receipt inside is drawn by the app printing module and is not identical"
   },
   {
    "area": "search",
    "control": "auto-camera toggle",
    "behaviour": "remembered per phone; opens the camera when the screen opens",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render (the toggle only)",
-   "note": ""
+   "note": "headless control test: remembered"
   },
   {
    "area": "search",
@@ -294,9 +294,9 @@
    "control": "✕",
    "behaviour": "asks, then removes the item",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render of the question",
-   "note": ""
+   "note": "headless control test: both answers"
   },
   {
    "area": "card",
@@ -312,9 +312,9 @@
    "control": "batch chip",
    "behaviour": "date, available, warning colour; tap changes the batch",
    "permission": "sell",
-   "status": "partial",
+   "status": "works",
    "tested": "flow (split over two batches)",
-   "note": "the change window is a plain dialog, not the web one"
+   "note": "compared; headless control test: units, price, another batch, save"
   },
   {
    "area": "card",
@@ -429,18 +429,18 @@
    "control": "إصدار وطباعة",
    "behaviour": "asks the invoice data, issues, then prints",
    "permission": "sell + write switch on",
-   "status": "partial",
+   "status": "works",
    "tested": "render of the data page only",
-   "note": "web asks PDF / normal / thermal; the app opens its print screen"
+   "note": "headless control test: data page, then the web choice sheet; giving up saves nothing. No paper printed"
   },
   {
    "area": "button",
    "control": "إلغاء",
    "behaviour": "asks, then empties the bill",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "render of the question only",
-   "note": ""
+   "note": "headless control test: both answers"
   },
   {
    "area": "dialog",
@@ -476,7 +476,7 @@
    "permission": "sell",
    "status": "partial",
    "tested": "flow",
-   "note": "the date cannot be changed; no name suggestions while typing"
+   "note": "name suggestions and remembered names tested; the date picker is Flutter's (English month names) and no test changes the date"
   },
   {
    "area": "page",
@@ -501,27 +501,27 @@
    "control": "طباعة",
    "behaviour": "prints the issued invoice",
    "permission": "sell",
-   "status": "partial",
+   "status": "works",
    "tested": "none",
-   "note": "app print screen, not the web method dialog"
+   "note": "the web choice sheet; no paper printed"
   },
   {
    "area": "done",
    "control": "مشاركة PDF",
    "behaviour": "shares the PDF",
    "permission": "sell",
-   "status": "built_untested",
+   "status": "works",
    "tested": "none",
-   "note": ""
+   "note": "headless control test: a PDF is handed to Android (fake printer)"
   },
   {
    "area": "edit",
    "control": "edit an issued invoice",
    "behaviour": "save, cancel invoice, asks before leaving",
    "permission": "web invoice rights",
-   "status": "works",
+   "status": "partial",
    "tested": "flow",
-   "note": "this mode was not measured against the web"
+   "note": "fold, إلى شركة, three buttons and title as the web, compared; save and «حفظ وطباعة» given-up are tested; «بيع آجل» does not change the paid amount from here (a notice says where); «إلغاء الفاتورة» from this screen is not pressed by a test; printing after save untested"
   },
   {
    "area": "system",
