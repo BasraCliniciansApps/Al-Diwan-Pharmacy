@@ -1148,6 +1148,7 @@ void main() {
     expect(tester.widget<TextField>(note).controller!.text, '');
     await tester.binding.handlePopRoute();
     await longSettle(tester);
+    await tap(tester, find.text('إلغاء التعديل').last);
 
     // the data
     await tap(tester, find.byKey(const Key('edit-data')));

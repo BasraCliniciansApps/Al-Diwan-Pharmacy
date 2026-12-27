@@ -415,4 +415,70 @@ void main() {
     await until(() => p.inv(id)['cancelled'] == true);
     expect(p.qty(99), 10);
   });
+
+  test('only the author or the manager looks up a lost edit', () async {
+    final p = await phone(seller);
+    final id = await p.sell([(99, 1)]);
+    final opened = await p.app.openEdit(id);
+    p.writer.mode = Mode.lost;
+    expect(await p.app.saveItemEdit(opened, (p.cartOf(opened)..setQty(99, 'pack', 2)).bill), isFalse);
+    await p.pass(const Duration(minutes: 5));
+    final d = sampleData();
+    p.app.seed(const Role(uid: 's9', name: 'آخر', perms: {'sell': true}), pub: d.pub, stock: d.stock);
+    await p.app.outbox.pump();
+    expect((p.app.outbox.ops.single.isEdit, p.app.outbox.ops.single.failed), (true, false));
+    p.app.seed(owner, pub: d.pub, stock: d.stock, cost: d.cost);
+    await p.app.outbox.pump();
+    expect(p.app.outbox.ops, isEmpty);
+  });
+
+  test('while an edit is unconfirmed its items are not sold, and no number is used up', () async {
+    final p = await phone();
+    final other = await p.sell([(99, 1)]);
+    final id = await p.sell([(99, 1)]);
+    final last = str(p.inv(id)['no']);
+    final opened = await p.app.openEdit(id);
+    p.writer.mode = Mode.lost;
+    expect(await p.app.saveItemEdit(opened, (p.cartOf(opened)..setQty(99, 'pack', 2)).bill), isFalse);
+    p.writer.mode = Mode.ok;
+    final stock = p.qty(99);
+    p.app.cart.add(99, 'pack', 1);
+    await expectLater(p.app.issue(p.app.cart.bill), refused('يجري التأكد من تعديل'));
+    expect(p.app.cart.bill.items, hasLength(1));
+    // cancelling another invoice writes that item's stock too
+    await expectLater(p.app.cancelInvoice(other), refused('يجري التأكد من تعديل'));
+    expect(p.qty(99), stock);
+    // other items sell
+    p.app.cart.clear();
+    p.app.cart.add(98, 'pack', 1);
+    await p.app.issue(p.app.cart.bill);
+    await until(() => p.app.outbox.ops.length == 1 || p.app.outbox.ops.isEmpty);
+    await p.app.outbox.pump();
+    await until(() => p.app.outbox.ops.isEmpty);
+    p.arrive();
+    p.app.cart.add(99, 'pack', 1);
+    final sale = await p.app.issue(p.app.cart.bill);
+    expect(int.parse(str(sale['no']).split('-').last), int.parse(last.split('-').last) + 2);
+  });
+
+  test('minus then plus on an item over two batches keeps the invoice price, so does the split', () async {
+    final p = await phone();
+    final id = await p.sell([(100, 2)]);
+    final items = (p.inv(id)['items'] as List).cast<Map>();
+    expect(items, hasLength(2));
+    final price = items.first['price'] as num;
+    p.col('pharmacy_products')['100']!['price'] = price + 1000;
+    p.app.engine.pub = {for (final e in p.col('pharmacy_products').entries) e.key: Map.of(e.value)};
+    p.app.refresh();
+    final opened = await p.app.openEdit(id);
+    var cart = p.cartOf(opened)
+      ..step(100, 'pack', -1)
+      ..step(100, 'pack', 1);
+    expect([for (final it in cart.bill.items) it.price], [price, price]);
+    cart = p.cartOf(opened);
+    final lines = cart.bill.items;
+    cart.split(100, 'pack', [(e: lines.last.exp, pr: lines.last.bpr, n: 1)]);
+    cart.split(100, 'pack', [for (final it in billOfInvoice(opened).items) (e: it.exp, pr: it.bpr, n: it.qty)]);
+    expect([for (final it in cart.bill.items) it.price], [price, price]);
+  });
 }

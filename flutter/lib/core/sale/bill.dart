@@ -53,9 +53,10 @@ class Bill {
   String discount = '', paid = '', customer = '', doctor = '', notes = '';
 
   /// Editing an issued invoice: the total of its lines without a product (kept
-  /// as they are), and the lines whose price stays when more is added.
+  /// as they are), and the invoice's price of each of its lines: a line that
+  /// is there keeps it, and one taken away and added again gets it back.
   double extra = 0;
-  final Set<String> frozen = {};
+  final Map<String, num> frozen = {};
 
   bool get isEmpty => items.isEmpty;
 

@@ -58,7 +58,7 @@ Bill billOfInvoice(Json inv) {
     if (linePid(m) == 0) continue;
     final line = BillLine.fromJson(m);
     bill.items.add(line);
-    bill.frozen.add(lineKey(line.pid, line.unit, line.exp, line.bpr));
+    bill.frozen.putIfAbsent(lineKey(line.pid, line.unit, line.exp, line.bpr), () => line.price);
   }
   return bill;
 }

@@ -11,6 +11,7 @@ import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/merge.dart';
 import '../core/new_item.dart';
+import '../core/roles.dart';
 import '../core/sale/apply.dart';
 import '../core/sale/writes.dart';
 import '../core/stock_edit.dart';
@@ -232,6 +233,14 @@ class Outbox {
     final op = await db.raw.transaction((t) async {
       await _requireSelling(t);
       final r = await build(t);
+      // while the answer of an edit is awaited the phone does not know the
+      // batches of its items: writing them now could undo the edit's
+      final written = {for (final c in r.docs.chunks) for (final p in OutboxOp.touched(c.toJson())) intOf(p.split('/')[1])};
+      final unsure = written.where((id) => _ops.any((o) => o.isEdit && o.touchesItem(id))).toSet();
+      if (unsure.isNotEmpty) {
+        final names = [for (final l in (r.docs.invoice['items'] as List).cast<Map>()) if (unsure.contains(intOf(l['pid']))) str(l['name'])];
+        throw SaleBlocked('يجري التأكد من تعديل فاتورة فيها: ${names.join('، ')}. انتظر قليلاً ثم أعد المحاولة.');
+      }
       // built on top of an operation whose stored batches will be worked out
       // again: so must this one be
       final items = {for (final c in r.docs.chunks) for (final w in c.writes) if ((w['path'] as String).startsWith('pharmacy_stock/')) intOf((w['path'] as String).split('/')[1])};
@@ -578,9 +587,10 @@ class Outbox {
     final heldItems = <int>{};
     for (final o in List.of(_ops)) {
       if (gen != _gen || _closed) return;
-      // only looked up, never sent
+      // only looked up, never sent; by its author or the manager, who may read
+      // what it is about
       if (o.isEdit) {
-        if (!o.failed && !_editing.contains(o.seq)) await _resolveEdit(o);
+        if (!o.failed && !_editing.contains(o.seq) && (o.uid == user || user == ownerUid)) await _resolveEdit(o);
         continue;
       }
       if (o.uid != user) {
@@ -616,7 +626,7 @@ class Outbox {
       if (o.failed || !await _send(gen, o)) held.add(o.inv);
       if (gen != _gen) return;
     }
-    if (_behind || _ops.any((o) => o.uid == user && !o.failed)) {
+    if (_behind || _ops.any((o) => (o.uid == user || (o.isEdit && user == ownerUid)) && !o.failed)) {
       _retry?.cancel();
       _retry = Timer(retryDelay, () => unawaited(pump()));
     }

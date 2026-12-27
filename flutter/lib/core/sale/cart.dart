@@ -242,14 +242,14 @@ class Cart {
       final ex = bill.items.where((it) => it.pid == pid && unitOf(it, env) == unit && it.exp == a.e && it.bpr == a.pr).firstOrNull;
       if (ex != null) {
         ex.qty = tidy(ex.qty + a.n);
-        if (!bill.frozen.contains(lineKey(pid, unit, a.e, a.pr))) ex.price = linePrice;
+        if (!bill.frozen.containsKey(lineKey(pid, unit, a.e, a.pr))) ex.price = linePrice;
         if (_tag != 0) (ex.lk ??= {})[_tag] = tidy((ex.lk![_tag] ?? 0) + a.n);
       } else {
         bill.items.add(BillLine(
           pid: pid,
           name: env.dispName(p, unit == 'part'),
           qty: a.n,
-          price: linePrice,
+          price: bill.frozen[lineKey(pid, unit, a.e, a.pr)] ?? linePrice,
           unit: unit,
           partType: unit == 'part' ? subTypeOf(p) : '',
           exp: a.e,
@@ -418,6 +418,8 @@ class Cart {
     } else if (hadPrice) {
       o.price = unit == 'part' ? subPriceOf(p) : tidy(floatOf(p['price']));
     }
+    final kept = bill.frozen[lineKey(o.pid, unit, o.exp, o.bpr)];
+    if (kept != null) o.price = kept;
   }
 
   /// The arrows next to a batch chip (pos2.js p2BatchStep). False: nothing left there.
@@ -467,7 +469,7 @@ class Cart {
     bill.items.removeWhere(g.lines.contains);
     final fresh = <BillLine>[];
     for (final r in keep) {
-      final price = r.pr > 0 ? (unit == 'part' ? btPartPrice(p, r.pr) : tidy(r.pr)) : base;
+      final price = bill.frozen[lineKey(pid, unit, r.e, r.pr)] ?? (r.pr > 0 ? (unit == 'part' ? btPartPrice(p, r.pr) : tidy(r.pr)) : base);
       final ex = fresh.where((l) => l.exp == r.e && l.bpr == r.pr).firstOrNull;
       if (ex != null) {
         ex.qty = tidy(ex.qty + r.n);
