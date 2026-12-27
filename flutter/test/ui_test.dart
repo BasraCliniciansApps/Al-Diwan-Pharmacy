@@ -439,7 +439,8 @@ void main() {
     await shot(tester, 'customers');
     await tester.tap(find.byKey(const Key('cu-زبون تجريبي')));
     await longSettle(tester);
-    expect(find.text('متاحة حالياً في تطبيق الويب'), findsOneWidget);
+    // printing the statement exists now
+    expect(tester.widget<AppButton>(find.byKey(const Key('print-statement'))).onTap, isNotNull);
     await shot(tester, 'statement');
     printOnFailure('step: statement');
     await tester.tap(find.byKey(const Key('pay-customer')));
@@ -628,6 +629,7 @@ void main() {
     final saved = (await tester.runAsync(state.printSettings))!;
     expect((saved.a4, saved.width, saved.previewFirst), (true, 384, true));
     Navigator.of(tester.element(find.byKey(const Key('print-a4')))).pop();
+    await longSettle(tester);
     Navigator.of(tester.element(find.byKey(const Key('print-settings')))).pop();
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('tile-bill')));

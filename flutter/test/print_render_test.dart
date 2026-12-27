@@ -95,7 +95,8 @@ void main() {
     final invoices = [for (final x in s['invoices'] as List) (x as Map).cast<String, dynamic>()];
     final meta = InvMeta.of(g['meta']);
     final short = await renderStatement(cuGroups(invoices).values.single, meta, today: '2026-12-26');
-    expect((short.clipped, short.pages.length), (isEmpty, 1));
+    expect(short.clipped, isEmpty);
+    expect(short.pages, hasLength(1));
     await png('statement', short.preview.single);
     File('$out/statement.pdf').writeAsBytesSync(await short.pdf());
 
