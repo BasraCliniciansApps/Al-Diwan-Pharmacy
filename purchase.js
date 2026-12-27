@@ -138,7 +138,13 @@ async function puTxWrite(rec) {
     if (n) puKeepMerged(rec);
 }
 function puKeepMerged(rec) {   // النسخة المحلية تأخذ ما دُمج من السحابة
-    const put = list => list.map(x => x && x.id === rec.id ? Object.assign(x, { payments: rec.payments, paid: rec.paid }) : x);
+    const add = x => {   // تُضاف دفعات الموبايل الناقصة فقط؛ لا يُستبدل ما سُجّل محلياً بعد بدء الكتابة
+        const have = new Set((x.payments || []).map(p => p && p.pid).filter(Boolean));
+        const miss = (rec.payments || []).filter(p => p && p.src === 'm' && p.pid && !have.has(p.pid));
+        if (miss.length) { x.payments = (x.payments || []).concat(miss); x.paid = puNum(x.paid) + miss.reduce((a, p) => a + puNum(p.amount), 0); }
+        return x;
+    };
+    const put = list => list.map(x => x && x.id === rec.id ? add(x) : x);
     try { puAll = put(puAll || []); lsSet(PU_LS.list, JSON.stringify(put(puLocalList()))); } catch (e) { /* تجاهل */ }
 }
 function puCloudSet(rec) {   // 'ok' أو 'queued'؛ الكتابات لنفس القائمة بالترتيب
@@ -147,7 +153,8 @@ function puCloudSet(rec) {   // 'ok' أو 'queued'؛ الكتابات لنفس �
     const prev = puSending.get(id) || Promise.resolve();
     const job = prev.catch(() => {}).then(() => puTxWrite(rec)).then(
         () => { if (puSending.get(id) === job) { puSending.delete(id); puQSet(id, false); } return 'ok'; },
-        e => { const last = puSending.get(id) === job; if (last) puSending.delete(id); if (isTimeoutErr(e) || isQuotaErr(e)) return 'queued'; if (last) puQSet(id, false); throw e; });
+        e => { const last = puSending.get(id) === job; if (last) puSending.delete(id); if (!e || (e.code !== 'permission-denied' && e.code !== 'invalid-argument')) return 'queued';   // خطأ عابر: تبقى في الطابور
+            if (last) puQSet(id, false); throw e; });
     puSending.set(id, job);
     return fsWrite(job).then(r => r === 'ok' ? job : r);
 }
@@ -710,7 +717,9 @@ async function puSave0() {
         } catch (e) { /* تجاهل */ }
     }, 0);
     lines.filter(l => l.applied !== false).forEach(l => { const p = products.find(x => x.id === l.pid); const old = oldBy.get(l.pid); logAction('qty', p, [{ f: 'الكمية (' + (editing ? 'تعديل وارد ' : 'وارد ') + no + ' - ' + supplier + ')', from: String(old ? puLQ(old) : l.prevQty), to: String(old ? puLQ(l) : l.prevQty + puLQ(l)) }]); });
-    const paid = pu.cash ? Math.max(total - ret, 0) : Math.min(puNum(pu.paid), Math.max(total - ret, 0));
+    // عند التعديل يُطبَّق على المدفوع ما غيّره المستخدم فقط؛ دفعة وصلت من الموبايل أثناء التعديل لا تُمحى
+    const typed = editing && typeof pu.paidWas === 'number' ? Math.max(puNum(editing.paid) + puNum(pu.paid) - pu.paidWas, 0) : puNum(pu.paid);
+    const paid = pu.cash ? Math.max(total - ret, 0) : Math.min(typed, Math.max(total - ret, 0));
     let rec;
     if (editing) {
         const diff = paid - puNum(editing.paid);
@@ -741,7 +750,7 @@ async function puCancelEdit() { if (!(await askSure('إلغاء التعديل؟
 function puEdit(id) {
     const r = puAll.find(x => x.id === id); if (!r || r.cancelled) return;
     if (pu && pu.items.length && !pu.editId) { /* المسودة الحالية ستُستبدل */ }
-    pu = { editId: r.id, gift: !!r.gift, stmt: !!r.stmt, useEntry: !!r.useEntry, cash: !!r.cash, supplier: r.supplier, no: r.no, date: r.date, returnAmt: r.returnAmt || '', paid: r.paid || '', notes: r.notes || '', items: (r.items || []).map(l => ({ pid: l.pid, name: l.name, qty: l.qty, bonus: l.bonus || '', bc: !!l.bc, cost: l.cost, expiry: l.expiry || '', batch: l.batch || '', xb: l.xb && l.xb.length ? l.xb.map(b => ({ ...b })) : undefined, q0: l.xb && l.xb.length ? (parseInt(l.qty) || 0) - l.xb.reduce((t, b) => t + (parseInt(b.q) || 0), 0) : undefined })) };
+    pu = { editId: r.id, gift: !!r.gift, stmt: !!r.stmt, useEntry: !!r.useEntry, cash: !!r.cash, supplier: r.supplier, no: r.no, date: r.date, returnAmt: r.returnAmt || '', paid: r.paid || '', paidWas: puNum(r.paid), notes: r.notes || '', items: (r.items || []).map(l => ({ pid: l.pid, name: l.name, qty: l.qty, bonus: l.bonus || '', bc: !!l.bc, cost: l.cost, expiry: l.expiry || '', batch: l.batch || '', xb: l.xb && l.xb.length ? l.xb.map(b => ({ ...b })) : undefined, q0: l.xb && l.xb.length ? (parseInt(l.qty) || 0) - l.xb.reduce((t, b) => t + (parseInt(b.q) || 0), 0) : undefined })) };
     puTab('new'); window.scrollTo(0, 0);
 }
 
