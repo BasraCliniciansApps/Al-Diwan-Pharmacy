@@ -202,14 +202,14 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
 
   // the web counts the supplier payment the phone recorded, to the same numbers
   const paid = await hear('supay');
-  const seen = await page.evaluate(async id => {
+  const onWeb = await page.evaluate(async id => {
     window.__forceFull = 1; window.__forceCloud = 1;
     try { await puLoad(); await lgLoad(); } finally { window.__forceFull = 0; window.__forceCloud = 0; }
     const e = lgAll.find(x => x.id === id), list = puAll.filter(r => puKey(r.supplier) === puKey('Sample Store'));
     const bal = lgBalances().find(x => puKey(x.name) === puKey('Sample Store'));
     return { there: !!e && e.kind === 'pay' && !e.del, owed: Math.round(list.reduce((s, r) => s + puRemaining(r), 0)), estimate: bal && Math.round(bal.bal) };
   }, paid.id);
-  assert(seen.there && seen.owed === paid.owed && seen.estimate === paid.estimate, 'the phone payment on the web: ' + JSON.stringify([paid, seen]));
+  assert(onWeb.there && onWeb.owed === paid.owed && onWeb.estimate === paid.estimate, 'the phone payment on the web: ' + JSON.stringify([paid, onWeb]));
   await say('supayweb', { ok: true });
   console.log('web: counts the supplier payment recorded on the phone');
   await hear('done');

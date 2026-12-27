@@ -751,7 +751,7 @@ void main() {
     await shot(tester, 'settings');
     await tester.tap(find.byKey(const Key('selling-switch')));
     await longSettle(tester);
-    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل واستلام الكميات وتصحيح الأرصدة.'), findsOneWidget);
+    expect(find.text('خاص بهذا الهاتف. تصل مبيعاته إلى المدير عبر الإنترنت، ولا يرسل ملفات واتساب. ويشمل ذلك تسجيل دفعات الآجل وتسديد المذاخر واستلام الكميات وتصحيح الأرصدة.'), findsOneWidget);
     expect(find.text('البيع وتعديل المخزون'), findsOneWidget);
     expect(
       find.text('سيكتب هذا التطبيق فواتير حقيقية ويخصم من مخزن الصيدلية الفعلي.\n'
