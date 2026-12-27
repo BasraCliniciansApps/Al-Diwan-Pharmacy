@@ -24,7 +24,7 @@ void main() {
     test('same numbers as the web: ${c['name']}', () {
       final d = dataOf(c);
       expect([for (final r in d.purchases) r['id']], c['order']);
-      for (final w in _list(c['lists'])) {
+      for (final w in _list(c['results'])) {
         final r = d.list('${w['id']}')!;
         final why = '${c['name']} ${w['id']}';
         expect(puTotalOf(r), closeTo(w['total'] as num, 1e-9), reason: why);

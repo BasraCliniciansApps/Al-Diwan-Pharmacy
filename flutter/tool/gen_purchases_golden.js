@@ -82,7 +82,7 @@ const E = [
       const b = lgBalances();
       return {
         order: puAll.map(r => r.id),
-        lists: puAll.map(r => ({ id: r.id, total: puTotalOf(r), net: puNetOf(r), remaining: puRemaining(r), bonusOnly: !!puIsBonusOnly(r), month: puMonthOf(r), returns: puNum(r.returnAmt) + lgLinkedRet(r.id, 'all') })),
+        results: puAll.map(r => ({ id: r.id, total: puTotalOf(r), net: puNetOf(r), remaining: puRemaining(r), bonusOnly: !!puIsBonusOnly(r), month: puMonthOf(r), returns: puNum(r.returnAmt) + lgLinkedRet(r.id, 'all') })),
         names: puSupplierNames().slice().sort(),
         debt, owedTotal: document.querySelector('#puDebtSummary b').textContent,
         balances: b.map(x => ({ name: x.name, buy: x.buy, ret: x.ret, paid: x.paid, disc: x.disc, bal: x.bal })),
@@ -97,5 +97,5 @@ const E = [
   fs.writeFileSync(path.join(OUT, 'purchases.json'), JSON.stringify(out));
   console.log('wrote', out.length, 'cases');
   const a = out[0];
-  console.log(JSON.stringify({ debt: a.debt, total: a.owedTotal, balances: a.balances, lists: a.lists.map(l => [l.id, l.total, l.net, l.remaining, l.bonusOnly, l.month]) }));
+  console.log(JSON.stringify({ debt: a.debt, total: a.owedTotal, balances: a.balances, lists: a.results.map(l => [l.id, l.total, l.net, l.remaining, l.bonusOnly, l.month]) }));
 })().catch(e => { console.error(e); process.exit(1); });
