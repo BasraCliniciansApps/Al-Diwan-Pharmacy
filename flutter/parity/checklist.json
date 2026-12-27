@@ -1,11 +1,12 @@
 {
  "screen": "sale (main view) and shared header",
  "legend": {
-  "status": [
-   "works",
-   "partial",
-   "not_built"
-  ],
+  "status": {
+   "works": "a CI test drives it (flow), checks its calculation (logic) or, for pure display, draws it",
+   "built_untested": "code is there, no test presses it",
+   "partial": "differs from the web in behaviour or target",
+   "not_built": "kept in place, says it is not built or does nothing"
+  },
   "tested": "CI only, headless widget tests and the emulator; nothing was run on a phone"
  },
  "controls": [
@@ -59,7 +60,7 @@
    "control": "الرئيسية",
    "behaviour": "opens the page",
    "permission": "all",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": ""
   },
@@ -68,7 +69,7 @@
    "control": "الفواتير",
    "behaviour": "opens the page",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": ""
   },
@@ -77,7 +78,7 @@
    "control": "المخزن",
    "behaviour": "opens the page",
    "permission": "stockView",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": "target screen not matched yet"
   },
@@ -86,7 +87,7 @@
    "control": "الوارد",
    "behaviour": "opens the page",
    "permission": "purchases",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": "target screen not matched yet"
   },
@@ -104,7 +105,7 @@
    "control": "بيع سريع",
    "behaviour": "opens the page",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": "closes the menu: already on the sale screen"
   },
@@ -131,7 +132,7 @@
    "control": "حاسبة الأسعار",
    "behaviour": "opens the page",
    "permission": "stockEdit",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": "dialog not matched yet"
   },
@@ -167,7 +168,7 @@
    "control": "الإعدادات",
    "behaviour": "opens the page",
    "permission": "owner",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": "target screen not matched yet"
   },
@@ -185,7 +186,7 @@
    "control": "تسجيل الخروج",
    "behaviour": "opens the page",
    "permission": "all",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only",
    "note": "asks first"
   },
@@ -194,7 +195,7 @@
    "control": "hold bar",
    "behaviour": "opens the held list; shown when there is a bill or a held one, hidden while editing",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render",
    "note": ""
   },
@@ -203,7 +204,7 @@
    "control": "تعليق الفاتورة",
    "behaviour": "parks the bill (max 5, per user, kept on the phone); the screen empties",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render only (the hold itself is run by the parity steps, nothing asserts it)",
    "note": ""
   },
@@ -212,7 +213,7 @@
    "control": "held row",
    "behaviour": "brings the bill back; the current one takes its place",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "none",
    "note": ""
   },
@@ -221,7 +222,7 @@
    "control": "✕ on a held row",
    "behaviour": "asks, then deletes it",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render of the question only",
    "note": ""
   },
@@ -275,7 +276,7 @@
    "control": "auto-camera toggle",
    "behaviour": "remembered per phone; opens the camera when the screen opens",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render (the toggle only)",
    "note": ""
   },
@@ -293,7 +294,7 @@
    "control": "✕",
    "behaviour": "asks, then removes the item",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render of the question",
    "note": ""
   },
@@ -437,7 +438,7 @@
    "control": "إلغاء",
    "behaviour": "asks, then empties the bill",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "render of the question only",
    "note": ""
   },
@@ -509,7 +510,7 @@
    "control": "مشاركة PDF",
    "behaviour": "shares the PDF",
    "permission": "sell",
-   "status": "works",
+   "status": "built_untested",
    "tested": "none",
    "note": ""
   },
