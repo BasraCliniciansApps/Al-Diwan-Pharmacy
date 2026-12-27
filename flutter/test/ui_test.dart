@@ -330,7 +330,7 @@ void main() {
     await longSettle(tester);
     expect(find.text('صدرت الفاتورة'), findsOneWidget);
     final inv = state.outbox.ops.single.invoice;
-    expect(inv['paid'], '0');
+    expect(inv['paid'], 0);
     expect(inv['customer'], 'زبون تجريبي');
     await close(tester, state);
   });
@@ -370,7 +370,7 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('إصدار')));
     await longSettle(tester);
     await longSettle(tester);
-    expect(state.outbox.ops.single.invoice['paid'], '5000');
+    expect(state.outbox.ops.single.invoice['paid'], 5000);
     expect(state.outbox.ops.single.invoice['customer'], 'زبون تجريبي');
     await close(tester, state);
   });
@@ -512,7 +512,7 @@ void main() {
     debugDisableShadows = false;
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
     final server = FakeRemote();
-    server.put('pharmacy_invoices', 'a', {'id': 'a', 'no': 'INV-1ABC-000a', 'issued': true, 'customer': 'زبون تجريبي', 'date': '2026-12-01', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'total': 10000, 'paid': '0', 'byUid': 'u9', '_su': 1});
+    server.put('pharmacy_invoices', 'a', {'id': 'a', 'no': 'INV-1ABC-000a', 'issued': true, 'customer': 'زبون تجريبي', 'date': '2026-12-01', 'items': [{'name': 'Sample', 'qty': 10, 'price': 1000}], 'total': 10000, 'paid': 0, 'byUid': 'u9', '_su': 1});
     final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server)..mode = Mode.deny);
     await tester.runAsync(() => state.outbox.setSelling(true));
     unawaited(state.invoices.start(owner));
@@ -528,6 +528,13 @@ void main() {
     // the debt is still there
     expect(find.byKey(const Key('cu-زبون تجريبي')), findsOneWidget);
     await shot(tester, 'cancel_refused');
+    // paid stored as the number 0 (v1273): still shown as owed
+    await tester.tap(find.byKey(const Key('cu-زبون تجريبي')));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('cu-inv-a')));
+    await longSettle(tester);
+    expect(find.text('المتبقي آجل'), findsOneWidget);
+    expect(find.text('10,000 د.ع'), findsWidgets);
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });

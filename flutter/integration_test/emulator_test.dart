@@ -337,7 +337,9 @@ void main() {
     await until(() async => app.invoices.synced, 'synced');
     final inv = await sellOnCredit(app, 35, 10, '5000', 'زبون الدفعات');
     final id = '${inv['id']}';
-    expect((await server('pharmacy_invoices/$id'))!['paid'], '5000');
+    expect((await server('pharmacy_invoices/$id'))!['paid'], 5000);
+    // as invoices issued before v1273 have it
+    await rest('PATCH', 'pharmacy_invoices/$id', {'paid': '5000'}, '?updateMask.fieldPaths=paid');
     await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
     expect(await payOn(app, id, 2000), 'تم تسجيل الدفعة');
     var doc = (await server('pharmacy_invoices/$id'))!;
@@ -363,7 +365,7 @@ void main() {
     final id = '${(await sellOnCredit(app, 35, 2, '0', 'زبون المحاسب'))['id']}';
     app = await signIn('seller');
     await expectLater(FirestoreWriter().commitPayment(id, payRecord('by-seller', 100)), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
-    expect((await server('pharmacy_invoices/$id'))!['paid'], '0');
+    expect((await server('pharmacy_invoices/$id'))!['paid'], 0);
     // no products to wait for: this account sees customers only
     await current!.logout();
     current!.dispose();
@@ -387,7 +389,7 @@ void main() {
     expect(r.failed, isTrue);
     expect(r.message, contains('أُلغيت'));
     final doc = (await server('pharmacy_invoices/$id'))!;
-    expect(doc['paid'], '0');
+    expect(doc['paid'], 0);
     expect(doc['payments'], anyOf(isNull, isEmpty));
     expect(await app.outbox.discard(app.outbox.ops.single.seq, user: app.role!.uid, owner: true), DiscardState.none);
   });
@@ -413,7 +415,7 @@ void main() {
     await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
     sent.offline = true;
     expect(await payOn(app, id, 500), 'حُفظت على الهاتف وستُرسل عند توفر الاتصال');
-    expect((await server('pharmacy_invoices/$id'))!['paid'], '1000');
+    expect((await server('pharmacy_invoices/$id'))!['paid'], 1000);
     app.dispose();
     app = newApp();
     await until(() async => app.role != null && app.ready && app.invoiceView.any((i) => i['id'] == id), 'reopened');
@@ -546,6 +548,16 @@ void main() {
     await hear('pay2');
     await until(() async => invRemaining(viewOf(app, debt)) == 2000, 'the web payment arrives: ${viewOf(app, debt)['paid']}');
     expect(paymentsOf(viewOf(app, debt)), hasLength(2));
+    // 6: one down-payment invoice: the web paid, then the phone, then the web
+    final chain = '${(await hear('chain1'))['id']}';
+    await app.invoices.refresh();
+    await until(() async => app.invoiceView.any((i) => i['id'] == chain && i['paid'] == 6000), 'the first web payment arrives');
+    expect(await payOn(app, chain, 2000), 'تم تسجيل الدفعة');
+    await say('chain2', {'ok': true});
+    await hear('chain3');
+    await until(() async => viewOf(app, chain)['paid'] == 8500, 'the second web payment arrives: ${viewOf(app, chain)['paid']}');
+    expect(invRemaining(viewOf(app, chain)), 1500);
+    expect(paymentsOf(viewOf(app, chain)), hasLength(3));
     await say('done', {'ok': true});
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

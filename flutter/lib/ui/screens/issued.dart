@@ -221,7 +221,8 @@ class InvoiceScreen extends StatelessWidget {
             _box([
               if (discount > 0) _row('الخصم', '${_money(discount)} د.ع'),
               _row('الصافي', '${_money(inv['total'])} د.ع'),
-              if (str(inv['paid']).isNotEmpty || payments.isNotEmpty) ...[
+              // a number since v1273: 0 is a sale fully on credit, '' is paid in full
+              if ((inv['paid'] != null && inv['paid'] != '') || payments.isNotEmpty) ...[
                 _row('المدفوع', '${_money(inv['paid'])} د.ع'),
                 _row('المتبقي آجل', '${_money(remaining)} د.ع'),
               ],

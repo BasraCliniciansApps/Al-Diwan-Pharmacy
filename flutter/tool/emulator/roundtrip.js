@@ -1,6 +1,6 @@
 // The other half of the round trip: the real web app signed in to the same
 // emulators (see web.js).
-const { DOCS, assert, serve, openWeb } = require('./web.js');
+const { DOCS, assert, serve, openWeb, rawInvoice, sellOnCredit, storeAsText, webPay } = require('./web.js');
 const decode = v => 'integerValue' in v ? Number(v.integerValue) : 'mapValue' in v ? fields(v.mapValue) : 'arrayValue' in v ? (v.arrayValue.values || []).map(decode) : 'nullValue' in v ? null : Object.values(v)[0];
 const fields = m => Object.fromEntries(Object.entries(m.fields || {}).map(([k, v]) => [k, decode(v)]));
 const encode = v => typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'string' ? { stringValue: v } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encode(x)])) } };
@@ -86,7 +86,7 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   const seen = await page.evaluate(i => { const g = cuGroups().get(cuKeyOf(billAll.find(x => x.id === i))); return { owed: g.owed, stmt: cuStmt(g).map(x => [x.date, x.kind, x.no, Math.round(x.debit), Math.round(x.credit), Math.round(x.bal)].join('|')).join(';') }; }, pay1.id);
   assert(seen.owed === pay1.owed && seen.owed === 3000, 'the web shows the same remaining: ' + JSON.stringify([seen.owed, pay1.owed]));
   assert(seen.stmt === pay1.stmt, 'the same statement: ' + seen.stmt + ' / ' + pay1.stmt);
-  // the web pays more: its increment on the NUMBER the phone wrote adds up
+  // the web pays more, on top of what the phone wrote
   await page.evaluate(async id => {
     cuEnsureDom(); cuCur = cuKeyOf(billAll.find(x => x.id === id));
     const answers = [{ isConfirmed: true, value: '1000' }, { isConfirmed: true }], old = Swal.fire;
@@ -96,6 +96,30 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   for (let i = 0; (await get('pharmacy_invoices/' + pay1.id)).paid !== 8000; i++) { assert(i < 120, 'web payment: ' + JSON.stringify(await get('pharmacy_invoices/' + pay1.id))); await new Promise(r => setTimeout(r, 500)); }
   await say('pay2', { ok: true });
   console.log('web: same balance and statement, then paid');
+
+  // one down-payment invoice: the web pays, the phone pays, the web pays
+  const chain = await sellOnCredit(page, 37, 'زبون التناوب');
+  await storeAsText(chain, '5000');
+  const paidIs = async (n, payments) => {
+    for (let i = 0; ; i++) {
+      const d = await get('pharmacy_invoices/' + chain);
+      if (d.paid === n && (d.payments || []).length === payments) return;
+      assert(i < 120, `chain: want ${n} in ${payments} payments, have ${JSON.stringify([d.paid, d.payments])}`);
+      await new Promise(r => setTimeout(r, 500));
+    }
+  };
+  await webPay(page, chain, 'payDebt', 1000);
+  await paidIs(6000, 1);
+  await say('chain1', { id: chain });
+  await hear('chain2');
+  await paidIs(8000, 2);
+  await issued();
+  await page.waitForFunction(i => { const b = billAll.find(x => x.id === i); return b && b.paid === 8000 && invRemaining(b) === 2000; }, chain, { timeout: 60000 });
+  await webPay(page, chain, 'cuPay', 500);
+  await paidIs(8500, 3);
+  assert(!('stringValue' in (await rawInvoice(chain)).paid), 'paid stays a number');
+  await say('chain3', { ok: true });
+  console.log('web: web, phone and web payments add up');
   await hear('done');
   assert(!bad.length, 'requests to a real backend were attempted: ' + bad.join(' '));
   console.log('PERF (Android emulator, ms)', JSON.stringify(await get('rt_signal/perf')));

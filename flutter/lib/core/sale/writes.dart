@@ -290,7 +290,8 @@ SaleDocs buildSale({
     'notes': bill.notes,
     'items': [for (final it in bill.items) it.toJson()],
     'discount': bill.discount,
-    'paid': bill.paid,
+    // a number in the cloud, as the web saves it since v1273; '' is paid in full
+    'paid': bill.paid.isNotEmpty && numberOf(bill.paid).isFinite ? tidy(numberOf(bill.paid)) : bill.paid,
     'issued': true,
     'cancelled': false,
     'deduct': true,

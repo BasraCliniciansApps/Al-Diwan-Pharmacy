@@ -63,4 +63,45 @@ async function openWeb(server) {
   return { browser, page, bad };
 }
 
-module.exports = { ROOT, DOCS, assert, serve, openWeb };
+const ADMIN = { authorization: 'Bearer owner' };
+// the stored fields of an invoice, typed as Firestore keeps them
+const rawInvoice = async id => { const r = await fetch(DOCS + '/pharmacy_invoices/' + id, { headers: ADMIN }); assert(r.ok, 'read ' + r.status); return (await r.json()).fields; };
+const until = async (ok, what) => { for (let i = 0; i < 120; i++) { if (await ok()) return; await new Promise(r => setTimeout(r, 500)); } throw new Error('timed out: ' + what); };
+
+// pos2.js: add 10 at 1000, type 5000 in «المبلغ المدفوع», issue
+async function sellOnCredit(page, pid, customer) {
+  const id = await page.evaluate(async ([id, who]) => {
+    window.p2AskInfo = async () => true;
+    bill = emptyInvoice(); writeInvoiceFields(); p2.done = false; p2.zero = false; p2.paid = ''; p2.recv = '';
+    posAdd(id, 'pack', 10);
+    bill.customer = who; writeInvoiceFields();
+    p2CrPaid('5000');
+    await p2Issue(false);
+    await new Promise(r => setTimeout(r, 2000));
+    return bill.issued ? bill.id : null;
+  }, [pid, customer]);
+  assert(id, 'web credit sale issued');
+  await until(async () => (await fetch(DOCS + '/pharmacy_invoices/' + id, { headers: ADMIN })).ok, 'sale on the server');
+  return id;
+}
+
+// an invoice issued before v1273: the down payment is stored as text
+async function storeAsText(id, paid) {
+  const r = await fetch(DOCS + '/pharmacy_invoices/' + id + '?updateMask.fieldPaths=paid', { method: 'PATCH', headers: { ...ADMIN, 'content-type': 'application/json' }, body: JSON.stringify({ fields: { paid: { stringValue: paid } } }) });
+  assert(r.ok, 'patch ' + r.status);
+}
+
+// the real web buttons: «تسديد» on the invoice (payDebt) or on the customer (cuPay)
+const webPay = (page, id, how, amount) => page.evaluate(async ([i, how, value]) => {
+  const b = billAll.find(x => x.id === i);
+  const answers = [{ isConfirmed: true, value }, { isConfirmed: true }];
+  const old = Swal.fire;
+  Swal.fire = async () => answers.shift() || { isConfirmed: true };
+  if (how === 'payDebt') await payDebt(i);
+  else { cuEnsureDom(); cuCur = cuKeyOf(b); await cuPay(); }
+  Swal.fire = old;
+  const now = billAll.find(x => x.id === i);
+  return { paid: now.paid, remaining: invRemaining(now) };
+}, [id, how, String(amount)]);
+
+module.exports = { ROOT, DOCS, assert, serve, openWeb, rawInvoice, until, sellOnCredit, storeAsText, webPay };
