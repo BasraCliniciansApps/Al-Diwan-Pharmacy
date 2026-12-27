@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
-import '../../core/sale/writes.dart';
+import '../../core/sale/bill.dart';
 import '../app_state.dart';
 import '../print/job.dart';
 import '../theme.dart';
