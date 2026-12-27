@@ -160,7 +160,7 @@ class WebHeader extends StatelessWidget {
       child: Container(
         color: wNavy,
         child: CustomPaint(
-          painter: WebOrnament(shift: -(brand ? barHeight : 62)),
+          painter: WebOrnament(shift: -(brand ? barHeight : 62.0)),
           foregroundPainter: const _GoldLine(),
           child: DecoratedBox(
             decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000F1C38), Color(0x990F1C38)])),
