@@ -199,7 +199,7 @@ class _MissedPageState extends State<MissedPage> {
               child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.end, children: [
-                    Text('الكمية المطلوبة', style: css(13, FontWeight.w800, wMute, 22.75)),
+                    SizedBox(height: 22.75, child: Text('الكمية المطلوبة', style: css(13, FontWeight.w800, wMute, 22.75))),
                     const SizedBox(height: 4),
                     _input(const Key('miss-qty'), _qty, type: TextInputType.number, ltr: true),
                   ]),

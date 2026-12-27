@@ -102,6 +102,13 @@ function collect() {
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();
     if (cs.display === 'none' || cs.visibility === 'hidden' || r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= innerHeight) continue;
     const text = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() || (e.tagName === 'INPUT' ? (e.value || e.placeholder || '') : '');
+    // where the glyphs themselves are: an element's box says nothing of its text
+    let ink = null;
+    for (const n of e.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      for (const q of range.getClientRects()) ink = ink ? [Math.min(ink[0], q.left), Math.min(ink[1], q.top), Math.max(ink[2], q.right), Math.max(ink[3], q.bottom)] : [q.left, q.top, q.right, q.bottom];
+    }
     const style = {};
     const want = { color: 'color', background: 'background-color', image: 'background-image', font: 'font-family', size: 'font-size', weight: 'font-weight', line: 'line-height', spacing: 'letter-spacing', radius: 'border-radius', border: 'border-top', borderBottom: 'border-bottom', padding: 'padding', margin: 'margin', gap: 'gap', shadow: 'box-shadow', opacity: 'opacity' };
     for (const [k, p] of Object.entries(want)) {
@@ -115,6 +122,7 @@ function collect() {
       el: e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).join('.') : ''),
       box: [num(r.left), num(r.top), num(r.width), num(r.height)],
       ...(text ? { text } : {}),
+      ...(ink ? { ink: [num(ink[0]), num(ink[1]), num(ink[2] - ink[0]), num(ink[3] - ink[1])] } : {}),
       ...(e.tagName.toLowerCase() === 'svg' ? { svg: e.outerHTML } : {}),
       ...(e.disabled ? { disabled: true } : {}),
       style,
@@ -139,7 +147,10 @@ function collect() {
       const name = `${size.id}_${st.name}`;
       const elements = await page.evaluate(collect);
       // the dot follows a connection this run does not have: green, or grey when offline (set last: the page resets it)
-      await page.evaluate(v => document.querySelectorAll('.sync-dot').forEach(d => { d.dataset.state = v; delete d.dataset.pend; }), st.dot || (st.offline ? 'off' : 'ok'));
+      await page.evaluate(v => {
+        window.syncRefresh = window.setSyncText = () => {};   // no timer may repaint it before the picture
+        document.querySelectorAll('.sync-dot').forEach(d => { d.dataset.state = v; delete d.dataset.pend; });
+      }, st.dot || (st.offline ? 'off' : 'ok'));
       await page.screenshot({ path: path.join(OUT, name + '.png'), animations: 'disabled' });
       fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify({ state: st.name, size, elements }, null, 1) + '\n');
       if (ANNOTATE) {

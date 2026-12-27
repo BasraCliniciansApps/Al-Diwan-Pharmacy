@@ -660,6 +660,16 @@ void main() {
       expect((await server('pharmacy_products/$id'))?['price'], 1250);
       expect((await server('pharmacy_stock/$id'))?['minQty'], 4);
       expect(await server('pharmacy_cost/$id'), isNull);
+      // the window on the sale card: a new price and count, then saved again unchanged
+      for (final n in [8, 8]) {
+        await seen(app, id);
+        expect(await app.saveStock(pid: id, type: 'card', body: {'price': 1500, 'rows': [{'e': '2027-07', 'q': n, 'l': 0, 'pr': 0}]}, shown: stockMeaning(app.product('$id')!)), isTrue, reason: '$who card');
+        final last = sent.batches.last.map((w) => w['path'] as String).firstWhere((p) => p.startsWith('pharmacy_moves/'));
+        expect((await server(last))?['kind'], 'count');
+        expect(await qtyOf(id), 8);
+        expect(await batchUnits(id), 8);
+        expect((await server('pharmacy_products/$id'))?['price'], 1500);
+      }
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 

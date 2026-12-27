@@ -200,6 +200,44 @@ void main() {
           boxes[label] = [r.left, r.top, r.width, r.height].map((v) => (v * 100).round() / 100).toList();
         }
 
+        // the glyphs of a text, as the web reports them
+        void ink(String label, Finder f) {
+          if (f.evaluate().isEmpty) return;
+          final text = find.descendant(of: f.first, matching: find.byType(RichText), matchRoot: true);
+          if (text.evaluate().isEmpty) return;
+          final p = tester.renderObject<RenderParagraph>(text.first);
+          final runs = p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: p.text.toPlainText().length));
+          if (runs.isEmpty) return;
+          var r = runs.first.toRect();
+          for (final b in runs.skip(1)) {
+            r = r.expandToInclude(b.toRect());
+          }
+          r = r.shift(p.localToGlobal(Offset.zero));
+          boxes['$label text'] = [r.left, r.top, r.width, r.height].map((v) => (v * 100).round() / 100).toList();
+        }
+
+        ink('brand-name', find.text('صيدلية الديوان'));
+        ink('title', find.text(st['name'].toString().startsWith('edit') ? ' تعديل الفاتورة' : ' شاشة البيع'));
+        ink('invoice-no', find.descendant(of: find.byType(WebHeader), matching: find.textContaining(RegExp(r'^INV-'))));
+        box('cam-head', find.byKey(const Key('cam-head')));
+        box('cam-video', find.byKey(const Key('cam-video')));
+        box('cam-bar', find.byKey(const Key('cam-bar')));
+        box('cam-code', find.byKey(const Key('cam-code')));
+        box('cam-search', find.byKey(const Key('cam-search')));
+        box('cam-photo', find.byKey(const Key('cam-photo')));
+        box('cam-close', find.byKey(const Key('cam-close')));
+        box('card-packs', find.byKey(const Key('card-packs')));
+        box('card-price', find.byKey(const Key('card-price')));
+        box('card-save', find.byKey(const Key('card-save')));
+        box('card-cancel', find.byKey(const Key('card-cancel')));
+        box('card-add', find.byKey(const Key('card-add')));
+        box('miss-item', find.byKey(const Key('miss-item')));
+        box('miss-qty', find.byKey(const Key('miss-qty')));
+        box('miss-date', find.byKey(const Key('miss-date')));
+        box('miss-phone', find.byKey(const Key('miss-phone')));
+        box('miss-save', find.byKey(const Key('miss-save')));
+        box('miss-cancel', find.byKey(const Key('miss-cancel')));
+        box('count', find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('count-')));
         box('logo', find.byWidgetPredicate((w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName.endsWith('logo.jpg')));
         box('sync-dot', find.byKey(const Key('syncDot')));
         box('brand-name', find.text('صيدلية الديوان'));

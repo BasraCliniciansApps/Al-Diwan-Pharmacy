@@ -1826,7 +1826,7 @@ class _SaleScreenState extends State<SaleScreen> {
                   Positioned.fill(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       if (held) _holdBar(),
-                      _searchBar(),
+                      const SizedBox(height: 64),   // the search row, painted below
                       Expanded(
                         child: !s.ready
                             ? Center(child: Text('بانتظار اكتمال المزامنة', style: css(14, FontWeight.w700, wMute)))
@@ -1863,6 +1863,8 @@ class _SaleScreenState extends State<SaleScreen> {
                       _actions(s),
                     ]),
                   ),
+                  // as on the web the search row stays above a tall section
+                  Positioned(top: held ? 32 : 0, left: 0, right: 0, child: _searchBar()),
                   if (held && _heldOpen) ...[
                     // a touch outside closes the list
                     Positioned(top: 32, left: 0, right: 0, bottom: 0, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _heldOpen = false))),

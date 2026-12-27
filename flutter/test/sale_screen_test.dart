@@ -348,6 +348,7 @@ void main() {
     expect(qtyOf(state, 100), 2);
     // two readings to accept a code with no check digit, then two more to believe it is unknown
     final camera = tester.state<SaleCameraState>(find.byType(SaleCamera));
+    await wait(tester);   // past the pause after the last accepted code
     await tester.runAsync(() async {
       await camera.detected('999999999');
       await camera.detected('999999999');

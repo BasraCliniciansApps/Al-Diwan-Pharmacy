@@ -264,7 +264,8 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
 
     // data.js btPrepare
     var btOut = false;
-    if (p['bt'] is Map || btSet) {
+    // a typed count on an item without batches stays without them
+    if (p['bt'] is Map || (btSet && !(intent['plain'] == true && old['bt'] is! Map))) {
       if (p['bt'] is! Map) {
         final cur = {'qty': stock['qty'], 'loose': stock['loose'], 'subCount': p['subCount'], 'expiryDates': stock['expiryDates'], 'expiryDate': stock['expiryDate']};
         final base = getBatches(cur);
@@ -329,7 +330,7 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
     _w('set', 'pharmacy_log/${key}_$pid', {
       'at': nowIso,
       'by': email.isEmpty ? 'غير معروف' : email,
-      'action': dq != 0 || dl != 0 ? 'qty' : 'edit',
+      'action': type == 'card' || dq != 0 || dl != 0 ? 'qty' : 'edit',
       'productId': pid,
       'name': _clip(str(p['name']), 120),
       // the window of the card logs one line: the count before and after
