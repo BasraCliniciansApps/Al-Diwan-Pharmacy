@@ -1086,7 +1086,7 @@ void main() {
       server.put('pharmacy_stock', id, Map.of(d.stock[id]!));
     }
     server.put('pharmacy_invoices', 'e1', {
-      'id': 'e1', 'no': 'INV-1ABC-0001', 'issued': true, 'cancelled': false, 'date': '2026-12-20', 'customer': '', 'doctor': '', 'notes': '', 'discount': '', 'paid': '',
+      'id': 'e1', 'no': 'INV-1ABC-0001', 'issued': true, 'cancelled': false, 'date': '2026-12-20', 'customer': '', 'doctor': '', 'notes': 'من الموقع', 'discount': '', 'paid': '',
       'items': [
         {'pid': 99, 'name': 'Augmentin 1g', 'qty': 2, 'price': 5750, 'unit': 'pack', 'partType': '', 'exp': '2029-03'},
         {'name': 'سطر يدوي', 'qty': 1, 'price': 500},
@@ -1135,6 +1135,19 @@ void main() {
     expect(stock(), start - 1);
     // the sale being built is untouched
     expect(state.cart.bill.isEmpty, isTrue);
+
+    // an emptied field stays empty when the app's state changes
+    await tap(tester, find.byKey(const Key('edit-items')));
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isNotEmpty);
+    final note = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'ملاحظات');
+    await tester.ensureVisible(note);
+    await tester.enterText(note, 'x');
+    await tester.enterText(note, '');
+    await tester.runAsync(() => state.busy(() async {}));
+    await longSettle(tester);
+    expect(tester.widget<TextField>(note).controller!.text, '');
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
 
     // the data
     await tap(tester, find.byKey(const Key('edit-data')));

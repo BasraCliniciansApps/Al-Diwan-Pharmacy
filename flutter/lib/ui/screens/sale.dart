@@ -89,13 +89,15 @@ class _SaleScreenState extends State<SaleScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final b = _bill;
-    if (_customer.text.isEmpty) _customer.text = b.customer;
-    if (_doctor.text.isEmpty) _doctor.text = b.doctor;
-    if (_notesField.text.isEmpty) _notesField.text = b.notes;
-    if (_discount.text.isEmpty) _discount.text = b.discount;
+    // once: this runs again on every change of the app's state, and a field the
+    // user has emptied must stay empty
     if (!_restored) {
       _restored = true;
+      final b = _bill;
+      _customer.text = b.customer;
+      _doctor.text = b.doctor;
+      _notesField.text = b.notes;
+      _discount.text = b.discount;
       _paid.text = _cart.paidNow;
       _received.text = _cart.received;
     }

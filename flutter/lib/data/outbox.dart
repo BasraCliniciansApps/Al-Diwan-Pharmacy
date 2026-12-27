@@ -107,7 +107,7 @@ class OutboxOp {
   bool touches(String invId) => isEdit ? !failed && inv == invId : isPayment ? [for (var i = 0; i < chunks.length; i++) if (!done.contains(i)) chunks[i]['inv']].contains(invId) : inv == invId;
 
   /// Every invoice the operation is about.
-  Iterable<String> get invoiceIds => isPayment ? [for (final c in chunks) str(c['inv'])] : [inv];
+  Iterable<String> get invoiceIds => isEdit && failed ? const [] : isPayment ? [for (final c in chunks) str(c['inv'])] : [inv];
 
   /// 'pending' or 'failed'.
   String state;
@@ -297,7 +297,8 @@ class Outbox {
   Future<OutboxOp> enqueueCancel({required String user, required String invId, required SaleDocs Function() build, Json? before}) => _create('cancel', user, before: before, (t) async {
         // a payment op is filed under its first invoice: its unsent parts are
         // what matter, and hasOpFor knows them
-        final r = await t.query('outbox', where: "inv = ? AND kind != 'payment'", whereArgs: [invId]);
+        // an edit record blocks only while unconfirmed, which hasOpFor knows
+        final r = await t.query('outbox', where: "inv = ? AND kind NOT IN ('payment', 'edit')", whereArgs: [invId]);
         if (r.isNotEmpty || hasOpFor(invId)) throw StateError('unsent operation for this invoice');
         return (inv: invId, docs: build());
       });

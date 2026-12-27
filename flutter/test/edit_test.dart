@@ -383,4 +383,36 @@ void main() {
     expect(inv['paid'], '');
     expect(inv['payments'], hasLength(1));
   });
+
+  test('a seller keeps a granted discount only while the lines still carry it', () async {
+    final p = await phone(seller);
+    final id = await p.sell([(99, 2)]);
+    p.inv(id)['discount'] = '1000'; // granted by the manager
+    var opened = await p.app.openEdit(id);
+    // lines removed, the discount left as it is
+    await expectLater(p.app.saveItemEdit(opened, (p.cartOf(opened)..setQty(99, 'pack', 1)).bill), refused('خصم'));
+    expect(p.writer.edited, 0);
+    // nothing about the money changed: kept
+    expect(await p.app.saveItemEdit(opened, p.cartOf(opened).bill..notes = 'x'), isTrue);
+    await p.pass();
+    p.arrive();
+    opened = await p.app.openEdit(id);
+    expect(await p.app.saveItemEdit(opened, (p.cartOf(opened)..setQty(99, 'pack', 3)).bill), isTrue);
+  });
+
+  test('a lost edit that was told does not keep the invoice from being cancelled', () async {
+    final p = await phone();
+    final id = await p.sell([(99, 1)]);
+    final opened = await p.app.openEdit(id);
+    p.writer.mode = Mode.offline;
+    await p.app.saveItemEdit(opened, (p.cartOf(opened)..setQty(99, 'pack', 2)).bill);
+    await p.pass(const Duration(minutes: 5));
+    await p.app.outbox.pump();
+    expect(p.app.outbox.ops.single.failed, isTrue);
+    expect(p.app.outbox.ops.single.invoiceIds, isEmpty);
+    p.writer.mode = Mode.ok;
+    await p.app.cancelInvoice(id);
+    await until(() => p.inv(id)['cancelled'] == true);
+    expect(p.qty(99), 10);
+  });
 }

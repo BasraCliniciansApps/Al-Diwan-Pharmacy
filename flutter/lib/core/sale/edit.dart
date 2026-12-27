@@ -136,10 +136,14 @@ double _discountOn(String text, double sub) {
   return d;
 }
 
+/// A seller may keep a discount that was granted, but not raise it, and not
+/// keep it over lines that no longer carry it: the limit applies again as soon
+/// as the discount grows, the subtotal drops or the limit itself drops.
 void _sellerDiscount(double disc, Json invoice, Bill bill, SaleEnv env) {
-  if (env.owner || disc <= floatOf(invoice['discount']) + 0.001) return;
+  if (env.owner) return;
   final allow = Cart(bill, env).limits().allow;
-  if (disc > allow) throw SaleBlocked(allow > 0 ? 'الخصم يتجاوز الحد المسموح' : 'لا يُسمح بخصم على هذه المواد');
+  final kept = disc <= floatOf(invoice['discount']) + 0.001 && bill.sub >= _linesTotal(_itemsOf(invoice)) - 0.001 && allow >= Cart(billOfInvoice(invoice), env).limits().allow;
+  if (!kept && disc > allow) throw SaleBlocked(allow > 0 ? 'الخصم يتجاوز الحد المسموح' : 'لا يُسمح بخصم على هذه المواد');
 }
 
 /// The lines as they are stored: an unchanged line keeps its own map, a
