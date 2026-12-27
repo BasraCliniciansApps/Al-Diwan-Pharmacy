@@ -191,7 +191,7 @@ class InvoiceScreen extends StatelessWidget {
       AppButton('تعديل الفاتورة', key: const Key('edit-items'), onTap: on ? () => _edit(context, items: true) : null),
       const SizedBox(height: 8),
       AppButton('تعديل بيانات الفاتورة', key: const Key('edit-data'), color: soft, textColor: navy, onTap: on ? () => _edit(context, items: false) : null),
-      if (block != null) Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(block, maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),
+      if (block != null && sayWhy) Padding(padding: const EdgeInsets.only(top: 4), child: FittedBox(fit: BoxFit.scaleDown, child: Text(block, maxLines: 1, style: ts(12, FontWeight.w700, textSub)))),
       const SizedBox(height: 10),
     ];
   }

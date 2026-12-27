@@ -171,7 +171,7 @@ const stockOf = async ids => Object.fromEntries(await Promise.all(ids.map(async 
   // here; stock and batches return exactly
   await hear('edit0');
   const items = [26, 29, 30];
-  const shelf = () => page.evaluate(ids => ids.map(id => { const p = products.find(x => x.id === id), sc = hasRetail(p) ? subCountOf(p) : 1; return { id, qty: parseInt(p.qty) || 0, loose: parseInt(p.loose) || 0, batches: getBatches(p).map(b => [b.e, b.pr || 0, b.q * sc + (sc > 1 ? b.l : 0)]) }; }), ids);
+  const shelf = () => page.evaluate(ids => ids.map(id => { const p = products.find(x => x.id === id), sc = hasRetail(p) ? subCountOf(p) : 1; return { id, qty: parseInt(p.qty) || 0, loose: parseInt(p.loose) || 0, batches: getBatches(p).map(b => [b.e, b.pr || 0, b.q * sc + (sc > 1 ? b.l : 0)]) }; }), items);
   await synced(await stockOf(items));
   const untouched = await shelf();
   await say('edit0web', { ok: true });
