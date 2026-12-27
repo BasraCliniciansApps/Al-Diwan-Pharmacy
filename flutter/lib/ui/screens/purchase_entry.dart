@@ -7,13 +7,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/customers.dart' show parseAmount;
 import '../../core/js.dart';
-import '../../core/pricing.dart';
 import '../../core/purchase_entry.dart';
 import '../../core/purchases.dart';
-import '../../core/stock.dart';
 import '../../core/stock_edit.dart' show wholeNumber;
 import '../../data/remote_source.dart';
 import '../app_state.dart';
+import '../selling.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
