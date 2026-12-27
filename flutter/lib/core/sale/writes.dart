@@ -121,7 +121,7 @@ void _snapCosts(Bill bill, SaleEnv env) {
   }
 }
 
-Map<String, Json> _btFromArr(Iterable<Map> arr) {
+Map<String, Json> btFromArr(Iterable<Map> arr) {
   final m = <String, Json>{};
   for (final b in arr) {
     final q = intOf(b['q']), l = intOf(b['l']);
@@ -141,7 +141,7 @@ Map<String, Json> _btFromArr(Iterable<Map> arr) {
   return m;
 }
 
-List<Map> _dateRows(Iterable<String> dates) => [for (final e in dates) if (e.isNotEmpty) {'e': e, 'q': 0, 'l': 0, 'd': 1}];
+List<Map> dateRows(Iterable<String> dates) => [for (final e in dates) if (e.isNotEmpty) {'e': e, 'q': 0, 'l': 0, 'd': 1}];
 
 /// data.js btPrepare: updates the batches of [e] for the new quantities.
 void _btPrepare(_Entry e, Json cur) {
@@ -152,7 +152,7 @@ void _btPrepare(_Entry e, Json cur) {
   if (p['bt'] is! Map) {
     final old = {'qty': cur['qty'], 'loose': cur['loose'], 'subCount': p['subCount'], 'expiryDates': cur['expiryDates'], 'expiryDate': cur['expiryDate']};
     final base = getBatches(old);
-    p['bt'] = _btFromArr([...base, if (base.isEmpty) ..._dateRows(getProductExpiryDates(old))]);
+    p['bt'] = btFromArr([...base, if (base.isEmpty) ...dateRows(getProductExpiryDates(old))]);
   }
   // deep copy: the cached product must not change
   final bt = <String, dynamic>{for (final x in (p['bt'] as Map).entries) '${x.key}': x.value is Map ? Map<String, dynamic>.from(x.value as Map) : <String, dynamic>{}};
@@ -168,8 +168,8 @@ void _btPrepare(_Entry e, Json cur) {
     if (u > 0) b.remove('d');
   }
   final arr = getBatches(p);
-  final keep = _dateRows(btDateOnly(p)).where((x) => !arr.any((a) => a['e'] == x['e']));
-  p['bt'] = _btFromArr([...arr, ...keep]);
+  final keep = dateRows(btDateOnly(p)).where((x) => !arr.any((a) => a['e'] == x['e']));
+  p['bt'] = btFromArr([...arr, ...keep]);
   e.btOut = true;
 }
 

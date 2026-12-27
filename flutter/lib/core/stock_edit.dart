@@ -1,0 +1,315 @@
+// The stock changes the phone may make to an existing item: receive a
+// quantity, correct the count by batch, and edit sell price / barcode /
+// minimum quantity. Port of what the web's item form writes (data.js
+// saveFormEdit + saveProductsDelta + btPrepare), with a narrower product write.
+// Cost fields are never read: the merge gets no cost document.
+//
+// An intent, stored with the operation:
+//   {type: 'receive'|'count'|'edit', pid, key, ts, mt, by, uid, email,
+//    receive: {q, l, e, pr} | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?}}
+import 'dart:convert';
+
+import 'barcode.dart';
+import 'js.dart';
+import 'merge.dart';
+import 'pricing.dart';
+import 'pricing.dart';
+import 'sale/writes.dart';
+import 'stock.dart';
+
+/// Nothing to write, or a change the phone may not make.
+class StockBlocked extends SaleBlocked {
+  StockBlocked(super.message);
+}
+
+const noChange = 'لا يوجد تغيير لحفظه';
+
+/// The web's form saves 'manual' when nothing was chosen.
+bool manualPricing(Map p) => str(p['pricing']).isEmpty || p['pricing'] == 'manual';
+
+int _sc(Map p) => hasRetail(p) ? subCountOf(p) : 1;
+
+/// Parts of a pack's worth or more become packs (data.js normCount).
+({int q, int l}) normCount(Map p, int packs, int parts) {
+  final q = packs < 0 ? 0 : packs, l = parts < 0 ? 0 : parts;
+  if (!hasRetail(p)) return (q: q, l: 0);
+  final sc = subCountOf(p), t = q * sc + l;
+  return (q: t ~/ sc, l: t % sc);
+}
+
+/// The rows of the count screen (data.js fbtLoad): one per batch, then the
+/// dates that have no count. An old item with several dates has its quantity
+/// in one row without a date, so that nothing is lost by saving.
+List<Json> formRows(Map p) {
+  final rows = <Json>[
+    for (final b in getBatches(p)) {'e': str(b['e']), 'q': intOf(b['q']), 'l': intOf(b['l']), if (num0(b['pr']) > 0) 'pr': tidy(num0(b['pr']))},
+  ];
+  for (final d in getProductExpiryDates(p)) {
+    if (!rows.any((r) => r['e'] == d)) rows.add({'e': d, 'q': 0, 'l': 0});
+  }
+  return rows;
+}
+
+int rowUnits(Map p, Map row) => intOf(row['q']) * _sc(p) + (hasRetail(p) ? intOf(row['l']) : 0);
+
+/// The quantity the rows add up to.
+({int q, int l}) rowsTotal(Map p, Iterable<Map> rows) {
+  final sc = _sc(p);
+  final u = rows.fold<int>(0, (s, r) => s + rowUnits(p, r));
+  return (q: u ~/ sc, l: u % sc);
+}
+
+/// What the screen showed, by meaning: a change on the server since then
+/// means the count is not about that stock any more.
+String stockMeaning(Map p) => jsonEncode([
+      intOf(p['qty']),
+      intOf(p['loose']),
+      _batchKey(p),
+      getProductExpiryDates(p),
+    ]);
+
+/// data.js saveFormEdit `bl`: batches compared by meaning, not by shape.
+String _batchKey(Map p) {
+  final rows = [for (final b in getBatches(p)) jsonEncode([str(b['e']), intOf(b['q']), intOf(b['l']), tidy(num0(b['pr']))])]..sort();
+  return rows.join(';');
+}
+
+Object? _canon(Object? v) {
+  if (v is Map) {
+    final keys = [for (final k in v.keys) '$k']..sort();
+    return {for (final k in keys) k: _canon(v[k])};
+  }
+  if (v is List) return [for (final x in v) _canon(x)];
+  return v is num ? tidy(v) : v;
+}
+
+/// The server fields a count or an edit overwrites. It is committed only while
+/// they are still what it was made from.
+String basisOf(Map intent, Map pub, Map stock) {
+  final edit = intent['edit'] is Map ? intent['edit'] as Map : const {};
+  return jsonEncode(_canon(intent['type'] == 'edit'
+      ? {
+          if (edit.containsKey('price') || edit.containsKey('part')) ...{'price': pub['price'], 'subPrice': pub['subPrice'], 'subCount': pub['subCount'], 'pricing': pub['pricing']},
+          if (edit.containsKey('barcode')) 'barcodes': barcodesOf(pub),
+          if (edit.containsKey('minQty')) 'minQty': stock['minQty'],
+        }
+      : {'qty': intOf(stock['qty']), 'loose': intOf(stock['loose']), 'bt': stock['bt'], 'dates': getProductExpiryDates(stock), 'subCount': pub['subCount']}));
+}
+
+String _clip(String s, int n) => s.length > n ? s.substring(0, n) : s;
+
+/// data.js diffProduct for one value.
+void _diff(List<Json> out, String label, Object? a, Object? b) {
+  final x = a == null ? '' : jsStr(a), y = b == null ? '' : jsStr(b);
+  if (x != y) out.add({'f': label, 'from': _clip(x, 60), 'to': _clip(y, 60)});
+}
+
+Write _w(String m, String path, Map data) => {'m': m, 'path': path, 'data': tidyDeep(data)};
+
+/// Everything one stock operation writes, onto the server documents [pub] and
+/// [stock]. The chunk's move is '' when no quantity changes.
+Chunk buildStockChunk({required Json pub, required Json stock, required Map intent}) {
+  final pid = intOf(intent['pid']);
+  final type = str(intent['type']);
+  final old = mergeProduct(pub, stock, null);
+  if (truthy(old['arch'])) throw StockBlocked('المادة مؤرشفة. تُعدَّل من الموقع.');
+  final p = <String, dynamic>{...old};
+  final pubData = <String, dynamic>{};
+  final stockData = <String, dynamic>{};
+  final changes = <Json>[];
+  var dq = 0, dl = 0;
+
+  if (type == 'edit') {
+    final edit = (intent['edit'] as Map).cast<String, dynamic>();
+    if (edit.containsKey('price') || edit.containsKey('part')) {
+      if (!manualPricing(old)) throw StockBlocked('سعر هذه المادة محسوب. يُعدَّل من الموقع.');
+      final price = edit.containsKey('price') ? num0(edit['price']) : num0(old['price']);
+      if (price <= 0) throw StockBlocked('اكتب سعر البيع');
+      if (price != num0(old['price'])) p['price'] = tidy(price);
+      if (hasRetail(old)) {
+        final calc = subPriceCalc(price, subCountOf(old));
+        final part = edit.containsKey('part') ? num0(edit['part']) : 0;
+        if (part > 0) {
+          p['subPrice'] = tidy(part);
+          p['subManual'] = tidy(price);
+        } else if (price != num0(old['price']) || edit.containsKey('part')) {
+          // a new pack price: the part price is worked out again (web form)
+          p['subPrice'] = calc;
+          p['subManual'] = false;
+        }
+      }
+      if (num0(p['price']) != num0(old['price'])) pubData['price'] = p['price'];
+      if (hasRetail(old)) {
+        if (num0(p['subPrice']) != num0(old['subPrice'])) pubData['subPrice'] = p['subPrice'];
+        // the flag means something only next to a changed price or part price
+        if (pubData.isNotEmpty && jsStr(p['subManual']) != jsStr(old['subManual'])) pubData['subManual'] = p['subManual'];
+      }
+    }
+    if (edit.containsKey('barcode')) {
+      final code = cleanBarcode(edit['barcode']);
+      if (code.isEmpty) throw StockBlocked('الباركود غير صالح');
+      final list = barcodesOf(old);
+      if (list.contains(code)) throw StockBlocked('هذا الباركود مسجَّل على المادة نفسها');
+      list.add(code);
+      p['barcodes'] = list;
+      p['barcode'] = list.first;
+      pubData['barcodes'] = list;
+      if (list.first != old['barcode']) pubData['barcode'] = list.first;
+    }
+    if (edit.containsKey('minQty')) {
+      final v = edit['minQty'];
+      // data.js nz(): empty, null and 0 are the same to the change check
+      if (num0(v) != num0(old['minQty'])) {
+        p['minQty'] = v;
+        stockData['minQty'] = v ?? deleteField;
+      }
+    }
+    if (pubData.isEmpty && stockData.isEmpty) throw StockBlocked(noChange);
+  } else {
+    final List<Map> rows;
+    if (type == 'receive') {
+      final r = intent['receive'] as Map;
+      final add = normCount(old, intOf(r['q']), intOf(r['l']));
+      if (add.q == 0 && add.l == 0) throw StockBlocked('اكتب الكمية المستلمة');
+      final have = getBatches(old);
+      // everything already there stays, the old dates too; the new batch is added
+      rows = [
+        ...have,
+        for (final d in getProductExpiryDates(old))
+          if (!have.any((b) => b['e'] == d)) {'e': d, 'q': 0, 'l': 0},
+        {'e': str(r['e']), 'q': add.q, 'l': add.l, if (num0(r['pr']) > 0) 'pr': num0(r['pr'])},
+      ];
+    } else {
+      rows = [
+        for (final r in intent['rows'] as List)
+          () {
+            final n = normCount(old, intOf((r as Map)['q']), intOf(r['l']));
+            return {'e': str(r['e']), 'q': n.q, 'l': n.l, if (num0(r['pr']) > 0) 'pr': num0(r['pr'])};
+          }()
+      ];
+    }
+    // data.js fbtResult
+    final total = rowsTotal(old, rows);
+    final live = [for (final r in rows) if (rowUnits(old, r) > 0) r];
+    final dates = {for (final r in rows) if (str(r['e']).isNotEmpty) str(r['e'])}.toList()..sort();
+    p['qty'] = total.q;
+    p['loose'] = total.l;
+    p['expiryDates'] = dates;
+    p['expiryDate'] = dates.isEmpty ? '' : dates.first;
+    if (live.isEmpty) {
+      p.remove('bt');
+    } else {
+      p['bt'] = btFromArr([...live, ...dateRows(dates).where((x) => !live.any((b) => b['e'] == x['e']))]);
+    }
+    dq = total.q - intOf(old['qty']);
+    dl = total.l - intOf(old['loose']);
+    final was = getProductExpiryDates(old);
+    final added = [for (final d in dates) if (!was.contains(d)) d];
+    final removed = [for (final d in was) if (!dates.contains(d)) d];
+    final btSet = _batchKey(p) != _batchKey(old);
+    if (dq == 0 && dl == 0 && !btSet && added.isEmpty && removed.isEmpty) throw StockBlocked(noChange);
+
+    // data.js btPrepare
+    var btOut = false;
+    if (p['bt'] is Map || btSet) {
+      if (p['bt'] is! Map) {
+        final cur = {'qty': stock['qty'], 'loose': stock['loose'], 'subCount': p['subCount'], 'expiryDates': stock['expiryDates'], 'expiryDate': stock['expiryDate']};
+        final base = getBatches(cur);
+        p['bt'] = btFromArr([...base, if (base.isEmpty) ...dateRows(getProductExpiryDates(cur))]);
+      }
+      final bt = <String, dynamic>{...(p['bt'] as Map).cast<String, dynamic>()}..removeWhere((k, _) => removed.contains(btDate(k)));
+      p['bt'] = bt;
+      final arr = getBatches(p, surplusTo: added.isEmpty ? null : added.first);
+      final keep = dateRows([...btDateOnly(p), ...added]).where((x) => !arr.any((a) => a['e'] == x['e']));
+      final out = btFromArr([...arr, ...keep]);
+      p['bt'] = out;
+      final ds = {for (final k in out.keys) if (btDate(k).isNotEmpty) btDate(k)}.toList()..sort();
+      p['expiryDates'] = ds;
+      p['expiryDate'] = ds.isEmpty ? '' : ds.first;
+      btOut = true;
+    }
+
+    if (dq != 0) stockData['qty'] = increment(dq);
+    if (dl != 0) stockData['loose'] = increment(dl);
+    if ((dq != 0 || dl != 0) && old['counted'] != true) stockData['counted'] = true;
+    if (btOut || added.isNotEmpty || removed.isNotEmpty) {
+      stockData['expiryDates'] = p['expiryDates'];
+      stockData['expiryDate'] = p['expiryDate'];
+    }
+    if (btOut) {
+      final bm = <String, dynamic>{
+        for (final x in (p['bt'] as Map).entries)
+          '${x.key}': {
+            'q': (x.value as Map)['q'],
+            'l': (x.value as Map)['l'],
+            'd': truthy((x.value as Map)['d']) ? 1 : deleteField,
+            'pr': num0((x.value as Map)['pr']) > 0 ? (x.value as Map)['pr'] : deleteField,
+          }
+      };
+      final cur = stock['bt'];
+      if (cur is Map) {
+        for (final k in cur.keys) {
+          if (!bm.containsKey(k)) bm['$k'] = deleteField;
+        }
+      }
+      stockData['bt'] = bm;
+    }
+    final inStock = !truthy(old['arch']) && (total.q > 0 || total.l > 0);
+    if (inStock != pub['inStock']) pubData['inStock'] = inStock;
+  }
+
+  // the web's LOG_FIELDS order
+  _diff(changes, 'الكمية', old['qty'], p['qty']);
+  _diff(changes, 'السعر', old['price'], p['price']);
+  _diff(changes, 'حد التنبيه', old['minQty'], p['minQty']);
+  _diff(changes, 'الباركود', old['barcode'], p['barcode']);
+  _diff(changes, 'سعر الجزء', old['subPrice'], p['subPrice']);
+  if (hasRetail(old)) _diff(changes, 'أجزاء مفتوحة', intOf(old['loose']), intOf(p['loose']));
+  _diff(changes, 'النفاذ', getProductExpiryDates(old).join(', '), getProductExpiryDates(p).join(', '));
+  if (pubData.containsKey('barcodes') && !pubData.containsKey('barcode')) changes.add({'f': 'باركود', 'from': '', 'to': (pubData['barcodes'] as List).last});
+
+  final key = str(intent['key']), nowIso = str(intent['ts']), email = str(intent['email']);
+  final writes = <Write>[
+    _w('update', 'pharmacy_products/$pid', {...pubData, 'mt': intent['mt'], '_su': serverTs}),
+    if (stockData.isNotEmpty) _w('setMerge', 'pharmacy_stock/$pid', {'id': pid, ...stockData, '_su': serverTs}),
+    _w('set', 'pharmacy_log/${key}_$pid', {
+      'at': nowIso,
+      'by': email.isEmpty ? 'غير معروف' : email,
+      'action': dq != 0 || dl != 0 ? 'qty' : 'edit',
+      'productId': pid,
+      'name': _clip(str(p['name']), 120),
+      'changes': changes.take(12).toList(),
+    }),
+  ];
+  var move = '';
+  if (dq != 0 || dl != 0) {
+    move = 'pharmacy_moves/$key';
+    final q = intOf(p['qty']), l = intOf(p['loose']);
+    writes.add(_w('set', move, {
+      'key': key,
+      'kind': 'count',
+      'inv': '',
+      'no': '',
+      'by': str(intent['by']),
+      'uid': str(intent['uid']),
+      'ts': nowIso,
+      'lines': [
+        {'p': pid, 'dq': dq, 'dl': dl, 'q': q, 'l': l, 'countedQty': q, 'systemQtyAtCount': q - dq}
+      ],
+    }));
+  }
+  return Chunk(move, writes);
+}
+
+/// A whole number as typed: Arabic digits too, no sign, no fraction.
+/// Empty is null; anything else that is not a number is -1.
+int? wholeNumber(String text) {
+  final t = String.fromCharCodes([
+    for (final c in text.trim().runes) c >= 0x660 && c <= 0x669 ? 48 + c - 0x660 : (c >= 0x6F0 && c <= 0x6F9 ? 48 + c - 0x6F0 : c),
+  ]);
+  if (t.isEmpty) return null;
+  return RegExp(r'^\d{1,8}$').hasMatch(t) ? int.parse(t) : -1;
+}
+
+/// The fields of the edit screen, as they were when it opened.
+String editMeaning(Map p) => jsonEncode(_canon([p['price'], p['subPrice'], barcodesOf(p), p['minQty']]));
