@@ -34,7 +34,7 @@
    "behaviour": "opens the page grid and sign out",
    "permission": "items per right",
    "status": "partial",
-   "tested": "render",
+   "tested": "press: S «menu»",
    "note": "grid matches; see the menu rows"
   },
   {
@@ -52,7 +52,7 @@
    "behaviour": "«شاشة البيع», «تعديل الفاتورة» while editing",
    "permission": "all",
    "status": "works",
-   "tested": "render (edit title not rendered)",
+   "tested": "render (sale and edit)",
    "note": "sale and edit titles compared"
   },
   {

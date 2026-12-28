@@ -41,7 +41,7 @@ class WebOrnament extends CustomPainter {
         canvas.restore();
       }
     }
-    for (var x = size.width; x > -56; x -= 56) {
+    for (var x = fromLeft ? 0.0 : size.width; fromLeft ? x < size.width + 56 : x > -56; x += fromLeft ? 56 : -56) {
       for (var y = top; y < size.height + 56; y += 56) {
         canvas.drawPath(Path()..addPolygon([Offset(x, y - 7), Offset(x + 7, y), Offset(x, y + 7), Offset(x - 7, y)], true), paint);
       }

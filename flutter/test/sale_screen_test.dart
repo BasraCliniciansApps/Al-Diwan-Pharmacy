@@ -70,6 +70,7 @@ void main() {
     await settle(tester);
   }
 
+  num qtyOf(TestState state, int id) => state.cart.bill.items.where((i) => i.pid == id).fold<num>(0, (a, i) => a + i.qty);
   Finder line(int id) => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('line-$id-'));
   Future<void> openMenu(WidgetTester tester) => tap(tester, find.bySemanticsLabel('القائمة'));
 
@@ -345,8 +346,6 @@ void main() {
     expect(printer.shared, hasLength(1));
     await close(tester, state);
   });
-
-  num qtyOf(TestState state, int id) => state.cart.bill.items.where((i) => i.pid == id).fold<num>(0, (a, i) => a + i.qty);
 
   Future<void> read(WidgetTester tester, String code) async {
     await tester.runAsync(() => tester.state<SaleCameraState>(find.byType(SaleCamera)).detected(code));
