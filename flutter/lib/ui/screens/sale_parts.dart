@@ -153,11 +153,10 @@ class _PeekState extends State<_Peek> {
 
 /// «بيانات الفاتورة»: the web shows it as a full page.
 class _InfoPage extends StatefulWidget {
-  const _InfoPage({required this.actions, required this.needCustomer, required this.today, required this.bill, required this.names, required this.company, required this.customer, required this.doctor, required this.notes, this.edit = false, this.requireName = false});
+  const _InfoPage({required this.actions, required this.needCustomer, required this.today, required this.bill, required this.names, required this.company, required this.customer, required this.doctor, required this.notes, this.edit = false});
   final bool edit;
-  /// A credit sale: no going on with an empty name, prefilled or not.
-  final bool requireName;
   final List<Widget> actions;
+  /// A credit sale: no «تخطي», and no going on with an empty name.
   final bool needCustomer;
   final DateTime today;
   final Bill bill;
@@ -196,7 +195,7 @@ class _InfoPageState extends State<_InfoPage> {
   }
 
   void _confirm() {
-    if ((widget.needCustomer || widget.requireName) && _name.text.trim().isEmpty) {
+    if (widget.needCustomer && _name.text.trim().isEmpty) {
       setState(() => _error = 'اسم الزبون مطلوب للبيع الآجل');
       return;
     }

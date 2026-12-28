@@ -598,7 +598,8 @@ class _SaleScreenState extends State<SaleScreen> {
     }
     if (!mounted) return;
     // credit or printing: the bill's data is shown first (web p2AskInfo)
-    if ((print || credit.src.isNotEmpty) && !await _askInfo(credit.src.isNotEmpty && _customer.text.trim().isEmpty, credit: credit.src.isNotEmpty)) return;
+    // on a credit sale the name is compulsory even if prefilled (web v1277)
+    if ((print || credit.src.isNotEmpty) && !await _askInfo(credit.src.isNotEmpty)) return;
     if (!mounted) return;
     // the way of printing is chosen before anything is saved (web)
     String? mode;
@@ -631,12 +632,12 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   /// The full page of the web for «بيانات الفاتورة». False: given up.
-  Future<bool> _askInfo(bool needCustomer, {bool edit = false, bool credit = false}) async {
+  Future<bool> _askInfo(bool needCustomer, {bool edit = false}) async {
     final names = await _names();
     if (!mounted) return false;
     final r = await Navigator.push<bool>(context, PageRouteBuilder<bool>(
       pageBuilder: (c, _, _) => _InfoPage(
-          actions: _pageActions(_app), edit: edit, requireName: credit, needCustomer: needCustomer, today: _app.today, bill: _bill, names: names, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
+          actions: _pageActions(_app), edit: edit, needCustomer: needCustomer, today: _app.today, bill: _bill, names: names, company: _company, customer: _customer, doctor: _doctor, notes: _notesField),
     ));
     if (r != true) return false;
     await _remember(names);
@@ -693,7 +694,7 @@ class _SaleScreenState extends State<SaleScreen> {
     String? mode;
     final newPaid = _editPaid();
     final needName = newPaid.isNotEmpty && _customer.text.trim().isEmpty;
-    if ((print || needName) && (!await _askInfo(needName, edit: true, credit: newPaid.isNotEmpty) || !mounted)) return;
+    if ((print || needName) && (!await _askInfo(newPaid.isNotEmpty, edit: true) || !mounted)) return;
     if (print) {
       mode = await webPrintModes(context);
       if (mode == null || !mounted) return;

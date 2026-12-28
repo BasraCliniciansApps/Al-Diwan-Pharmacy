@@ -324,6 +324,11 @@ void main() {
     await tester.enterText(find.byKey(const Key('info-customer')), 'زبون تجريبي');
     await tap(tester, find.byKey(const Key('info-ok')));
     await tap(tester, find.byKey(const Key('mode-cancel')));
+    // «تخطي» on a cash sale leaves the name that was there
+    await tap(tester, find.byKey(const Key('issue-print')));
+    await tap(tester, find.byKey(const Key('info-skip')));
+    await tap(tester, find.byKey(const Key('mode-cancel')));
+    expect(find.text('اسم الزبون مطلوب للبيع الآجل'), findsNothing);
     // now the name is prefilled: emptied on a credit sale it is still refused
     await tap(tester, find.text('بيع آجل').last);
     await tap(tester, find.byKey(const Key('credit-zero')));
@@ -333,8 +338,10 @@ void main() {
     await tap(tester, find.byKey(const Key('info-ok')));
     expect(find.text('اسم الزبون مطلوب للبيع الآجل'), findsOneWidget);
     expect(state.outbox.ops, isEmpty);
-    // «تخطي» leaves the name that was there
-    await tap(tester, find.byKey(const Key('info-skip')));
+    // a credit sale cannot be skipped (web v1277)
+    expect(find.byKey(const Key('info-skip')), findsNothing);
+    await tester.enterText(find.byKey(const Key('info-customer')), 'زبون تجريبي');
+    await tap(tester, find.byKey(const Key('info-ok')));
     for (var i = 0; i < 40 && state.outbox.ops.isEmpty; i++) {
       await settle(tester);
     }
