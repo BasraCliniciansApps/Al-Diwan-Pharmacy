@@ -1,5 +1,5 @@
 {
- "legend": "works = pressed by an automated widget test with sample data (never a real phone, printer, camera or the real Firebase); untested = built, nothing presses it; not built = missing or a greyed placeholder. visual: judged from the side-by-side pictures of the audit job; none passed a gate.",
+ "legend": "works = pressed by an automated widget test with sample data (never a real phone, printer, camera or the real Firebase); untested = built, nothing presses it; not built = missing or a greyed placeholder. visual: judged from the side-by-side pictures of the audit job; «gated» screens are compared by parity/audit/gate.py in CI.",
  "screens": [
   {
    "screen": "login",
@@ -905,7 +905,7 @@
   {
    "screen": "sub_header",
    "title": "Shared header of sub-pages",
-   "visual": "minor",
+   "visual": "gated (header region and controls); see the gate report",
    "permission": "search and bell: stockView; scan: scan; menu: everyone",
    "web_source": "header / homeplus.js hdSearch, hdMore",
    "controls": [
@@ -922,22 +922,23 @@
     {
      "control": "search: tap a result opens the item card",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "search: close (✕)",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "search hidden without stockView",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "scan button opens the item inspector; hidden without «scan»",
      "app": "same",
-     "status": "untested"
+     "status": "untested",
+     "note": "hiding is tested; pressing it is not (camera)"
     },
     {
      "control": "alerts bell with its count",
@@ -965,19 +966,25 @@
     {
      "control": "menu: sign out with confirmation",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "✕ / back / «رجوع» on forms, scanner, inspector, customer page",
      "app": "same",
      "status": "untested"
+    },
+    {
+     "control": "leaving a form by the header («الرئيسية», sign out): each form asks or holds as for Back",
+     "app": "same",
+     "status": "works",
+     "note": "tested: both payment forms, new item, purchase entry, count. Edit of an issued invoice and its data form are not pressed through the header. After agreeing to leave, «الرئيسية» is tapped once more"
     }
    ]
   },
   {
    "screen": "issued",
    "title": "Invoices page (الفواتير)",
-   "visual": "minor",
+   "visual": "gated at w360/400/411; see the gate report",
    "permission": "all see own or all invoices by role; الآجل، التقارير، الإعدادات: manager only",
    "web_source": "invoice.js billTab, renderIssued, renderDebts, renderReports; invsync.js",
    "controls": [
@@ -999,7 +1006,7 @@
     {
      "control": "unsent tab badge",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "search by number, name or item",
@@ -1045,7 +1052,7 @@
     {
      "control": "card: «معالجة» on an unsent invoice goes to the unsent tab",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "card: delete for good, cancelled only, asks first (owner or «deleteOwn» on own)",
@@ -1083,7 +1090,7 @@
     {
      "control": "preview: button to the sale screen",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "preview: print, method window (thermal BT / USB / PDF; A4: normal / PDF)",
@@ -1110,7 +1117,8 @@
     {
      "control": "preview: refused invoice asks before printing",
      "app": "same",
-     "status": "untested"
+     "status": "works",
+     "note": "asked when «طباعة» is pressed on its preview"
     },
     {
      "control": "unsent: cards with reason",
@@ -1120,17 +1128,17 @@
     {
      "control": "unsent: retry one",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "unsent: «تم الحل يدوياً»",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "unsent: retry all",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "unsent: operations other than sales (payment, edit, stock)",
@@ -1151,7 +1159,7 @@
     {
      "control": "debts: record the payment from here",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "reports: ranges",
@@ -1167,8 +1175,8 @@
     },
     {
      "control": "reports: stock match report",
-     "app": "missing",
-     "status": "not built"
+     "app": "same",
+     "status": "works"
     },
     {
      "control": "reports: action log",
@@ -1187,35 +1195,68 @@
     },
     {
      "control": "settings: change identity texts",
-     "app": "missing",
-     "status": "not built",
-     "note": "read only: a notice sends to the web"
+     "app": "same",
+     "status": "works",
+     "note": "saved to the cloud 1.5 s after typing; manager only, write switch on"
     },
     {
      "control": "settings: signature and stamp images",
-     "app": "missing",
-     "status": "not built"
+     "app": "same",
+     "status": "untested",
+     "note": "only the «remove both» question is pressed; choosing a picture needs a real phone"
     },
     {
      "control": "settings: expiry date on the invoice switch",
-     "app": "missing",
-     "status": "not built"
+     "app": "same",
+     "status": "works"
     },
     {
      "control": "settings: count at first sale switch",
-     "app": "missing",
-     "status": "not built"
+     "app": "same",
+     "status": "works"
     },
     {
      "control": "settings: items excluded from price rounding list",
-     "app": "missing",
-     "status": "not built"
+     "app": "same",
+     "status": "works"
     },
     {
      "control": "settings: printer of this phone",
      "app": "same",
      "status": "untested",
      "note": "opens the app print settings"
+    },
+    {
+     "control": "search covers every invoice the phone holds, not only the newest 300",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "«فواتيره فقط»: only the own invoices are listed",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "«إلغاء الفاتورة»: in the edit screen only, as on the web; needs the manager or «cancelOwn» on own",
+     "app": "same",
+     "status": "works",
+     "note": "widget test: refused without cancelOwn and done from the edit; emulator test: stock returned once"
+    },
+    {
+     "control": "delete refused while the invoice has an unsent operation",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "delete keeps a copy on the phone (and in the cloud trash for the manager or «stockEdit»)",
+     "app": "differs",
+     "status": "works",
+     "note": "emulator test for a seller; the app has no screen that shows the phone copy"
+    },
+    {
+     "control": "delete with no answer from the server says the outcome is unknown",
+     "app": "same",
+     "status": "untested"
     }
    ]
   }
