@@ -576,7 +576,7 @@ void main() {
     await settle(tester);
     await press(tester, find.byKey(const Key('issue')));
     expect(find.textContaining(RegExp('الخصم يتجاوز الحد المسموح|لا يُسمح بخصم')), findsOneWidget);
-    expect(state.invoices.list, isEmpty);
+    expect(state.outbox.ops, isEmpty, reason: 'nothing was issued');
     await tap(tester, find.text('حسناً'));
     await tester.enterText(field('discount'), '');
     await settle(tester);
@@ -601,7 +601,7 @@ void main() {
       await settle(tester);
     }
     expect(find.text('صدرت الفاتورة'), findsOneWidget);
-    expect(state.invoices.list.length, 1);
+    expect(state.outbox.ops.length, 1, reason: 'stored to be sent');
     await press(tester, find.byKey(const Key('done-print')));
     await press(tester, find.byKey(const Key('mode-cancel')));
     await press(tester, find.byKey(const Key('done-new')));
