@@ -85,6 +85,8 @@ LIMITS = {
     # the preview covers the screen: what these bands hold is the receipt picture
     ('preview', 'search bar'): (8.5, 10), ('preview', 'hold bar'): (6, 9), ('preview', 'list of held bills'): (6, 9),
     ('preview', 'items'): (7.5, 9.5), ('preview', 'total bar'): (5.5, 10.5),
+    # a full page: these bands hold the item's name in large type under the header
+    ('stock_window', 'hold bar'): (3, 9), ('stock_window', 'list of held bills'): (3, 9),
     # many lines of small Latin names, rasterised differently
     ('search', 'items'): (10.5, 13.5), ('keyboard_search', 'items'): (10.5, 13.5), ('search', 'search results'): (13.5, 17),
     # a tall sheet that is mostly Arabic text, banknote pictures resampled
