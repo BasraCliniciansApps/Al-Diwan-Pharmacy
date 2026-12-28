@@ -14,7 +14,6 @@ import '../theme.dart';
 import '../web/css.dart';
 import '../web/overlays.dart';
 import '../widgets/common.dart';
-import '../widgets/payments.dart';
 import '../widgets/selling.dart';
 
 typedef Renderer = Future<Rendered> Function(PrintSettings settings);
