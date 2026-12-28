@@ -73,10 +73,10 @@ class _AmountDialogState extends State<_AmountDialog> {
           ),
           Container(height: 1.5, color: wGoldLine),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 25),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(widget.note, textAlign: TextAlign.center, style: css(14, FontWeight.w400, wSub, 24.5)),
-              const SizedBox(height: 4),
+              const SizedBox(height: 1),
               SizedBox(
                 height: 46,
                 child: TextField(

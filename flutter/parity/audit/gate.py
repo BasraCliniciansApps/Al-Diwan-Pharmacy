@@ -67,8 +67,8 @@ def geometry(els, app, w, h):
                 off.append((f'text:{words[:40]}', None, e['ink']))
                 continue
             # the app may draw a longer run that holds these words: then only its middle line is compared
-            best = min(max(abs(ix - a), abs(ix + iw - a - c), abs(iy + ih / 2 - b - d / 2)) for a, b, c, d in exact) if exact \
-                else min(abs(iy + ih / 2 - b - d / 2) for a, b, c, d in found)
+            best = min([max(abs(ix - a), abs(ix + iw - a - c), abs(iy + ih / 2 - b - d / 2)) for a, b, c, d in exact]
+                       + [abs(iy + ih / 2 - b - d / 2) for t, (a, b, c, d) in texts if t != words and holes and re.search(holes, t)])
             if best > MAX_PX:
                 off.append((f'text:{words[:40]}', round(best, 1), e['ink']))
     return off

@@ -277,7 +277,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
     );
   }
 
-  EdgeInsets _pad() => EdgeInsets.fromLTRB(10, 10, 10, 126 + MediaQuery.paddingOf(context).bottom); // the web's page ends this far below its last line
+  EdgeInsets _pad() => EdgeInsets.fromLTRB(10, 10, 10, 130 + MediaQuery.paddingOf(context).bottom); // the web's page ends this far below its last line
 
   Widget _none(String text) => Padding(padding: const EdgeInsets.all(30), child: Text(text, textAlign: TextAlign.center, style: css(16, FontWeight.w700, wMute, 24)));
 
@@ -584,6 +584,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
             height: 63.44,
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEF2F7)))),
             child: Row(children: [
+              const SizedBox(width: 4),
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name, maxLines: 1, style: css(14.08, FontWeight.w700, wText, 17)),
@@ -593,7 +594,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
               ),
               const SizedBox(width: 10),
               Text('‹', textDirection: TextDirection.ltr, style: css(22.4, FontWeight.w400, wMute, 22.4)),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
             ]),
           ),
         );
@@ -628,7 +629,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
           const SizedBox(width: 8),
           Text(fmtNum(value), style: css(13.6, FontWeight.w900, wNavy, 20.4)),
         ]),
-      const SizedBox(height: 16),
+      const SizedBox(height: 24),
       Text('سجلات وتقارير النظام', style: css(15.2, FontWeight.w700, wText, 22.8)),
       const SizedBox(height: 8),
       record('تقرير تطابق المخزون', 'يقارن الكميات الحالية بحركات البيع والإدخال ويكشف الفروقات.', _recon),
@@ -765,13 +766,12 @@ class _IssuedScreenState extends State<IssuedScreen> {
       final f = _metaFocus[metaKey] ??= FocusNode();
       // a change from another phone shows unless this box is being typed in
       if (!f.hasFocus && !_typed.containsKey(metaKey) && c.text != value) c.text = value;
-      return Container(
-        constraints: const BoxConstraints(minHeight: 44),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1)))),
-        child: Row(children: [
-          Flexible(child: Text(label, style: css(13.6, FontWeight.w800, _ink, 20.4))),
-          const SizedBox(width: 8),
-          Expanded(
+      // the web's line is under the box alone, and a box left with less than 180px goes under its label
+      final input = SizedBox(
+        height: 44,
+        child: CustomPaint(
+          foregroundPainter: const _Dotted(),
+          child: Center(
             child: TextField(
               key: Key('meta-$metaKey'),
               controller: c,
@@ -786,8 +786,18 @@ class _IssuedScreenState extends State<IssuedScreen> {
               decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintMaxLines: 1, hintStyle: css(15.2, FontWeight.w600, wMute, 22.8)),
             ),
           ),
-        ]),
+        ),
       );
+      final text = Text(label, maxLines: 1, style: css(13.6, FontWeight.w800, _ink, 20.4));
+      return LayoutBuilder(builder: (context, box) {
+        final size = TextPainter(text: TextSpan(text: label, style: text.style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+        final below = box.maxWidth - size.width - 8 < 180;
+        size.dispose();
+        if (below) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SizedBox(height: 28, child: Align(alignment: AlignmentDirectional.topStart, child: text)), input]);
+        }
+        return Row(children: [text, const SizedBox(width: 8), Expanded(child: input)]);
+      });
     }
 
     Widget toggle(Key key, String name, String about, bool on, ValueChanged<bool> set) => Padding(
@@ -816,7 +826,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
             onTap: () => setState(() => open ? _openSections.remove(key) : _openSections.add(key)),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Row(children: [
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(title, maxLines: 1, style: css(16, FontWeight.w800, wText, 24)),
@@ -825,12 +835,13 @@ class _IssuedScreenState extends State<IssuedScreen> {
                   ]),
                 ),
                 Container(
+                  margin: const EdgeInsets.only(top: 2),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(color: everywhere ? const Color(0xFFE0F2FE) : const Color(0xFFEEF2F7), borderRadius: BorderRadius.circular(99)),
                   child: Text(everywhere ? 'كل الأجهزة' : 'هذا الجهاز', maxLines: 1, style: css(12, FontWeight.w700, everywhere ? const Color(0xFF0369A1) : wSec, 20)),
                 ),
-                const SizedBox(width: 18),
-                const WebIc('lu_chevron_right', size: 20, color: wSec),
+                const SizedBox(width: 14),
+                const SizedBox(height: 48, child: Center(child: WebIc('lu_chevron_right', size: 20, color: wSec))),
               ]),
             ),
           ),
@@ -1005,4 +1016,18 @@ class _TabState extends State<_Tab> {
       ]),
     );
   }
+}
+
+class _Dotted extends CustomPainter {
+  const _Dotted();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dot = Paint()..color = const Color(0xFF94A3B8);
+    for (var x = 0.0; x < size.width; x += 3) {
+      canvas.drawRect(Rect.fromLTWH(x, size.height - 1, 1, 1), dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dotted old) => false;
 }

@@ -451,6 +451,7 @@ void main() {
     await tap(tester, find.byKey(const Key('bill-tab-issued')));
     expect(find.byKey(const Key('sync-badge')), findsOneWidget);
     // it asks before showing or printing what the server does not have
+    expect(find.byKey(Key('inv-$id')), findsOneWidget, reason: 'refused $id; listed ${[for (final i in state.invoiceView) i['id']]}; ops ${[for (final o in state.outbox.ops) '${o.kind}:${o.inv}:${o.failed}']}');
     await tap(tester, find.byKey(Key('card-view-$id')));
     expect(find.text('الفاتورة مرفوضة'), findsOneWidget);
     await tap(tester, find.text('إلغاء'));

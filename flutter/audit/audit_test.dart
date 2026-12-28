@@ -67,6 +67,14 @@ void main() {
     }
   }
 
+  /// Back to the page's top: tapping in a test scrolls, the web's steps do not.
+  Future<void> top(WidgetTester tester) async {
+    for (final s in tester.stateList<ScrollableState>(find.byType(Scrollable))) {
+      if (s.axisDirection == AxisDirection.down) s.position.jumpTo(0);
+    }
+    await settle(tester, 2);
+  }
+
   Future<void> stock(WidgetTester t) => key(t, 'tile-stock');
   Future<void> sheet(WidgetTester t) async {
     await stock(t);
@@ -188,6 +196,7 @@ void main() {
     'bill_reports': (t) async {
       await tab(t, 'reports');
       await key(t, 'range-month');
+      await top(t);
     },
     'bill_reports_bottom': (t) async {
       await tab(t, 'reports');
@@ -200,11 +209,7 @@ void main() {
       for (final k in ['set-id', 'set-sig', 'set-cont', 'set-sale']) {
         await key(t, k);
       }
-      // the web opens them without scrolling: show the page from its top
-      for (final s in t.stateList<ScrollableState>(find.byType(Scrollable))) {
-        if (s.axisDirection == AxisDirection.down) s.position.jumpTo(0);
-      }
-      await settle(t);
+      await top(t);
     },
     'head_search': (t) async {
       await bills(t);
