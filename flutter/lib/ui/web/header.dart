@@ -13,8 +13,12 @@ import 'css.dart';
 /// style.css --orn: a 56px tile, a square, the same turned 45°, and diamonds on
 /// the tile corners. [shift] moves the pattern down (CSS background-position).
 class WebOrnament extends CustomPainter {
-  const WebOrnament({this.shift = 0});
+  const WebOrnament({this.shift = 0, this.fromLeft = false});
   final double shift;
+
+  /// The web's full pages tile from the left (their `background` shorthand
+  /// resets `right top`); the other headers from the right.
+  final bool fromLeft;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -25,7 +29,7 @@ class WebOrnament extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     final top = shift % 56 - 56;
-    for (var x = size.width - 56; x > -56; x -= 56) {
+    for (var x = fromLeft ? 0.0 : size.width - 56; fromLeft ? x < size.width : x > -56; x += fromLeft ? 56 : -56) {
       for (var y = top; y < size.height; y += 56) {
         final c = Offset(x + 28, y + 28);
         final r = Rect.fromCenter(center: c, width: 28, height: 28);
@@ -220,7 +224,7 @@ class WebPageHeader extends StatelessWidget {
       height: top + 97,
       color: wNavy,
       child: CustomPaint(
-        painter: const WebOrnament(),
+        painter: const WebOrnament(fromLeft: true),
         foregroundPainter: const _GoldLine(),
         child: DecoratedBox(
           decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000F1C38), Color(0x800F1C38)])),

@@ -67,7 +67,29 @@ INK_EDGES = ('left', 'right', 'cy')
 # The most pixels (% of the region, at THRESHOLD and at LOW) a region may differ
 # in. What is left are the anti-aliased edges of glyphs and icons, which the two
 # renderers draw differently. A state that is allowed more is named with why.
-LIMITS = {}
+# Measured on CI run 52192572272 (all sizes) and rounded up a little, so that a
+# border, a background or a moved block fails while glyph rasters pass.
+LIMITS = {
+    'header: brand bar': (4, 6), 'header: title': (5, 8), 'hold bar': (2.5, 3.5), 'list of held bills': (2.5, 3.5),
+    'search bar': (5, 7), 'items': (6, 8), 'total bar': (6.5, 8), 'buttons': (4.5, 7),
+    'pop-up': (5, 7), 'search results': (7, 9), 'open section': (3.5, 4.5), 'stock window': (5, 8.5),
+    'issued view': (2, 3), 'menu': (3.5, 5), 'batch window': (4, 6.5), 'invoice data fold': (6.5, 7.5),
+    'camera window': (3.5, 7), 'missed form': (5.5, 8), 'preview: header': (3, 3.5),
+    'preview: paper': (8, 10.5), 'preview: buttons': (5, 6),
+    # a toast over the header: its words are most of what is there
+    ('short', 'header: brand bar'): (10.5, 12), ('short', 'header: title'): (7.5, 9), ('short', 'pop-up'): (10.5, 12),
+    # the blurred page behind the camera: two blurs differ by a shade everywhere
+    ('camera', 'search bar'): (5, 9), ('camera_read', 'search bar'): (8, 22), ('camera_unknown', 'search bar'): (7, 12), ('camera_read', 'hold bar'): (3, 9),
+    ('camera_read', 'list of held bills'): (3, 9), ('camera', 'buttons'): (2, 13.5), ('camera_read', 'buttons'): (2, 13.5),
+    ('camera_unknown', 'buttons'): (2, 13.5),
+    # the preview covers the screen: what these bands hold is the receipt picture
+    ('preview', 'search bar'): (8.5, 10), ('preview', 'hold bar'): (6, 9), ('preview', 'list of held bills'): (6, 9),
+    ('preview', 'items'): (7.5, 9.5), ('preview', 'total bar'): (5.5, 10.5),
+    # many lines of small Latin names, rasterised differently
+    ('search', 'items'): (10.5, 13.5), ('keyboard_search', 'items'): (10.5, 13.5), ('search', 'search results'): (13.5, 17),
+    # a tall sheet that is mostly Arabic text, banknote pictures resampled
+    ('credit_sheet', 'total bar'): (10.5, 11.5), ('calc_sheet', 'open section'): (3.5, 13), ('calc_change', 'open section'): (3.5, 13),
+}
 
 def edges(box, label, keys=None):
     x, y, w, h = box
@@ -197,12 +219,13 @@ def main():
                 draw.text((i * (web.width + gap) + 16, 20), f'{title}  {name}', fill='white')
             sheet.resize((sheet.width // 2, sheet.height // 2), Image.LANCZOS).save(os.path.join(OUT, name + '.png'), optimize=True)
     json.dump({'threshold': THRESHOLD, 'states': report, 'failures': failures}, open(os.path.join(OUT, 'report.json'), 'w'), ensure_ascii=False, indent=1)
-    lines = ['| state | all % | ' + 'brand | title | items | total | buttons | pop-up/section | worst control (px) | missing |', '|---|---|---|---|---|---|---|---|---|---|']
+    # every region of every state: % of pixels over THRESHOLD / over LOW
+    lines = [f'Per cell: % of pixels that differ at {THRESHOLD} / at {LOW}. Limits are in diff.py (LIMITS).', '',
+             '| state | all % | regions | worst control (px) | missing |', '|---|---|---|---|---|']
     for name, e in sorted(report.items()):
-        g = e['regions']
+        cells = '; '.join(f"{r} {v} / {e['regions_low'][r]}" for r, v in e['regions'].items())
         worst = max(e['geometry'].items(), key=lambda kv: kv[1], default=('-', 0))
-        extra = g.get('camera window', g.get('batch window', g.get('pop-up', g.get('menu', g.get('open section', g.get('issued view', g.get('search results', g.get('list of held bills', '-'))))))))
-        lines.append(f"| {name} | {e['all']} | {g.get('header: brand bar', '-')} | {g.get('header: title', '-')} | {g.get('items', '-')} | {g.get('total bar', '-')} | {g.get('buttons', '-')} | {extra} | {worst[0]} {worst[1]} | {' '.join(e['missing'])} |")
+        lines.append(f"| {name} | {e['all']} | {cells} | {worst[0]} {worst[1]} | {' '.join(e['missing'])} |")
     open(os.path.join(OUT, 'report.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))
     for f in failures:
