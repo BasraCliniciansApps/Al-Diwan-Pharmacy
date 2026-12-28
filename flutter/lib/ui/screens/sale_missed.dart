@@ -233,7 +233,7 @@ class _MissedPageState extends State<MissedPage> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       WebSwitch(key: const Key('miss-rx'), on: _rx, onTap: () => setState(() => _rx = !_rx)),
                       const SizedBox(width: 8),
-                      Text('بوصفة طبية', style: css(13, FontWeight.w800, wMute, 22.75)),
+                      Text('بوصفة طبية', style: css(13.44, FontWeight.w800, wMute, 23.52)),
                     ]),
                   ),
                 ),
