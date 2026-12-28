@@ -106,6 +106,10 @@ class SyncEngine {
     return d;
   }
 
+  /// Tests fill the maps by hand: the account they are filled for, so that
+  /// [adopt] works as after [start].
+  void seedRole(Role role) => _role = role;
+
   Future<void> start(Role role) {
     final gen = ++_gen;
     _cancelAll();

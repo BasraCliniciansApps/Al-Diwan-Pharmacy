@@ -492,9 +492,13 @@ void main() {
     await add(tester, 99, 'augmentin');
     await press(tester, find.text('خصم').last);
     await press(tester, find.text('سعر الكلفة'));
-    expect(total(tester), '4,500');
+    // as on the web (posDiscForCost, posDiscForMax): from 5,000 up the net is a
+    // whole thousand above the cost of 4,500
+    expect(total(tester), '5,000');
+    await tester.enterText(field('discount'), '');
+    await settle(tester);
     await press(tester, find.textContaining('أعلى خصم بدون خسارة'));
-    expect(total(tester), '4,500');
+    expect(total(tester), '5,000');
     await tester.enterText(field('discount'), '100');
     await settle(tester);
     expect(total(tester), '5,650');
@@ -528,7 +532,9 @@ void main() {
   testWidgets('seller: the controls a seller gets are pressed; the manager-only ones are absent; limits refuse', (tester) async {
     final state = await open(tester, role: const Role(uid: 'u1', name: 'بائع', perms: {'sell': true, 'stockView': true}), data: (pub, stock) => stock['99']!['counted'] = true);
     await add(tester, 99, 'augmentin');
-    expect(find.byKey(const Key('stock-99')), findsNothing);
+    // the stock line is shown to read, without the pencil and opens nothing
+    await press(tester, find.byKey(const Key('stock-99')));
+    expect(find.text('مخزن المادة'), findsNothing);
     expect(find.byKey(const Key('count-99')), findsNothing);
     await press(tester, find.bySemanticsLabel('زيادة'));
     expect(qtyOf(state, 99), 2);

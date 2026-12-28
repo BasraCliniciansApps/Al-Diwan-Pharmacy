@@ -551,6 +551,7 @@ class AppState extends ChangeNotifier {
     role = r;
     booting = false;
     engine
+      ..seedRole(r)
       ..pub = pub
       ..stock = stock
       ..cost = cost
