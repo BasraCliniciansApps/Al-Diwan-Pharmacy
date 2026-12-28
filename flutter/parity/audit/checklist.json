@@ -437,94 +437,6 @@
    ]
   },
   {
-   "screen": "issued",
-   "title": "Invoices: issued list",
-   "visual": "major",
-   "permission": "sell; staff see own rules (cancelOwn, deleteOwn)",
-   "web_source": "invoice.js renderIssuedList",
-   "controls": [
-    {
-     "control": "tabs: preview, not synced, credit, reports, settings",
-     "app": "missing",
-     "status": "not built"
-    },
-    {
-     "control": "search by number / name / item, scan an invoice barcode",
-     "app": "missing",
-     "status": "not built"
-    },
-    {
-     "control": "open an invoice",
-     "app": "same",
-     "status": "works"
-    },
-    {
-     "control": "row buttons: view, edit items, edit data",
-     "app": "missing",
-     "status": "not built"
-    },
-    {
-     "control": "delete a cancelled invoice for good",
-     "app": "missing",
-     "status": "not built"
-    },
-    {
-     "control": "load invoices from a date",
-     "app": "missing",
-     "status": "not built"
-    }
-   ]
-  },
-  {
-   "screen": "invoice",
-   "title": "Invoice page",
-   "visual": "major",
-   "permission": "sell; cancel: owner or cancelOwn",
-   "web_source": "invoice.js billOpenSaved",
-   "controls": [
-    {
-     "control": "receipt preview on the page (web shows the receipt itself)",
-     "app": "missing",
-     "status": "not built"
-    },
-    {
-     "control": "print",
-     "app": "same",
-     "status": "works"
-    },
-    {
-     "control": "share (WhatsApp)",
-     "app": "same",
-     "status": "works"
-    },
-    {
-     "control": "preview button, save PDF",
-     "app": "app only",
-     "status": "works"
-    },
-    {
-     "control": "تسديد دفعة",
-     "app": "same",
-     "status": "works"
-    },
-    {
-     "control": "تعديل الفاتورة (items)",
-     "app": "same",
-     "status": "works"
-    },
-    {
-     "control": "تعديل بيانات الفاتورة",
-     "app": "same",
-     "status": "works"
-    },
-    {
-     "control": "إلغاء الفاتورة (asks first)",
-     "app": "same",
-     "status": "works"
-    }
-   ]
-  },
-  {
    "screen": "edit_data",
    "title": "Edit invoice data",
    "visual": "major",
@@ -987,6 +899,323 @@
      "control": "mark solved by hand",
      "app": "same",
      "status": "untested"
+    }
+   ]
+  },
+  {
+   "screen": "sub_header",
+   "title": "Shared header of sub-pages",
+   "visual": "minor",
+   "permission": "search and bell: stockView; scan: scan; menu: everyone",
+   "web_source": "header / homeplus.js hdSearch, hdMore",
+   "controls": [
+    {
+     "control": "brand bar, page title and icon on every section page",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "search button and panel, results",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "search: tap a result opens the item card",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "search: close (✕)",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "search hidden without stockView",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "scan button opens the item inspector; hidden without «scan»",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "alerts bell with its count",
+     "app": "missing",
+     "status": "not built",
+     "note": "shows «not built» when pressed; only the count is there"
+    },
+    {
+     "control": "menu (⋯): grid of pages",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "menu: each page tile",
+     "app": "same",
+     "status": "untested",
+     "note": "only «الإعدادات» is pressed by a test"
+    },
+    {
+     "control": "menu: «الإعدادات»",
+     "app": "differs",
+     "status": "works",
+     "note": "shown to every account (it holds this phone's printer); the web hides it from staff"
+    },
+    {
+     "control": "menu: sign out with confirmation",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "✕ / back / «رجوع» on forms, scanner, inspector, customer page",
+     "app": "same",
+     "status": "untested"
+    }
+   ]
+  },
+  {
+   "screen": "issued",
+   "title": "Invoices page (الفواتير)",
+   "visual": "minor",
+   "permission": "all see own or all invoices by role; الآجل، التقارير، الإعدادات: manager only",
+   "web_source": "invoice.js billTab, renderIssued, renderDebts, renderReports; invsync.js",
+   "controls": [
+    {
+     "control": "tabs: preview, issued, unsent",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "tabs: debts, reports, settings (manager only)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "a seller sees three tabs only",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "unsent tab badge",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "search by number, name or item",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "Enter with a full number opens it (outside reader)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "camera scan of an invoice barcode",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "empty list line",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "card: number, tags, name, date, total",
+     "app": "same",
+     "status": "works",
+     "note": "visual only"
+    },
+    {
+     "control": "card: view",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "card: edit items (owner or own with «sell»; refused with reason)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "card: edit details",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "card: «معالجة» on an unsent invoice goes to the unsent tab",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "card: delete for good, cancelled only, asks first (owner or «deleteOwn» on own)",
+     "app": "differs",
+     "status": "works",
+     "note": "needs a connection; the web also removes it offline"
+    },
+    {
+     "control": "delete refused while selling is off",
+     "app": "differs",
+     "status": "works",
+     "note": "the app has a write switch, the web has not"
+    },
+    {
+     "control": "count of shown invoices",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "load from a date: date field",
+     "app": "differs",
+     "status": "works",
+     "note": "Android date picker, not the browser one"
+    },
+    {
+     "control": "load from a date: button and notices",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "preview: empty state",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "preview: button to the sale screen",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "preview: print, method window (thermal BT / USB / PDF; A4: normal / PDF)",
+     "app": "differs",
+     "status": "works",
+     "note": "A4 «normal printer» path not pressed; print margins of the picture differ"
+    },
+    {
+     "control": "preview: PDF saves then opens sharing",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "preview: share to WhatsApp",
+     "app": "differs",
+     "status": "works",
+     "note": "shares the PDF through the Android share sheet"
+    },
+    {
+     "control": "preview: cancelled invoice shows «حفظ PDF» instead of print",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "preview: refused invoice asks before printing",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "unsent: cards with reason",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "unsent: retry one",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "unsent: «تم الحل يدوياً»",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "unsent: retry all",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "unsent: operations other than sales (payment, edit, stock)",
+     "app": "differs",
+     "status": "works",
+     "note": "the app shows them here too, as its own cards"
+    },
+    {
+     "control": "debts: total and count",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "debts: «تسديد» window, cancel",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "debts: record the payment from here",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "reports: ranges",
+     "app": "same",
+     "status": "works",
+     "note": "«الكل» and «هذا الشهر» pressed; sums unit-tested"
+    },
+    {
+     "control": "reports: figures, days, best sellers",
+     "app": "differs",
+     "status": "works",
+     "note": "day bars are all full length, copying a web bug"
+    },
+    {
+     "control": "reports: stock match report",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "reports: action log",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "reports: failed searches log",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "settings: sections open and show values",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "settings: change identity texts",
+     "app": "missing",
+     "status": "not built",
+     "note": "read only: a notice sends to the web"
+    },
+    {
+     "control": "settings: signature and stamp images",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "settings: expiry date on the invoice switch",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "settings: count at first sale switch",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "settings: items excluded from price rounding list",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "settings: printer of this phone",
+     "app": "same",
+     "status": "untested",
+     "note": "opens the app print settings"
     }
    ]
   }

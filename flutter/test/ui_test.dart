@@ -362,6 +362,30 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('invoices page of a seller: three tabs only, and view opens the preview', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'a', {'id': 'a', 'no': 'INV-1ABC-000a', 'issued': true, 'date': '2026-12-26', 'items': [{'name': 'Sample', 'qty': 1, 'price': 1000}], 'total': 1000, 'paid': '', 'byUid': 's2', '_su': 1});
+    final state = await open(tester, seller, own: own, server: server, writer: FakeWriter(server));
+    unawaited(state.invoices.start(seller));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('tile-bill')));
+    for (final name in ['prev', 'issued', 'sync']) {
+      expect(find.byKey(Key('bill-tab-$name')), findsOneWidget);
+    }
+    for (final name in ['debt', 'reports', 'settings']) {
+      expect(find.byKey(Key('bill-tab-$name')), findsNothing);
+    }
+    await tap(tester, find.byKey(const Key('bill-tab-prev')));
+    expect(find.byKey(const Key('preview-pos')), findsOneWidget);
+    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    await tap(tester, find.byKey(const Key('card-view-a')));
+    await waitFor(tester, () => find.byKey(const Key('page-0')).evaluate().isNotEmpty);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
   testWidgets('selling: practice while the switch is off, then issue and see it in «الصادرة»', (tester) async {
     debugDisableShadows = false;
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;

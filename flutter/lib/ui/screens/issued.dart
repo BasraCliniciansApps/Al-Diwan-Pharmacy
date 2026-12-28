@@ -233,7 +233,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
           ),
         ),
         // only while something needs saying; the web has no such lines
-        const PendingBar(),
+        // the web has no such line; on «لم تُزامن» it would only repeat the cards
+        if (_tab != BillTab.sync) const PendingBar(),
         if (InvoiceRepo.fullHistory(s.role ?? Role.provisional(''))) const IncompleteBar(),
         if (s.invoices.offline)
           Container(width: double.infinity, height: 28, alignment: Alignment.center, color: wLine, child: Text('تعذّر الاتصال: المعروض هو المحفوظ على الهاتف', maxLines: 1, style: css(12.5, FontWeight.w800, wNavy))),
@@ -698,7 +699,22 @@ class _IssuedScreenState extends State<IssuedScreen> {
           section('sig', 'التوقيع والختم', false, 'التوقيع: لا · الختم: لا', [
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final label in ['صورة التوقيع', 'صورة الختم', 'إزالة الصورتين'])
-                Box(height: 48, color: Colors.white, border: wSoftLine, radius: 12, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: null, onTap: later, child: Center(widthFactor: 1, child: Text(label, style: css(13.6, FontWeight.w800, wNavy, 20)))),
+                Box(
+                  height: 48,
+                  color: Colors.white,
+                  border: wSoftLine,
+                  radius: 12,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: null,
+                  onTap: later,
+                  child: Center(
+                    widthFactor: 1,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (label == 'صورة التوقيع') ...[const WebIc('lu_pencil', size: 18, color: wNavy), const SizedBox(width: 8)],
+                      Text(label, style: css(13.6, FontWeight.w800, wNavy, 20)),
+                    ]),
+                  ),
+                ),
             ]),
             const SizedBox(height: 6),
             Text('التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.', style: hint),
