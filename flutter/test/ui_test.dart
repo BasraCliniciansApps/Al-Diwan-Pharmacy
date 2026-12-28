@@ -17,7 +17,6 @@ import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/sale.dart';
 import 'package:diwan_next/ui/widgets/common.dart';
 import 'package:diwan_next/ui/selling.dart';
-import 'package:diwan_next/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
