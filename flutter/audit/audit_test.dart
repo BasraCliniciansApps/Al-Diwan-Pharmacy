@@ -13,6 +13,7 @@ import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
+import 'package:diwan_next/ui/screens/print.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
 import 'package:diwan_next/ui/widgets/payments.dart';
 import 'package:flutter/material.dart';
@@ -118,10 +119,7 @@ void main() {
       await settle(t, 8);
     },
     'settings': (t) => key(t, 'tile-gear'),
-    'print_settings': (t) async {
-      await key(t, 'tile-gear');
-      await key(t, 'print-settings');
-    },
+    'print_settings': (t) => push(t, const PrintSettingsScreen()),
     'issued': (t) => key(t, 'tile-bill'),
     'invoice': invoice,
     'edit_data': (t) async {

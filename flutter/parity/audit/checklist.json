@@ -1,0 +1,989 @@
+{
+ "legend": "works = pressed by an automated widget test with sample data (never a real phone, printer, camera or the real Firebase); untested = built, nothing presses it; not built = missing or a greyed placeholder. visual: judged from the side-by-side pictures of the audit job; none passed a gate.",
+ "screens": [
+  {
+   "screen": "login",
+   "title": "Login",
+   "visual": "minor",
+   "permission": "everyone (signed out)",
+   "web_source": "admin.js gateLogin",
+   "controls": [
+    {
+     "control": "user name or email field",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "password field",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "sign-in button",
+     "app": "same",
+     "status": "untested",
+     "note": "real sign-in is never run by a test (fake auth)"
+    }
+   ]
+  },
+  {
+   "screen": "home",
+   "title": "Home",
+   "visual": "minor",
+   "permission": "all roles; tiles by permission",
+   "web_source": "homeplus.js, admin.js refreshHome",
+   "controls": [
+    {
+     "control": "header: global search",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "header: scan barcode",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "header: alerts bell",
+     "app": "missing",
+     "status": "not built",
+     "note": "greyed"
+    },
+    {
+     "control": "header: menu (…)",
+     "app": "differs",
+     "status": "untested",
+     "note": "opens app settings, not the web menu sheet (14 entries + logout)"
+    },
+    {
+     "control": "backup banner «تحميل الآن»",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "KPI: out / low / expiring",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "KPI: today's sales",
+     "app": "missing",
+     "status": "not built",
+     "note": "shows —"
+    },
+    {
+     "control": "الوارد tile subtitle",
+     "app": "differs",
+     "status": "untested",
+     "note": "web shows the amount owed to suppliers"
+    },
+    {
+     "control": "tiles: sale, invoice, purchases, stock, customers, settings, calculator",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "tile: inspector",
+     "app": "same",
+     "status": "untested",
+     "note": "opens the camera first; web opens the inspector page"
+    },
+    {
+     "control": "tiles: alerts, stocktake, doctors, drug log, expenses, follow-ups, shortages, labels, need estimate, need calculator, expiry/transfer",
+     "app": "missing",
+     "status": "not built",
+     "note": "greyed"
+    }
+   ]
+  },
+  {
+   "screen": "stock",
+   "title": "Stock list",
+   "visual": "major",
+   "permission": "stockView; changes need stockEdit",
+   "web_source": "data.js renderAll, openSortSheet, openFilterSheet",
+   "controls": [
+    {
+     "control": "header: + add item, alerts bell",
+     "app": "missing",
+     "status": "not built",
+     "note": "add is a button under the search instead"
+    },
+    {
+     "control": "tabs «كل المواد / غير متوفر / إضافة صنف»",
+     "app": "app only",
+     "status": "works"
+    },
+    {
+     "control": "search field",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "scan barcode in the search field",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "sort sheet (11 orders)",
+     "app": "same",
+     "status": "untested",
+     "note": "no ✕, not grouped in cards"
+    },
+    {
+     "control": "filter sheet (available only, no cost, form, department, company)",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "card − / + quantity",
+     "app": "missing",
+     "status": "not built",
+     "note": "greyed"
+    },
+    {
+     "control": "open item card",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "KPI filter chip with ✕",
+     "app": "same",
+     "status": "untested"
+    }
+   ]
+  },
+  {
+   "screen": "item",
+   "title": "Item card (sheet)",
+   "visual": "major",
+   "permission": "cost, profit and admin box by role (owner / stockEdit)",
+   "web_source": "data.js openSheet",
+   "controls": [
+    {
+     "control": "‹ رجوع",
+     "app": "differs",
+     "status": "untested"
+    },
+    {
+     "control": "⇄ merge with another item",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "image: add / change photo",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "price, stock and form badges, composition, retail line, alternatives",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "quantity − / + and pencil (count)",
+     "app": "missing",
+     "status": "not built",
+     "note": "greyed"
+    },
+    {
+     "control": "expiry dates line",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "pricing fold and cost / last purchase",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "«نفاذ» button on last purchase",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "تعديل الصنف (full form)",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "منتهي / تالف",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "مناقلة",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "إرجاع لمذخر",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "حذف الصنف",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "استلام كمية · تصحيح الرصيد · السعر والباركود وحد التنبيه",
+     "app": "app only",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "inspector",
+   "title": "Item inspector (فاحص المادة)",
+   "visual": "major",
+   "permission": "scan; cost: scanCost; discount: scanDisc; delete dates: scanDel",
+   "web_source": "scanner.js",
+   "controls": [
+    {
+     "control": "header: brand bar, tools, ‹ رجوع",
+     "app": "differs",
+     "status": "untested"
+    },
+    {
+     "control": "scan button and name search",
+     "app": "differs",
+     "status": "untested",
+     "note": "untested"
+    },
+    {
+     "control": "item head, sale price, stock",
+     "app": "differs",
+     "status": "untested",
+     "note": "untested"
+    },
+    {
+     "control": "purchase price: lowest / highest / last with supplier and date",
+     "app": "missing",
+     "status": "not built",
+     "note": "one value only"
+    },
+    {
+     "control": "expiry chips",
+     "app": "differs",
+     "status": "untested",
+     "note": "untested"
+    },
+    {
+     "control": "delete an expiry date (✕)",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "discount calculator (percent, price after, chips)",
+     "app": "differs",
+     "status": "untested",
+     "note": "untested"
+    },
+    {
+     "control": "receive / count / edit buttons under the item",
+     "app": "app only",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "calc",
+   "title": "Price calculator",
+   "visual": "minor",
+   "permission": "stockEdit",
+   "web_source": "homeplus.js pcOpen",
+   "controls": [
+    {
+     "control": "cost field",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "selling price, dollar value, tier, profit",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "close ✕",
+     "app": "same",
+     "status": "untested",
+     "note": "other side"
+    }
+   ]
+  },
+  {
+   "screen": "scanner",
+   "title": "Barcode scanner",
+   "visual": "major",
+   "permission": "sell / scan",
+   "web_source": "data.js openBarcodeScanner",
+   "controls": [
+    {
+     "control": "camera view and frame",
+     "app": "differs",
+     "status": "untested",
+     "note": "camera never run in a test"
+    },
+    {
+     "control": "typed barcode + بحث",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "قراءة من صورة",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "search by name, new item / attach to item for an unknown code",
+     "app": "app only",
+     "status": "works"
+    },
+    {
+     "control": "full page instead of the web window",
+     "app": "differs",
+     "status": "untested"
+    }
+   ]
+  },
+  {
+   "screen": "settings",
+   "title": "Settings",
+   "visual": "major",
+   "permission": "owner (web: not staff)",
+   "web_source": "data.js openCategoryManager",
+   "controls": [
+    {
+     "control": "search inside settings",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "invoices & sale · stock & alerts · pricing · departments & classification",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "data centre · import expiry dates · inspector · AI",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "users & permissions · security · backup, Excel, restore · cloud copies · trash",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "LAN sync · WhatsApp sales · install/lock/reminders · about",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "account, sync status, full refresh, selling switch, over-stock rules, print settings, logout",
+     "app": "app only",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "print_settings",
+   "title": "Print settings",
+   "visual": "major",
+   "permission": "anyone with sell",
+   "web_source": "invoice.js INV_SET_HTML, preview.js",
+   "controls": [
+    {
+     "control": "invoice identity (address, phone, licence, return policy, footer)",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "signature and stamp images",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "invoice content (show expiry)",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "sale screen (first-sale count, rounding exclusions)",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "paper 80 / 58, preview before printing",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "thermal / A4 type",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "choose Bluetooth / USB printer, test print",
+     "app": "same",
+     "status": "works",
+     "note": "fake printer only"
+    }
+   ]
+  },
+  {
+   "screen": "issued",
+   "title": "Invoices: issued list",
+   "visual": "major",
+   "permission": "sell; staff see own rules (cancelOwn, deleteOwn)",
+   "web_source": "invoice.js renderIssuedList",
+   "controls": [
+    {
+     "control": "tabs: preview, not synced, credit, reports, settings",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "search by number / name / item, scan an invoice barcode",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "open an invoice",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "row buttons: view, edit items, edit data",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "delete a cancelled invoice for good",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "load invoices from a date",
+     "app": "missing",
+     "status": "not built"
+    }
+   ]
+  },
+  {
+   "screen": "invoice",
+   "title": "Invoice page",
+   "visual": "major",
+   "permission": "sell; cancel: owner or cancelOwn",
+   "web_source": "invoice.js billOpenSaved",
+   "controls": [
+    {
+     "control": "receipt preview on the page (web shows the receipt itself)",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "print",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "share (WhatsApp)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "preview button, save PDF",
+     "app": "app only",
+     "status": "works"
+    },
+    {
+     "control": "تسديد دفعة",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "تعديل الفاتورة (items)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "تعديل بيانات الفاتورة",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "إلغاء الفاتورة (asks first)",
+     "app": "same",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "edit_data",
+   "title": "Edit invoice data",
+   "visual": "major",
+   "permission": "web invoice rights",
+   "web_source": "invoice.js quickEditInvoice",
+   "controls": [
+    {
+     "control": "title with invoice number",
+     "app": "differs",
+     "status": "untested",
+     "note": "number missing"
+    },
+    {
+     "control": "company, customer, notes, discount, paid",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "doctor",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "date (three boxes; web one date field)",
+     "app": "differs",
+     "status": "untested",
+     "note": "untested"
+    },
+    {
+     "control": "✕ and إلغاء buttons",
+     "app": "missing",
+     "status": "not built",
+     "note": "Back asks before leaving"
+    },
+    {
+     "control": "حفظ (asks first)",
+     "app": "same",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "customers",
+   "title": "Customers list",
+   "visual": "major",
+   "permission": "owner or customers",
+   "web_source": "customers.js",
+   "controls": [
+    {
+     "control": "search by name",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "عليهم آجل / كل الزبائن",
+     "app": "same",
+     "status": "untested",
+     "note": "placed above the total; web below it"
+    },
+    {
+     "control": "total owed card",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "customer row (avatar letter missing)",
+     "app": "differs",
+     "status": "untested"
+    }
+   ]
+  },
+  {
+   "screen": "customer",
+   "title": "Customer statement + payment",
+   "visual": "major",
+   "permission": "owner or customers",
+   "web_source": "customers.js cuDetailRender, cuPay",
+   "controls": [
+    {
+     "control": "back arrow button",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "تسديد دفعة: amount, متابعة, confirm",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "طباعة كشف الحساب",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "invoice rows",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "payments list",
+     "app": "same",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "item_edit",
+   "title": "Edit item",
+   "visual": "major",
+   "permission": "stockEdit",
+   "web_source": "data.js openFormModal",
+   "controls": [
+    {
+     "control": "selling price (when manual), min-stock limit, add barcode",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "scan a barcode into the field",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "name, company, pack size, dosage form",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "batches with expiry, pricing method, cost, retail parts, sale priority",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "departments, categories, ingredient and keywords",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "image, generate internal barcode, print label",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "quick entry, companion items, substitutes",
+     "app": "missing",
+     "status": "not built"
+    }
+   ]
+  },
+  {
+   "screen": "item_count",
+   "title": "Stock count",
+   "visual": "major",
+   "permission": "stockEdit",
+   "web_source": "catalog.js openCountDialog",
+   "controls": [
+    {
+     "control": "web: full packs / open parts / total parts; app: rows per batch",
+     "app": "differs",
+     "status": "untested"
+    },
+    {
+     "control": "save (asks first)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "✕ and إلغاء buttons",
+     "app": "missing",
+     "status": "not built"
+    }
+   ]
+  },
+  {
+   "screen": "item_receive",
+   "title": "Receive quantity (app only)",
+   "visual": "no web screen",
+   "permission": "stockEdit",
+   "web_source": "—",
+   "controls": [
+    {
+     "control": "quantity, expiry month, batch price, save",
+     "app": "app only",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "new_item",
+   "title": "New item",
+   "visual": "major",
+   "permission": "stockEdit / newItem",
+   "web_source": "data.js openFormModal, formx.js",
+   "controls": [
+    {
+     "control": "name, department, category, pack, price, parts, opening count, barcode, save",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "company, form, pricing type, alert limit, ingredient",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "live preview card at the top",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "image, generate internal barcode, print label, extra barcode «+»",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "quick entry, companion items, substitutes, extra departments/categories, keywords",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "إلغاء button",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "opening-count and no-cost notes",
+     "app": "app only",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "pu_home",
+   "title": "Purchases: balances / suppliers",
+   "visual": "major",
+   "permission": "purchases; payments: owner",
+   "web_source": "purchase.js renderPuDebt, puTab",
+   "controls": [
+    {
+     "control": "tabs: new, invoices, records, due, suppliers, pulled items",
+     "app": "missing",
+     "status": "not built",
+     "note": "app has two: المذاخر / القوائم"
+    },
+    {
+     "control": "total owed and estimated balance",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "«المستحقات»: per-list rows with تسديد, تسديد للمذخر",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "تسجيل تسديد لمذخر / تسديد القوائم",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "add supplier, edit supplier",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "update items from the purchase log, compare purchase prices",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "refresh",
+     "app": "same",
+     "status": "untested"
+    }
+   ]
+  },
+  {
+   "screen": "pu_lists",
+   "title": "Purchases: lists",
+   "visual": "major",
+   "permission": "purchases",
+   "web_source": "purchase.js renderPuLog",
+   "controls": [
+    {
+     "control": "month and supplier filters, search",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "open a list",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "select lists for print / Excel",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "«؟ / كشف وصل» statement mark",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "قائمة شراء جديدة (owner)",
+     "app": "same",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "pu_list",
+   "title": "Purchase list detail",
+   "visual": "major",
+   "permission": "purchases; pay: owner",
+   "web_source": "purchase.js puOpen",
+   "controls": [
+    {
+     "control": "full page instead of the web window; cards instead of a table",
+     "app": "differs",
+     "status": "untested"
+    },
+    {
+     "control": "تسديد",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "print, Excel",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "edit list, update stock",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "return items, return amount",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "cancel the purchase",
+     "app": "missing",
+     "status": "not built"
+    }
+   ]
+  },
+  {
+   "screen": "supplier_pay",
+   "title": "Record a supplier payment",
+   "visual": "major",
+   "permission": "owner; write switch on",
+   "web_source": "ledger2.js lgPayForm",
+   "controls": [
+    {
+     "control": "supplier, net, percent, discount, save (asks first)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "date as three drop-downs",
+     "app": "differs",
+     "status": "untested"
+    },
+    {
+     "control": "who paid (accounts / me), receipt no, notes, statement received",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "إلغاء",
+     "app": "same",
+     "status": "untested"
+    }
+   ]
+  },
+  {
+   "screen": "list_pay",
+   "title": "Pay a list",
+   "visual": "major",
+   "permission": "owner; write switch on",
+   "web_source": "purchase.js puPay",
+   "controls": [
+    {
+     "control": "full page; web is a small window",
+     "app": "differs",
+     "status": "untested"
+    },
+    {
+     "control": "amount, save (asks first)",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "إلغاء",
+     "app": "same",
+     "status": "works"
+    }
+   ]
+  },
+  {
+   "screen": "pu_new",
+   "title": "New purchase list",
+   "visual": "major",
+   "permission": "owner; write switch on",
+   "web_source": "purchase.js puInitNew, purchase2.js",
+   "controls": [
+    {
+     "control": "supplier, invoice number, find item, packs, cost, sale price, save, price review",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "pick supplier, date (three boxes), cash, paid, notes, bonus, batch number, pricing mode, extra expiry, delete line, clear draft",
+     "app": "same",
+     "status": "untested"
+    },
+    {
+     "control": "import the supplier invoice (AI), scan barcode button",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "quick table / cards views",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "«استلمتُ الكشف» and «entry date sets the month» switches",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "﹢ new item from here, Android-style totals «المتبقي للمذخر»",
+     "app": "missing",
+     "status": "not built"
+    }
+   ]
+  },
+  {
+   "screen": "unsynced",
+   "title": "Not synced",
+   "visual": "major",
+   "permission": "whoever has pending operations",
+   "web_source": "invsync.js invSyncRender",
+   "controls": [
+    {
+     "control": "invoice tabs and explanation line; «all synced» message differs",
+     "app": "missing",
+     "status": "not built"
+    },
+    {
+     "control": "retry, send now, delete operation",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "mark solved by hand",
+     "app": "same",
+     "status": "untested"
+    }
+   ]
+  }
+ ]
+}
