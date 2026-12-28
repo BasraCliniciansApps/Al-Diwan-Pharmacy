@@ -1742,6 +1742,8 @@ void main() {
     ScannerScreen.camera = false;
     addTearDown(() => ScannerScreen.camera = true);
     final (state, server, writer) = await stockPhone(tester);
+    // as on a started phone: what the save reads back from the server is shown
+    state.engine.seedRole(owner);
     unawaited(Navigator.of(tester.element(find.byKey(const Key('tile-pos')))).push(MaterialPageRoute<void>(builder: (_) => const SaleScreen())));
     await longSettle(tester);
     await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'augmentin');

@@ -497,7 +497,8 @@ void main() {
   Finder field(String key) => find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
 
   testWidgets('manager: part switch, batch arrows, discount chips, rounding, credit and the change calculator are pressed', (tester) async {
-    final state = await open(tester);
+    // «تسوية السعر» is offered for a computed or free price only (quickinv.js qiEligible)
+    final state = await open(tester, data: (pub, stock) => pub['99']!['pricing'] = 'free');
     await add(tester, 100, 'panadol');
     await press(tester, find.bySemanticsLabel('الدفعة التالية'));
     expect(state.cart.bill.items.single.exp, '2029-03');
@@ -596,6 +597,9 @@ void main() {
     expect(qtyOf(state, 99), 1);
     webToastClear();
     await press(tester, find.byKey(const Key('issue')));
+    for (var i = 0; i < 40 && find.text('صدرت الفاتورة').evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
     expect(find.text('صدرت الفاتورة'), findsOneWidget);
     expect(state.invoices.list.length, 1);
     await press(tester, find.byKey(const Key('done-print')));
