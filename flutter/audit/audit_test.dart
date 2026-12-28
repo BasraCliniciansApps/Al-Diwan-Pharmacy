@@ -172,9 +172,11 @@ void main() {
       await key(t, 'print');
     },
     'bill_sync_item': (t) async {
-      // a change the server refused: its invoice waits in «لم تُزامن»
+      // a sale the server refused, of the same items as the web's unsent one
       currentWriter.mode = Mode.deny;
-      unawaited(current.cancelInvoice('e1').then((_) {}, onError: (_) {}));
+      current.cart.add(1, 'pack', 2);
+      current.cart.add(3, 'pack', 1);
+      unawaited(current.issue(current.cart.bill).then((_) {}, onError: (_) {}));
       await settle(t, 8);
       await tab(t, 'sync');
     },
@@ -254,6 +256,8 @@ void main() {
     'pu_list_pay': (t) async {
       await lists(t);
       await key(t, 'list-pu000001');
+      // below the fold at 360 wide, where a lazy list has not built it yet
+      if (find.byKey(const Key('lp-list')).evaluate().isEmpty) await down(t);
       await key(t, 'lp-list');
     },
     'pu_new': (t) async {
@@ -288,9 +292,36 @@ void main() {
         image.dispose();
       });
 
+  /// Every box and every text on the surface, in logical px: parity/audit/gate.py
+  /// looks for the web's controls and words among them.
+  Map<String, Object> rects(WidgetTester tester) {
+    List<double> r(Rect x) => [x.left, x.top, x.width, x.height].map((v) => (v * 100).round() / 100).toList();
+    final boxes = <String>{};
+    final texts = <List<Object>>[];
+    for (final e in find.byWidgetPredicate((w) => true).evaluate()) {
+      final o = e.renderObject;
+      if (o is! RenderBox || !o.attached || !o.hasSize || o.size.isEmpty) continue;
+      final box = o.localToGlobal(Offset.zero) & o.size;
+      boxes.add(jsonEncode(r(box)));
+      final (plain, spans) = switch (o) {
+        RenderParagraph p => (p.text.toPlainText(), p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: p.text.toPlainText().length))),
+        RenderEditable p => (p.plainText, p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: p.plainText.length))),
+        _ => ('', const <TextBox>[]),
+      };
+      if (plain.trim().isEmpty || spans.isEmpty) continue;
+      var run = spans.first.toRect();
+      for (final b in spans.skip(1)) {
+        run = run.expandToInclude(b.toRect());
+      }
+      texts.add([plain, r(run.shift(o.localToGlobal(Offset.zero)))]);
+    }
+    return {'boxes': [for (final b in boxes) jsonDecode(b)], 'texts': texts};
+  }
+
   for (final size in (fx['sizes'] as List).cast<Map>()) {
     for (final entry in steps.entries) {
       final state = entry.key, name = '${size['id']}_$state';
+      if (size['id'] == 'w400' && !RegExp(fx['gated'] as String).hasMatch(state)) continue;
       testWidgets('audit $name', (tester) async {
         debugDisableShadows = false;
         ScannerScreen.camera = false;
@@ -343,7 +374,16 @@ void main() {
         for (Object? e = tester.takeException(); e != null; e = tester.takeException()) {
           problems.add('$name: ${'$e'.split('\n').first}');
         }
+        // the web never moves the strip of tabs by itself: neither is it left
+        // where the test's own scrolling put it
+        for (final e in find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.left).evaluate()) {
+          ((e as StatefulElement).state as ScrollableState).position.jumpTo(0);
+        }
+        await settle(tester, 2);
         await shot(tester, name);
+        if (RegExp(fx['gated'] as String).hasMatch(state)) {
+          File('${out.path}/$name.rects.json').writeAsStringSync(jsonEncode(rects(tester)));
+        }
         final seen = inventory();
         // everything, also below the fold
         tester.view.physicalSize = Size(view.width, (4000 * dpr).roundToDouble());

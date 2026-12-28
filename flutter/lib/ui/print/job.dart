@@ -145,7 +145,7 @@ Future<Rendered> renderInvoice(Json invoice, InvMeta meta, ProductOf product, {r
     final logo = await _decode(await _logoBytes());
     final sig = signature == null ? null : await _decode(signature);
     final seal = stamp == null ? null : await _decode(stamp);
-    final p = await paintInvoice(doc, logo: logo, signature: sig, stamp: seal);
+    final p = await paintInvoice(doc, logo: logo, signature: sig, seal: seal);
     logo.dispose();
     sig?.dispose();
     seal?.dispose();

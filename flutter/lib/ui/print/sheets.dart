@@ -97,7 +97,7 @@ void _cells(Sheet s, double top, double height, Color color) {
   s.canvas.drawLine(Offset(0, top + height - .5), Offset(sheetWidth, top + height - .5), _stroke(color, 1));
 }
 
-Future<Painted> paintInvoice(List<Block> doc, {required ui.Image logo, ui.Image? signature, ui.Image? stamp}) async {
+Future<Painted> paintInvoice(List<Block> doc, {required ui.Image logo, ui.Image? signature, ui.Image? seal}) async {
   final s = Sheet(sheetWidth, scale: 2);
   final c = s.canvas;
   Block? one(String kind) => doc.where((b) => b.kind == kind).firstOrNull;
@@ -182,7 +182,7 @@ Future<Painted> paintInvoice(List<Block> doc, {required ui.Image logo, ui.Image?
   for (var i = 0; i < 2; i++) {
     final left = i == 0 ? 400.0 : 0.0;
     _dashedBox(c, RRect.fromRectAndRadius(Rect.fromLTWH(left + .75, s.y, 378.5, 96), const Radius.circular(10)));
-    final picture = signs[i].cell(0).contains('توقيع') ? signature : stamp;
+    final picture = signs[i].cell(0).contains('توقيع') ? signature : seal;
     if (picture != null) paintImage(canvas: c, rect: Rect.fromLTWH(left + 8, s.y + 6, 364, 84), image: picture, fit: BoxFit.contain);
     s.put(s.text(TextSpan(text: signs[i].cell(0), style: _t(13.6, FontWeight.w800, _navy)), width: 380, align: TextAlign.center), left, s.y + 102);
   }

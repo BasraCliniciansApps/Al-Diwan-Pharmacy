@@ -1,4 +1,7 @@
 // Selling, as the screens see it: the switch, issuing, cancelling.
+import 'dart:async';
+import 'dart:convert';
+
 import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/merge.dart';
@@ -6,7 +9,6 @@ import '../core/sale/bill.dart';
 import '../core/sale/cart.dart';
 import '../core/sale/writes.dart';
 import '../data/invoice_delete.dart';
-import '../data/shared_edits.dart';
 import '../data/shared_edits.dart';
 import '../data/cloud_writer.dart';
 import '../data/outbox.dart';
@@ -268,34 +270,6 @@ extension Selling on AppState {
       throw Refused('لا تملك صلاحية حذف هذه الفاتورة. راجع المدير.');
     }
     await invoices.adopt(id, null);
-    refresh();
-  }
-
-  /// The invoice settings of every phone (identity texts, expiry line, count at
-  /// first sale).
-  Future<void> saveSetting(String field, Json changes) async {
-    if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
-    try {
-      final out = await saveShared(writer: cloud, enabled: () => sellingOn, by: role!, field: field, changes: changes).timeout(const Duration(seconds: 17), onTimeout: () => throw RemoteError('timeout'));
-      await engine.adoptSetting(field, out);
-    } on RemoteError catch (e) {
-      throw Refused(e.code == 'permission-denied' ? 'لا تملك صلاحية تغيير هذا الإعداد على السحابة.' : 'لم يُحفظ: تغيير الإعداد يحتاج اتصالاً بالإنترنت.');
-    } on ArgumentError {
-      throw Refused('لم يُحفظ: يغيّر الإعدادات المدير فقط، والنص 300 حرف على الأكثر.');
-    }
-  }
-
-  Future<void> setNoRound(int pid, bool on) async {
-    if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
-    try {
-      await saveNoRound(writer: cloud, enabled: () => sellingOn, by: role!, pid: pid, on: on, now: outbox.serverNow).timeout(const Duration(seconds: 17), onTimeout: () => throw RemoteError('timeout'));
-      final doc = await remote.getDoc('pharmacy_products', '$pid').timeout(const Duration(seconds: 12));
-      await engine.adopt({'pharmacy_products/$pid': doc});
-    } on RemoteError catch (e) {
-      throw Refused(e.code == 'permission-denied' ? 'لا تملك صلاحية تغيير المادة على السحابة.' : 'لم يُحفظ: يحتاج اتصالاً بالإنترنت.');
-    } on ArgumentError {
-      throw Refused('يغيّرها المدير فقط.');
-    }
     refresh();
   }
 

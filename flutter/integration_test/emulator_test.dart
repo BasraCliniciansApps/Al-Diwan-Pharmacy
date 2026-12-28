@@ -124,9 +124,9 @@ class Flaky extends FirestoreSource {
 /// The real writer; keeps what was sent so a test can send it again.
 class Recorder implements CloudWriter {
   @override
-  Future<Json> commitShared(Role by, String field, Json changes) => inner.commitShared(by, field, changes);
+  Future<Json> commitShared(Role by, String field, Json changes) => _real.commitShared(by, field, changes);
   @override
-  Future<void> commitNoRound(Role by, int pid, bool on, int mt) => inner.commitNoRound(by, pid, on, mt);
+  Future<void> commitNoRound(Role by, int pid, bool on, int mt) => _real.commitNoRound(by, pid, on, mt);
   @override
   Future<void> commitMissed(Role by, Json request) => _real.commitMissed(by, request);
   @override

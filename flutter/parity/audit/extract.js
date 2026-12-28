@@ -29,7 +29,16 @@ function inspect() {
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();
     if (cs.display === 'none' || cs.visibility === 'hidden' || r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= innerHeight) continue;
     const text = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() || (e.tagName === 'INPUT' ? (e.value || e.placeholder || '') : '');
-    elements.push({ el: e.tagName.toLowerCase() + (e.id ? '#' + e.id : ''), box: [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100), ...(text ? { text } : {}),
+    // where the glyphs are, and whether anything lies over the element
+    let ink = null;
+    for (const n of e.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      for (const q of range.getClientRects()) ink = ink ? [Math.min(ink[0], q.left), Math.min(ink[1], q.top), Math.max(ink[2], q.right), Math.max(ink[3], q.bottom)] : [q.left, q.top, q.right, q.bottom];
+    }
+    const cx = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), cy = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 1), at = document.elementFromPoint(cx, cy);
+    const shown = !!at && (e === at || e.contains(at) || at.contains(e));
+    elements.push({ ...(typeof e.className === 'string' && e.className ? { cls: e.className } : {}), ...(ink ? { ink: [ink[0], ink[1], ink[2] - ink[0], ink[3] - ink[1]].map(v => Math.round(v * 100) / 100) } : {}), shown, el: e.tagName.toLowerCase() + (e.id ? '#' + e.id : ''), box: [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100), ...(text ? { text } : {}),
       style: { color: cs.color, background: cs.backgroundColor, font: cs.fontFamily, size: cs.fontSize, weight: cs.fontWeight, radius: cs.borderRadius, border: cs.borderTop } });
   }
   return { controls, elements };
@@ -43,6 +52,7 @@ function inspect() {
   for (const size of D.sizes) {
     for (const st of states) {
       if (ONLY && !ONLY.includes(st.name)) continue;
+      if (size.id === 'w400' && !new RegExp(D.gated).test(st.name)) continue;
       const name = `${size.id}_${st.name}`;
       let ctx;
       try {
