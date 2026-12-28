@@ -388,9 +388,11 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   /// «لم تجد المادة؟» (followups.js fmQuick).
-  Future<void> _missed() async {
+  /// From the results it starts with what was searched; from the menu empty,
+  /// as the web's fmQuick(null,'').
+  Future<void> _missed([String? typed]) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final sent = await Navigator.push<bool>(context, PageRouteBuilder<bool>(pageBuilder: (c, _, _) => MissedPage(typed: _q.text.trim(), actions: _pageActions(_app))));
+    final sent = await Navigator.push<bool>(context, PageRouteBuilder<bool>(pageBuilder: (c, _, _) => MissedPage(typed: typed ?? _q.text.trim(), actions: _pageActions(_app))));
     if (sent == null || !mounted) return;
     webToast(context, sent ? 'تم تسجيل الطلب' : 'حُفظ على هذا الهاتف فقط، ويُرفع مع التسجيل القادم');
   }
@@ -796,7 +798,8 @@ class _SaleScreenState extends State<SaleScreen> {
       };
 
   Future<void> _hold() async {
-    if (!_canHold) return;
+    await _flushQty();   // a quantity still in its field belongs to the parked bill
+    if (!mounted || !_canHold) return;
     if (_held.length >= _heldMax) {
       await webSheet(context, kind: SheetKind.info, title: 'بلغت الحد الأقصى', text: 'يمكن تعليق $_heldMax فواتير فقط. أصدر إحداها أو احذفها أولاً.', confirm: 'حسناً');
       return;
@@ -913,7 +916,7 @@ class _SaleScreenState extends State<SaleScreen> {
       if (owner || can('invList')) MenuItem('الجرد', 'hd_inv', () => _notBuilt('الجرد')),
       if (can('stockEdit')) MenuItem('حاسبة الأسعار', 'hd_calc', () => showPriceCalc(context)),
       if (owner || can('doseCalc')) MenuItem('حاسبة الجرعات', 'hd_calc', () => _notBuilt('حاسبة الجرعات')),
-      if (can('sell')) MenuItem('طلب غير متوفر', 'hd_search', () => _notBuilt('طلب غير متوفر')),
+      if (can('sell')) MenuItem('طلب غير متوفر', 'hd_search', () => _missed('')),
       if (owner) MenuItem('لوحة المبيعات', 'hd_bill', () => _notBuilt('لوحة المبيعات')),
       if (owner) MenuItem('الإعدادات', 'hd_gear', () => go(const SettingsScreen())),
       MenuItem('مركز المعلومات', 'hd_info', () => _notBuilt('مركز المعلومات')),

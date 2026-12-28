@@ -99,6 +99,8 @@ void main() {
   testWidgets('held bills: park, list, resume, delete after a question', (tester) async {
     final state = await open(tester);
     await add(tester, 99, 'augmentin');
+    // typed and parked without leaving the field
+    await tester.enterText(find.descendant(of: find.byKey(const Key('qty-99')), matching: find.byType(TextField)), '2');
     await tap(tester, find.byKey(const Key('hold-bar')));
     await tap(tester, find.text('تعليق الفاتورة').last);
     webToastClear();
@@ -109,6 +111,7 @@ void main() {
     // the held one is back, the other took its place
     expect(line(99), findsOneWidget);
     expect(line(97), findsNothing);
+    expect(qtyOf(state, 99), 2);
     await tap(tester, find.byKey(const Key('hold-bar')));
     await tap(tester, find.bySemanticsLabel('حذف الفاتورة المعلّقة'));
     expect(find.text('حذف الفاتورة المعلّقة؟'), findsOneWidget);
@@ -201,6 +204,25 @@ void main() {
     await tap(tester, find.text('حاسبة الأسعار'));
     expect(find.byType(Dialog), findsOneWidget);
     await tester.binding.handlePopRoute();
+    await settle(tester);
+    await openMenu(tester);
+    await tap(tester, find.text('طلب غير متوفر'));
+    expect(tester.widget<TextField>(find.byKey(const Key('miss-item'))).controller!.text, '');
+    await tap(tester, find.byKey(const Key('miss-cancel')));
+    expect(find.byType(SaleScreen), findsOneWidget);
+    // the phone's selling settings, by their switches
+    await openMenu(tester);
+    await tap(tester, find.text('الإعدادات'));
+    final list = find.byType(Scrollable).last;
+    for (final k in ['sg-on', 'sg-own', 'sg-alert']) {
+      await tester.scrollUntilVisible(find.byKey(Key(k)), 150, scrollable: list);
+      await settle(tester);
+      if (k != 'sg-alert') await tap(tester, find.byKey(Key(k)));
+    }
+    await tester.enterText(find.byKey(const Key('sg-alert')), '5');
+    await settle(tester);
+    expect([state.sgOn, state.sgOwnOver, state.sgAlert], [false, true, 5]);
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
     await settle(tester);
     await openMenu(tester);
     await tap(tester, find.text('تسجيل الخروج'));
