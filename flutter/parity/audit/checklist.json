@@ -380,9 +380,14 @@
      "status": "not built"
     },
     {
-     "control": "account, sync status, full refresh, selling switch, over-stock rules, print settings, logout",
+     "control": "selling switch, print settings entry",
      "app": "app only",
      "status": "works"
+    },
+    {
+     "control": "account, sync status, full refresh, over-stock rules, logout",
+     "app": "app only",
+     "status": "untested"
     }
    ]
   },
