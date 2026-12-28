@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../selling.dart';
+import '../web/tools.dart' show leaveToHome;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
@@ -54,8 +55,9 @@ class SettingsScreen extends StatelessWidget {
     final s = AppScope.read(context);
     final n = s.outbox.pendingCount;
     final text = n == 0 ? null : '${opsCount(n)} لم تُرسل بعد. ستبقى على هذا الهاتف وتُرسل عندما يسجّل صاحبها الدخول من جديد.';
-    if (!await appConfirm(context, title: 'تسجيل الخروج؟', text: text, confirm: 'نعم، خروج')) return;
-    await s.logout();
+    if (!await appConfirm(context, title: 'تسجيل الخروج؟', text: text, confirm: 'نعم، خروج') || !context.mounted) return;
+    // a form left open under this page asks before it is thrown away
+    if (await leaveToHome(Navigator.of(context))) await s.logout();
   }
 
   Future<void> _selling(BuildContext context, bool on) async {

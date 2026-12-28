@@ -135,16 +135,20 @@ String? _lastKey;
 Rendered? _last;
 
 /// The thermal receipt or the A4 sheet of an invoice.
-Future<Rendered> renderInvoice(Json invoice, InvMeta meta, ProductOf product, {required bool a4, required int width, required DateTime now}) async {
+Future<Rendered> renderInvoice(Json invoice, InvMeta meta, ProductOf product, {required bool a4, required int width, required DateTime now, Uint8List? signature, Uint8List? stamp}) async {
   final doc = a4 ? a4Doc(invoice, meta, product) : thermalDoc(invoice, meta, product, now: now);
-  final key = jsonEncode([a4, width, meta.clear, [for (final b in doc) [b.kind, b.cells, b.bold]]]);
+  final key = jsonEncode([a4, width, meta.clear, identityHashCode(signature), identityHashCode(stamp), [for (final b in doc) [b.kind, b.cells, b.bold]]]);
   final hit = _last;
   if (key == _lastKey && hit != null) return hit;
   final Rendered out;
   if (a4) {
     final logo = await _decode(await _logoBytes());
-    final p = await paintInvoice(doc, logo: logo);
+    final sig = signature == null ? null : await _decode(signature);
+    final seal = stamp == null ? null : await _decode(stamp);
+    final p = await paintInvoice(doc, logo: logo, signature: sig, stamp: seal);
     logo.dispose();
+    sig?.dispose();
+    seal?.dispose();
     final image = _rgb(p.pages.single);
     out = Rendered(preview: p.pages, images: [image], pages: flowPages(0, image.width, image.height), clipped: p.clipped, paperMm: null);
   } else {

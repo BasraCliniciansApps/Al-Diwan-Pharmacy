@@ -25,7 +25,7 @@ enum Method { bt, usb, system }
 
 bool _working = false;
 
-Renderer _invoice(AppState s, Json inv, {bool? a4}) => (p) => renderInvoice(inv, s.invMeta, (pid) => s.product('$pid'), a4: a4 ?? p.a4, width: p.width, now: s.today);
+Renderer _invoice(AppState s, Json inv, {bool? a4}) => (p) => renderInvoice(inv, s.invMeta, (pid) => s.product('$pid'), a4: a4 ?? p.a4, width: p.width, now: s.today, signature: s.signature, stamp: s.stamp);
 
 /// The print-time choice for thermal paper (web p2AskMode).
 Future<Method?> _askMethod(BuildContext context) => showDialog<Method>(

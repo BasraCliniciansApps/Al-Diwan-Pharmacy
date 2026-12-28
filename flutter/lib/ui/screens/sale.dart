@@ -29,6 +29,7 @@ import '../web/css.dart';
 import '../web/header.dart';
 import '../web/overlays.dart';
 import '../web/switch.dart';
+import '../web/tools.dart' show leaveToHome;
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'customers.dart';
@@ -903,7 +904,7 @@ class _SaleScreenState extends State<SaleScreen> {
   // ---- header, menu ----
   void _open(Widget screen) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
 
-  void _home() => Navigator.of(context).popUntil((r) => r.isFirst);
+  void _home() => unawaited(leaveToHome(Navigator.of(context)));
 
   void _notBuilt(String name) => _warn('«$name» لم تُبنَ بعد في التطبيق');
 
@@ -929,8 +930,7 @@ class _SaleScreenState extends State<SaleScreen> {
       MenuItem('مركز المعلومات', 'hd_info', () => _notBuilt('مركز المعلومات')),
     ], onSignOut: () async {
       if (await webSheet(context, kind: SheetKind.danger, title: 'تسجيل الخروج؟', confirm: 'تسجيل الخروج', cancel: 'رجوع') != 'ok' || !mounted) return;
-      _home();
-      await s.logout();
+      if (await leaveToHome(Navigator.of(context))) await s.logout();
     });
   }
 
@@ -1435,7 +1435,7 @@ class _SaleScreenState extends State<SaleScreen> {
         a4: settings.a4,
         width: settings.width,
         load: () async {
-          final r = shown = await renderInvoice(draft, app.invMeta, (id) => app.product('$id'), a4: settings.a4, width: settings.width, now: app.today);
+          final r = shown = await renderInvoice(draft, app.invMeta, (id) => app.product('$id'), a4: settings.a4, width: settings.width, now: app.today, signature: app.signature, stamp: app.stamp);
           return [for (final p in r.preview) await p.image()];
         },
         share: () async {

@@ -140,7 +140,8 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
     final names = [for (final n in d.names.values) if (n.trim().isNotEmpty) n]..sort();
     final math = _math;
     final years = [for (var y = s.today.year; y >= s.today.year - 2; y--) y];
-    return PopScope(
+    // nothing on the page answers while the save is in flight, the header too
+    return AbsorbPointer(absorbing: _saving, child: PopScope(
       canPop: _done,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _cancel();
@@ -219,6 +220,6 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
           ),
         ]),
       ),
-    );
+    ));
   }
 }

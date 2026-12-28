@@ -357,7 +357,7 @@ class ProblemCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 decoration: BoxDecoration(color: problem ? wRedSoft : const Color(0xFFFFEDD5), borderRadius: BorderRadius.circular(10)),
-                child: Text(problem ? 'لم تتزامن' : 'لم تُرفع للسحابة', maxLines: 1, style: css(12, FontWeight.w800, problem ? wRed : const Color(0xFFC2410C), 22)),
+                child: Text(problem ? (inv['cancelled'] == true ? 'لم تتزامن' : 'لم تنخصم من مخزن السحابة') : 'لم تُرفع للسحابة', maxLines: 1, style: css(12, FontWeight.w800, problem ? wRed : const Color(0xFFC2410C), 22)),
               ),
               const SizedBox(height: 6),
               Text('${dateDMY(inv['date'])} • $count مادة${str(inv['by']).isEmpty ? '' : ' • ${str(inv['by'])}'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: line),

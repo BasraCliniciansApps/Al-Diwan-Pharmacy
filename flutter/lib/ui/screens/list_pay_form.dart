@@ -149,7 +149,8 @@ class _ListPayScreenState extends State<ListPayScreen> {
     final lists = _lists(d);
     final typed = parseAmount(_amount.text);
     final shares = typed > 0 ? spreadPayment(d, lists, typed) : const <ListShare>[];
-    return PopScope(
+    // nothing on the page answers while the save is in flight, the header too
+    return AbsorbPointer(absorbing: _saving, child: PopScope(
       canPop: _done,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _cancel();
@@ -179,6 +180,6 @@ class _ListPayScreenState extends State<ListPayScreen> {
           ),
         ]),
       ),
-    );
+    ));
   }
 }

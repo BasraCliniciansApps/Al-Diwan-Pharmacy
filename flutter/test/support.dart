@@ -116,6 +116,12 @@ class FakeRemote implements RemoteSource {
   Stream<Json?> watchDoc(String collection, String id) => Stream.value(col(collection)[id]);
 
   @override
+  Future<List<RemoteDoc>> fetchMovesSince(String since) async => [
+        for (final e in col('pharmacy_moves').entries)
+          if ('${e.value['ts']}'.compareTo(since) >= 0) RemoteDoc(e.key, Map.of(e.value))
+      ];
+
+  @override
   Future<List<RemoteDoc>> fetchInvoicesSince(String from) async => [
         for (final e in col('pharmacy_invoices').entries)
           if ('${e.value['date']}'.compareTo(from) >= 0) RemoteDoc(e.key, e.value)
@@ -173,6 +179,27 @@ enum Mode { ok, offline, hangAfterApply, hang, deny, lost, retried }
 /// Applies batches to the fake server the way the rules do: a move is created
 /// once, and a batch that would overwrite one is refused as a whole.
 class FakeWriter implements CloudWriter {
+  @override
+  Future<Json> commitShared(Role by, String field, Json changes) async {
+    checkShared(by, field, changes);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    if (mode == Mode.deny) throw RemoteError('permission-denied');
+    final old = server.col('pharmacy')['metadata']?[field];
+    final out = <String, dynamic>{if (old is Map) ...old.cast<String, dynamic>(), ...changes};
+    server.put('pharmacy', 'metadata', {...?server.col('pharmacy')['metadata'], field: out});
+    return out;
+  }
+
+  @override
+  Future<void> commitNoRound(Role by, int pid, bool on, int mt) async {
+    checkNoRound(by, pid);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    if (mode == Mode.deny) throw RemoteError('permission-denied');
+    final doc = server.col('pharmacy_products')['$pid'];
+    if (doc == null) return;
+    server.put('pharmacy_products', '$pid', {for (final e in doc.entries) if (e.key != 'noRound') e.key: e.value, if (on) 'noRound': true, 'mt': mt});
+  }
+
   FakeWriter(this.server);
   final FakeRemote server;
 

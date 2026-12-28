@@ -1,5 +1,7 @@
 // hdtools.js: the four header buttons of every page (search, scan, bell, «⋯»),
 // the search panel and the «⋯» menu.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
@@ -34,15 +36,35 @@ List<Widget> headerTools(BuildContext context) {
   ];
 }
 
+/// «الرئيسية» and signing out leave page by page, so that each form's own guard
+/// has its say: the walk stops at the first page that will not go at once (it
+/// asks, or it is saving). Returns true when the home page is reached.
+Future<bool> leaveToHome(NavigatorState navigator) async {
+  while (true) {
+    Route<dynamic>? top;
+    navigator.popUntil((r) {
+      top = r;
+      return true;
+    });
+    final route = top!;
+    if (route.isFirst) return true;
+    if (route.popDisposition != RoutePopDisposition.doNotPop) {
+      navigator.pop();
+    } else {
+      await navigator.maybePop();
+      if (route.isActive) return false;
+    }
+  }
+}
+
 /// hdMore: the pages this account may open, and signing out.
 Future<void> showHeaderMenu(BuildContext context) {
   final s = AppScope.read(context);
   final navigator = Navigator.of(context);
   final owner = s.isOwner;
   bool can(String p) => s.can(p);
-  void home() => navigator.popUntil((r) => r.isFirst);
   return webMenu(context, [
-    MenuItem('الرئيسية', 'hd_home', home),
+    MenuItem('الرئيسية', 'hd_home', () => unawaited(leaveToHome(navigator))),
     if (can('sell')) MenuItem('الفواتير', 'hd_bill', () => _go(context, const IssuedScreen())),
     if (can('stockView')) MenuItem('المخزن', 'hd_box', () => _go(context, const StockScreen())),
     if (can('purchases')) MenuItem('الوارد', 'hd_cart', () => _go(context, const PurchasesScreen())),
@@ -59,8 +81,7 @@ Future<void> showHeaderMenu(BuildContext context) {
     MenuItem('مركز المعلومات', 'hd_info', () => notBuilt(context, 'مركز المعلومات')),
   ], onSignOut: () async {
     if (await webSheet(context, kind: SheetKind.danger, title: 'تسجيل الخروج؟', confirm: 'تسجيل الخروج', cancel: 'رجوع') != 'ok') return;
-    home();
-    await s.logout();
+    if (await leaveToHome(navigator)) await s.logout();
   });
 }
 

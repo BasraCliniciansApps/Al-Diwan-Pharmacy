@@ -124,6 +124,10 @@ class Flaky extends FirestoreSource {
 /// The real writer; keeps what was sent so a test can send it again.
 class Recorder implements CloudWriter {
   @override
+  Future<Json> commitShared(Role by, String field, Json changes) => inner.commitShared(by, field, changes);
+  @override
+  Future<void> commitNoRound(Role by, int pid, bool on, int mt) => inner.commitNoRound(by, pid, on, mt);
+  @override
   Future<void> commitMissed(Role by, Json request) => _real.commitMissed(by, request);
   @override
   Future<void> commitInvoiceDelete(Role by, String invId, Json marks) => _real.commitInvoiceDelete(by, invId, marks);
@@ -424,6 +428,24 @@ void main() {
     await wipe(app.role!);
     expect((await server('pharmacy_invoices/$id'))!['deleted'], true);
     expect((await server('pharmacy_trash/invoice_$id'))!['kind'], 'invoice');
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('«حذف نهائي» by a seller without «stockEdit»: the rules take the marks, the copy stays on the phone', () async {
+    final user = (await server('pharmacy_users/$sellerUid'))!;
+    await rest('PATCH', 'pharmacy_users/$sellerUid', {...user, 'perms': {'sell': true, 'cancelOwn': true, 'deleteOwn': true}});
+    addTearDown(() => rest('PATCH', 'pharmacy_users/$sellerUid', user));
+    final app = await signIn('seller');
+    final inv = await sell(app, [(3, 'pack', 1)]);
+    final id = '${inv['id']}';
+    await history(app);
+    await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
+    expect(await app.cancelInvoice(id), 'أُلغيت الفاتورة');
+    await until(() async => !app.outbox.hasOpFor(id), 'cancel sent');
+    await until(() async => app.invoiceView.any((i) => i['id'] == id && i['cancelled'] == true), 'cancelled here');
+    await app.deleteInvoice(app.invoiceView.firstWhere((i) => i['id'] == id));
+    expect((await server('pharmacy_invoices/$id'))!['deleted'], true);
+    expect(await server('pharmacy_trash/invoice_$id'), isNull);
+    expect(await app.db.getDevice('trash'), contains('invoice_$id'));
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   // ---- debt payments ----

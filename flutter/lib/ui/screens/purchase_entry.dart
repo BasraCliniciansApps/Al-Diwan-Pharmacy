@@ -514,7 +514,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
         Expanded(child: AppButton('مسح المسودة', key: const Key('pe-clear'), color: soft, textColor: navy, onTap: _saving ? null : _clear)),
       ]),
     ];
-    return PopScope(
+    // nothing on the page answers while the save is in flight, the header too
+    return AbsorbPointer(absorbing: _saving, child: PopScope(
       canPop: !_saving,
       child: Scaffold(
         body: Column(children: [
@@ -528,6 +529,6 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
           ),
         ]),
       ),
-    );
+    ));
   }
 }

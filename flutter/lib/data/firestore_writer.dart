@@ -248,6 +248,37 @@ class FirestoreWriter implements CloudWriter {
   }
 
   @override
+  Future<Json> commitShared(Role by, String field, Json changes) async {
+    checkShared(by, field, changes);
+    final ref = _db.doc('pharmacy/metadata');
+    var out = <String, dynamic>{};
+    try {
+      await _db.runTransaction((t) async {
+        final old = (await t.get(ref)).data()?[field];
+        out = {if (old is Map) ...old.cast<String, dynamic>(), ...changes};
+        t.set(ref, {field: out}, SetOptions(mergeFields: [field]));
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    return out;
+  }
+
+  @override
+  Future<void> commitNoRound(Role by, int pid, bool on, int mt) async {
+    checkNoRound(by, pid);
+    final ref = _db.doc('pharmacy_products/$pid');
+    try {
+      await _db.runTransaction((t) async {
+        if (!(await t.get(ref)).exists) return;
+        t.update(ref, {'noRound': on ? true : FieldValue.delete(), 'mt': mt, '_su': FieldValue.serverTimestamp()});
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
   Future<void> commitMissed(Role by, Json request) async {
     checkMissed(by, request);
     final ref = _db.doc('pharmacy_missed/${request['id']}');

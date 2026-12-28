@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -37,6 +38,10 @@ enum StockFilter { all, out, low, expiring }
 
 /// Without a writer nothing is ever sent.
 class _NoWriter implements CloudWriter {
+  @override
+  Future<Json> commitShared(Role by, String field, Json changes) => throw RemoteError('unavailable');
+  @override
+  Future<void> commitNoRound(Role by, int pid, bool on, int mt) => throw RemoteError('unavailable');
   @override
   Future<void> commitMissed(Role by, Json request) async => throw RemoteError('unavailable');
   @override
@@ -516,6 +521,31 @@ class AppState extends ChangeNotifier {
 
   /// Written in the web app only; the phone reads it with the other settings.
   InvMeta get invMeta => InvMeta.of(engine.settings['invMeta']);
+
+  /// Signature and stamp of the A4 sheet: pictures that stay on this phone, as
+  /// the web keeps them in the browser.
+  Uint8List? signature, stamp;
+
+  Future<void> loadSigns() async {
+    Future<Uint8List?> read(String k) async {
+      final v = await db.getDevice(k);
+      return v == null || v.isEmpty ? null : base64Decode(v);
+    }
+
+    signature = await read('inv_sig');
+    stamp = await read('inv_stamp');
+    notifyListeners();
+  }
+
+  Future<void> setSign({required bool isStamp, Uint8List? bytes}) async {
+    await db.setDevice(isStamp ? 'inv_stamp' : 'inv_sig', bytes == null ? '' : base64Encode(bytes));
+    if (isStamp) {
+      stamp = bytes;
+    } else {
+      signature = bytes;
+    }
+    notifyListeners();
+  }
 
   Future<PrintSettings> printSettings() async {
     final a4 = await db.getDevice('print_a4'), width = await db.getDevice('print_width'), first = await db.getDevice('print_preview');

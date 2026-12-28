@@ -6,6 +6,8 @@ import '../core/sale/bill.dart';
 import '../core/sale/cart.dart';
 import '../core/sale/writes.dart';
 import '../data/invoice_delete.dart';
+import '../data/shared_edits.dart';
+import '../data/shared_edits.dart';
 import '../data/cloud_writer.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
@@ -18,6 +20,11 @@ class Refused implements Exception {
   String get title => 'لم تصدر الفاتورة';
   @override
   String toString() => message;
+}
+
+/// The request was sent and no answer came: it may or may not have happened.
+class Unconfirmed extends Refused {
+  Unconfirmed(super.message);
 }
 
 /// The sale is stored but the server refused it: it waits in «الصادرة».
@@ -247,14 +254,88 @@ extension Selling on AppState {
     if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
     final held = cancelBlock(id);
     if (held != null) throw Refused(held);
+    // «نسخة في سلة المحذوفات»: the web keeps one on the device whoever deletes;
+    // the cloud trash takes it only from the manager or «stockEdit»
+    await _keepInTrash(inv);
     try {
       await deleteCancelledInvoice(writer: cloud, enabled: () => sellingOn, by: role!, invoice: inv, now: outbox.serverNow, actor: actor().by).timeout(const Duration(seconds: 12), onTimeout: () => throw RemoteError('timeout'));
     } on RemoteError catch (e) {
-      throw Refused(e.code == 'permission-denied' ? 'لا تملك صلاحية حذف هذه الفاتورة على السحابة.' : (e.code == 'refused' ? 'تغيّرت الفاتورة على السحابة، فلم تُحذف.' : 'الحذف النهائي يحتاج اتصالاً حتى لا تعود الفاتورة من السحابة.'));
+      if (e.code == 'permission-denied') throw Refused('لا تملك صلاحية حذف هذه الفاتورة على السحابة.');
+      if (e.code == 'refused') throw Refused('تغيّرت الفاتورة على السحابة، فلم تُحذف.');
+      unawaited(invoices.reload().then((_) => invoices.refresh()).catchError((Object _) {}));
+      throw Unconfirmed('لم يصل ردّ السحابة، وقد تكون الفاتورة حُذفت أو لم تُحذف. تأكد من الاتصال وراجع القائمة قبل إعادة المحاولة.');
     } on StateError {
       throw Refused('لا تملك صلاحية حذف هذه الفاتورة. راجع المدير.');
     }
     await invoices.adopt(id, null);
+    refresh();
+  }
+
+  /// The invoice settings of every phone (identity texts, expiry line, count at
+  /// first sale).
+  Future<void> saveSetting(String field, Json changes) async {
+    if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
+    try {
+      final out = await saveShared(writer: cloud, enabled: () => sellingOn, by: role!, field: field, changes: changes).timeout(const Duration(seconds: 17), onTimeout: () => throw RemoteError('timeout'));
+      await engine.adoptSetting(field, out);
+    } on RemoteError catch (e) {
+      throw Refused(e.code == 'permission-denied' ? 'لا تملك صلاحية تغيير هذا الإعداد على السحابة.' : 'لم يُحفظ: تغيير الإعداد يحتاج اتصالاً بالإنترنت.');
+    } on ArgumentError {
+      throw Refused('لم يُحفظ: يغيّر الإعدادات المدير فقط، والنص 300 حرف على الأكثر.');
+    }
+  }
+
+  Future<void> setNoRound(int pid, bool on) async {
+    if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
+    try {
+      await saveNoRound(writer: cloud, enabled: () => sellingOn, by: role!, pid: pid, on: on, now: outbox.serverNow).timeout(const Duration(seconds: 17), onTimeout: () => throw RemoteError('timeout'));
+      final doc = await remote.getDoc('pharmacy_products', '$pid').timeout(const Duration(seconds: 12));
+      await engine.adopt({'pharmacy_products/$pid': doc});
+    } on RemoteError catch (e) {
+      throw Refused(e.code == 'permission-denied' ? 'لا تملك صلاحية تغيير المادة على السحابة.' : 'لم يُحفظ: يحتاج اتصالاً بالإنترنت.');
+    } on ArgumentError {
+      throw Refused('يغيّرها المدير فقط.');
+    }
+    refresh();
+  }
+
+  Future<void> _keepInTrash(Json inv) async {
+    final id = 'invoice_${str(inv['id'])}';
+    var list = <Object?>[];
+    try {
+      list = jsonDecode(await db.getDevice('trash') ?? '[]') as List;
+    } catch (_) {}
+    final entry = {'id': id, 'kind': 'invoice', 'data': inv, 'deletedAt': outbox.serverNow.toUtc().toIso8601String(), 'deletedBy': actor().by};
+    await db.setDevice('trash', jsonEncode([entry, for (final x in list) if (x is Map && x['id'] != id) x].take(1000).toList()));
+  }
+
+  /// The invoice settings of every phone (identity texts, expiry line, count at
+  /// first sale).
+  Future<void> saveSetting(String field, Json changes) async {
+    if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
+    try {
+      final out = await saveShared(writer: cloud, enabled: () => sellingOn, by: role!, field: field, changes: changes).timeout(const Duration(seconds: 17), onTimeout: () => throw RemoteError('timeout'));
+      await engine.adoptSetting(field, out);
+    } on RemoteError catch (e) {
+      if (e.code == 'permission-denied') throw Refused('لا تملك صلاحية تغيير هذا الإعداد على السحابة.');
+      throw Unconfirmed('لم يصل ردّ السحابة، وقد يكون الإعداد حُفظ أو لم يُحفظ. تأكد من الاتصال ثم راجعه.');
+    } on ArgumentError {
+      throw Refused('لم يُحفظ: يغيّر الإعدادات المدير فقط، والنص 300 حرف على الأكثر.');
+    }
+  }
+
+  Future<void> setNoRound(int pid, bool on) async {
+    if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
+    try {
+      await saveNoRound(writer: cloud, enabled: () => sellingOn, by: role!, pid: pid, on: on, now: outbox.serverNow).timeout(const Duration(seconds: 17), onTimeout: () => throw RemoteError('timeout'));
+      final doc = await remote.getDoc('pharmacy_products', '$pid').timeout(const Duration(seconds: 12));
+      await engine.adopt({'pharmacy_products/$pid': doc});
+    } on RemoteError catch (e) {
+      if (e.code == 'permission-denied') throw Refused('لا تملك صلاحية تغيير المادة على السحابة.');
+      throw Unconfirmed('لم يصل ردّ السحابة. تأكد من الاتصال ثم راجع القائمة.');
+    } on ArgumentError {
+      throw Refused('يغيّرها المدير فقط.');
+    }
     refresh();
   }
 

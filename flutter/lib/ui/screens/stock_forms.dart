@@ -178,7 +178,8 @@ class _Form extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     // no leaving while the save is being made: its answer belongs to this screen
-    return PopScope(
+    // nothing on the page answers while the save is in flight, the header too
+    return AbsorbPointer(absorbing: saving, child: PopScope(
       canPop: !saving,
       child: Scaffold(
       body: Column(children: [
@@ -193,7 +194,7 @@ class _Form extends StatelessWidget {
         ),
       ]),
       ),
-    );
+    ));
   }
 }
 

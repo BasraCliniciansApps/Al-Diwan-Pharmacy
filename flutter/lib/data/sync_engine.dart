@@ -422,6 +422,13 @@ class SyncEngine {
         if (changed) onChanged();
       });
 
+  /// One settings map as the server just took it, without waiting for the listener.
+  Future<void> adoptSetting(String field, Json value) => _locked(() async {
+        settings = {...settings, field: value};
+        await db.commit(meta: {'settings': jsonEncode(settings)});
+        onChanged();
+      });
+
   void _watchDocs(int gen) {
     if (_role?.seesStock ?? false) {
       _subs['setup'] = remote.watchDoc('pharmacy_stock', '_setup').listen((d) {

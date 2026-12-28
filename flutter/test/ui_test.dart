@@ -12,6 +12,10 @@ import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/ui/app.dart';
+import 'package:diwan_next/ui/screens/purchase_entry.dart';
+import 'package:diwan_next/ui/screens/new_item_form.dart';
+import 'package:diwan_next/ui/screens/list_pay_form.dart';
+import 'package:diwan_next/ui/screens/supplier_pay_form.dart';
 import 'package:diwan_next/ui/screens/calc.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/sale.dart';
@@ -386,6 +390,127 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('invoices page: the live settings, the excluded items and the stock report', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    final data = sampleData();
+    for (final e in data.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+    }
+    server.put('pharmacy_moves', 'm1', {'key': 'm1', 'kind': 'sale', 'no': 'INV-1', 'by': 'بائع', 'ts': '2026-12-25T09:00:00.000Z', 'lines': [{'p': 97, 'q': 5, 'l': 0, 'dq': -1, 'dl': 0}]});
+    server.put('pharmacy_moves', 'm2', {'key': 'm2', 'kind': 'sale', 'no': 'INV-2', 'by': 'بائع', 'ts': '2026-12-26T09:00:00.000Z', 'lines': [{'p': 97, 'q': 2, 'l': 0, 'dq': -1, 'dl': 0}]});
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    state.engine.seedRole(owner);
+    unawaited(state.invoices.start(owner));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('tile-bill')));
+    await tester.ensureVisible(find.byKey(const Key('bill-tab-settings')));
+    await tap(tester, find.byKey(const Key('bill-tab-settings')));
+    for (final title in ['هوية الفاتورة', 'التوقيع والختم', 'محتوى الفاتورة', 'شاشة البيع']) {
+      await tap(tester, find.text(title));
+    }
+    // writing is off: the box does not take typing, the switch only says so
+    expect(tester.widget<TextField>(find.byKey(const Key('meta-addr'))).readOnly, isTrue);
+    await tap(tester, find.byKey(const Key('sw-exp')));
+    expect(server.col('pharmacy')['metadata'], isNull);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await longSettle(tester);
+
+    await tester.ensureVisible(find.byKey(const Key('meta-addr')));
+    await tester.enterText(find.byKey(const Key('meta-addr')), 'البصرة - عنوان تجريبي');
+    await tester.pump(const Duration(milliseconds: 1600));
+    await longSettle(tester);
+    expect((server.col('pharmacy')['metadata']!['invMeta'] as Map)['addr'], 'البصرة - عنوان تجريبي');
+    expect(state.invMeta.addr, 'البصرة - عنوان تجريبي');
+    await tap(tester, find.byKey(const Key('sw-exp')));
+    expect(state.invMeta.showExpiry, isFalse);
+    await tap(tester, find.byKey(const Key('sw-count')));
+    expect((server.col('pharmacy')['metadata']!['scan'] as Map)['posCount'], true);
+
+    await tap(tester, find.byKey(const Key('sign-clear')));
+    await tap(tester, find.text('إلغاء'));
+
+    await tester.ensureVisible(find.byKey(const Key('rn-q')));
+    await tester.enterText(find.byKey(const Key('rn-q')), 'brufen');
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('rn-add-97')));
+    expect(server.col('pharmacy_products')['97']!['noRound'], true);
+    await tap(tester, find.byKey(const Key('rn-x-97')));
+    await shot(tester, 'bill_exclude_ask');
+    await tap(tester, find.text('نعم، أزل'));
+    expect(server.col('pharmacy_products')['97']!.containsKey('noRound'), isFalse);
+
+    await tester.ensureVisible(find.byKey(const Key('bill-tab-reports')));
+    await tap(tester, find.byKey(const Key('bill-tab-reports')));
+    await tap(tester, find.text('تقرير تطابق المخزون'));
+    expect(find.textContaining('فروقات بين الحركات (1)'), findsOneWidget);
+    await shot(tester, 'bill_recon');
+    await tap(tester, find.text('إغلاق'));
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('the header never throws away a form without its own question', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    seedPurchases(server);
+    final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await longSettle(tester);
+    final navigator = Navigator.of(tester.element(find.byKey(const Key('tile-bill'))));
+    Future<void> push(Widget form) async {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => form)));
+      await longSettle(tester);
+    }
+
+    Future<void> goHome() async {
+      await tap(tester, find.bySemanticsLabel('القائمة'));
+      await tap(tester, find.text('الرئيسية'));
+    }
+
+    // the two payment forms ask, keep their page on «رجوع», and go when agreed
+    for (final Widget form in [const SupplierPayScreen(), const ListPayScreen(supplier: 'Sample Store')]) {
+      await push(form);
+      await goHome();
+      expect(find.text('إلغاء التسديد؟'), findsOneWidget, reason: '${form.runtimeType}');
+      await tap(tester, find.text('رجوع'));
+      expect(find.byType(form.runtimeType), findsOneWidget);
+      // signing out walks the same way
+      await tap(tester, find.bySemanticsLabel('القائمة'));
+      await tap(tester, find.text('تسجيل الخروج'));
+      await tap(tester, find.text('تسجيل الخروج').last);
+      expect(find.text('إلغاء التسديد؟'), findsOneWidget);
+      expect(state.role, isNotNull);
+      await tap(tester, find.text('نعم، إلغاء'));
+      expect(find.byType(form.runtimeType), findsNothing);
+    }
+
+    await push(const NewItemScreen());
+    await tester.enterText(find.byKey(const Key('new-name')), 'Sample New');
+    await longSettle(tester);
+    await goHome();
+    expect(find.text('تجاهل المادة الجديدة؟'), findsOneWidget);
+    await tap(tester, find.text('متابعة الإدخال'));
+    expect(find.byType(NewItemScreen), findsOneWidget);
+    await goHome();
+    await tap(tester, find.text('تجاهل'));
+    expect(find.byType(NewItemScreen), findsNothing);
+
+    // nothing to lose: the purchase draft is kept on the phone, the stock forms
+    // hold one number; both leave at once when no save is running
+    await push(const PurchaseEntryScreen());
+    await goHome();
+    expect(find.byType(PurchaseEntryScreen), findsNothing);
+    await push(const CountScreen(97));
+    await goHome();
+    expect(find.byType(CountScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
   testWidgets('selling: practice while the switch is off, then issue and see it in «الصادرة»', (tester) async {
     debugDisableShadows = false;
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
@@ -566,7 +691,7 @@ void main() {
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('tile-bill')));
     await longSettle(tester);
-    expect(tester.widget<Text>(find.text('لم تتزامن')).style!.color, const Color(0xFFB91C1C));
+    expect(tester.widget<Text>(find.text('لم تنخصم من مخزن السحابة')).style!.color, const Color(0xFFB91C1C));
     await close(tester, state);
   });
 

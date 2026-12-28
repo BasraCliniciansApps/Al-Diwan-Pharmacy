@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/customers.dart';
 import '../../core/js.dart';
@@ -10,7 +11,7 @@ import '../../core/print/document.dart';
 import '../../core/reports.dart';
 import '../../core/roles.dart';
 import '../../core/search.dart';
-import '../../core/sale/writes.dart';
+import '../../core/recon.dart';
 import '../../core/sale/writes.dart';
 import '../../data/invoice_repo.dart';
 import '../app_state.dart';
@@ -30,6 +31,9 @@ import 'scanner.dart';
 /// The synchronisation state of one invoice, as a label and a colour.
 (String, Color) syncStateOf(AppState s, String id) {
   final ops = s.outbox.ops.where((o) => o.touches(id));
+  // the web's own words for a sale that has not reached the cloud
+  if (ops.any((o) => o.kind == 'sale' && (o.failed || s.outbox.isStale(o)))) return ('لم تنخصم من مخزن السحابة', wRed);
+  if (ops.any((o) => o.kind == 'sale')) return ('لم تُرفع للسحابة', const Color(0xFFC2410C));
   if (ops.any((o) => o.failed || s.outbox.isStale(o))) return ('لم تتزامن', wRed);
   if (ops.any((o) => o.isEdit)) return ('قيد التأكد', const Color(0xFFC2410C));
   if (ops.isNotEmpty) return ('بانتظار الإرسال', const Color(0xFFC2410C));
@@ -102,17 +106,29 @@ class _IssuedScreenState extends State<IssuedScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(s.invoices.reload().then((_) => s.invoices.refresh()));
       unawaited(s.outbox.pump());
+      unawaited(s.loadSigns());
     });
   }
 
   @override
   void dispose() {
     _wait?.cancel();
+    _metaWait?.cancel();
     _q.dispose();
+    _rn.dispose();
+    for (final c in _meta.values) {
+      c.dispose();
+    }
+    for (final f in _metaFocus.values) {
+      f.dispose();
+    }
     super.dispose();
   }
 
-  void _go(BillTab tab) => setState(() => _tab = tab);
+  void _go(BillTab tab) {
+    if (_tab == BillTab.settings) unawaited(_flush());
+    setState(() => _tab = tab);
+  }
 
   void _view(String id) => setState(() {
         _open = id;
@@ -123,8 +139,17 @@ class _IssuedScreenState extends State<IssuedScreen> {
 
   Future<void> _refuse(String title, String text) => webSheet(context, kind: SheetKind.info, title: title, text: text, confirm: 'حسناً');
 
+  /// Newest issue first, as the web orders its list.
+  List<Json> _byIssue(List<Json> list) {
+    String at(Json b) => truthy(b['issuedTs']) ? str(b['issuedTs']) : str(b['issuedAt']);
+    return [...list]..sort((a, b) {
+        final c = at(b).compareTo(at(a));
+        return c != 0 ? c : str(a['id']).compareTo(str(b['id']));
+      });
+  }
+
   List<Json> _shown(AppState s) {
-    final all = s.invoiceView;
+    final all = _byIssue(s.invoiceView);
     if (all.length <= _listed) return all;
     final from = _from;
     return [...all.take(_listed), if (from != null) ...all.skip(_listed).where((b) => str(b['date']).compareTo(from) >= 0)];
@@ -185,7 +210,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
       });
       _toast('حُذفت الفاتورة نهائياً');
     } on Refused catch (e) {
-      if (mounted) await _refuse('تعذر الحذف', e.message);
+      if (mounted) await _refuse(e is Unconfirmed ? 'لم يتأكد الحذف' : 'تعذر الحذف', e.message);
     }
   }
 
@@ -290,7 +315,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
     final toks = normSearch(_query.trim()).split(' ').where((t) => t.isNotEmpty).toList();
     final list = toks.isEmpty
         ? shown
-        : shown.where((b) {
+        : _byIssue(s.invoiceView).where((b) {
             final h = _hay(b);
             return toks.every(h.contains);
           }).toList();
@@ -329,7 +354,6 @@ class _IssuedScreenState extends State<IssuedScreen> {
       const SizedBox(height: 8),
       Row(children: [
         Expanded(
-          flex: 175,
           child: Box(
             key: const Key('bill-older-from'),
             height: 48,
@@ -347,7 +371,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        Expanded(flex: 208, child: Box(key: const Key('bill-older-load'), height: 48, color: Colors.white, border: wSoftLine, radius: 12, onTap: _loadOlder, child: Text('تحميل الفواتير من هذا التاريخ', maxLines: 1, style: css(13.6, FontWeight.w800, wNavy, 20)))),
+        SizedBox(width: 207.56, child: Box(key: const Key('bill-older-load'), height: 48, color: Colors.white, border: wSoftLine, radius: 12, onTap: _loadOlder, child: Text('تحميل الفواتير من هذا التاريخ', maxLines: 1, style: css(13.6, FontWeight.w800, wNavy, 20)))),
       ]),
     ]);
     final empty = list.isEmpty ? (s.invoices.loading ? 'جاري التحميل' : 'لا توجد فواتير صادرة بعد.') : null;
@@ -485,7 +509,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
 
   // ---- الآجل ----
   Widget _debt(AppState s) {
-    final list = s.invoiceView.where((b) => invRemaining(b) > 0).toList();
+    final list = _shown(s).where((b) => invRemaining(b) > 0).toList();
     final total = list.fold<double>(0, (a, b) => a + invRemaining(b));
     return ListView.builder(
       padding: _pad(),
@@ -534,7 +558,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
 
   // ---- التقارير ----
   Widget _reports(AppState s) {
-    final r = report(s.invoiceView, _range, s.today.toLocal(), label: (it) => billPartLabel(it, (pid) => s.product('$pid')));
+    final r = report(_shown(s), _range, s.today.toLocal(), label: (it) => billPartLabel(it, (pid) => s.product('$pid')));
     Widget range(ReportRange v, String label) => Expanded(
           child: Box(key: Key('range-${v.name}'), height: 44, color: _range == v ? wNavy : Colors.white, border: _range == v ? wNavy : wSoftLine, radius: 12, onTap: () => setState(() => _range = v), child: Text(label, style: css(13.33, FontWeight.w800, _range == v ? Colors.white : wNavy, 20))),
         );
@@ -552,9 +576,9 @@ class _IssuedScreenState extends State<IssuedScreen> {
     Widget pair(Widget a, Widget b) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]));
     Widget heading(String text) => Padding(padding: const EdgeInsets.fromLTRB(2, 8, 2, 0), child: Text(text, style: css(14.4, FontWeight.w700, wNavy, 21.6)));
     Widget row(List<Widget> children) => Container(height: 38.39, margin: const EdgeInsets.only(top: 0), padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)), child: Row(children: children));
-    Widget record(String name, String about) => GestureDetector(
+    Widget record(String name, String about, [VoidCallback? open]) => GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => notBuilt(context, name),
+          onTap: open ?? () => notBuilt(context, name),
           child: Container(
             height: 63.44,
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEF2F7)))),
@@ -606,35 +630,166 @@ class _IssuedScreenState extends State<IssuedScreen> {
       const SizedBox(height: 16),
       Text('سجلات وتقارير النظام', style: css(15.2, FontWeight.w700, wText, 22.8)),
       const SizedBox(height: 8),
-      record('تقرير تطابق المخزون', 'يقارن الكميات الحالية بحركات البيع والإدخال ويكشف الفروقات.'),
+      record('تقرير تطابق المخزون', 'يقارن الكميات الحالية بحركات البيع والإدخال ويكشف الفروقات.', _recon),
       record('سجل الإجراءات', 'من أضاف أو عدّل أو حذف، ومتى.'),
       record('سجل البحث الفاشل', 'كلمات بحث لم تجد نتيجة، لتعرف المواد المطلوبة وغير المتوفرة.'),
     ]);
   }
 
   // ---- الإعدادات ----
-  /// Shown as the web shows it. Changing these writes settings shared by every
-  /// device, which this app does not do yet.
+  final _meta = <String, TextEditingController>{};
+  final _metaFocus = <String, FocusNode>{};
+  Timer? _metaWait;
+  final _typed = <String, String>{};
+  final _rn = TextEditingController();
+
+  /// The web saves a second and a half after the last letter.
+  void _type(String key, String value) {
+    _typed[key] = value;
+    _metaWait?.cancel();
+    _metaWait = Timer(const Duration(milliseconds: 1500), _flush);
+  }
+
+  Future<void> _flush() async {
+    _metaWait?.cancel();
+    if (_typed.isEmpty || !mounted) return;
+    final changes = Map<String, dynamic>.of(_typed);
+    _typed.clear();
+    await _save('invMeta', changes);
+  }
+
+  Future<void> _save(String field, Json changes) async {
+    final s = AppScope.read(context);
+    try {
+      await s.busy(() => s.saveSetting(field, changes));
+    } on Refused catch (e) {
+      if (mounted) await _refuse(e is Unconfirmed ? 'لم يتأكد الحفظ' : 'لم يُحفظ الإعداد', e.message);
+    }
+  }
+
+  Future<void> _picture({required bool isStamp}) async {
+    final s = AppScope.read(context);
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 420, maxHeight: 420);
+      if (file == null) return;
+      await s.setSign(isStamp: isStamp, bytes: await file.readAsBytes());
+    } catch (_) {
+      if (mounted) _toast('تعذّر فتح الصورة', SheetKind.danger);
+    }
+  }
+
+  Future<void> _clearPictures() async {
+    final s = AppScope.read(context);
+    if (await webSheet(context, kind: SheetKind.question, title: 'إزالة الصورتين؟', text: 'سيُحذف التوقيع والختم المحفوظان.', confirm: 'إزالة', cancel: 'إلغاء') != 'ok') return;
+    await s.setSign(isStamp: false);
+    await s.setSign(isStamp: true);
+  }
+
+  Future<void> _exclude(Json p, bool on) async {
+    final s = AppScope.read(context);
+    if (!on && await webSheet(context, kind: SheetKind.question, title: 'إزالة الاستثناء؟', text: 'ستعود المادة «${s.forms.dispName(p)}» تدخل في تسوية السعر.', confirm: 'نعم، أزل', cancel: 'إلغاء') != 'ok') return;
+    if (!mounted) return;
+    try {
+      await s.busy(() => s.setNoRound(intOf(p['id']), on));
+      if (mounted && on) setState(_rn.clear);
+    } on Refused catch (e) {
+      if (mounted) await _refuse(e is Unconfirmed ? 'لم يتأكد الحفظ' : 'لم يُحفظ', e.message);
+    }
+  }
+
+  /// recon.js openRecon: the last seven days of movements.
+  Future<void> _recon() async {
+    final s = AppScope.read(context);
+    final since = s.today.toUtc().subtract(const Duration(days: 7)).toIso8601String();
+    final Recon r;
+    try {
+      final docs = await s.busy(() => s.remote.fetchMovesSince(since).timeout(const Duration(seconds: 20)));
+      r = recon([for (final d in docs) d.data]);
+    } catch (_) {
+      if (mounted) await _refuse('تعذّر قراءة الحركات', 'يلزم اتصال بالإنترنت.');
+      return;
+    }
+    if (!mounted) return;
+    String name(String id) {
+      final p = s.product(id);
+      return p == null ? id : s.forms.dispName(p);
+    }
+
+    const kinds = {'sale': 'بيع', 'cancel': 'إلغاء', 'purchase': 'وارد', 'count': 'جرد'};
+    final short = [for (final p in s.products) if (intOf(p['qty']) < 0) p];
+    final body = css(13.6, FontWeight.w400, wText, 25.8);
+    final small = css(11.3, FontWeight.w400, wSub, 20);
+    await webSheet(context,
+        kind: SheetKind.info,
+        title: 'تقرير تطابق المخزون',
+        confirm: 'إغلاق',
+        body: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .5),
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('آخر 7 أيام: ${fmtNum(r.sales)} بيع، ${fmtNum(r.cancels)} إلغاء، ${fmtNum(r.edits)} تعديل.', style: body),
+              if (r.moves == 0) Text('لا توجد حركات مسجّلة بعد في هذه المدة.', style: body.copyWith(color: wMute)),
+              if (r.gaps.isEmpty)
+                Text('✓ لا توجد فروقات بين حركات البيع والإلغاء.', style: body.copyWith(color: const Color(0xFF15803D)))
+              else ...[
+                Text('فروقات بين الحركات (${fmtNum(r.gaps.length)}):', style: body.copyWith(color: const Color(0xFFB45309), fontWeight: FontWeight.w800)),
+                for (final g in r.gaps.take(40)) ...[
+                  Text(name(g.pid), style: body),
+                  Text('قبل ${kinds[g.kind] ?? 'تعديل'}${g.no.isEmpty ? '' : ' فاتورة ${g.no}'}${g.by.isEmpty ? '' : ' (${g.by})'} تغيّر الرصيد بمقدار ${fmtNum(g.diff)}${g.diffLoose == 0 ? '' : ' والمفرد ${fmtNum(g.diffLoose)}'} دون حركة مسجّلة (جرد أو وارد أو تعديل يدوي أو عملية من جهاز غير محدّث).', style: small),
+                  const Divider(height: 10),
+                ],
+              ],
+              if (short.isNotEmpty) ...[
+                Text('مواد برصيد سالب (${fmtNum(short.length)}):', style: body.copyWith(color: wRed, fontWeight: FontWeight.w800)),
+                for (final p in short.take(30)) Text('${s.forms.dispName(p)} — ${fmtNum(intOf(p['qty']))}', style: body),
+              ],
+            ]),
+          ),
+        ));
+  }
+
+  /// The settings of the web's tab. What every phone shares is written to the
+  /// cloud (manager, write switch, connection); the pictures stay here.
   Widget _settings(AppState s) {
     final m = s.invMeta;
-    void later() => _toast('يُغيَّر هذا من التطبيق الحالي (الويب) حالياً', SheetKind.warning);
+    final posCount = truthy(s.scan['posCount']);
+    final off = !s.sellingOn;
+    void locked() => _toast('البيع غير مفعّل على هذا الهاتف', SheetKind.warning);
     final filled = [m.addr, m.phone, m.lic, m.ret, m.foot].where((v) => v.trim().isNotEmpty).length;
-    final kept = s.products.where((p) => p['noRound'] == true && p['arch'] != true).length;
-    Widget field(String label, String value, String hint, {bool ltr = false}) => Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1)))),
-          child: Row(children: [
-            Flexible(child: Text(label, style: css(13.6, FontWeight.w800, _ink, 20.4))),
-            const SizedBox(width: 8),
-            Expanded(
-              child: GestureDetector(
-                onTap: later,
-                child: Text(value.isEmpty ? hint : value, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: ltr && value.isNotEmpty ? TextDirection.ltr : null, textAlign: ltr && value.isNotEmpty ? TextAlign.right : null, style: css(15.2, FontWeight.w600, value.isEmpty ? wMute : Colors.black, 22.8)),
-              ),
+    final kept = [for (final p in s.products) if (truthy(p['noRound']) && p['arch'] != true) p]..sort((a, b) => str(a['name']).compareTo(str(b['name'])));
+    final q = _rn.text.trim();
+    final found = q.isEmpty ? const <Json>[] : s.search(q).where((p) => p['arch'] != true && !truthy(p['noRound'])).take(8).toList();
+    Widget field(String metaKey, String label, String value, String hint, {bool ltr = false}) {
+      final c = _meta[metaKey] ??= TextEditingController(text: value);
+      final f = _metaFocus[metaKey] ??= FocusNode();
+      // a change from another phone shows unless this box is being typed in
+      if (!f.hasFocus && !_typed.containsKey(metaKey) && c.text != value) c.text = value;
+      return Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1)))),
+        child: Row(children: [
+          Flexible(child: Text(label, style: css(13.6, FontWeight.w800, _ink, 20.4))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: Key('meta-$metaKey'),
+              controller: c,
+              focusNode: f,
+              readOnly: off,
+              onTap: off ? locked : null,
+              onChanged: (v) => _type(metaKey, v),
+              onSubmitted: (_) => _flush(),
+              textDirection: ltr && c.text.isNotEmpty ? TextDirection.ltr : null,
+              textAlign: ltr && c.text.isNotEmpty ? TextAlign.right : TextAlign.start,
+              style: css(15.2, FontWeight.w600, Colors.black, 22.8),
+              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintMaxLines: 1, hintStyle: css(15.2, FontWeight.w600, wMute, 22.8)),
             ),
-          ]),
-        );
-    Widget toggle(String name, String about, bool on) => Padding(
+          ),
+        ]),
+      );
+    }
+
+    Widget toggle(Key key, String name, String about, bool on, ValueChanged<bool> set) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(children: [
             Expanded(
@@ -645,7 +800,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
               ]),
             ),
             const SizedBox(width: 12),
-            WebSwitch(on: on, onTap: later),
+            WebSwitch(key: key, on: on, onTap: off ? locked : () => set(!on)),
           ]),
         );
     Widget section(String key, String title, bool everywhere, String summary, List<Widget> body) {
@@ -665,7 +820,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(title, maxLines: 1, style: css(16, FontWeight.w800, wText, 24)),
                     const SizedBox(height: 3),
-                    Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14, FontWeight.w600, wMute, 21)),
+                    Text(summary, maxLines: 2, style: css(14, FontWeight.w600, wMute, 21)),
                   ]),
                 ),
                 Container(
@@ -690,27 +845,29 @@ class _IssuedScreenState extends State<IssuedScreen> {
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
         child: Column(children: [
           section('id', 'هوية الفاتورة', true, 'مُدخل $filled من 5', [
-            field('العنوان', m.addr, 'مثال: البصرة - ...'),
-            field('الهاتف', m.phone, '', ltr: true),
-            field('رقم تسجيل الصيدلاني أو رقم الإجازة', m.lic, 'يظهر أسفل الهاتف في الفاتورة'),
-            field('سياسة الإرجاع', m.ret, 'مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام'),
-            field('سطر أسفل الفاتورة', m.foot, 'مثال: شكراً لثقتكم'),
+            field('addr', 'العنوان', m.addr, 'مثال: البصرة - ...'),
+            field('phone', 'الهاتف', m.phone, '', ltr: true),
+            field('lic', 'رقم تسجيل الصيدلاني أو رقم الإجازة', m.lic, 'يظهر أسفل الهاتف في الفاتورة', ltr: true),
+            field('ret', 'سياسة الإرجاع', m.ret, 'مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام'),
+            field('foot', 'سطر أسفل الفاتورة', m.foot, 'مثال: شكراً لثقتكم'),
           ]),
-          section('sig', 'التوقيع والختم', false, 'التوقيع: لا · الختم: لا', [
+          section('sig', 'التوقيع والختم', false, 'التوقيع: ${s.signature == null ? 'لا' : 'موجود'} · الختم: ${s.stamp == null ? 'لا' : 'موجود'}', [
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final label in ['صورة التوقيع', 'صورة الختم', 'إزالة الصورتين'])
+              for (final (key, label, tapped) in [('sign-sig', 'صورة التوقيع', () => _picture(isStamp: false)), ('sign-stamp', 'صورة الختم', () => _picture(isStamp: true)), ('sign-clear', 'إزالة الصورتين', _clearPictures)])
                 Box(
+                  key: Key(key),
                   height: 48,
                   color: Colors.white,
                   border: wSoftLine,
                   radius: 12,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: null,
-                  onTap: later,
+                  onTap: tapped,
                   child: Center(
                     widthFactor: 1,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (label == 'صورة التوقيع') ...[const WebIc('lu_pencil', size: 18, color: wNavy), const SizedBox(width: 8)],
+                      if (key == 'sign-sig') ...[const WebIc('lu_pencil', size: 18, color: wNavy), const SizedBox(width: 8)],
+                      if (key == 'sign-stamp') ...[Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF2563EB), shape: BoxShape.circle)), const SizedBox(width: 8)],
                       Text(label, style: css(13.6, FontWeight.w800, wNavy, 20)),
                     ]),
                   ),
@@ -720,12 +877,42 @@ class _IssuedScreenState extends State<IssuedScreen> {
             Text('التوقيع والختم يظهران في فاتورة A4 فقط. إن تركت الصورتين فارغتين يبقى مكانهما فارغاً لتوقّع وتختم بيدك بعد الطباعة.', style: hint),
           ]),
           section('cont', 'محتوى الفاتورة', true, 'تاريخ النفاذ: ${m.showExpiry ? 'يظهر' : 'مخفي'}', [
-            toggle('إظهار تاريخ النفاذ', 'يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.', m.showExpiry),
+            toggle(const Key('sw-exp'), 'إظهار تاريخ النفاذ', 'يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.', m.showExpiry, (v) => _save('invMeta', {'exp': v ? '1' : '0'})),
           ]),
-          section('sale', 'شاشة البيع', false, 'جرد أول بيع: متوقف · مستثنى: $kept', [
-            toggle('طلب جرد المادة عند أول بيع', 'للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.', false),
+          section('sale', 'شاشة البيع', false, 'جرد أول بيع: ${posCount ? 'يعمل' : 'متوقف'} · مستثنى: ${kept.length}', [
+            toggle(const Key('sw-count'), 'طلب جرد المادة عند أول بيع', 'للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.', posCount, (v) => _save('scan', {'posCount': v})),
             Text('المواد المستثناة من تسوية السعر', style: css(14, FontWeight.w800, wSec, 21)),
             Text('المواد المستثناة لا يتغير سعرها عند ضغط «تسوية السعر» في شاشة البيع، كالسرنجة (تبقى بسعرها).', style: hint),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: TextField(
+                key: const Key('rn-q'),
+                controller: _rn,
+                readOnly: off,
+                onTap: off ? locked : null,
+                onChanged: (_) => setState(() {}),
+                style: css(14, FontWeight.w600, _ink),
+                decoration: InputDecoration(isDense: true, hintText: 'ابحث باسم المادة لاستثنائها من التسوية', hintMaxLines: 1, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+              ),
+            ),
+            if (q.isNotEmpty && found.isEmpty) _none('لا نتائج.'),
+            for (final p in found)
+              GestureDetector(
+                key: Key('rn-add-${p['id']}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _exclude(p, true),
+                child: SizedBox(height: 40, child: Align(alignment: Alignment.centerRight, child: Text(s.forms.dispName(p), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: css(13.6, FontWeight.w700, wNavy, 20)))),
+              ),
+            if (kept.isEmpty) _none('لا توجد مواد مستثناة.'),
+            for (final p in kept)
+              SizedBox(
+                height: 40,
+                child: Row(children: [
+                  Expanded(child: Text(s.forms.dispName(p), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: css(13.6, FontWeight.w700, _ink, 20))),
+                  Box(key: Key('rn-x-${p['id']}'), width: 40, height: 36, label: 'إزالة الاستثناء', onTap: off ? locked : () => _exclude(p, false), child: const WebIc('lu_x', size: 16, color: wRed)),
+                ]),
+              ),
           ]),
         ]),
       ),

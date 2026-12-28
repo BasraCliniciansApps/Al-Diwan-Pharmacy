@@ -27,6 +27,29 @@ void checkInvoiceDelete(Role by, Json invoice) {
   if (invoice['cancelled'] != true) throw StateError('not cancelled');
 }
 
+const _sharedFields = {
+  'invMeta': {'addr', 'phone', 'lic', 'exp', 'cl', 'ret', 'foot'},
+  'scan': {'posCount'},
+};
+
+/// The two settings maps of `pharmacy/metadata` this app may change, and only
+/// these keys of them: the manager.
+void checkShared(Role by, String field, Json changes) {
+  final allowed = _sharedFields[field];
+  final ok = by.owner &&
+      by.uid == ownerUid &&
+      allowed != null &&
+      changes.isNotEmpty &&
+      changes.keys.every(allowed.contains) &&
+      changes.values.every((v) => field == 'scan' ? v is bool : v is String && v.length <= 300);
+  if (!ok) throw ArgumentError('write refused: setting $field');
+}
+
+/// roundex.js rnAdd / rnRemove: the manager.
+void checkNoRound(Role by, int pid) {
+  if (!by.owner || by.uid != ownerUid || pid <= 0) throw ArgumentError('write refused: noRound $pid');
+}
+
 const _supplierPayFields = {'id', 'kind', 'createdTs', 'supplier', 'date', 'gross', 'pct', 'disc', 'net', 'by', 'no', 'note', 'stmt', 'upd', '_u'};
 
 /// The only ledger document this app writes: a NEW supplier payment by the
@@ -139,6 +162,13 @@ PayOutcome payDecision(Json? invoice, Object? pid) {
 typedef EditPlan = List<Map<String, dynamic>> Function(Map<String, Json?> docs);
 
 abstract class CloudWriter {
+  /// Merges [changes] into one settings map of `pharmacy/metadata` and returns
+  /// the map as written.
+  Future<Json> commitShared(Role by, String field, Json changes);
+
+  /// Marks an item as kept out of «تسوية السعر», or removes the mark.
+  Future<void> commitNoRound(Role by, int pid, bool on, int mt);
+
   /// One edit of an issued invoice in one transaction: all of [reads] are
   /// read, then what [plan] returns is written, or nothing. Throws what [plan]
   /// throws, or RemoteError.

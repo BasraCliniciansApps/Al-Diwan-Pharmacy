@@ -61,6 +61,9 @@ abstract class RemoteSource {
 
   /// invEnsureSince: server read of every invoice dated [from] or later.
   Future<List<RemoteDoc>> fetchInvoicesSince(String from);
+
+  /// Server read of the stock movements with `ts` [since] or later.
+  Future<List<RemoteDoc>> fetchMovesSince(String since);
 }
 
 abstract class AuthSource {
