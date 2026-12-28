@@ -100,6 +100,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _app = AppScope.read(context);
+    _root = Navigator.of(context, rootNavigator: true);
     if (_started) return;
     _started = true;
     final s = AppScope.read(context);
@@ -114,13 +116,6 @@ class _IssuedScreenState extends State<IssuedScreen> {
   /// Kept for [dispose], which may not look up the tree.
   AppState? _app;
   NavigatorState? _root;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _app = AppScope.read(context);
-    _root = Navigator.of(context, rootNavigator: true);
-  }
 
   /// Leaving within a second and a half of the last letter still saves it.
   void _flushLeaving() {
