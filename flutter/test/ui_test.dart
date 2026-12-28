@@ -297,12 +297,20 @@ void main() {
     await longSettle(tester);
 
     // no date chosen: said, nothing loaded
-    await tap(tester, find.byKey(const Key('bill-older-load')));
+    // a notice leaves by itself: look before the long settle
+    await tester.ensureVisible(find.byKey(const Key('bill-older-load')));
+    await tester.tap(find.byKey(const Key('bill-older-load')));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('اختر التاريخ أولاً'), findsOneWidget);
+    await longSettle(tester);
     await tap(tester, find.byKey(const Key('bill-older-from')));
     await tap(tester, find.text('تعيين'));
-    await tap(tester, find.byKey(const Key('bill-older-load')));
+    await tester.tap(find.byKey(const Key('bill-older-load')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('تم التحميل'), findsOneWidget);
+    await longSettle(tester);
 
     // deleting: with writing off it is refused; then asked, and «تراجع» keeps it
     await tap(tester, find.byKey(const Key('card-delete-c')));
