@@ -101,6 +101,7 @@ void main() {
 
   Future<void> tap(WidgetTester tester, Finder f) async {
     await tester.ensureVisible(f);
+    await tester.pump(); // the scroll has to be laid out before the tap
     await tester.tap(f);
     await longSettle(tester);
   }
@@ -459,6 +460,8 @@ void main() {
     final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server));
     await tester.runAsync(() => state.outbox.setSelling(true));
     await longSettle(tester);
+    await tester.runAsync(() => state.purchases.open());
+    await longSettle(tester);
     final navigator = Navigator.of(tester.element(find.byKey(const Key('tile-bill'))));
     Future<void> push(Widget form) async {
       unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => form)));
@@ -553,7 +556,7 @@ void main() {
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('tile-bill')));
     await longSettle(tester);
-    expect(find.text('بانتظار الإرسال'), findsOneWidget);
+    expect(find.text('لم تُرفع للسحابة'), findsOneWidget);
     await shot(tester, 'issued');
     await tester.tap(find.byKey(Key('inv-${state.outbox.ops.single.inv}')));
     await longSettle(tester);

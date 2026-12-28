@@ -147,7 +147,7 @@ class _SearchPanelState extends State<_SearchPanel> {
                       textInputAction: TextInputAction.search,
                       onChanged: (_) => setState(() {}),
                       style: css(16, FontWeight.w500, const Color(0xFF222222)),
-                      decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: 'اسم تجاري أو علمي أو باركود', hintStyle: css(16, FontWeight.w500, const Color(0xFF757575))),
+                      decoration: InputDecoration(isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 10), border: InputBorder.none, hintText: 'اسم تجاري أو علمي أو باركود', hintStyle: css(16, FontWeight.w500, const Color(0xFF757575))),
                     ),
                   ),
                   const SizedBox(width: 8),

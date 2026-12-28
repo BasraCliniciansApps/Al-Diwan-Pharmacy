@@ -22,8 +22,12 @@ THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
 GATED = re.compile(r'^(bill_|head_)')
 
-# (state pattern, pattern over «kind:words», why)
-EXCEPT = []
+# (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
+EXCEPT = [
+    ('.', r'^text:الفواتير$', 3, 'the page title in Aref Ruqaa: Flutter draws the word 2.5 px wider than Chrome, from the same left edge'),
+    ('^bill_sync_item$', r'^text:(INV-1ABC-0001|السبب)', None, 'other data: the app lists only sales made on this phone, so the state is a fresh refused sale with its own number and reason'),
+    ('^bill_sync_item$', r'^text:بدون اسم$', 3, 'other data: the invoice number before the name has other digits, so another width'),
+]
 # region -> most % of pixels over THRESHOLD; (state, region) wins
 LIMITS = {}
 
@@ -32,8 +36,9 @@ def clean(s):
     return re.sub(r'\s+', ' ', re.sub('[\u200e\u200f\u2066-\u2069\u202a-\u202e]', '', s)).strip()
 
 
-def excepted(state, what):
-    return next((why for st, pat, why in EXCEPT if re.search(st, state) and re.search(pat, what)), None)
+def excepted(state, what, px):
+    return next((why for st, pat, most, why in EXCEPT
+                 if re.search(st, state) and re.search(pat, what) and (most is None or (px is not None and px <= most))), None)
 
 
 def geometry(els, app, w, h):
@@ -54,7 +59,9 @@ def geometry(els, app, w, h):
         if 'ink' in e and tag not in ('input', 'option'):
             ix, iy, iw, ih = e['ink']
             words = clean(e['text'])
-            found = [r for t, r in texts if words and (t == words or words in t)]
+            # a child element inside (a <bdi> time) leaves a hole in the web's own text
+            holes = '.*?'.join(re.escape(clean(p)) for p in re.split(r'\s{2,}', e['text']) if clean(p))
+            found = [r for t, r in texts if holes and re.search(holes, t)]
             exact = [r for t, r in texts if t == words]
             if not found:
                 off.append((f'text:{words[:40]}', None, e['ink']))
@@ -87,7 +94,7 @@ def main():
         w, h = spec['size']['width'], spec['size']['height']
         w, dpr = round(w), spec['size']['dpr']
         off = geometry(spec['elements'], json.load(open(rp, encoding='utf-8')), w, h)
-        bad = [o for o in off if not excepted(state, o[0])]
+        bad = [o for o in off if not excepted(state, o[0], o[1])]
         for what, px, box in bad:
             failures.append(f'{name}: {what} ' + ('missing' if px is None else f'{px}px off') + f' (web {[round(v) for v in box]})')
         d = ImageChops.difference(web, app)
@@ -102,7 +109,7 @@ def main():
             if share > most:
                 failures.append(f'{name}: {region} differs in {share}% of its pixels (limit {most})')
         lines.append(f'| {name} | {len(bad)} | {shares[0]} | {shares[1]} | {shares[2]} |')
-    lines += ['', 'Allowed to differ:'] + [f'- {st} {pat}: {why}' for st, pat, why in EXCEPT]
+    lines += ['', 'Allowed to differ:'] + [f'- {st} {pat}' + (f' (up to {most} px)' if most else '') + f': {why}' for st, pat, most, why in EXCEPT]
     open(os.path.join(OUT, 'report.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     open(os.path.join(OUT, 'failures.txt'), 'w', encoding='utf-8').write('\n'.join(failures) + '\n')
     print('\n'.join(lines))

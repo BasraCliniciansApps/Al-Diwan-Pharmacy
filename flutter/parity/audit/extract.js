@@ -28,12 +28,13 @@ function inspect() {
     if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') continue;
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();
     if (cs.display === 'none' || cs.visibility === 'hidden' || r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= innerHeight) continue;
-    const text = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() || (e.tagName === 'INPUT' ? (e.value || e.placeholder || '') : '');
+    const text = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('  ').trim() || (e.tagName === 'INPUT' ? (e.value || e.placeholder || '') : '');
     // where the glyphs are, and whether anything lies over the element
     let ink = null;
     for (const n of e.childNodes) {
       if (n.nodeType !== 3 || !n.textContent.trim()) continue;
-      const range = document.createRange(); range.selectNodeContents(n);
+      // without the spaces around the words: the app's text runs have none
+      const range = document.createRange(); range.setStart(n, n.textContent.search(/\S/)); range.setEnd(n, n.textContent.trimEnd().length);
       for (const q of range.getClientRects()) ink = ink ? [Math.min(ink[0], q.left), Math.min(ink[1], q.top), Math.max(ink[2], q.right), Math.max(ink[3], q.bottom)] : [q.left, q.top, q.right, q.bottom];
     }
     const cx = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), cy = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 1), at = document.elementFromPoint(cx, cy);

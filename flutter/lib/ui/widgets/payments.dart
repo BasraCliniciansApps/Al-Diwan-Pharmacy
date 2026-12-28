@@ -55,22 +55,25 @@ class _AmountDialogState extends State<_AmountDialog> {
     OutlineInputBorder line(Color c) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: c));
     return Dialog(
       backgroundColor: Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 8),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
-            height: 60,
+            height: 68.8,
             color: wNavy,
             child: CustomPaint(
               painter: const WebOrnament(),
-              child: Center(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: cssRuqaa(19.2, Colors.white, 30))),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Align(alignment: AlignmentDirectional.centerStart, child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: cssRuqaa(19.2, Colors.white, 30))),
+              ),
             ),
           ),
           Container(height: 1.5, color: wGoldLine),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(widget.note, textAlign: TextAlign.center, style: css(14, FontWeight.w400, wSub, 24.5)),
               const SizedBox(height: 4),
@@ -92,9 +95,9 @@ class _AmountDialogState extends State<_AmountDialog> {
               ),
               const SizedBox(height: 18),
               Row(children: [
-                Expanded(child: Box(key: const Key('pay-ok'), height: 46, color: wPop, radius: 12, onTap: _ok, child: Text(widget.confirm, maxLines: 1, style: css(15.2, FontWeight.w800, Colors.white, 22.8)))),
-                const SizedBox(width: 8),
                 Expanded(child: Box(key: const Key('pay-cancel'), height: 46, color: const Color(0xFFEEF1F6), radius: 12, onTap: () => Navigator.pop(context), child: Text('إلغاء', style: css(15.2, FontWeight.w800, wSec, 22.8)))),
+                const SizedBox(width: 8),
+                Expanded(child: Box(key: const Key('pay-ok'), height: 46, color: wPop, radius: 12, onTap: _ok, child: Text(widget.confirm, maxLines: 1, style: css(15.2, FontWeight.w800, Colors.white, 22.8)))),
               ]),
             ]),
           ),
@@ -345,7 +348,7 @@ class ProblemCard extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -366,7 +369,7 @@ class ProblemCard extends StatelessWidget {
               if (!mine) Text('أصدرها مستخدم آخر على هذا الهاتف', style: line),
             ]),
           ),
-          Column(children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(fmtNum(invTotalOf(inv)), style: css(16.32, FontWeight.w900, wNavy, 24.5)),
             Text('د.ع', style: css(12, FontWeight.w700, wMute, 18)),
           ]),

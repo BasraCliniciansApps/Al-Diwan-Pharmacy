@@ -277,7 +277,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
     );
   }
 
-  EdgeInsets _pad() => EdgeInsets.fromLTRB(10, 10, 10, 30 + MediaQuery.paddingOf(context).bottom);
+  EdgeInsets _pad() => EdgeInsets.fromLTRB(10, 10, 10, 126 + MediaQuery.paddingOf(context).bottom); // the web's page ends this far below its last line
 
   Widget _none(String text) => Padding(padding: const EdgeInsets.all(30), child: Text(text, textAlign: TextAlign.center, style: css(16, FontWeight.w700, wMute, 24)));
 
@@ -361,7 +361,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
             border: wControl,
             borderWidth: 2,
             radius: 12,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            // at 360px the box is 124 wide: the date and its picture need the room
+            padding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width < 380 ? 8 : 14),
             onTap: _pickFrom,
             child: Row(textDirection: TextDirection.ltr, children: [
               Text(_picked == null ? 'mm/dd/yyyy' : '${_picked!.substring(5, 7)}/${_picked!.substring(8, 10)}/${_picked!.substring(0, 4)}', textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, _ink)),
@@ -380,7 +381,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
       itemCount: list.length + 3,
       itemBuilder: (c, i) {
         if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 10), child: search);
-        if (i == list.length + 1) return empty == null ? const SizedBox.shrink() : _none(empty);
+        if (i == list.length + 1) return empty == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(bottom: 7), child: _none(empty));
         if (i == list.length + 2) return older;
         return _card(s, list[i - 1]);
       },
@@ -573,7 +574,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
             Text(value, maxLines: 1, style: css(19.2, FontWeight.w700, profit ? const Color(0xFF047857) : wNavy, 28.8)),
           ]),
         );
-    Widget pair(Widget a, Widget b) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]));
+    Widget pair(Widget a, Widget b, [double gap = 8]) => Padding(padding: EdgeInsets.only(bottom: gap), child: Row(children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]));
     Widget heading(String text) => Padding(padding: const EdgeInsets.fromLTRB(2, 8, 2, 0), child: Text(text, style: css(14.4, FontWeight.w700, wNavy, 21.6)));
     Widget row(List<Widget> children) => Container(height: 38.39, margin: const EdgeInsets.only(top: 0), padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)), child: Row(children: children));
     Widget record(String name, String about, [VoidCallback? open]) => GestureDetector(
@@ -592,7 +593,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
               ),
               const SizedBox(width: 10),
               Text('‹', textDirection: TextDirection.ltr, style: css(22.4, FontWeight.w400, wMute, 22.4)),
-              const SizedBox(width: 4),
+              const SizedBox(width: 8),
             ]),
           ),
         );
@@ -600,8 +601,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
       Row(children: [range(ReportRange.today, 'اليوم'), const SizedBox(width: 6), range(ReportRange.week, '7 أيام'), const SizedBox(width: 6), range(ReportRange.month, 'هذا الشهر'), const SizedBox(width: 6), range(ReportRange.all, 'الكل')]),
       const SizedBox(height: 10),
       pair(card('الفواتير', '${r.count}'), card('صافي المبيعات', fmtNum(r.net))),
-      pair(card('الخصومات', fmtNum(r.discounts)), card('الآجل', fmtNum(r.owed))),
-      if (r.cost > 0) Padding(padding: const EdgeInsets.only(bottom: 8), child: card('الربح التقديري', fmtNum(r.profit), profit: true)),
+      pair(card('الخصومات', fmtNum(r.discounts)), card('الآجل', fmtNum(r.owed)), r.cost > 0 ? 8 : 0),
+      if (r.cost > 0) card('الربح التقديري', fmtNum(r.profit), profit: true),
       if (r.cost > 0 && r.noCost > 0) Text('الربح محسوب من المواد التي لها سعر شراء فقط (${r.noCost} سطر بلا سعر شراء).', style: css(12.16, FontWeight.w400, wMute, 18.24)),
       if (r.cost <= 0) Text('أضف «سعر الشراء» لأصنافك لتظهر أرباحك هنا.', style: css(12.16, FontWeight.w400, wMute, 18.24)),
       if (r.days.length > 1) ...[
@@ -984,14 +985,14 @@ class _TabState extends State<_Tab> {
       border: widget.on ? wNavy : wControl,
       radius: 12,
       alignment: null,
-      padding: const EdgeInsets.symmetric(horizontal: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 14.3),
       onTap: widget.onTap,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         WebIc(widget.icon, size: 16.8, color: ink),
         const SizedBox(width: 5),
         Text(widget.label, maxLines: 1, style: css(14, FontWeight.w800, ink, 20)),
         if (widget.badge > 0) ...[
-          const SizedBox(width: 5),
+          const SizedBox(width: 7.5),
           Container(
             key: const Key('sync-badge'),
             height: 12,

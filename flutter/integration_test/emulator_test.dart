@@ -437,7 +437,7 @@ void main() {
     final app = await signIn('seller');
     final inv = await sell(app, [(3, 'pack', 1)]);
     final id = '${inv['id']}';
-    await history(app);
+    // no «الزبائن», so no full history: the own invoice is among the recent ones
     await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
     expect(await app.cancelInvoice(id), 'أُلغيت الفاتورة');
     await until(() async => !app.outbox.hasOpFor(id), 'cancel sent');

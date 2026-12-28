@@ -371,7 +371,7 @@ class _InvoicePreviewState extends State<InvoicePreview> {
               ]),
       ),
       Padding(
-        padding: EdgeInsets.fromLTRB(10, 6, 10, 6 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(10, 4, 10, 8 + MediaQuery.paddingOf(context).bottom),
         child: Row(children: [
           if (cancelled) button(const Key('print-save'), 'lu_file_text', 'حفظ PDF', false, () => _export(PrintAction.save)) else button(const Key('print'), 'lu_printer', 'طباعة', true, _ask),
           const SizedBox(width: 8),

@@ -200,6 +200,11 @@ void main() {
       for (final k in ['set-id', 'set-sig', 'set-cont', 'set-sale']) {
         await key(t, k);
       }
+      // the web opens them without scrolling: show the page from its top
+      for (final s in t.stateList<ScrollableState>(find.byType(Scrollable))) {
+        if (s.axisDirection == AxisDirection.down) s.position.jumpTo(0);
+      }
+      await settle(t);
     },
     'head_search': (t) async {
       await bills(t);

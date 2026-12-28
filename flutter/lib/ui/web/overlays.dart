@@ -305,7 +305,7 @@ Future<String?> webChoices(BuildContext context, List<(String, String, String, S
                   padding: EdgeInsets.fromLTRB(10, 14, 10, 14 + MediaQuery.paddingOf(c).bottom),
                   child: SingleChildScrollView(
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Padding(padding: const EdgeInsets.only(right: 0, left: 56), child: Text('طريقة الطباعة', style: css(16.8, FontWeight.w800, wPop, 25.2))),
+                      Padding(padding: const EdgeInsets.only(right: 56), child: Text('طريقة الطباعة', style: css(16.8, FontWeight.w800, wPop, 25.2))),
                       const SizedBox(height: 12),
                       for (final m in modes) mode(m.$1, m.$2, m.$3, m.$4),
                       const SizedBox(height: 6),
