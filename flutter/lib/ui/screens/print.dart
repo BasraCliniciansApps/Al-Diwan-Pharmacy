@@ -11,6 +11,8 @@ import '../../core/sale/bill.dart';
 import '../app_state.dart';
 import '../print/job.dart';
 import '../theme.dart';
+import '../web/css.dart';
+import '../web/overlays.dart';
 import '../widgets/common.dart';
 import '../widgets/payments.dart';
 import '../widgets/selling.dart';
@@ -230,6 +232,153 @@ Future<void> statementFor(BuildContext context, String key) async {
   await _open(context, 'كشف الحساب', 'customer-statement-$today', 'كشف حساب ${g.name}', (_) => renderStatement(g, s.invMeta, today: today));
 }
 
+/// billprev.js: the receipt of an issued invoice on the page itself, with the
+/// web's two buttons.
+class InvoicePreview extends StatefulWidget {
+  const InvoicePreview(this.inv, {super.key});
+  final Json inv;
+
+  @override
+  State<InvoicePreview> createState() => _InvoicePreviewState();
+}
+
+class _InvoicePreviewState extends State<InvoicePreview> {
+  List<ui.Image>? _pages;
+  Rendered? _rendered;
+  String? _error;
+  String _shown = '';
+
+  String get _version => [for (final k in ['id', 'editedAt', 'cancelled', 'paid', 'total', 'customer', 'notes']) str(widget.inv[k])].join('|');
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reload();
+  }
+
+  @override
+  void didUpdateWidget(InvoicePreview old) {
+    super.didUpdateWidget(old);
+    _reload();
+  }
+
+  void _reload() {
+    if (_shown == _version) return;
+    _shown = _version;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    final s = AppScope.read(context);
+    final wanted = _shown;
+    try {
+      await s.busy(() async {
+        final r = await _invoice(s, widget.inv)(await s.printSettings());
+        final pages = [for (final p in r.preview) await p.image()];
+        if (!mounted || wanted != _shown) return;
+        setState(() {
+          _drop();
+          _rendered = r;
+          _pages = pages;
+          _error = null;
+        });
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'تعذّر تجهيز المعاينة\n$e');
+    }
+  }
+
+  void _drop() {
+    for (final p in _pages ?? const <ui.Image>[]) {
+      p.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _drop();
+    super.dispose();
+  }
+
+  Renderer get _same => (_) async => _rendered!;
+
+  Future<void> _ask() async {
+    if (!await _acknowledged(context, str(widget.inv['id'])) || !mounted) return;
+    final thermal = _rendered!.paperMm != null;
+    final mode = await webChoices(context, [
+      if (thermal) ...[
+        ('thermal', 'lu_receipt_text', 'حرارية — بلوتوث', 'طباعة الإيصال على الطابعة الحرارية'),
+        ('thermal-usb', 'lu_receipt_text', 'حرارية — USB', 'طباعة الإيصال بكبل USB'),
+      ] else
+        ('normal', 'lu_printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة'),
+      ('pdf', 'lu_file_text', 'ملف PDF', 'حفظ في الجهاز'),
+    ]);
+    if (mode == null || !mounted) return;
+    final no = _no(widget.inv), title = 'فاتورة $no';
+    switch (mode) {
+      case 'thermal':
+        await _sendThermal(context, Link.bt, _same);
+      case 'thermal-usb':
+        await _sendThermal(context, Link.usb, _same);
+      default:
+        await _run(context, mode == 'pdf' ? PrintAction.save : PrintAction.print, _same, no, title);
+    }
+  }
+
+  Future<void> _export(PrintAction action) async {
+    if (!await _acknowledged(context, str(widget.inv['id'])) || !mounted) return;
+    await _run(context, action, _same, _no(widget.inv), 'فاتورة ${_no(widget.inv)}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = _pages;
+    final ready = pages != null;
+    final cancelled = widget.inv['cancelled'] == true;
+    Widget button(Key key, String icon, String label, bool main, VoidCallback onTap) => Expanded(
+          child: Box(
+            key: key,
+            height: 48,
+            color: main ? wNavy : Colors.white,
+            border: main ? wNavy : wSoftLine,
+            radius: 12,
+            onTap: ready ? onTap : null,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              WebIc(icon, size: 20, color: main ? Colors.white : wNavy),
+              const SizedBox(width: 8),
+              Text(label, maxLines: 1, style: css(14, FontWeight.w700, main ? Colors.white : wNavy, 17)),
+            ]),
+          ),
+        );
+    return Column(children: [
+      Expanded(
+        child: _error != null
+            ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: css(14, FontWeight.w700, wRed))))
+            : ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 8), children: [
+                if (!ready) Padding(padding: const EdgeInsets.all(24), child: Text('جاري التجهيز', textAlign: TextAlign.center, style: css(14, FontWeight.w700, wMute))),
+                for (final (i, p) in (pages ?? const <ui.Image>[]).indexed)
+                  Container(
+                    key: Key('page-$i'),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    color: Colors.white,
+                    child: AspectRatio(aspectRatio: p.width / p.height, child: RawImage(image: p, fit: BoxFit.contain, filterQuality: FilterQuality.medium)),
+                  ),
+              ]),
+      ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(10, 6, 10, 6 + MediaQuery.paddingOf(context).bottom),
+        child: Row(children: [
+          if (cancelled) button(const Key('print-save'), 'lu_file_text', 'حفظ PDF', false, () => _export(PrintAction.save)) else button(const Key('print'), 'lu_printer', 'طباعة', true, _ask),
+          const SizedBox(width: 8),
+          button(const Key('print-share'), 'lu_message_circle', 'مشاركة واتساب', false, () => _export(PrintAction.share)),
+        ]),
+      ),
+    ]);
+  }
+}
+
 class PrintPreviewScreen extends StatefulWidget {
   const PrintPreviewScreen({super.key, required this.title, required this.name, required this.fileTitle, required this.render, this.allowPrint = true});
   final String title, name, fileTitle;
@@ -288,7 +437,7 @@ class _PrintPreviewState extends State<PrintPreviewScreen> {
     final ready = pages != null;
     return Scaffold(
       body: Column(children: [
-        AppHeader(title: widget.title, icon: 'tile_bill', brand: false),
+        AppHeader(title: widget.title, icon: 'tile_bill'),
         Expanded(
           child: _error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: ts(14, FontWeight.w700, danger))))
@@ -401,7 +550,7 @@ class _PrintSettingsState extends State<PrintSettingsScreen> {
     final v = _value;
     return Scaffold(
       body: Column(children: [
-        const AppHeader(title: 'إعدادات الطباعة', icon: 'lu_settings', brand: false),
+        const AppHeader(title: 'إعدادات الطباعة', icon: 'lu_settings'),
         Expanded(
           child: v == null
               ? const SizedBox()

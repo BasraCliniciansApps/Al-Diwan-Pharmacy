@@ -9,6 +9,10 @@ import '../../core/new_item.dart';
 import '../../data/outbox.dart';
 import '../app_state.dart';
 import '../selling.dart';
+import '../../core/print/document.dart';
+import '../../core/reports.dart';
+import '../web/css.dart';
+import '../web/header.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'selling.dart';
@@ -40,34 +44,64 @@ class _AmountDialogState extends State<_AmountDialog> {
     super.dispose();
   }
 
+  void _ok() {
+    final v = parseAmount(_c.text);
+    if (v > 0) Navigator.pop(context, v);
+  }
+
+  // the web's window: a navy head, the amount, the two buttons
   @override
-  Widget build(BuildContext context) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(widget.title, textAlign: TextAlign.center, style: ts(17, FontWeight.w800, navy)),
-              const SizedBox(height: 8),
-              Text(widget.note, textAlign: TextAlign.center, style: ts(13, FontWeight.w700, textSub)),
-              const SizedBox(height: 10),
-              AppField(key: const Key('pay-amount'), controller: _c, hint: 'المبلغ (د.ع)', keyboard: const TextInputType.numberWithOptions(decimal: true), autofocus: true),
-              const SizedBox(height: 16),
-              Row(children: [
-                Expanded(
-                  child: AppButton(widget.confirm, onTap: () {
-                    final v = parseAmount(_c.text);
-                    if (v > 0) Navigator.pop(context, v);
-                  }),
+  Widget build(BuildContext context) {
+    OutlineInputBorder line(Color c) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: c));
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            height: 60,
+            color: wNavy,
+            child: CustomPaint(
+              painter: const WebOrnament(),
+              child: Center(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: cssRuqaa(19.2, Colors.white, 30))),
+            ),
+          ),
+          Container(height: 1.5, color: wGoldLine),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(widget.note, textAlign: TextAlign.center, style: css(14, FontWeight.w400, wSub, 24.5)),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 46,
+                child: TextField(
+                  key: const Key('pay-amount'),
+                  controller: _c,
+                  autofocus: true,
+                  expands: true,
+                  maxLines: null,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.right,
+                  textAlignVertical: TextAlignVertical.center,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: css(16, FontWeight.w400, wNavy),
+                  decoration: InputDecoration(isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 12), enabledBorder: line(wSoftLine), focusedBorder: line(wNavy)),
                 ),
-                const SizedBox(width: 10),
-                Expanded(child: AppButton('إلغاء', color: soft, textColor: navy, onTap: () => Navigator.pop(context))),
+              ),
+              const SizedBox(height: 18),
+              Row(children: [
+                Expanded(child: Box(key: const Key('pay-ok'), height: 46, color: wPop, radius: 12, onTap: _ok, child: Text(widget.confirm, maxLines: 1, style: css(15.2, FontWeight.w800, Colors.white, 22.8)))),
+                const SizedBox(width: 8),
+                Expanded(child: Box(key: const Key('pay-cancel'), height: 46, color: const Color(0xFFEEF1F6), radius: 12, onTap: () => Navigator.pop(context), child: Text('إلغاء', style: css(15.2, FontWeight.w800, wSec, 22.8)))),
               ]),
             ]),
           ),
-        ),
-      );
+        ]),
+      ),
+    );
+  }
 }
 
 Future<void> _record(BuildContext context, String customer, List<PayPart> parts) async {
@@ -294,6 +328,55 @@ class ProblemCard extends StatelessWidget {
         ]),
       );
 
+  /// invsync.js invSyncRender: the card of an invoice in «لم تُزامن».
+  Widget _webCard(BuildContext context, AppState s, Json inv, {required bool mine, required bool mayDiscard, required bool problem, required bool maySend}) {
+    final count = inv['items'] is List ? (inv['items'] as List).length : 0;
+    final who = str(inv['customer']).isNotEmpty ? str(inv['customer']) : (str(inv['to']).isNotEmpty ? str(inv['to']) : 'بدون اسم');
+    Widget button(String label, VoidCallback? onTap) => Opacity(
+          opacity: onTap == null ? .5 : 1,
+          child: Box(height: 48, color: Colors.white, border: wSoftLine, radius: 12, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: null, onTap: onTap, child: Center(widthFactor: 1, child: Text(label, maxLines: 1, style: css(13.6, FontWeight.w800, wNavy, 20)))),
+        );
+    final line = css(12, FontWeight.w400, wMute, 18);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(op.no, maxLines: 1, textDirection: TextDirection.ltr, style: css(14.72, FontWeight.w700, const Color(0xFF111111), 22)),
+                const SizedBox(width: 8),
+                Flexible(child: Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14.4, FontWeight.w400, const Color(0xFF111111), 22))),
+              ]),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(color: problem ? wRedSoft : const Color(0xFFFFEDD5), borderRadius: BorderRadius.circular(10)),
+                child: Text(problem ? 'لم تتزامن' : 'لم تُرفع للسحابة', maxLines: 1, style: css(12, FontWeight.w800, problem ? wRed : const Color(0xFFC2410C), 22)),
+              ),
+              const SizedBox(height: 6),
+              Text('${dateDMY(inv['date'])} • $count مادة${str(inv['by']).isEmpty ? '' : ' • ${str(inv['by'])}'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: line),
+              const SizedBox(height: 6),
+              Text('السبب: ${_reason(s.outbox.isStale(op))}', style: line),
+              if (!mine) Text('أصدرها مستخدم آخر على هذا الهاتف', style: line),
+            ]),
+          ),
+          Column(children: [
+            Text(fmtNum(invTotalOf(inv)), style: css(16.32, FontWeight.w900, wNavy, 24.5)),
+            Text('د.ع', style: css(12, FontWeight.w700, wMute, 18)),
+          ]),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          if (maySend) ...[button(op.failed ? 'إعادة المحاولة' : 'إرسال الآن', mine ? () => _retry(context) : null), const SizedBox(width: 8)],
+          button('تم الحل يدوياً', mayDiscard ? () => _discard(context) : null),
+        ]),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
@@ -303,6 +386,10 @@ class ProblemCard extends StatelessWidget {
     final problem = op.failed || s.outbox.isStale(op);
     // a refused or old count is never sent again: only removed
     final maySend = !op.isFinalOnce || !problem;
+    if (op.kind == 'sale' || op.kind == 'cancel') {
+      final inv = s.invoiceView.where((i) => i['id'] == op.inv).firstOrNull;
+      if (inv != null) return _webCard(context, s, inv, mine: mine, mayDiscard: mayDiscard, problem: problem, maySend: maySend);
+    }
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
@@ -376,7 +463,7 @@ class UnsyncedScreen extends StatelessWidget {
     final ops = [...problemOps(s), ...waitingStock(s), ...waitingEdits(s)];
     return Scaffold(
       body: Column(children: [
-        const AppHeader(title: 'لم تتزامن', icon: 'tile_stock', brand: false),
+        const AppHeader(title: 'لم تتزامن', icon: 'tile_stock'),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             for (final o in ops) ProblemCard(o, key: ValueKey(o.seq)),

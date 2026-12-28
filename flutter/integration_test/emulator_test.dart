@@ -24,6 +24,7 @@ import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/firebase_source.dart' show FirebaseAuthSource;
 import 'package:diwan_next/data/firestore_source.dart';
 import 'package:diwan_next/data/firestore_writer.dart';
+import 'package:diwan_next/data/invoice_delete.dart';
 import 'package:diwan_next/data/invoice_repo.dart';
 import 'package:diwan_next/data/list_pay.dart';
 import 'package:diwan_next/data/local_db.dart';
@@ -124,6 +125,8 @@ class Flaky extends FirestoreSource {
 class Recorder implements CloudWriter {
   @override
   Future<void> commitMissed(Role by, Json request) => _real.commitMissed(by, request);
+  @override
+  Future<void> commitInvoiceDelete(Role by, String invId, Json marks) => _real.commitInvoiceDelete(by, invId, marks);
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) => _real.commitSupplierPay(by, pay);
   @override
@@ -399,6 +402,28 @@ void main() {
         expect(bt.values.fold<int>(0, (s, b) => s + intOf((b as Map)['q']) * 10 + intOf(b['l'])), q2);
       }
     }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('«حذف نهائي»: the manager hides a cancelled invoice; a live one and another\'s are refused', () async {
+    var app = await signIn('seller');
+    final inv = await sell(app, [(3, 'pack', 1)]);
+    final id = '${inv['id']}';
+    Future<void> wipe(Role by) => deleteCancelledInvoice(writer: sent, enabled: () => true, by: by, invoice: {...inv, 'id': id, 'cancelled': true}, now: DateTime.now(), actor: 'test');
+    app = await signIn('owner');
+    // still live on the server: the fresh copy decides, not the one passed in
+    await expectLater(wipe(app.role!), throwsA(isA<RemoteError>()));
+    expect((await server('pharmacy_invoices/$id'))!['deleted'], isNull);
+    await history(app);
+    await until(() async => app.invoiceView.any((i) => i['id'] == id), 'listed');
+    expect(await app.cancelInvoice(id), 'أُلغيت الفاتورة');
+    await until(() async => !app.outbox.hasOpFor(id), 'cancel sent');
+    // a seller without «حذف الفواتير» is refused before anything is sent
+    final other = await signIn('seller');
+    await expectLater(wipe(other.role!), throwsA(isA<StateError>()));
+    app = await signIn('owner');
+    await wipe(app.role!);
+    expect((await server('pharmacy_invoices/$id'))!['deleted'], true);
+    expect((await server('pharmacy_trash/invoice_$id'))!['kind'], 'invoice');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   // ---- debt payments ----

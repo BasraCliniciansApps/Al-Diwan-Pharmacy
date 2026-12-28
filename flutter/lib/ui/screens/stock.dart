@@ -6,12 +6,13 @@ import '../../core/sort.dart';
 import '../../core/stock.dart';
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/header.dart';
+import '../web/tools.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'item_sheet.dart';
 import '../stock_changes.dart';
 import 'scanner.dart';
-import 'settings.dart';
 import 'stock_forms.dart';
 
 class StockScreen extends StatefulWidget {
@@ -137,7 +138,8 @@ class _StockScreenState extends State<StockScreen> {
         AppHeader(
           title: 'المخزن',
           icon: 'lu_warehouse',
-          actions: [HeaderButton(icon: 'hd_more', label: 'القائمة', onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SettingsScreen())))],
+          // hdtools.js on the stock bar: the bell and «⋯» only
+          actions: headerTools(context).where((w) => w is WebHeaderButton && (w.icon == 'hd_bell' || w.icon == 'hd_more')).toList(),
           below: Row(children: [
             Expanded(
               child: AppField(

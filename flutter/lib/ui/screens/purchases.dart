@@ -12,6 +12,7 @@ import '../../data/list_pay.dart';
 import '../../data/supplier_pay.dart';
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'list_pay_form.dart';
@@ -386,7 +387,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final p = s.purchases;
-    const header = AppHeader(title: 'الوارد', icon: 'tile_purch', brand: false);
+    const header = AppHeader(title: 'الوارد من المذاخر', icon: 'tile_purch');
     if (!s.can('purchases')) return Scaffold(body: Column(children: [header, Expanded(child: _message('لا تملك صلاحية عرض الوارد.'))]));
     final d = p.data;
     Widget body;
@@ -500,13 +501,13 @@ class PurchaseScreen extends StatelessWidget {
     final d = s.can('purchases') ? s.purchases.data : null;
     final r = d?.list(id);
     if (d == null || r == null) {
-      return const Scaffold(body: Column(children: [AppHeader(title: 'القائمة', icon: 'tile_purch', brand: false)]));
+      return const Scaffold(body: Column(children: [AppHeader(title: 'القائمة', icon: 'tile_purch')]));
     }
     final lines = puLines(r), pays = puPayments(r), linked = d.linkedReturns(r);
     final cancelled = truthy(r['cancelled']), notes = str(r['notes']).trim();
     return Scaffold(
       body: Column(children: [
-        AppHeader(title: str(r['supplier']).isEmpty ? 'القائمة' : str(r['supplier']), icon: 'tile_purch', brand: false),
+        AppHeader(title: str(r['supplier']).isEmpty ? 'القائمة' : str(r['supplier']), icon: 'tile_purch', close: HeaderClose.x),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 10, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             _box([

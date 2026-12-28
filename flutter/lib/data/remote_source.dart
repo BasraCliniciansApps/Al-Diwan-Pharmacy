@@ -58,6 +58,9 @@ abstract class RemoteSource {
 
   /// Server read of invoices: one user's own, or the newest [limit] of all.
   Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300});
+
+  /// invEnsureSince: server read of every invoice dated [from] or later.
+  Future<List<RemoteDoc>> fetchInvoicesSince(String from);
 }
 
 abstract class AuthSource {

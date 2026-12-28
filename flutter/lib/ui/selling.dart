@@ -5,6 +5,7 @@ import '../core/merge.dart';
 import '../core/sale/bill.dart';
 import '../core/sale/cart.dart';
 import '../core/sale/writes.dart';
+import '../data/invoice_delete.dart';
 import '../data/cloud_writer.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
@@ -238,6 +239,23 @@ extension Selling on AppState {
       // something was queued on it while the server was being asked
       throw Refused(cancelBlock(invId) ?? 'لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.');
     }
+  }
+
+  /// invoice.js deleteInvoicePermanently: a cancelled invoice only.
+  Future<void> deleteInvoice(Json inv) async {
+    final id = str(inv['id']);
+    if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
+    final held = cancelBlock(id);
+    if (held != null) throw Refused(held);
+    try {
+      await deleteCancelledInvoice(writer: cloud, enabled: () => sellingOn, by: role!, invoice: inv, now: outbox.serverNow, actor: actor().by).timeout(const Duration(seconds: 12), onTimeout: () => throw RemoteError('timeout'));
+    } on RemoteError catch (e) {
+      throw Refused(e.code == 'permission-denied' ? 'لا تملك صلاحية حذف هذه الفاتورة على السحابة.' : (e.code == 'refused' ? 'تغيّرت الفاتورة على السحابة، فلم تُحذف.' : 'الحذف النهائي يحتاج اتصالاً حتى لا تعود الفاتورة من السحابة.'));
+    } on StateError {
+      throw Refused('لا تملك صلاحية حذف هذه الفاتورة. راجع المدير.');
+    }
+    await invoices.adopt(id, null);
+    refresh();
   }
 
   /// Why this invoice cannot be cancelled yet (null: nothing is waiting on it).

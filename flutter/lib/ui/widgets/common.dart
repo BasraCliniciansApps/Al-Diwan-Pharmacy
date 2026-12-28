@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../icons.g.dart';
 import '../theme.dart';
 import '../web/header.dart';
+import '../web/tools.dart';
 
 class Ic extends StatelessWidget {
   const Ic(this.name, {super.key, this.size = 20, this.color = navy});
@@ -148,26 +149,18 @@ class SyncDot extends StatelessWidget {
   }
 }
 
-/// Fixed navy header with the gold line; the progress line sits under it.
+/// The header of every page: the brand bar with the tools, then the title.
 class AppHeader extends StatelessWidget {
-  const AppHeader({super.key, required this.title, required this.icon, this.brand = true, this.actions = const [], this.below, this.trailing});
+  const AppHeader({super.key, required this.title, required this.icon, this.actions, this.below, this.trailing, this.close});
   final String title, icon;
-  final bool brand;
-  final List<Widget> actions;
+
+  /// Null: the four tools of hdtools.js.
+  final List<Widget>? actions;
   final Widget? below, trailing;
+  final HeaderClose? close;
 
   @override
-  Widget build(BuildContext context) => WebHeader(title: title, icon: Ic(icon, size: 20.16, color: titleGrey), brand: brand, actions: actions, below: below, trailing: trailing);
-}
-
-class HeaderButton extends StatelessWidget {
-  const HeaderButton({super.key, required this.icon, required this.label, this.onTap, this.badge = 0});
-  final String icon, label;
-  final VoidCallback? onTap;
-  final int badge;
-
-  @override
-  Widget build(BuildContext context) => Opacity(opacity: onTap == null ? .45 : 1, child: WebHeaderButton(icon: icon, label: label, onTap: onTap, badge: badge));
+  Widget build(BuildContext context) => WebHeader(title: title, icon: Ic(icon, size: 20.16, color: titleGrey), actions: actions ?? headerTools(context), below: below, trailing: trailing, close: close);
 }
 
 class Pill extends StatelessWidget {

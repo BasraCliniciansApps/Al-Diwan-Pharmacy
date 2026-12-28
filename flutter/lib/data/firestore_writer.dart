@@ -221,6 +221,33 @@ class FirestoreWriter implements CloudWriter {
   }
 
   @override
+  Future<void> commitInvoiceDelete(Role by, String invId, Json marks) async {
+    final ref = _db.doc('pharmacy_invoices/$invId');
+    final bin = _db.doc('pharmacy_trash/invoice_$invId');
+    String? refused;
+    try {
+      await _db.runTransaction((t) async {
+        refused = null;
+        final data = (await t.get(ref)).data();
+        if (data == null || data['deleted'] == true) return;
+        final now = FirestoreSource.jsonOf(data)..remove('_su');
+        try {
+          checkInvoiceDelete(by, {...now, 'id': invId});
+        } on Error catch (e) {
+          refused = '$e';
+          return;
+        }
+        // the rules let the manager and «stockEdit» keep a copy in the trash
+        if (by.owner || by.can('stockEdit')) t.set(bin, {'id': 'invoice_$invId', 'kind': 'invoice', 'data': {...now, 'id': invId}, 'deletedAt': marks['deletedAt'], 'deletedBy': marks['deletedBy']});
+        t.update(ref, {'deleted': marks['deleted'], 'deletedAt': marks['deletedAt'], 'deletedBy': marks['deletedBy'], '_u': marks['_u'], '_su': FieldValue.serverTimestamp()});
+      });
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    if (refused != null) throw RemoteError('refused', refused!);
+  }
+
+  @override
   Future<void> commitMissed(Role by, Json request) async {
     checkMissed(by, request);
     final ref = _db.doc('pharmacy_missed/${request['id']}');

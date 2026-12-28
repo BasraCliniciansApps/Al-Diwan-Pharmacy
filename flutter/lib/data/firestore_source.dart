@@ -108,6 +108,16 @@ class FirestoreSource implements RemoteSource {
   }
 
   @override
+  Future<List<RemoteDoc>> fetchInvoicesSince(String from) async {
+    try {
+      final s = await _db.collection('pharmacy_invoices').where('date', isGreaterThanOrEqualTo: from).get(_server);
+      return [for (final d in s.docs) RemoteDoc(d.id, jsonOf(d.data()))];
+    } catch (e) {
+      throw _err(e);
+    }
+  }
+
+  @override
   Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300}) async {
     try {
       final c = _db.collection('pharmacy_invoices');

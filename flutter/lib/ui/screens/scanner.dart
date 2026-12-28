@@ -9,6 +9,7 @@ import '../../core/js.dart';
 import '../app_state.dart';
 import '../stock_changes.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'inspector.dart';
@@ -127,7 +128,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     }
     return Scaffold(
       body: Column(children: [
-        const AppHeader(title: 'مسح الباركود', icon: 'barcode_btn', brand: false),
+        const AppHeader(title: 'مسح الباركود', icon: 'barcode_btn', close: HeaderClose.x),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             ClipRRect(

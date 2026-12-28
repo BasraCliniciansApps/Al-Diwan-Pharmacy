@@ -13,9 +13,7 @@ import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
-import 'package:diwan_next/ui/screens/print.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
-import 'package:diwan_next/ui/widgets/payments.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,9 +79,25 @@ void main() {
     await key(t, 'pu-tab-lists');
   }
 
-  Future<void> invoice(WidgetTester t) async {
-    await key(t, 'tile-bill');
-    await key(t, 'inv-e2');
+  Future<void> bills(WidgetTester t) => key(t, 'tile-bill');
+  Future<void> tab(WidgetTester t, String name) async {
+    await bills(t);
+    final f = find.byKey(Key('bill-tab-$name'));
+    if (f.evaluate().isEmpty) throw StateError('not found: $f');
+    await key(t, 'bill-tab-$name');
+  }
+
+  /// The receipt is drawn on real time.
+  Future<void> drawn(WidgetTester t) async {
+    for (var i = 0; i < 60 && find.byKey(const Key('page-0')).evaluate().isEmpty; i++) {
+      await settle(t, 2);
+    }
+  }
+
+  Future<void> invoice(WidgetTester t, [String id = 'e2']) async {
+    await bills(t);
+    await key(t, 'inv-$id');
+    await drawn(t);
   }
 
   Future<void> customer(WidgetTester t) async {
@@ -119,12 +133,73 @@ void main() {
       await settle(t, 8);
     },
     'settings': (t) => key(t, 'tile-gear'),
-    'print_settings': (t) => push(t, const PrintSettingsScreen()),
+    'print_settings': (t) => tab(t, 'settings'),
     'issued': (t) => key(t, 'tile-bill'),
     'invoice': invoice,
     'edit_data': (t) async {
+      await bills(t);
+      await key(t, 'card-data-e2');
+    },
+    'bill_search': (t) async {
+      await bills(t);
+      await type(t, 'bill-search', 'retail');
+    },
+    'bill_none': (t) async {
+      await bills(t);
+      await type(t, 'bill-search', 'zzz');
+    },
+    'bill_bottom': (t) async {
+      await bills(t);
+      await down(t);
+    },
+    'bill_delete': (t) async {
+      await bills(t);
+      await down(t);
+      await key(t, 'card-delete-e3');
+    },
+    'bill_prev_empty': (t) => tab(t, 'prev'),
+    'bill_cancelled': (t) async {
+      await bills(t);
+      await down(t);
+      await key(t, 'card-view-e3');
+      await drawn(t);
+    },
+    'bill_print_ask': (t) async {
       await invoice(t);
-      await key(t, 'edit-data');
+      await key(t, 'print');
+    },
+    'bill_sync_item': (t) => tab(t, 'sync'),
+    'bill_debt': (t) => tab(t, 'debt'),
+    'bill_pay': (t) async {
+      await tab(t, 'debt');
+      await key(t, 'debt-pay-e2');
+    },
+    'bill_reports': (t) async {
+      await tab(t, 'reports');
+      await key(t, 'range-month');
+    },
+    'bill_reports_bottom': (t) async {
+      await tab(t, 'reports');
+      await key(t, 'range-month');
+      await down(t);
+    },
+    'bill_reports_empty': (t) => tab(t, 'reports'),
+    'bill_settings_open': (t) async {
+      await tab(t, 'settings');
+      await key(t, 'set-id');
+    },
+    'head_search': (t) async {
+      await bills(t);
+      await tap(t, find.bySemanticsLabel('بحث شامل'));
+    },
+    'head_search_results': (t) async {
+      await bills(t);
+      await tap(t, find.bySemanticsLabel('بحث شامل'));
+      await type(t, 'global-q', 'sample');
+    },
+    'head_menu': (t) async {
+      await bills(t);
+      await tap(t, find.bySemanticsLabel('القائمة'));
     },
     'customers': (t) => key(t, 'tile-cus'),
     'customer': customer,
@@ -180,7 +255,7 @@ void main() {
       await type(t, 'pe-find', 'FiSH');
       await key(t, 'found-1');
     },
-    'unsynced': (t) => push(t, const UnsyncedScreen()),
+    'unsynced': (t) => tab(t, 'sync'),
   };
 
   Map<String, List<String>> inventory() {

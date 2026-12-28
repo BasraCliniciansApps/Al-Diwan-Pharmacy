@@ -7,6 +7,7 @@ import '../../core/pricing.dart';
 import '../../core/stock.dart';
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import 'item_sheet.dart';
 import 'stock_forms.dart';
@@ -215,7 +216,7 @@ class _InspectorScreenState extends State<InspectorScreen> {
 
     return Scaffold(
       body: Column(children: [
-        const AppHeader(title: 'فاحص المادة', icon: 'lu_search', brand: false),
+        const AppHeader(title: 'فاحص المادة', icon: 'lu_search', close: HeaderClose.ret),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(10, 12, 10, 30 + MediaQuery.paddingOf(context).bottom), children: [
             GestureDetector(

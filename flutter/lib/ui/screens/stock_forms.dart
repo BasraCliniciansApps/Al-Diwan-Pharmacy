@@ -13,6 +13,7 @@ import '../app_state.dart';
 import '../selling.dart';
 import '../stock_changes.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'item_sheet.dart';
@@ -181,7 +182,7 @@ class _Form extends StatelessWidget {
       canPop: !saving,
       child: Scaffold(
       body: Column(children: [
-        AppHeader(title: title, icon: 'tile_stock', brand: false),
+        AppHeader(title: title, icon: 'tile_stock', close: HeaderClose.x),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             if (p != null) Text(s.forms.dispName(p!), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: ts(17, FontWeight.w800, navy)),
@@ -214,7 +215,7 @@ Future<bool> _save(BuildContext context, {required int pid, required String type
   }
 }
 
-Widget _gone() => const Scaffold(body: Column(children: [AppHeader(title: 'المخزون', icon: 'tile_stock', brand: false)]));
+Widget _gone() => const Scaffold(body: Column(children: [AppHeader(title: 'المخزون', icon: 'tile_stock')]));
 
 class ReceiveScreen extends StatefulWidget {
   const ReceiveScreen(this.pid, {super.key});

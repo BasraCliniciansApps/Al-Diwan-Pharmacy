@@ -250,7 +250,16 @@ Future<void> webMenu(BuildContext context, List<MenuItem> items, {required VoidC
 
 /// «طريقة الطباعة» (pos2.js p2AskMode, as inside the Android app): 'pdf',
 /// 'normal', 'thermal', 'thermal-usb', or null when given up.
-Future<String?> webPrintModes(BuildContext context) => showGeneralDialog<String>(
+Future<String?> webPrintModes(BuildContext context) => webChoices(context, const [
+      ('pdf', 'lu_file_text', 'ملف PDF', 'حفظ الفاتورة كملف PDF'),
+      ('normal', 'lu_printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة'),
+      ('thermal', 'lu_receipt_text', 'طابعة حرارية — بلوتوث', 'طباعة إيصال عبر البلوتوث'),
+      ('thermal-usb', 'lu_receipt_text', 'طابعة حرارية — USB', 'طباعة إيصال عبر كابل OTG'),
+    ]);
+
+/// The same sheet with the choices of the caller: key, icon, title, about.
+Future<String?> webChoices(BuildContext context, List<(String, String, String, String)> modes) => showGeneralDialog<String>(
+
       context: context,
       barrierDismissible: true,
       barrierLabel: 'إغلاق',
@@ -298,10 +307,7 @@ Future<String?> webPrintModes(BuildContext context) => showGeneralDialog<String>
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Padding(padding: const EdgeInsets.only(right: 0, left: 56), child: Text('طريقة الطباعة', style: css(16.8, FontWeight.w800, wPop, 25.2))),
                       const SizedBox(height: 12),
-                      mode('pdf', 'lu_file_text', 'ملف PDF', 'حفظ الفاتورة كملف PDF'),
-                      mode('normal', 'lu_printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة'),
-                      mode('thermal', 'lu_receipt_text', 'طابعة حرارية — بلوتوث', 'طباعة إيصال عبر البلوتوث'),
-                      mode('thermal-usb', 'lu_receipt_text', 'طابعة حرارية — USB', 'طباعة إيصال عبر كابل OTG'),
+                      for (final m in modes) mode(m.$1, m.$2, m.$3, m.$4),
                       const SizedBox(height: 6),
                       Row(children: [
                         Expanded(flex: 207, child: Box(key: const Key('mode-cancel'), height: 48, color: const Color(0xFFEEF1F6), radius: 12, onTap: () => Navigator.pop(c), child: Text('إلغاء', style: css(15.2, FontWeight.w800, wSec, 22.8)))),

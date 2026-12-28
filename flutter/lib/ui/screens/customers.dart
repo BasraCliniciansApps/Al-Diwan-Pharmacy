@@ -6,6 +6,7 @@ import '../../core/js.dart';
 import '../app_state.dart';
 import '../selling.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/payments.dart';
 import 'print.dart';
@@ -74,14 +75,14 @@ class _CustomersScreenState extends State<CustomersScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    if (!s.canPay) return const Scaffold(body: Column(children: [AppHeader(title: 'الزبائن', icon: 'tile_cus', brand: false)]));
+    if (!s.canPay) return const Scaffold(body: Column(children: [AppHeader(title: 'الزبائن', icon: 'tile_cus')]));
     final groups = s.customers;
     final list = cuList(groups, all: _all, query: _q.text);
     final owing = groups.values.where((g) => g.owed > 0).length;
     final problems = [for (final o in problemOps(s)) if (o.isPayment || o.kind == 'cancel') o];
     return Scaffold(
       body: Column(children: [
-        const AppHeader(title: 'الزبائن', icon: 'tile_cus', brand: false),
+        const AppHeader(title: 'الزبائن', icon: 'tile_cus'),
         const PendingBar(),
         const IncompleteBar(),
         const StaleBar(),
@@ -143,7 +144,7 @@ class CustomerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final g = s.customers[customer];
-    if (!s.canPay) return const Scaffold(body: Column(children: [AppHeader(title: 'الزبون', icon: 'tile_cus', brand: false)]));
+    if (!s.canPay) return const Scaffold(body: Column(children: [AppHeader(title: 'الزبون', icon: 'tile_cus')]));
     // payments and cancels of this customer that need a decision
     final ids = {for (final b in g?.invs ?? const <Json>[]) str(b['id'])};
     final problems = [
@@ -153,7 +154,7 @@ class CustomerScreen extends StatelessWidget {
     if (g == null) {
       return Scaffold(
         body: Column(children: [
-          const AppHeader(title: 'الزبون', icon: 'tile_cus', brand: false),
+          const AppHeader(title: 'الزبون', icon: 'tile_cus'),
           Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [for (final o in problems) ProblemCard(o)])),
         ]),
       );
@@ -165,7 +166,7 @@ class CustomerScreen extends StatelessWidget {
     final behind = s.saleWait([for (final id in ids) if (s.outbox.pendingPays(id).isNotEmpty) id]);
     return Scaffold(
       body: Column(children: [
-        AppHeader(title: g.name, icon: 'tile_cus', brand: false),
+        AppHeader(title: g.name, icon: 'tile_cus', close: HeaderClose.arrow),
         const PendingBar(),
         const IncompleteBar(),
         const StaleBar(),

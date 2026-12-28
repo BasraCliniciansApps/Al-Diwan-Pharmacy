@@ -55,7 +55,7 @@ String dateDMY(Object? iso) {
 List<Map> _items(Json b) => [for (final x in (b['items'] is List ? b['items'] as List : const [])) if (x is Map) x];
 
 /// invoice.js billPartLbl.
-String _partLabel(Map it, ProductOf product) {
+String billPartLabel(Map it, ProductOf product) {
   final pid = intOf(it['pid']);
   final p = pid == 0 ? null : product(pid);
   if (p != null) {
@@ -68,7 +68,7 @@ String _partLabel(Map it, ProductOf product) {
 
 String _qty(Map it, ProductOf product) {
   final q = fmtNum(floatOf(it['qty']));
-  final label = it['unit'] == 'part' ? _partLabel(it, product) : '';
+  final label = it['unit'] == 'part' ? billPartLabel(it, product) : '';
   return label.isEmpty ? q : '$q $label';
 }
 

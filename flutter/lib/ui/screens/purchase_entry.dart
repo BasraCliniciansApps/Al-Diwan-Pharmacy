@@ -464,7 +464,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    const header = AppHeader(title: 'قائمة شراء جديدة', icon: 'tile_purch', brand: false);
+    const header = AppHeader(title: 'قائمة شراء جديدة', icon: 'tile_purch');
     if (!s.isOwner) return const Scaffold(body: Column(children: [header]));
     final d = s.purchases.data;
     final found = _find.text.trim().isEmpty ? const <Json>[] : s.search(_find.text).take(8).toList();

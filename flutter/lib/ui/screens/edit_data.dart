@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../beep.dart';
 import '../selling.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 
@@ -136,7 +137,7 @@ class _EditDataScreenState extends State<EditDataScreen> {
         body: AbsorbPointer(
           absorbing: _saving,
           child: Column(children: [
-            const AppHeader(title: 'بيانات الفاتورة', icon: 'tile_bill', brand: false),
+            const AppHeader(title: 'بيانات الفاتورة', icon: 'tile_bill', close: HeaderClose.x),
             const PendingBar(),
             Expanded(
               child: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [

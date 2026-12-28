@@ -116,6 +116,12 @@ class FakeRemote implements RemoteSource {
   Stream<Json?> watchDoc(String collection, String id) => Stream.value(col(collection)[id]);
 
   @override
+  Future<List<RemoteDoc>> fetchInvoicesSince(String from) async => [
+        for (final e in col('pharmacy_invoices').entries)
+          if ('${e.value['date']}'.compareTo(from) >= 0) RemoteDoc(e.key, e.value)
+      ];
+
+  @override
   Future<List<RemoteDoc>> fetchInvoices({String? byUid, int limit = 300}) async {
     invoiceFetches++;
     return [
@@ -323,6 +329,20 @@ class FakeWriter implements CloudWriter {
     }
     if (m == Mode.hangAfterApply) return Completer<PayResult>().future;
     return PayResult(outcome, doc == null ? null : (Map.of(doc)..remove('_su')));
+  }
+
+  @override
+  Future<void> commitInvoiceDelete(Role by, String invId, Json marks) async {
+    calls++;
+    onCommit?.call();
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    final doc = server.col('pharmacy_invoices')[invId];
+    if (doc == null || doc['deleted'] == true) return;
+    checkInvoiceDelete(by, {...doc, 'id': invId});
+    if (by.owner || by.can('stockEdit')) server.col('pharmacy_trash')['invoice_$invId'] = {'id': 'invoice_$invId', 'kind': 'invoice', 'data': {...doc, 'id': invId}, 'deletedAt': marks['deletedAt']};
+    server.col('pharmacy_invoices')[invId] = {...doc, ...marks};
   }
 
   @override

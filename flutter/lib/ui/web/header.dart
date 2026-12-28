@@ -113,7 +113,7 @@ const webBrandHeight = 50.0;
 const webTitleHeight = 45.19;
 
 class WebHeader extends StatelessWidget {
-  const WebHeader({super.key, required this.title, required this.icon, this.brand = true, this.actions = const [], this.below, this.trailing});
+  const WebHeader({super.key, required this.title, required this.icon, this.brand = true, this.actions = const [], this.below, this.trailing, this.close});
   final String title;
 
   /// A web icon name (web_icons.g.dart), or a widget given by the screen.
@@ -121,6 +121,9 @@ class WebHeader extends StatelessWidget {
   final bool brand;
   final List<Widget> actions;
   final Widget? below, trailing;
+
+  /// The ✕, «←» or «‹ رجوع» of a page that has one, over the left of the title bar.
+  final HeaderClose? close;
 
   @override
   Widget build(BuildContext context) {
@@ -188,10 +191,30 @@ class WebHeader extends StatelessWidget {
     );
     return Stack(clipBehavior: Clip.none, children: [
       Column(mainAxisSize: MainAxisSize.min, children: [bar, titleBar]),
+      if (close != null) Positioned(left: close == HeaderClose.x ? 12 : 18, top: barHeight + (close == HeaderClose.x ? 5 : 4), child: _CloseButton(close!)),
       // the progress line lies over the bottom edge: it moves nothing
       if (s.showProgress)
         const Positioned(left: 0, right: 0, bottom: 0, height: 3, child: LinearProgressIndicator(key: Key('progress'), color: gold, backgroundColor: wNavy, minHeight: 3)),
     ]);
+  }
+}
+
+enum HeaderClose { x, arrow, ret }
+
+/// It goes back like the phone's Back, so a page that asks first still asks.
+class _CloseButton extends StatelessWidget {
+  const _CloseButton(this.kind);
+  final HeaderClose kind;
+
+  @override
+  Widget build(BuildContext context) {
+    void back() => Navigator.maybePop(context);
+    const key = Key('header-close');
+    return switch (kind) {
+      HeaderClose.x => Box(key: key, width: 44, height: 44, color: const Color(0x24FFFFFF), radius: 12, label: 'إغلاق', onTap: back, child: const WebIc('lu_x', size: 22, color: Colors.white)),
+      HeaderClose.arrow => Box(key: key, width: 40, height: 40, color: const Color(0x26FFFFFF), radius: 10, label: 'رجوع', onTap: back, child: Text('←', style: css(19.2, FontWeight.w700, Colors.white))),
+      HeaderClose.ret => Box(key: key, width: 56.91, height: 44, color: const Color(0x26FFFFFF), radius: 10, onTap: back, child: Text('‹ رجوع', style: css(12.8, FontWeight.w800, Colors.white))),
+    };
   }
 }
 

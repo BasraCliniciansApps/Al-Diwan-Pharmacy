@@ -92,12 +92,6 @@ class HomeScreen extends StatelessWidget {
         AppHeader(
           title: owner ? 'الرئيسية' : r.name,
           icon: owner ? 'lu_house' : 'lu_user',
-          actions: [
-            if (can('stockView')) HeaderButton(icon: 'hd_search', label: 'بحث شامل', onTap: () => stock(StockFilter.all, true)),
-            if (can('scan')) HeaderButton(icon: 'hd_scan', label: 'مسح باركود', onTap: () => openInspector(context)),
-            if (can('stockView')) HeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: kpi?.alerts ?? 0),
-            HeaderButton(icon: 'hd_more', label: 'القائمة', onTap: () => _open(context, const SettingsScreen())),
-          ],
         ),
         const PendingBar(),
         Expanded(

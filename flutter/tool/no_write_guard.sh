@@ -44,7 +44,11 @@ listpart=$(sed -n "${listpay},$((purchase - 1))p" "$writer")
 missed=$(grep -n 'Future<void> commitMissed(' "$writer" | cut -d: -f1)
 [ -n "$missed" ] || fail "commitMissed is missing"
 [ "$purchase" -lt "$missed" ] || fail "commitPurchase comes before commitMissed"
-purchasepart=$(sed -n "${purchase},$((missed - 1))p" "$writer")
+wipe=$(grep -n 'Future<void> commitInvoiceDelete(' "$writer" | cut -d: -f1)
+[ -n "$wipe" ] || fail "commitInvoiceDelete is missing"
+[ "$purchase" -lt "$wipe" ] && [ "$wipe" -lt "$missed" ] || fail "commitInvoiceDelete sits between commitPurchase and commitMissed"
+purchasepart=$(sed -n "${purchase},$((wipe - 1))p" "$writer")
+wipepart=$(sed -n "${wipe},$((missed - 1))p" "$writer")
 missedpart=$(tail -n +"$missed" "$writer")
 for word in 'runTransaction' 'arrayUnion' '.update(ref, {' 't.set(' 't.update('; do
   if grep -nF -- "$word" <<<"$batchpart"; then fail "outside the transactions: $word"; fi
@@ -94,6 +98,21 @@ for word in 'arrayUnion' '.delete(' 'batch' '.increment(' '.commit(' '.collectio
   if grep -nF -- "$word" <<<"$purchasepart"; then fail "forbidden in commitPurchase: $word"; fi
 done
 [ "$(grep -c 'Future<' <<<"$purchasepart")" = 1 ] || fail "nothing else between the last transactions"
+# «حذف نهائي»: one transaction; marks four fields of a checked invoice and keeps a copy
+[ "$(grep -o 'runTransaction' <<<"$wipepart" | wc -l)" = 1 ] || fail "one transaction in commitInvoiceDelete"
+[ "$(grep -o 't\.update(' <<<"$wipepart" | wc -l)" = 1 ] || fail "one update in commitInvoiceDelete"
+[ "$(grep -o 't\.set(' <<<"$wipepart" | wc -l)" = 1 ] || fail "one trash copy"
+grep -q 'checkInvoiceDelete(by, ' <<<"$wipepart" || fail "the deletion must be checked"
+grep -qF "doc('pharmacy_invoices/\$invId')" <<<"$wipepart" || fail "deletion marks invoices only"
+grep -qF "doc('pharmacy_trash/invoice_\$invId')" <<<"$wipepart" || fail "the copy goes to the trash only"
+wipefields=$(grep 't\.update(' <<<"$wipepart" | grep -oE "'[A-Za-z_]+':" | tr -d "':" | tr '\n' ' ')
+[ "$wipefields" = "deleted deletedAt deletedBy _u _su " ] || fail "a deletion changes the deletion marks only: $wipefields"
+for word in 'arrayUnion' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
+  if grep -nF -- "$word" <<<"$wipepart"; then fail "forbidden in commitInvoiceDelete: $word"; fi
+done
+[ "$(grep -c 'pharmacy_trash' "$writer")" = 1 ] || fail "the trash is named once in the writer"
+[ "$(grep -c 'Future<' <<<"$wipepart")" = 1 ] || fail "nothing else between the last transactions"
+if grep -rn "\.commitInvoiceDelete(" lib | grep -v "^lib/data/invoice_delete.dart"; then fail "deletion sent elsewhere"; fi
 # «لم تجد المادة؟»: one new document of pharmacy_missed, never an update
 [ "$(grep -o 'runTransaction' <<<"$missedpart" | wc -l)" = 1 ] || fail "one transaction in commitMissed"
 grep -q 'checkMissed(by, request);' <<<"$missedpart" || fail "the request must be checked"
@@ -122,7 +141,7 @@ others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "
 [ "$(grep -c 'FirestoreWriter()' lib/main.dart)" = 1 ] || fail "main.dart must build the writer once"
 # only the outbox commits
 if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart"; then fail "commit outside the outbox"; fi
-if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed("; then fail "writer used outside the outbox"; fi
+if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete("; then fail "writer used outside the outbox"; fi
 
 # Firebase Auth: sign in, sign out, the state stream and the signed-in user.
 if grep -rn "FirebaseAuth\b\|\b_auth\." lib | grep -v "^lib/data/firebase_source.dart"; then fail "Firebase Auth used outside firebase_source.dart"; fi

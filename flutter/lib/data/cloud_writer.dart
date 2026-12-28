@@ -18,6 +18,15 @@ void checkWritePath(String path) {
   }
 }
 
+/// invoice.js deleteInvoicePermanently: cancelled invoices only, by the manager
+/// or by their author with «حذف الفواتير».
+void checkInvoiceDelete(Role by, Json invoice) {
+  final id = str(invoice['id']);
+  if (id.isEmpty || id.contains('/') || id.startsWith('_')) throw ArgumentError('delete refused: $id');
+  if (!(by.owner || (by.can('deleteOwn') && invoice['byUid'] == by.uid))) throw StateError('forbidden');
+  if (invoice['cancelled'] != true) throw StateError('not cancelled');
+}
+
 const _supplierPayFields = {'id', 'kind', 'createdTs', 'supplier', 'date', 'gross', 'pct', 'disc', 'net', 'by', 'no', 'note', 'stmt', 'upd', '_u'};
 
 /// The only ledger document this app writes: a NEW supplier payment by the
@@ -156,6 +165,11 @@ abstract class CloudWriter {
   /// Creates one «لم تجد المادة؟» request under its own id (never a second
   /// one). Throws RemoteError.
   Future<void> commitMissed(Role by, Json request);
+
+  /// Hides a cancelled invoice for good, in ONE transaction that reads it
+  /// first: [marks] on it, and a copy in the trash for whoever may write there.
+  /// Throws RemoteError.
+  Future<void> commitInvoiceDelete(Role by, String invId, Json marks);
 
   /// One WriteBatch. Completes when the server has accepted it, which may be
   /// long after the call when there is no network. Throws RemoteError.

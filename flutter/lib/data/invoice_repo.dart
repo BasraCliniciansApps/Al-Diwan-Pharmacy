@@ -280,6 +280,25 @@ class InvoiceRepo {
     }
   }
 
+  /// «تحميل الفواتير من هذا التاريخ». The full history and own-only accounts
+  /// already hold theirs. False: it could not be fetched.
+  Future<bool> loadSince(String from) async {
+    final role = _role;
+    if (role == null || !reads(role) || fullHistory(role) || ownOnly(role)) return true;
+    final gen = _gen;
+    try {
+      final docs = await _net(remote.fetchInvoicesSince(from));
+      await _locked(() async {
+        if (gen != _gen) return;
+        await _put(docs);
+        await _reload();
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static const _collection = 'pharmacy_invoices';
   String get _mark => 'all:$project';
 

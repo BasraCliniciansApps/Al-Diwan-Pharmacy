@@ -9,6 +9,7 @@ import '../../core/purchases.dart';
 import '../../data/list_pay.dart';
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'purchases.dart';
@@ -142,7 +143,7 @@ class _ListPayScreenState extends State<ListPayScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    const header = AppHeader(title: 'تسديد على القوائم', icon: 'tile_purch', brand: false);
+    const header = AppHeader(title: 'تسديد على القوائم', icon: 'tile_purch', close: HeaderClose.x);
     final d = s.isOwner ? s.purchases.data : null;
     if (d == null) return const Scaffold(body: Column(children: [header]));
     final lists = _lists(d);

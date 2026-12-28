@@ -40,6 +40,8 @@ class _NoWriter implements CloudWriter {
   @override
   Future<void> commitMissed(Role by, Json request) async => throw RemoteError('unavailable');
   @override
+  Future<void> commitInvoiceDelete(Role by, String invId, Json marks) async => throw RemoteError('unavailable');
+  @override
   Future<void> commit(List<Map<String, dynamic>> writes) async => throw RemoteError('unavailable');
 
   @override
@@ -58,6 +60,9 @@ class _NoWriter implements CloudWriter {
 }
 
 class AppState extends ChangeNotifier {
+  /// The write side, for the few writes that do not go through the outbox.
+  late final CloudWriter cloud;
+
   AppState({
     required this.db,
     required this.remote,
@@ -72,6 +77,7 @@ class AppState extends ChangeNotifier {
   })  : clock = now ?? DateTime.now,
         printer = printer ?? PrintPlatform() {
     engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
+    cloud = writer ?? _NoWriter();
     outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload(), onListSaved: _listSaved);
     outbox.codeCheck = (codes, exceptId) => (ready: engine.ready, taken: itemWithCode(codes, exceptId) != null);
     engine.held = () => outbox.heldPaths;

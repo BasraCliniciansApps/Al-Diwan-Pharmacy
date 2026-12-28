@@ -79,7 +79,7 @@ class SettingsScreen extends StatelessWidget {
     final state = e.errors.isNotEmpty ? 'خطأ في المزامنة' : (e.offline ? 'بدون إنترنت' : (e.loading ? 'جاري التحميل' : 'متزامن'));
     return Scaffold(
       body: Column(children: [
-        const AppHeader(title: 'الإعدادات', icon: 'lu_settings', brand: false),
+        const AppHeader(title: 'الإعدادات', icon: 'lu_settings'),
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             _box([

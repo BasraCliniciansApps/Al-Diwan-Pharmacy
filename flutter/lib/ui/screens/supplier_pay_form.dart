@@ -7,6 +7,7 @@ import '../../core/supplier_pay.dart';
 import '../../data/supplier_pay.dart';
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'purchases.dart';
@@ -133,7 +134,7 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    const header = AppHeader(title: 'تسديد لمذخر', icon: 'tile_purch', brand: false);
+    const header = AppHeader(title: 'تسديد لمذخر', icon: 'tile_purch', close: HeaderClose.x);
     final d = s.isOwner ? s.purchases.data : null;
     if (d == null) return const Scaffold(body: Column(children: [header]));
     final names = [for (final n in d.names.values) if (n.trim().isNotEmpty) n]..sort();
