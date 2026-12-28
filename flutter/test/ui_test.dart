@@ -13,7 +13,6 @@ import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/purchase_entry.dart';
-import 'package:diwan_next/ui/screens/new_item_form.dart';
 import 'package:diwan_next/ui/screens/list_pay_form.dart';
 import 'package:diwan_next/ui/screens/supplier_pay_form.dart';
 import 'package:diwan_next/ui/screens/calc.dart';
