@@ -103,7 +103,19 @@ extension StockChanges on AppState {
     refresh();
     await outbox.settle(op, const Duration(seconds: 6));
     if (op.failed) throw StockRefused('رفض الخادم التعديل، وهو محفوظ ضمن ما لم يتزامن. عالجه من هناك.');
-    return !outbox.ops.any((o) => o.seq == op.seq);
+    final sent = !outbox.ops.any((o) => o.seq == op.seq);
+    if (sent) {
+      // the screens show what is stored now, without waiting for the listener:
+      // the sale spreads its lines over these counts at once
+      try {
+        final a = await server('pharmacy_products'), b = await server('pharmacy_stock');
+        await engine.adopt({'pharmacy_products/$pid': a, 'pharmacy_stock/$pid': b});
+        refresh();
+      } on RemoteError {
+        // the listener brings it
+      }
+    }
+    return sent;
   }
 
   /// A barcode of a new item that has not arrived is taken too.

@@ -51,7 +51,15 @@ void main() {
             : Role(uid: 'u1', name: str(who['name']), perms: (who['perms'] as Map).cast<String, bool>());
         final db = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
         await tester.runAsync(() => db.setDevice('dev_tag', 'ABC'));
-        final state = TestState(db);
+        // what is issued reaches the server at once, as in the web run: no
+        // «waiting to be sent» bar over the issued view
+        final server = FakeRemote();
+        for (final (c, docs) in [('pharmacy_products', fx['products']), ('pharmacy_stock', fx['stock'])]) {
+          for (final e in byId(docs).entries) {
+            server.put(c, e.key, Map.of(e.value));
+          }
+        }
+        final state = TestState(db, server: server, writer: FakeWriter(server));
         state.seed(role, pub: byId(fx['products']), stock: byId(fx['stock']), cost: role.owner ? byId(fx['cost']) : const {});
         state.engine.offline = st['offline'] == true;
         if (st['dot'] == 'err') state.engine.errors.add('pharmacy_products');

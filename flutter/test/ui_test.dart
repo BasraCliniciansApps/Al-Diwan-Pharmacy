@@ -146,7 +146,7 @@ void main() {
     expect(find.byKey(const Key('quickQty')), findsWidgets);
     expect(tester.takeException(), isNull);
     await shot(tester, 'owner_stock');
-    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'panadol');
+    await tester.enterText(find.byType(TextField).first, 'panadol');
     await settle(tester);
     expect(find.byKey(const Key('price')), findsOneWidget);
     await close(tester, state);
