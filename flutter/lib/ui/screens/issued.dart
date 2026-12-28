@@ -1,5 +1,7 @@
-// «الفواتير» (admin.html #billView): معاينة الفاتورة · الصادرة · لم تُزامن ·
-// الآجل · التقارير · الإعدادات.
+// «الفواتير» (admin.html #billView), the phone's own design (Saad, 28/12):
+// a bar at the bottom (الفواتير · الآجل · التقارير · الإعدادات), the state of
+// each invoice on its card, and the receipt in a framed pop-up. The web keeps
+// its tabs «معاينة الفاتورة» and «لم تُزامن»; the phone has neither.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -41,16 +43,20 @@ import 'scanner.dart';
   return ('متزامنة', wGreen);
 }
 
-enum BillTab { prev, issued, sync, debt, reports, settings }
+enum BillTab { issued, debt, reports, settings }
 
+/// The bar at the bottom, right to left.
 const _tabs = [
-  (BillTab.prev, 'lu_receipt_text', 'معاينة الفاتورة'),
-  (BillTab.issued, 'lu_library', 'الصادرة'),
-  (BillTab.sync, 'lu_triangle_alert', 'لم تُزامن'),
+  (BillTab.issued, 'lu_receipt_text', 'الفواتير'),
   (BillTab.debt, 'lu_credit_card', 'الآجل'),
   (BillTab.reports, 'lu_chart_column', 'التقارير'),
   (BillTab.settings, 'lu_settings', 'الإعدادات'),
 ];
+
+/// The state on a card's corner: synced, or not yet.
+const _syncedText = 'متزامنة', _unsyncedText = 'لم تُزامن';
+const _okInk = Color(0xFF15803D), _okSoft = Color(0xFFDCFCE7);
+const _waitInk = Color(0xFFC2410C), _waitSoft = Color(0xFFFFEDD5);
 
 /// The web shows the newest 300; older ones come by date.
 const _listed = 300;
@@ -70,14 +76,14 @@ String _hay(Json b) => normSearch([b['no'], b['to'], b['customer'], b['doctor'],
 class IssuedScreen extends StatefulWidget {
   const IssuedScreen({super.key, this.open});
 
-  /// An invoice to show in «معاينة الفاتورة».
+  /// An invoice to show in its pop-up as the page opens.
   final String? open;
 
   @override
   State<IssuedScreen> createState() => _IssuedScreenState();
 }
 
-/// One invoice: the web opens it on the preview tab of this page.
+/// One invoice: the page, with that invoice's pop-up open.
 class InvoiceScreen extends StatelessWidget {
   const InvoiceScreen(this.id, {super.key});
   final String id;
@@ -87,8 +93,7 @@ class InvoiceScreen extends StatelessWidget {
 }
 
 class _IssuedScreenState extends State<IssuedScreen> {
-  late BillTab _tab = widget.open == null ? BillTab.issued : BillTab.prev;
-  late String? _open = widget.open;
+  BillTab _tab = BillTab.issued;
   final _q = TextEditingController();
   String _query = '';
   Timer? _wait;
@@ -110,6 +115,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
       unawaited(s.invoices.reload().then((_) => s.invoices.refresh()));
       unawaited(s.outbox.pump());
       unawaited(s.loadSigns());
+      final open = widget.open;
+      if (open != null && mounted) _view(open);
     });
   }
 
@@ -152,10 +159,32 @@ class _IssuedScreenState extends State<IssuedScreen> {
     setState(() => _tab = tab);
   }
 
-  void _view(String id) => setState(() {
-        _open = id;
-        _tab = BillTab.prev;
-      });
+  /// The eye, a scanned number, or an invoice opened from elsewhere.
+  void _view(String id) {
+    final inv = AppScope.read(context).invoiceView.where((i) => i['id'] == id).firstOrNull;
+    if (inv == null) return _toast('لم يُعثر على الفاتورة');
+    unawaited(showInvoicePopup(context, id));
+  }
+
+  /// The rotating arrows on «لم تُزامن»: a sale of this user is sent again at
+  /// once (the server takes it once, as «إعادة المحاولة لكل الفواتير» did);
+  /// anything else opens its card, with its reason and its choices.
+  Future<void> _resync(AppState s, Json inv) async {
+    final id = str(inv['id']);
+    final ops = [for (final o in s.outbox.ops) if (o.touches(id)) o];
+    if (ops.isEmpty) return;
+    final uid = s.role?.uid;
+    final direct = ops.every((o) => o.kind == 'sale' && o.uid == uid && !(o.isFinalOnce && (o.failed || s.outbox.isStale(o))));
+    if (!direct) return showSyncPopup(context, id, str(inv['no']));
+    await s.busy(() async {
+      for (final o in ops) {
+        await s.outbox.retry(o.seq).timeout(const Duration(seconds: 4), onTimeout: () {});
+      }
+    });
+    if (!mounted) return;
+    final (state, _) = syncStateOf(s, id);
+    _toast(state == _syncedText ? 'تمت مزامنة الفاتورة' : 'لم تتم المزامنة بعد، تأكد من الاتصال', state == _syncedText ? SheetKind.info : SheetKind.danger);
+  }
 
   void _toast(String text, [SheetKind kind = SheetKind.info]) => webToast(context, text, kind: kind);
 
@@ -227,9 +256,6 @@ class _IssuedScreenState extends State<IssuedScreen> {
     try {
       await s.busy(() => s.deleteInvoice(inv));
       if (!mounted) return;
-      setState(() {
-        if (_open == inv['id']) _open = null;
-      });
       _toast('حُذفت الفاتورة نهائياً');
     } on Refused catch (e) {
       if (mounted) await _refuse(e is Unconfirmed ? 'لم يتأكد الحذف' : 'تعذر الحذف', e.message);
@@ -256,45 +282,22 @@ class _IssuedScreenState extends State<IssuedScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    // staff have only the invoices themselves: no bar
     final owner = s.isOwner;
-    final tabs = [for (final t in _tabs) if (owner || const [BillTab.prev, BillTab.issued, BillTab.sync].contains(t.$1)) t];
-    final problems = problemOps(s).length;
+    final tab = owner ? _tab : BillTab.issued;
     return Scaffold(
       backgroundColor: wBarBg,
+      bottomNavigationBar: owner ? _BottomBar(on: tab, onTap: _go) : null,
       body: Column(children: [
         WebHeader(title: 'الفواتير', icon: const WebIc('lu_receipt_text', size: 20.16, color: wTitle), actions: headerTools(context)),
-        // the web's strip: page colour under the header's shadow, the tabs fading out at the left edge (#billTabs)
-        Container(
-          height: 63,
-          width: double.infinity,
-          color: wBarBg,
-          foregroundDecoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x300F1C38), Color(0x000F1C38)], stops: [0, 12 / 63])),
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (r) => LinearGradient(colors: const [Color(0x00000000), Color(0xFF000000)], stops: [0, 26 / r.width]).createShader(r),
-            child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(11, 8, 11, 11),
-            child: Row(children: [
-              for (final (i, t) in tabs.indexed) ...[
-                if (i > 0) const SizedBox(width: 3),
-                _Tab(t.$1, t.$2, t.$3, on: _tab == t.$1, badge: t.$1 == BillTab.sync ? problems : 0, onTap: () => _go(t.$1)),
-              ],
-            ]),
-          ),
-          ),
-        ),
-        // only while something needs saying; the web has no such lines
-        // the web has no such line; on «لم تُزامن» it would only repeat the cards
-        if (_tab != BillTab.sync) const PendingBar(),
+        // only while something needs saying
+        const PendingBar(),
         if (InvoiceRepo.fullHistory(s.role ?? Role.provisional(''))) const IncompleteBar(),
         if (s.invoices.offline)
           Container(width: double.infinity, height: 28, alignment: Alignment.center, color: wLine, child: Text('تعذّر الاتصال: المعروض هو المحفوظ على الهاتف', maxLines: 1, style: css(12.5, FontWeight.w800, wNavy))),
         Expanded(
-          child: switch (_tab) {
-            BillTab.prev => _preview(s),
+          child: switch (tab) {
             BillTab.issued => _list(s),
-            BillTab.sync => _sync(s),
             BillTab.debt => _debt(s),
             BillTab.reports => _reports(s),
             BillTab.settings => _settings(s),
@@ -304,37 +307,11 @@ class _IssuedScreenState extends State<IssuedScreen> {
     );
   }
 
-  EdgeInsets _pad() => EdgeInsets.fromLTRB(10, 10, 10, 130 + MediaQuery.paddingOf(context).bottom); // the web's page ends this far below its last line
+  // the bar at the bottom takes the room the web left below its last line
+  EdgeInsets _pad() => EdgeInsets.fromLTRB(10, 10, 10, (AppScope.read(context).isOwner ? 24 : 130) + MediaQuery.paddingOf(context).bottom);
+
 
   Widget _none(String text) => Padding(padding: const EdgeInsets.all(30), child: Text(text, textAlign: TextAlign.center, style: css(16, FontWeight.w700, wMute, 24)));
-
-  // ---- معاينة الفاتورة ----
-  Widget _preview(AppState s) {
-    final inv = s.invoiceView.where((i) => i['id'] == _open).firstOrNull;
-    if (inv != null) return InvoicePreview(inv, key: ValueKey('preview-${inv['id']}'));
-    return ListView(padding: _pad(), children: [
-      const SizedBox(height: 32),
-      Text('لا توجد مواد في الفاتورة', textAlign: TextAlign.center, style: css(16, FontWeight.w700, wMute, 24)),
-      const SizedBox(height: 12),
-      Text('افتح فاتورة من «الصادرة» أو أصدر فاتورة من شاشة البيع.', textAlign: TextAlign.center, style: css(13.33, FontWeight.w400, wMute, 20)),
-      const SizedBox(height: 12),
-      Center(
-        child: Box(
-          key: const Key('preview-pos'),
-          width: 130.27,
-          height: 48,
-          color: wNavy,
-          radius: 12,
-          onTap: s.role?.canSell == true ? () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SaleScreen())) : null,
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            const WebIc('lu_shopping_cart', size: 20, color: Colors.white),
-            const SizedBox(width: 8),
-            Text('شاشة البيع', style: css(14, FontWeight.w700, Colors.white, 17)),
-          ]),
-        ),
-      ),
-    ]);
-  }
 
   // ---- الصادرة ----
   Widget _list(AppState s) {
@@ -421,8 +398,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
     final r = s.role;
     final cancelled = inv['cancelled'] == true;
     final rest = invRemaining(inv);
-    final (state, color) = syncStateOf(s, id);
-    final unsent = state != 'متزامنة';
+    final (state, _) = syncStateOf(s, id);
+    final unsent = state != _syncedText;
     final count = inv['items'] is List ? (inv['items'] as List).length : 0;
     final time = _time(inv['issuedTs']);
     final mayDelete = cancelled && r != null && (r.owner || (r.can('deleteOwn') && inv['byUid'] == r.uid));
@@ -440,99 +417,70 @@ class _IssuedScreenState extends State<IssuedScreen> {
             act('card-edit', 'lu_pencil', 'تعديل', () => _edit(inv, items: true)),
             act('card-data', 'lu_file_pen', 'تعديل بيانات', () => _edit(inv, items: false)),
           ],
-          if (unsent) Expanded(child: Box(key: Key('card-sync-$id'), height: 44, color: Colors.white, border: wNavy, radius: 12, onTap: () => _go(BillTab.sync), child: Text('معالجة', style: css(13.6, FontWeight.w800, wNavy, 20)))),
           if (mayDelete) act('card-delete', 'lu_trash', 'حذف نهائي', () => _delete(inv), danger: true),
         ];
+    // Saad's sample: the state sits in the corner where the amount was, and the
+    // amount goes down beside the name; the card keeps its height.
+    final badge = _SyncBadge(key: Key('card-state-$id'), synced: !unsent, onTap: unsent ? () => _resync(s, inv) : null);
     return Opacity(
       opacity: cancelled ? .85 : 1,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(10),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), boxShadow: [cssShadow(const Color(0x140F1C38), 0, 1, 3)]),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          GestureDetector(
-            key: Key('inv-$id'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _view(id),
+        child: Stack(children: [
+          Padding(
+            padding: const EdgeInsets.all(10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SizedBox(
-                height: 24.47,
-                child: Row(children: [
-                  Text(str(inv['no']), maxLines: 1, textDirection: TextDirection.ltr, style: css(16, FontWeight.w700, _ink, 24)),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (cancelled) tag(s.outbox.cancelPending(id) ? 'قيد الإلغاء' : 'ملغاة', wRedSoft, wRed),
-                        if (rest > 0) tag('آجل ${fmtNum(rest)}', const Color(0xFFFFEDD5), const Color(0xFFC2410C)),
-                        if (unsent) tag(state, color == wRed ? wRedSoft : const Color(0xFFFFEDD5), color),
-                      ]),
-                    ),
+              GestureDetector(
+                key: Key('inv-$id'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _view(id),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  SizedBox(
+                    height: 24.47,
+                    child: Row(children: [
+                      Text(str(inv['no']), maxLines: 1, textDirection: TextDirection.ltr, style: css(16, FontWeight.w700, _ink, 24)),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (cancelled) tag(s.outbox.cancelPending(id) ? 'قيد الإلغاء' : 'ملغاة', wRedSoft, wRed),
+                            if (rest > 0) tag('آجل ${fmtNum(rest)}', const Color(0xFFFFEDD5), const Color(0xFFC2410C)),
+                          ]),
+                        ),
+                      ),
+                      // the corner is the state's
+                      const SizedBox(width: _SyncBadge.room),
+                    ]),
                   ),
-                  Row(textDirection: TextDirection.rtl, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                    Text(fmtNum(invTotalOf(inv)), style: css(16.32, FontWeight.w900, wNavy, 24.47)),
-                    const SizedBox(width: 3),
-                    Text('د.ع', style: css(12, FontWeight.w700, wMute, 18)),
-                  ]),
+                  // 4 + 21.61 before: the taller amount line takes the gap
+                  const SizedBox(height: 1.14),
+                  SizedBox(
+                    height: 24.47,
+                    child: Row(children: [
+                      Expanded(child: Text(str(inv['customer']).isEmpty ? 'بدون اسم' : str(inv['customer']), maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14.4, FontWeight.w700, _ink, 21.6))),
+                      const SizedBox(width: 8),
+                      Row(textDirection: TextDirection.rtl, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                        Text(fmtNum(invTotalOf(inv)), key: Key('card-total-$id'), style: css(16.32, FontWeight.w900, wNavy, 24.47)),
+                        const SizedBox(width: 3),
+                        Text('د.ع', style: css(12, FontWeight.w700, wMute, 18)),
+                      ]),
+                    ]),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(height: 18, child: Text('${dateDMY(inv['date'])}${time.isEmpty ? '' : ' \u2066$time\u2069'} • $count مادة${str(inv['by']).isEmpty ? '' : ' • ${str(inv['by'])}'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(12, FontWeight.w400, wMute, 18))),
                 ]),
               ),
-              const SizedBox(height: 4),
-              SizedBox(height: 21.61, child: Text(str(inv['customer']).isEmpty ? 'بدون اسم' : str(inv['customer']), maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14.4, FontWeight.w700, _ink, 21.6))),
-              const SizedBox(height: 4),
-              SizedBox(height: 18, child: Text('${dateDMY(inv['date'])}${time.isEmpty ? '' : ' \u2066$time\u2069'} • $count مادة${str(inv['by']).isEmpty ? '' : ' • ${str(inv['by'])}'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(12, FontWeight.w400, wMute, 18))),
+              const SizedBox(height: 8),
+              Row(children: [for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(width: 8), b]]),
             ]),
           ),
-          const SizedBox(height: 8),
-          Row(children: [for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(width: 8), b]]),
+          PositionedDirectional(top: 0, end: 0, child: badge),
         ]),
       ),
     );
-  }
-
-  // ---- لم تُزامن ----
-  Widget _sync(AppState s) {
-    final ops = [...problemOps(s), ...waitingStock(s), ...waitingEdits(s), for (final o in s.outbox.ops) if ((o.kind == 'sale' || o.kind == 'cancel') && !o.failed && !s.outbox.isStale(o)) o];
-    final again = [for (final o in ops) if (o.kind == 'sale' && o.uid == s.role?.uid) o];
-    return ListView(padding: _pad(), children: [
-      Text('فواتير حُفظت على هذا الجهاز لكن لم ينخصم مخزنها من السحابة أو لم تصل إليها. الإعادة آمنة: لا يتكرر الخصم.', style: css(12.8, FontWeight.w400, wSec, 19.2)),
-      const SizedBox(height: 18),
-      if (again.isNotEmpty) ...[
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Box(
-            key: const Key('sync-all'),
-            width: 216.25,
-            height: 48,
-            color: Colors.white,
-            border: wSoftLine,
-            radius: 12,
-            // sending a sale again is safe: the server takes it once
-            onTap: () => s.busy(() async {
-              for (final o in again) {
-                await s.outbox.retry(o.seq).timeout(const Duration(seconds: 4), onTimeout: () {});
-              }
-            }),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const WebIc('lu_refresh_cw', size: 16.31),
-              const SizedBox(width: 6),
-              Text('إعادة المحاولة لكل الفواتير', maxLines: 1, style: css(13.6, FontWeight.w800, wNavy, 20)),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 20),
-      ],
-      for (final o in ops) ProblemCard(o, web: true, key: ValueKey(o.seq)),
-      if (ops.isEmpty)
-        Padding(
-          padding: const EdgeInsets.all(30),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: Text('كل الفواتير متزامنة مع السحابة', maxLines: 1, style: css(16, FontWeight.w700, wMute, 24))),
-            const SizedBox(width: 6),
-            const WebIc('lu_circle_check', size: 18, color: wMute),
-          ]),
-        ),
-    ]);
   }
 
   // ---- الآجل ----
@@ -984,71 +932,162 @@ class _IssuedScreenState extends State<IssuedScreen> {
   }
 }
 
-class _Tab extends StatefulWidget {
-  const _Tab(this.tab, this.icon, this.label, {required this.on, required this.onTap, this.badge = 0});
-  final BillTab tab;
-  final String icon, label;
-  final bool on;
-  final int badge;
-  final VoidCallback onTap;
+/// The bar at the bottom of the page (Saad's sample).
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.on, required this.onTap});
+  final BillTab on;
+  final ValueChanged<BillTab> onTap;
 
   @override
-  State<_Tab> createState() => _TabState();
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(color: Colors.white, border: const Border(top: BorderSide(color: wLine)), boxShadow: [cssShadow(const Color(0x0F0F1C38), 0, -2, 8)]),
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        child: SizedBox(
+          height: 62,
+          child: Row(children: [
+            for (final (tab, icon, label) in _tabs)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: tab == on,
+                  child: GestureDetector(
+                    key: Key('bill-tab-${tab.name}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onTap(tab),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      WebIc(icon, size: 24, color: tab == on ? wNavy : const Color(0xFF7C8AA0)),
+                      const SizedBox(height: 4),
+                      Text(label, maxLines: 1, style: css(12.8, tab == on ? FontWeight.w800 : FontWeight.w600, tab == on ? wNavy : const Color(0xFF7C8AA0), 16)),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
 }
 
-class _TabState extends State<_Tab> {
-  /// The chosen tab is brought into sight.
-  void _show() {
-    if (widget.on) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-      });
-    }
-  }
+/// The state in a card's corner: «متزامنة», or «لم تُزامن» with its arrows,
+/// pressed to send the invoice again.
+class _SyncBadge extends StatelessWidget {
+  const _SyncBadge({super.key, required this.synced, this.onTap});
+  final bool synced;
+  final VoidCallback? onTap;
 
-  @override
-  void initState() {
-    super.initState();
-    _show();
-  }
-
-  @override
-  void didUpdateWidget(_Tab old) {
-    super.didUpdateWidget(old);
-    if (!old.on) _show();
-  }
+  /// What the first line of the card leaves free for it.
+  static const room = 104.0;
 
   @override
   Widget build(BuildContext context) {
-    final ink = widget.on ? Colors.white : wNavy;
-    return Box(
-      key: Key('bill-tab-${widget.tab.name}'),
-      height: 44,
-      color: widget.on ? wNavy : Colors.white,
-      border: widget.on ? wNavy : wControl,
-      radius: 12,
-      alignment: null,
-      padding: const EdgeInsets.symmetric(horizontal: 14.3),
-      onTap: widget.onTap,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        WebIc(widget.icon, size: 16.8, color: ink),
-        const SizedBox(width: 5),
-        Text(widget.label, maxLines: 1, style: css(14, FontWeight.w800, ink, 20)),
-        if (widget.badge > 0) ...[
-          const SizedBox(width: 7.5),
-          Container(
-            key: const Key('sync-badge'),
-            height: 12,
-            constraints: const BoxConstraints(minWidth: 18.91),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            decoration: BoxDecoration(color: const Color(0xFFDC2626), borderRadius: BorderRadius.circular(10)),
-            child: Center(widthFactor: 1, child: Text('${widget.badge}', style: css(12, FontWeight.w800, Colors.white, 12))),
-          ),
-        ],
-      ]),
+    final ink = synced ? _okInk : _waitInk;
+    return Semantics(
+      button: onTap != null,
+      label: synced ? _syncedText : 'إعادة مزامنة الفاتورة',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: synced ? _okSoft : _waitSoft, borderRadius: const BorderRadiusDirectional.only(bottomStart: Radius.circular(14)).resolve(Directionality.of(context))),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            WebIc(synced ? 'lu_check' : 'lu_refresh_cw', size: 15, color: ink),
+            const SizedBox(width: 6),
+            Text(synced ? _syncedText : _unsyncedText, maxLines: 1, style: css(13.6, FontWeight.w800, ink, 20)),
+          ]),
+        ),
+      ),
     );
   }
 }
+
+/// The frame of the page's pop-ups: the app's navy title bar over a scrolling
+/// body. The phone's back button, or a touch outside, closes it.
+Future<void> _framed(BuildContext context, {required String icon, required Widget Function(BuildContext) title, required Widget Function(BuildContext) body}) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: const Color(0x80000000),
+      transitionDuration: const Duration(milliseconds: 180),
+      transitionBuilder: (c, a, _, child) => ScaleTransition(scale: Tween(begin: .96, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: child)),
+      pageBuilder: (c, _, _) {
+        final size = MediaQuery.sizeOf(c);
+        final pad = MediaQuery.paddingOf(c);
+        return Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              key: const Key('bill-popup'),
+              width: size.width - 24 > 520 ? 520 : size.width - 24,
+              constraints: BoxConstraints(maxHeight: size.height - pad.top - pad.bottom - 48),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: wBarBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0x99D4AF37), width: 1.5),
+                boxShadow: [cssShadow(const Color(0x610A1428), 0, 22, 60)],
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(
+                  height: 50,
+                  color: wNavy,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(children: [
+                    WebIc(icon, size: 20, color: wTitle),
+                    const SizedBox(width: 8),
+                    Expanded(child: title(c)),
+                  ]),
+                ),
+                Container(height: 2, color: const Color(0xCCD4AF37)),
+                Flexible(child: body(c)),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+
+TextStyle get _popTitle => css(16, FontWeight.w800, Colors.white, 22);
+
+/// The eye: the receipt in a framed pop-up, the long one scrolling inside it.
+Future<void> showInvoicePopup(BuildContext context, String id) => _framed(
+      context,
+      icon: 'lu_receipt_text',
+      title: (c) {
+        final inv = AppScope.of(c).invoiceView.where((i) => i['id'] == id).firstOrNull;
+        return Text('فاتورة ${str(inv?['no'])}', maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl, style: _popTitle);
+      },
+      body: (c) {
+        final inv = AppScope.of(c).invoiceView.where((i) => i['id'] == id).firstOrNull;
+        if (inv == null) return Padding(padding: const EdgeInsets.all(24), child: Text('لم تعد الفاتورة موجودة', textAlign: TextAlign.center, style: css(14, FontWeight.w700, wMute, 21)));
+        return InvoicePreview(inv, framed: true, key: ValueKey('preview-$id'));
+      },
+    );
+
+/// «لم تُزامن» of one invoice that cannot simply be sent again: its card,
+/// with the reason, «إعادة المحاولة» and «تم الحل يدوياً».
+Future<void> showSyncPopup(BuildContext context, String id, String no) => _framed(
+      context,
+      icon: 'lu_refresh_cw',
+      title: (c) => Text('مزامنة الفاتورة $no', maxLines: 1, overflow: TextOverflow.ellipsis, style: _popTitle),
+      body: (c) {
+        final s = AppScope.of(c);
+        // an edit's answer too, refused or not
+        final ops = [for (final o in s.outbox.ops) if (o.touches(id) || (o.isEdit && o.inv == id)) o];
+        return ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(10, 12, 10, 4), children: [
+          for (final o in ops) ProblemCard(o, web: true, key: ValueKey(o.seq)),
+          if (ops.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Flexible(child: Text('الفاتورة متزامنة مع السحابة', maxLines: 1, style: css(16, FontWeight.w700, wMute, 24))),
+                const SizedBox(width: 6),
+                const WebIc('lu_circle_check', size: 18, color: wMute),
+              ]),
+            ),
+        ]);
+      },
+    );
 
 class _Dotted extends CustomPainter {
   const _Dotted();

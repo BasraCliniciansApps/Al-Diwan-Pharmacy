@@ -15,6 +15,7 @@ import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
+import 'package:diwan_next/ui/widgets/payments.dart' show UnsyncedScreen;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -168,7 +169,8 @@ void main() {
       await down(t);
       await key(t, 'card-delete-e3');
     },
-    'bill_prev_empty': (t) => tab(t, 'prev'),
+    // no such tab on the phone: the page as it opens (not gated)
+    'bill_prev_empty': bills,
     'bill_cancelled': (t) async {
       await bills(t);
       await down(t);
@@ -186,7 +188,8 @@ void main() {
       current.cart.add(3, 'pack', 1);
       unawaited(current.issue(current.cart.bill).then((_) {}, onError: (_) {}));
       await settle(t, 8);
-      await tab(t, 'sync');
+      // the phone shows it on the card's corner
+      await bills(t);
     },
     'bill_debt': (t) => tab(t, 'debt'),
     'bill_pay': (t) async {
@@ -280,7 +283,7 @@ void main() {
       await type(t, 'pe-find', 'FiSH');
       await key(t, 'found-1');
     },
-    'unsynced': (t) => tab(t, 'sync'),
+    'unsynced': (t) => push(t, const UnsyncedScreen()),
   };
 
   Map<String, List<String>> inventory() {

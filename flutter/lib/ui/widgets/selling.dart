@@ -40,13 +40,12 @@ class PendingBar extends StatelessWidget {
     // refused, or waiting for more than a day: needs someone
     final stuck = s.outbox.ops.where((o) => o.failed || s.outbox.isStale(o)).length;
     final failed = stuck > 0;
-    // stock changes open their own list: not everyone has «الصادرة»
-    final stock = s.outbox.ops.any((o) => o.isStock || o.isPurchase);
     // an edit is never sent again: only its answer is waited for
     final checking = s.outbox.ops.every((o) => o.isEdit);
-    final where = stock ? 'اضغط للمراجعة' : 'راجع «الصادرة»';
+    // the phone's invoices page has no «لم تُزامن» tab: every list opens here
+    const where = 'اضغط للمراجعة';
     return GestureDetector(
-      onTap: stock ? () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const UnsyncedScreen())) : null,
+      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const UnsyncedScreen())),
       child: Container(
         key: const Key('pending'),
         width: double.infinity,

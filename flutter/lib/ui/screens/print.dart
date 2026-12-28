@@ -234,8 +234,12 @@ Future<void> statementFor(BuildContext context, String key) async {
 /// billprev.js: the receipt of an issued invoice on the page itself, with the
 /// web's two buttons.
 class InvoicePreview extends StatefulWidget {
-  const InvoicePreview(this.inv, {super.key});
+  const InvoicePreview(this.inv, {super.key, this.framed = false});
   final Json inv;
+
+  /// Inside the invoices page's pop-up: as tall as the receipt, up to the
+  /// frame, which then scrolls it.
+  final bool framed;
 
   @override
   State<InvoicePreview> createState() => _InvoicePreviewState();
@@ -354,11 +358,13 @@ class _InvoicePreviewState extends State<InvoicePreview> {
             ]),
           ),
         );
-    return Column(children: [
-      Expanded(
+    final framed = widget.framed;
+    return Column(mainAxisSize: framed ? MainAxisSize.min : MainAxisSize.max, children: [
+      Flexible(
+        fit: framed ? FlexFit.loose : FlexFit.tight,
         child: _error != null
             ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: css(14, FontWeight.w700, wRed))))
-            : ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 8), children: [
+            : ListView(key: const Key('preview-scroll'), shrinkWrap: framed, padding: framed ? const EdgeInsets.fromLTRB(12, 12, 12, 4) : const EdgeInsets.fromLTRB(20, 20, 20, 8), children: [
                 if (!ready) Padding(padding: const EdgeInsets.all(24), child: Text('جاري التجهيز', textAlign: TextAlign.center, style: css(14, FontWeight.w700, wMute))),
                 for (final (i, p) in (pages ?? const <ui.Image>[]).indexed)
                   Container(
@@ -371,7 +377,7 @@ class _InvoicePreviewState extends State<InvoicePreview> {
               ]),
       ),
       Padding(
-        padding: EdgeInsets.fromLTRB(10, 4, 10, 8 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(10, 4, 10, 8 + (framed ? 2 : MediaQuery.paddingOf(context).bottom)),
         child: Row(children: [
           if (cancelled) button(const Key('print-save'), 'lu_file_text', 'حفظ PDF', false, () => _export(PrintAction.save)) else button(const Key('print'), 'lu_printer', 'طباعة', true, _ask),
           const SizedBox(width: 8),

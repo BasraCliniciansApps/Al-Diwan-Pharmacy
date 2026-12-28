@@ -296,7 +296,13 @@ void main() {
     await tester.enterText(find.byKey(const Key('bill-search')), 'inv-1abc-000a');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await waitFor(tester, () => find.byKey(const Key('page-0')).evaluate().isNotEmpty);
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    expect(find.byKey(const Key('bill-popup')), findsOneWidget);
+    await shot(tester, 'bill_popup');
+    // the phone's back button closes the pop-up, and only it
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    expect(find.byKey(const Key('bill-popup')), findsNothing);
+    expect(find.byKey(const Key('bill-search')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('bill-search')), '');
     await longSettle(tester);
 
@@ -366,7 +372,7 @@ void main() {
     await close(tester, state);
   });
 
-  testWidgets('invoices page of a seller: three tabs only, and view opens the preview', (tester) async {
+  testWidgets('invoices page of a seller: no bar, and the eye opens the receipt in a pop-up', (tester) async {
     debugDisableShadows = false;
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
     final server = FakeRemote();
@@ -375,17 +381,14 @@ void main() {
     unawaited(state.invoices.start(seller));
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('tile-bill')));
-    for (final name in ['prev', 'issued', 'sync']) {
-      expect(find.byKey(Key('bill-tab-$name')), findsOneWidget);
-    }
-    for (final name in ['debt', 'reports', 'settings']) {
+    for (final name in ['issued', 'debt', 'reports', 'settings']) {
       expect(find.byKey(Key('bill-tab-$name')), findsNothing);
     }
-    await tap(tester, find.byKey(const Key('bill-tab-prev')));
-    expect(find.byKey(const Key('preview-pos')), findsOneWidget);
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    // the state in the card's corner
+    expect(find.descendant(of: find.byKey(const Key('card-state-a')), matching: find.text('متزامنة')), findsOneWidget);
     await tap(tester, find.byKey(const Key('card-view-a')));
     await waitFor(tester, () => find.byKey(const Key('page-0')).evaluate().isNotEmpty);
+    expect(find.byKey(const Key('bill-popup')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });
@@ -411,13 +414,6 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('tile-bill')));
-    await tap(tester, find.byKey(const Key('bill-tab-prev')));
-
-    // the empty preview leads to the sale screen
-    await tap(tester, find.byKey(const Key('preview-pos')));
-    expect(find.byKey(const Key('sale-search')), findsOneWidget);
-    Navigator.of(tester.element(find.byKey(const Key('sale-search')))).pop();
-    await longSettle(tester);
 
     // no «scan» right: no scan button; the search opens an item and closes
     expect(find.bySemanticsLabel('مسح باركود'), findsNothing);
@@ -448,36 +444,35 @@ void main() {
     }
 
     var id = await refused();
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
-    expect(find.byKey(const Key('sync-badge')), findsOneWidget);
-    // it asks before showing or printing what the server does not have
-    // issued while the page was open: listed without leaving it
+    // issued while the page was open: listed without leaving it, «لم تُزامن» in its corner
     expect(find.byKey(Key('inv-$id')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(Key('card-state-$id')), matching: find.text('لم تُزامن')), findsOneWidget);
+    await shot(tester, 'bill_unsynced_card');
+    // it asks before showing or printing what the server does not have
     await tap(tester, find.byKey(Key('card-view-$id')));
     await waitFor(tester, () => find.byKey(const Key('page-0')).evaluate().isNotEmpty);
     await tap(tester, find.byKey(const Key('print')));
     expect(find.text('الفاتورة مرفوضة'), findsOneWidget);
     await tap(tester, find.text('إلغاء'));
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
-    await tap(tester, find.byKey(Key('card-sync-$id')));
-    expect(find.byKey(const Key('sync-all')), findsOneWidget);
-    await tap(tester, find.text('إعادة المحاولة'));
-    await tap(tester, find.text('إرسال'));
-    expect(state.outbox.ops, isEmpty);
-    expect(find.byKey(const Key('sync-badge')), findsNothing);
-
-    id = await refused();
-    await tap(tester, find.byKey(const Key('sync-all')));
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    expect(find.byKey(const Key('bill-popup')), findsNothing);
+    // the arrows send this phone's own sale again at once
+    await tap(tester, find.byKey(Key('card-state-$id')));
     expect(state.outbox.ops, isEmpty);
     expect(server.col('pharmacy_invoices')[id], isNotNull);
+    expect(find.descendant(of: find.byKey(Key('card-state-$id')), matching: find.text('متزامنة')), findsOneWidget);
 
+    // solved by hand: from the pending line, every list of what waits
     id = await refused();
-    await tap(tester, find.text('تم الحل يدوياً'));
+    await tap(tester, find.byKey(const Key('pending')));
+    await tap(tester, find.text('تم حلها يدوياً'));
     await tap(tester, find.text('نعم، حُلّت'));
     expect(state.outbox.ops, isEmpty);
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
 
     // «إلغاء الفاتورة» is in the edit only, and not there without «cancelOwn»
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
     expect(find.text('إلغاء الفاتورة'), findsNothing);
     await tap(tester, find.byKey(const Key('card-edit-a')));
     await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isNotEmpty);
@@ -779,20 +774,27 @@ void main() {
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('tile-bill')));
     await longSettle(tester);
-    expect(find.text('لم تُرفع للسحابة'), findsOneWidget);
+    final unsent = state.outbox.ops.single.inv;
+    expect(find.descendant(of: find.byKey(Key('card-state-$unsent')), matching: find.text('لم تُزامن')), findsOneWidget);
     await shot(tester, 'issued');
-    await tester.tap(find.byKey(Key('inv-${state.outbox.ops.single.inv}')));
+    await tester.tap(find.byKey(Key('inv-$unsent')));
     await longSettle(tester);
     await waitFor(tester, () => find.byKey(const Key('page-0')).evaluate().isNotEmpty);
     await shot(tester, 'invoice');
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
     // an unsent invoice cannot be edited or cancelled yet
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
-    await tap(tester, find.byKey(Key('card-edit-${state.outbox.ops.single.inv}')));
+    await tap(tester, find.byKey(Key('card-edit-$unsent')));
     expect(find.text('لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.'), findsOneWidget);
     await tap(tester, find.text('حسناً'));
-    await tap(tester, find.byKey(const Key('bill-tab-sync')));
-    expect(find.text('إرسال الآن'), findsOneWidget);
-    expect(find.text('لم تُرفع للسحابة'), findsOneWidget);
+    // no server: the arrows try, and say it has not gone yet
+    await tester.tap(find.byKey(Key('card-state-$unsent')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(state.outbox.ops.single.inv, unsent);
+    await longSettle(tester);
+    expect(find.descendant(of: find.byKey(Key('card-state-$unsent')), matching: find.text('لم تُزامن')), findsOneWidget);
     await shot(tester, 'issued_sync');
     await close(tester, state);
   });
@@ -910,13 +912,17 @@ void main() {
     time = time.add(const Duration(hours: 25));
     state.refresh();
     await longSettle(tester);
-    expect(find.textContaining('لم تتزامن: راجع «الصادرة»'), findsOneWidget);
+    expect(find.textContaining('لم تتزامن: اضغط للمراجعة'), findsOneWidget);
     expect(find.textContaining('بانتظار الإرسال'), findsNothing);
     Navigator.of(tester.element(find.text('صدرت الفاتورة'))).pop();
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('tile-bill')));
     await longSettle(tester);
-    expect(tester.widget<Text>(find.text('لم تنخصم من مخزن السحابة')).style!.color, const Color(0xFFB91C1C));
+    // the phone's card says «لم تُزامن» in its corner; the reason is behind the pending line
+    final stuck = state.outbox.ops.single.inv;
+    expect(find.descendant(of: find.byKey(Key('card-state-$stuck')), matching: find.text('لم تُزامن')), findsOneWidget);
+    await tap(tester, find.byKey(const Key('pending')));
+    expect(find.text('مرّ عليها أكثر من يوم دون إرسال'), findsOneWidget);
     await close(tester, state);
   });
 
@@ -1004,9 +1010,14 @@ void main() {
     await tester.tap(find.byKey(const Key('cu-inv-a')));
     await longSettle(tester);
     // cancelling is inside the edit, which the unsent payment keeps shut
-    await tap(tester, find.byKey(const Key('bill-tab-sync')));
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    // a payment is not simply sent again: its card opens, with what is owed now
+    await tap(tester, find.byKey(const Key('card-state-a')));
+    expect(find.byKey(const Key('bill-popup')), findsOneWidget);
     expect(find.text('دفعة زبون تجريبي'), findsOneWidget);
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
     await tap(tester, find.byKey(const Key('card-edit-a')));
     expect(find.text('على الفاتورة دفعة لم تُرسل أو رُفضت. عالجها أولاً.'), findsOneWidget);
     expect(find.byKey(const Key('cancel-invoice-edit')), findsNothing);
@@ -1040,7 +1051,9 @@ void main() {
     await longSettle(tester);
     await tester.tap(find.byKey(const Key('cu-inv-a')));
     await longSettle(tester);
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    expect(find.byKey(const Key('bill-popup')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
     expect(find.text('آجل 10,000'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester, state);
@@ -1594,7 +1607,10 @@ void main() {
     final start = stock();
     unawaited(Navigator.of(tester.element(find.text('مخزن'))).push(MaterialPageRoute<void>(builder: (_) => const InvoiceScreen('e1'))));
     await longSettle(tester);
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    await waitFor(tester, () => find.byKey(const Key('bill-popup')).evaluate().isNotEmpty);
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+
     await tester.ensureVisible(find.byKey(const Key('card-data-e1')));
     await shot(tester, 'edit_buttons');
 
@@ -1691,7 +1707,7 @@ void main() {
     await shot(tester, 'edit_no_answer');
     await tap(tester, find.text('حسناً').last);
     await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isEmpty);
-    await tap(tester, find.byKey(const Key('bill-tab-sync')));
+    await tap(tester, find.byKey(const Key('card-state-e1')));
     expect(find.text('بانتظار التأكد من حفظه في السحابة'), findsOneWidget);
     await shot(tester, 'edit_waiting');
     time = time.add(const Duration(minutes: 5));
@@ -1701,7 +1717,8 @@ void main() {
     await shot(tester, 'edit_lost');
     await tap(tester, find.text('حسناً'));
     await waitFor(tester, () => state.outbox.ops.isEmpty);
-    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
 
     // «بيع آجل» while editing: the paid amount is saved, and a name is asked for
     writer.mode = Mode.ok;
