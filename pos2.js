@@ -343,7 +343,7 @@ async function p2Issue_(print) {
         if (!cw.isConfirmed) return;
     }
     let mode = '';
-    const needCu = p2.credit && !bill.customer;
+    const needCu = p2.credit;   // الآجل: الاسم إلزامي حتى لو كان معبّأً سابقاً ثم مُسح
     if (print || p2.credit) { if (!(await p2AskInfo(needCu, true))) return; }   // الآجل أو الطباعة: تظهر نافذة بيانات الزبون دائماً، والمؤشر على اسم الزبون   // 1) استكمال بيانات الفاتورة (اسم الزبون إلزامي للآجل)
     if (print) { mode = await p2AskMode(); if (!mode) return; }
     writeInvoiceFields();
@@ -381,7 +381,7 @@ async function p2SaveEdit_(print) {
     }
     p2CrSync(); const t = billTotals();
     bill.paid = p2.credit ? String(Math.min(p2.paidEff, t.total)) : '';
-    if (print || (p2.credit && !bill.customer)) { if (!(await p2AskInfo(p2.credit && !bill.customer, true, true))) return; }   // قبل الطباعة تظهر نافذة بيانات الزبون دائماً
+    if (print || (p2.credit && !bill.customer)) { if (!(await p2AskInfo(p2.credit, true, true))) return; }   // قبل الطباعة تظهر نافذة بيانات الزبون دائماً
     let mode = ''; if (print) { mode = await p2AskMode(); if (!mode) return; }   // طريقة الطباعة (عادية / PDF / حراري بلوتوث / حراري USB) قبل الحفظ
     writeInvoiceFields(); billChanged(); try { qiRemember(); } catch (e) { /* تجاهل */ }
     const ok = await saveInvoiceEdit(false);
