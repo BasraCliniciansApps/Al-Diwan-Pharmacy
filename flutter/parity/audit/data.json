@@ -1,0 +1,388 @@
+{
+ "products": [
+  {
+   "id": 1,
+   "name": "FiSH baby Clean wipes Perfume Free",
+   "brand": "FiSH",
+   "meta": "80 | Wipes",
+   "price": 3000,
+   "pricing": "free",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": [
+    "6291041500213"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Sample Retail 500mg",
+   "brand": "SAMPLE",
+   "meta": "30 | Tablet",
+   "price": 6000,
+   "pricing": "free",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": [],
+   "subCount": 10,
+   "subType": "شريط",
+   "subPrice": 750,
+   "subManual": false,
+   "sellPri": "pack"
+  },
+  {
+   "id": 3,
+   "name": "Sample Two Dates Syrup",
+   "brand": "SAMPLE",
+   "meta": "100 ml | Syrup",
+   "price": 4500,
+   "pricing": "manual",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": []
+  },
+  {
+   "id": 4,
+   "name": "Sample Expired Cream",
+   "brand": "SAMPLE",
+   "meta": "30 g | Cream",
+   "price": 2500,
+   "pricing": "manual",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": []
+  },
+  {
+   "id": 5,
+   "name": "Sample Label Price 1g",
+   "brand": "SAMPLE",
+   "meta": "30 | Tablet",
+   "price": 7250,
+   "pricing": "syndicate",
+   "inStock": true,
+   "barcode": "",
+   "barcodes": []
+  }
+ ],
+ "stock": {
+  "1": {
+   "id": 1,
+   "qty": 18,
+   "loose": 0,
+   "counted": true,
+   "bt": {
+    "2029_03": {
+     "q": 18,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2029-03"
+   ],
+   "expiryDate": "2029-03"
+  },
+  "2": {
+   "id": 2,
+   "qty": 3,
+   "loose": 4,
+   "counted": true,
+   "bt": {
+    "2028_05": {
+     "q": 3,
+     "l": 4
+    }
+   },
+   "expiryDates": [
+    "2028-05"
+   ],
+   "expiryDate": "2028-05"
+  },
+  "3": {
+   "id": 3,
+   "qty": 5,
+   "loose": 0,
+   "counted": true,
+   "bt": {
+    "2027_02": {
+     "q": 2,
+     "l": 0
+    },
+    "2028_09": {
+     "q": 3,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2027-02",
+    "2028-09"
+   ],
+   "expiryDate": "2027-02"
+  },
+  "4": {
+   "id": 4,
+   "qty": 2,
+   "loose": 0,
+   "counted": true,
+   "bt": {
+    "2026_03": {
+     "q": 2,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2026-03"
+   ],
+   "expiryDate": "2026-03"
+  },
+  "5": {
+   "id": 5,
+   "qty": 1,
+   "loose": 0,
+   "counted": false,
+   "bt": {
+    "2028_01": {
+     "q": 1,
+     "l": 0
+    }
+   },
+   "expiryDates": [
+    "2028-01"
+   ],
+   "expiryDate": "2028-01"
+  }
+ },
+ "cost": {
+  "1": {
+   "id": 1,
+   "costPrice": 2000
+  },
+  "2": {
+   "id": 2,
+   "costPrice": 4000
+  },
+  "3": {
+   "id": 3,
+   "costPrice": 3000
+  },
+  "4": {
+   "id": 4,
+   "costPrice": 1500
+  },
+  "5": {
+   "id": 5,
+   "costPrice": 5000
+  }
+ },
+ "OWNER": {
+  "role": "owner",
+  "name": "المدير",
+  "perms": {}
+ },
+ "SELLER": {
+  "role": "staff",
+  "name": "بائع",
+  "perms": {
+   "sell": true,
+   "stockView": true
+  }
+ },
+ "NOW": "2026-12-26T09:00:00Z",
+ "invoices": [
+  {
+   "id": "e1",
+   "no": "INV-1ABC-0001",
+   "issued": true,
+   "cancelled": false,
+   "date": "2026-12-26",
+   "issuedAt": "2026-12-26T09:00:00.000Z",
+   "issuedTs": "2026-12-26T09:00:00.000Z",
+   "customer": "",
+   "doctor": "",
+   "notes": "",
+   "discount": "",
+   "paid": "",
+   "by": "المدير",
+   "byUid": "u1",
+   "_su": 1,
+   "items": [
+    {
+     "pid": 1,
+     "name": "FiSH baby Clean wipes Perfume Free",
+     "qty": 2,
+     "price": 3000,
+     "unit": "pack"
+    },
+    {
+     "pid": 3,
+     "name": "Sample Two Dates Syrup",
+     "qty": 1,
+     "price": 4500,
+     "unit": "pack"
+    }
+   ],
+   "total": 10500
+  },
+  {
+   "id": "e2",
+   "no": "INV-1ABC-0002",
+   "issued": true,
+   "cancelled": false,
+   "date": "2026-12-20",
+   "issuedAt": "2026-12-20T09:00:00.000Z",
+   "issuedTs": "2026-12-20T09:00:00.000Z",
+   "customer": "زبون تجريبي",
+   "doctor": "",
+   "notes": "",
+   "discount": "",
+   "paid": "0",
+   "by": "المدير",
+   "byUid": "u1",
+   "_su": 2,
+   "items": [
+    {
+     "pid": 2,
+     "name": "Sample Retail 500mg",
+     "qty": 2,
+     "price": 6000,
+     "unit": "pack"
+    }
+   ],
+   "total": 12000
+  },
+  {
+   "id": "e3",
+   "no": "INV-1ABC-0003",
+   "issued": true,
+   "cancelled": true,
+   "date": "2026-12-10",
+   "issuedAt": "2026-12-10T09:00:00.000Z",
+   "issuedTs": "2026-12-10T09:00:00.000Z",
+   "customer": "زبون تجريبي",
+   "doctor": "",
+   "notes": "",
+   "discount": "",
+   "paid": "",
+   "by": "المدير",
+   "byUid": "u1",
+   "_su": 3,
+   "items": [
+    {
+     "pid": 5,
+     "name": "Sample Label Price 1g",
+     "qty": 1,
+     "price": 7250,
+     "unit": "pack"
+    }
+   ],
+   "cancelledAt": "2026-12-11T09:00:00.000Z",
+   "total": 7250
+  }
+ ],
+ "purchases": [
+  {
+   "id": "pu000001",
+   "supplier": "Sample Store",
+   "no": "A-101",
+   "date": "2026-12-20",
+   "createdTs": "2026-12-20T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 5000,
+   "items": [
+    {
+     "pid": 1,
+     "name": "FiSH baby Clean wipes Perfume Free",
+     "qty": 12,
+     "bonus": 2,
+     "cost": 2000,
+     "expiry": "2029-03",
+     "batch": "B12"
+    },
+    {
+     "pid": 3,
+     "name": "Sample Two Dates Syrup",
+     "qty": 5,
+     "cost": 3000,
+     "expiry": "2028-09"
+    }
+   ],
+   "_su": 1,
+   "notes": "قائمة للفحص",
+   "payments": [
+    {
+     "at": "2026-12-21",
+     "amount": 5000
+    }
+   ]
+  },
+  {
+   "id": "pu000002",
+   "supplier": "Sample Store",
+   "no": "A-102",
+   "date": "2026-12-02",
+   "createdTs": "2026-12-02T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 0,
+   "items": [
+    {
+     "pid": 2,
+     "name": "Sample Retail 500mg",
+     "qty": 3,
+     "cost": 4000
+    }
+   ],
+   "_su": 2
+  },
+  {
+   "id": "pu000003",
+   "supplier": "مذخر تجريبي",
+   "no": "A-103",
+   "date": "2026-11-15",
+   "createdTs": "2026-11-15T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 0,
+   "items": [
+    {
+     "pid": 5,
+     "name": "Sample Label Price 1g",
+     "qty": 2,
+     "cost": 5000
+    }
+   ],
+   "_su": 3
+  }
+ ],
+ "suppliers": [
+  {
+   "id": "s1000000001",
+   "name": "Sample Store",
+   "phone": "0000",
+   "_su": 1
+  }
+ ],
+ "ledger": [
+  {
+   "id": "y1",
+   "kind": "pay",
+   "supplier": "Sample Store",
+   "gross": 2000,
+   "net": 2000,
+   "date": "2026-12-10",
+   "ts": "2026-12-10T09:00:00.000Z",
+   "by": "المدير",
+   "_su": 2
+  }
+ ],
+ "sizes": [
+  {
+   "id": "w360",
+   "width": 360,
+   "height": 740,
+   "dpr": 3
+  },
+  {
+   "id": "w411",
+   "width": 411.43,
+   "height": 806,
+   "dpr": 2.625
+  }
+ ]
+}

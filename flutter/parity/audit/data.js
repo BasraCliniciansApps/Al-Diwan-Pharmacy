@@ -1,0 +1,26 @@
+// The audit's synthetic data: the sales screen's items (../states.js) and a few
+// invoices, purchase lists, one supplier and ledger lines. No real data.
+const S = require('../states.js');
+const at = d => d + 'T09:00:00.000Z';
+const inv = (n, date, x, items) => ({ id: 'e' + n, no: 'INV-1ABC-000' + n, issued: true, cancelled: false, date, issuedAt: at(date), issuedTs: at(date), customer: '', doctor: '', notes: '', discount: '', paid: '', by: 'المدير', byUid: 'u1', _su: n, items, ...x, total: items.reduce((s, i) => s + i.qty * i.price, 0) });
+const line = (pid, name, qty, price) => ({ pid, name, qty, price, unit: 'pack' });
+const invoices = [
+  inv(1, '2026-12-26', {}, [line(1, 'FiSH baby Clean wipes Perfume Free', 2, 3000), line(3, 'Sample Two Dates Syrup', 1, 4500)]),
+  inv(2, '2026-12-20', { customer: 'زبون تجريبي', paid: '0' }, [line(2, 'Sample Retail 500mg', 2, 6000)]),
+  inv(3, '2026-12-10', { cancelled: true, cancelledAt: at('2026-12-11'), customer: 'زبون تجريبي' }, [line(5, 'Sample Label Price 1g', 1, 7250)]),
+];
+const list = (n, supplier, date, x, items) => ({ id: 'pu00000' + n, supplier, no: 'A-10' + n, date, createdTs: at(date), by: 'المدير', paid: 0, items, _su: n, ...x });
+const purchases = [
+  list(1, 'Sample Store', '2026-12-20', { paid: 5000, notes: 'قائمة للفحص', payments: [{ at: '2026-12-21', amount: 5000 }] }, [
+    { pid: 1, name: 'FiSH baby Clean wipes Perfume Free', qty: 12, bonus: 2, cost: 2000, expiry: '2029-03', batch: 'B12' },
+    { pid: 3, name: 'Sample Two Dates Syrup', qty: 5, cost: 3000, expiry: '2028-09' }]),
+  list(2, 'Sample Store', '2026-12-02', {}, [{ pid: 2, name: 'Sample Retail 500mg', qty: 3, cost: 4000 }]),
+  list(3, 'مذخر تجريبي', '2026-11-15', {}, [{ pid: 5, name: 'Sample Label Price 1g', qty: 2, cost: 5000 }]),
+];
+const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
+const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 }];
+const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
+  sizes: S.sizes.filter(s => s.id !== 'w400') };
+module.exports = data;
+// node data.js  →  data.json, read by the app's side
+if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

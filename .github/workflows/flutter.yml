@@ -173,6 +173,53 @@ jobs:
           path: flutter/build/parity
           if-no-files-found: ignore
           retention-days: 14
+  # Step B's audit of the screens besides the sale: pictures and lists only. It
+  # judges nothing, gates nothing (apk does not need it) and may fail alone.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The web's screens, from the web files of this commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+          cd "$GITHUB_WORKSPACE"
+          node flutter/parity/audit/data.js
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/parity/audit/extract.js flutter/build/audit/web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+          cache: true
+      - name: The app's screens in the same states
+        working-directory: flutter
+        run: |
+          flutter create --platforms=android --org iq.aldiwan .
+          rm -f test/widget_test.dart
+          python3 tool/configure_android.py
+          flutter pub get --enforce-lockfile
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev python3-pil
+          flutter test audit/audit_test.dart
+      - name: Side by side
+        if: always()
+        run: /usr/bin/python3 flutter/parity/audit/compare.py flutter/build/audit/web flutter/build/audit/flutter flutter/build/audit/diff
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit
+          path: flutter/build/audit
+          if-no-files-found: ignore
+          retention-days: 14
   apk:
     needs: [unit, emulator, parity]
     runs-on: ubuntu-latest
