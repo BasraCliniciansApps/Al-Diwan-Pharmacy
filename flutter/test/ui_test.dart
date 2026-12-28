@@ -390,6 +390,158 @@ void main() {
     await close(tester, state);
   });
 
+  Json invoice(String id, String by, {num paid = -1, bool cancelled = false, String no = '', String customer = '', int at = 0}) => {
+        'id': id, 'no': no.isEmpty ? 'INV-1ABC-000$id' : no, 'issued': true, 'cancelled': cancelled, 'date': '2026-12-20', 'issuedTs': '2026-12-20T09:00:${'${at % 60}'.padLeft(2, '0')}.000Z', 'customer': customer,
+        'items': [{'pid': 99, 'name': 'Augmentin 1g', 'qty': 1, 'price': 1000}], 'total': 1000, 'paid': paid < 0 ? '' : paid, 'byUid': by, '_su': 1 + at,
+      };
+
+  testWidgets('invoices page of a seller: unsent sales, the header tools, a refused cancel and signing out', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    final data = sampleData();
+    for (final e in data.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(data.stock[e.key]!));
+    }
+    server.put('pharmacy_invoices', 'a', invoice('a', 's2'));
+    final writer = FakeWriter(server);
+    final state = await open(tester, seller, own: own, server: server, writer: writer);
+    unawaited(state.invoices.start(seller));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('tile-bill')));
+    await tap(tester, find.byKey(const Key('bill-tab-prev')));
+
+    // the empty preview leads to the sale screen
+    await tap(tester, find.byKey(const Key('preview-pos')));
+    expect(find.byKey(const Key('sale-search')), findsOneWidget);
+    Navigator.of(tester.element(find.byKey(const Key('sale-search')))).pop();
+    await longSettle(tester);
+
+    // no «scan» right: no scan button; the search opens an item and closes
+    expect(find.bySemanticsLabel('مسح باركود'), findsNothing);
+    await tap(tester, find.bySemanticsLabel('بحث شامل'));
+    await tester.enterText(find.byKey(const Key('global-q')), 'brufen');
+    await longSettle(tester);
+    await tap(tester, find.textContaining('Brufen').last);
+    expect(find.byKey(const Key('global-q')), findsNothing);
+    expect(find.textContaining('Brufen'), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    await tap(tester, find.bySemanticsLabel('بحث شامل'));
+    await tap(tester, find.bySemanticsLabel('إغلاق').last);
+    expect(find.byKey(const Key('global-q')), findsNothing);
+
+    // a sale the server refuses
+    Future<String> refused() async {
+      final before = {for (final o in state.outbox.ops) o.inv};
+      writer.mode = Mode.deny;
+      state.cart.clear();
+      state.cart.add(99, 'pack', 1);
+      unawaited(state.issue(state.cart.bill).then((_) {}, onError: (Object _) {}));
+      await longSettle(tester);
+      final op = state.outbox.ops.firstWhere((o) => !before.contains(o.inv));
+      expect(op.failed, isTrue);
+      writer.mode = Mode.ok;
+      return op.inv;
+    }
+
+    var id = await refused();
+    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    expect(find.byKey(const Key('sync-badge')), findsOneWidget);
+    // it asks before showing or printing what the server does not have
+    await tap(tester, find.byKey(Key('card-view-$id')));
+    expect(find.text('الفاتورة مرفوضة'), findsOneWidget);
+    await tap(tester, find.text('إلغاء'));
+    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    await tap(tester, find.byKey(Key('card-sync-$id')));
+    expect(find.byKey(const Key('sync-all')), findsOneWidget);
+    await tap(tester, find.text('إعادة المحاولة'));
+    await tap(tester, find.text('إرسال'));
+    expect(state.outbox.ops, isEmpty);
+    expect(find.byKey(const Key('sync-badge')), findsNothing);
+
+    id = await refused();
+    await tap(tester, find.byKey(const Key('sync-all')));
+    expect(state.outbox.ops, isEmpty);
+    expect(server.col('pharmacy_invoices')[id], isNotNull);
+
+    id = await refused();
+    await tap(tester, find.text('تم الحل يدوياً'));
+    await tap(tester, find.text('نعم، حُلّت'));
+    expect(state.outbox.ops, isEmpty);
+
+    // «إلغاء الفاتورة» is in the edit only; without «cancelOwn» it is refused
+    await tap(tester, find.byKey(const Key('bill-tab-issued')));
+    expect(find.text('إلغاء الفاتورة'), findsNothing);
+    await tap(tester, find.byKey(const Key('card-edit-a')));
+    await tap(tester, find.byKey(const Key('cancel-invoice-edit')));
+    await tap(tester, find.text('نعم، ألغِ'));
+    expect(find.textContaining('لا تملك صلاحية إلغاء'), findsWidgets);
+    expect(server.col('pharmacy_invoices')['a']!['cancelled'], isFalse);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('invoices page: «فواتيره فقط» shows the own invoices, and signing out asks first', (tester) async {
+    debugDisableShadows = false;
+    const mine = Role(uid: 's3', name: 'بائع', perms: {'sell': true, 'ownInv': true});
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'a', invoice('a', 's3'));
+    server.put('pharmacy_invoices', 'b', invoice('b', 'someone-else'));
+    final state = await open(tester, mine, own: own, server: server, writer: FakeWriter(server));
+    unawaited(state.invoices.start(mine));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('tile-bill')));
+    expect(find.byKey(const Key('inv-a')), findsOneWidget);
+    expect(find.byKey(const Key('inv-b')), findsNothing);
+    // no «stockView»: neither search nor bell
+    expect(find.bySemanticsLabel('بحث شامل'), findsNothing);
+    expect(find.bySemanticsLabel('التنبيهات'), findsNothing);
+    await tap(tester, find.bySemanticsLabel('القائمة'));
+    expect(find.text('الإعدادات'), findsWidgets);
+    await tap(tester, find.text('تسجيل الخروج'));
+    await tap(tester, find.text('تسجيل الخروج').last);
+    expect(state.role, isNull);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('invoices page: search reaches past the newest 300, and a payment from «الآجل»', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    server.put('pharmacy_invoices', 'old', {...invoice('old', ownerUid, no: 'INV-OLD-7777'), 'issuedTs': '2025-01-01T09:00:00.000Z', 'date': '2025-01-01'});
+    for (var i = 0; i < 301; i++) {
+      server.put('pharmacy_invoices', 'n$i', invoice('n$i', ownerUid, at: i));
+    }
+    server.put('pharmacy_invoices', 'owed', invoice('owed', ownerUid, paid: 0, customer: 'زبون تجريبي', at: 59));
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    state.engine.seedRole(owner);
+    unawaited(state.invoices.start(owner));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    for (var i = 0; i < 20 && state.invoiceView.length < 303; i++) {
+      await longSettle(tester);
+    }
+    expect(state.invoiceView.length, 303);
+    await tap(tester, find.byKey(const Key('tile-bill')));
+    await tester.enterText(find.byKey(const Key('bill-search')), 'OLD-7777');
+    await longSettle(tester);
+    expect(find.byKey(const Key('inv-old')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('bill-tab-debt')));
+    await tap(tester, find.byKey(const Key('bill-tab-debt')));
+    await tap(tester, find.byKey(const Key('debt-pay-owed')));
+    await tester.enterText(find.byKey(const Key('pay-amount')), '400');
+    await tap(tester, find.byKey(const Key('pay-ok')));
+    expect('${server.col('pharmacy_invoices')['owed']!['paid']}', '400');
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
   testWidgets('invoices page: the live settings, the excluded items and the stock report', (tester) async {
     debugDisableShadows = false;
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
