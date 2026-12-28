@@ -221,12 +221,12 @@ class _SaleStockPageState extends State<SaleStockPage> {
                 SizedBox(
                   height: 36,
                   child: Row(children: [
-                    const WebIc('lu_calendar_days', size: 16.8, color: wText),
-                    Expanded(child: Text(' الدفعات وتواريخ الانتهاء', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14, FontWeight.w800, wText, 21))),
+                    const WebIc('lu_calendar_days', size: 16.8, color: Color(0xFF718096)),
+                    Expanded(child: Text(' الدفعات وتواريخ الانتهاء', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14, FontWeight.w800, const Color(0xFF718096), 21))),
                     Box(key: const Key('card-add'), width: 69.84, height: 36, color: const Color(0xFF0F766E), radius: 10, padding: const EdgeInsets.symmetric(horizontal: 6), onTap: () {
                       _rows.add(_Batch('', 0, 0, 0));
                       _refresh();
-                    }, child: Text('+ دفعة', style: css(13.3333, FontWeight.w400, Colors.white))),
+                    }, child: Text('＋ دفعة', style: css(13.3333, FontWeight.w400, Colors.white))),
                   ]),
                 ),
                 for (var i = 0; i < _rows.length; i++) ...[const SizedBox(height: 6), _row(i, _rows[i])],
