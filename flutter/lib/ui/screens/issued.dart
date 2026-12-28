@@ -241,12 +241,16 @@ class _IssuedScreenState extends State<IssuedScreen> {
       backgroundColor: wBarBg,
       body: Column(children: [
         WebHeader(title: 'الفواتير', icon: const WebIc('lu_receipt_text', size: 20.16, color: wTitle), actions: headerTools(context)),
+        // the web's strip: page colour under the header's shadow, the tabs fading out at the left edge (#billTabs)
         Container(
           height: 63,
           width: double.infinity,
-          color: Colors.white,
-          foregroundDecoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFD5DBE6)))),
-          child: SingleChildScrollView(
+          color: wBarBg,
+          foregroundDecoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x300F1C38), Color(0x000F1C38)], stops: [0, 12 / 63])),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) => LinearGradient(colors: const [Color(0x00000000), Color(0xFF000000)], stops: [0, 26 / r.width]).createShader(r),
+            child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(11, 8, 11, 11),
             child: Row(children: [
@@ -255,6 +259,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
                 _Tab(t.$1, t.$2, t.$3, on: _tab == t.$1, badge: t.$1 == BillTab.sync ? problems : 0, onTap: () => _go(t.$1)),
               ],
             ]),
+          ),
           ),
         ),
         // only while something needs saying; the web has no such lines
@@ -767,7 +772,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
       final c = _meta[metaKey] ??= TextEditingController(text: value);
       final f = _metaFocus[metaKey] ??= FocusNode();
       // a change from another phone shows unless this box is being typed in
-      if (!f.hasFocus && !_typed.containsKey(metaKey) && c.text != value) c.text = value;
+      // (the cursor at the start: a long line shows its beginning, as on the web)
+      if (!f.hasFocus && !_typed.containsKey(metaKey) && (c.text != value || !c.selection.isValid)) c.value = TextEditingValue(text: value, selection: const TextSelection.collapsed(offset: 0));
       // the web's line is under the box alone, and a box left with less than 120px goes under its label
       final input = SizedBox(
         height: 44,
