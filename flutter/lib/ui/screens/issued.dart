@@ -581,15 +581,17 @@ class _IssuedScreenState extends State<IssuedScreen> {
           behavior: HitTestBehavior.opaque,
           onTap: open ?? () => notBuilt(context, name),
           child: Container(
-            height: 63.44,
+            // a description that needs a second line (360px) makes its row taller, as on the web
+            constraints: const BoxConstraints(minHeight: 63.44),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEF2F7)))),
             child: Row(children: [
               const SizedBox(width: 4),
               Expanded(
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name, maxLines: 1, style: css(14.08, FontWeight.w700, wText, 17)),
                   const SizedBox(height: 2),
-                  Text(about, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(12.16, FontWeight.w500, wMute, 19.44)),
+                  Text(about, style: css(12.16, FontWeight.w500, wMute, 19.44)),
                 ]),
               ),
               const SizedBox(width: 10),
@@ -766,7 +768,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
       final f = _metaFocus[metaKey] ??= FocusNode();
       // a change from another phone shows unless this box is being typed in
       if (!f.hasFocus && !_typed.containsKey(metaKey) && c.text != value) c.text = value;
-      // the web's line is under the box alone, and a box left with less than 180px goes under its label
+      // the web's line is under the box alone, and a box left with less than 120px goes under its label
       final input = SizedBox(
         height: 44,
         child: CustomPaint(
@@ -791,7 +793,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
       final text = Text(label, maxLines: 1, style: css(13.6, FontWeight.w800, _ink, 20.4));
       return LayoutBuilder(builder: (context, box) {
         final size = TextPainter(text: TextSpan(text: label, style: text.style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
-        final below = box.maxWidth - size.width - 8 < 180;
+        final below = box.maxWidth - size.width - 8 < 120;
         size.dispose();
         if (below) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SizedBox(height: 28, child: Align(alignment: AlignmentDirectional.topStart, child: text)), input]);
@@ -825,7 +827,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => open ? _openSections.remove(key) : _openSections.add(key)),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 13),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -862,6 +864,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
             field('lic', 'رقم تسجيل الصيدلاني أو رقم الإجازة', m.lic, 'يظهر أسفل الهاتف في الفاتورة', ltr: true),
             field('ret', 'سياسة الإرجاع', m.ret, 'مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام'),
             field('foot', 'سطر أسفل الفاتورة', m.foot, 'مثال: شكراً لثقتكم'),
+            const SizedBox(height: 4),
           ]),
           section('sig', 'التوقيع والختم', false, 'التوقيع: ${s.signature == null ? 'لا' : 'موجود'} · الختم: ${s.stamp == null ? 'لا' : 'موجود'}', [
             Wrap(spacing: 8, runSpacing: 8, children: [

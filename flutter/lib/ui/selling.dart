@@ -172,6 +172,8 @@ extension Selling on AppState {
       );
       // stored: the same bill can never be issued again, whatever happens next
       billStored(bill);
+      // listed at once on an invoices page that is already open, sent or not
+      unawaited(invoices.reload().catchError((Object _) {}));
       // the new quantities show at once, before the next sale can be started
       refresh();
       await outbox.settle(op);

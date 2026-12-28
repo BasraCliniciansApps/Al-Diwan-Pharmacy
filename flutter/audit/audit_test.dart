@@ -313,12 +313,15 @@ void main() {
       if (o is! RenderBox || !o.attached || !o.hasSize || o.size.isEmpty) continue;
       final box = o.localToGlobal(Offset.zero) & o.size;
       boxes.add(jsonEncode(r(box)));
-      final (plain, spans) = switch (o) {
-        RenderParagraph p => (p.text.toPlainText(), p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: p.text.toPlainText().length))),
-        RenderEditable p => (p.plainText, p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: p.plainText.length))),
-        _ => ('', const <TextBox>[]),
+      // word by word: a wrapped line's selection would reach over its trailing space
+      final (plain, of) = switch (o) {
+        RenderParagraph p => (p.text.toPlainText(), p.getBoxesForSelection),
+        RenderEditable p => (p.plainText, p.getBoxesForSelection),
+        _ => ('', null),
       };
-      if (plain.trim().isEmpty || spans.isEmpty) continue;
+      if (of == null) continue;
+      final spans = [for (final w in RegExp(r'\S+').allMatches(plain)) ...of(TextSelection(baseOffset: w.start, extentOffset: w.end))];
+      if (spans.isEmpty) continue;
       var run = spans.first.toRect();
       for (final b in spans.skip(1)) {
         run = run.expandToInclude(b.toRect());
