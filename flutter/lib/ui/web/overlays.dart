@@ -29,10 +29,31 @@ Future<String?> webSheet(BuildContext context, {required SheetKind kind, require
               color: bg,
               radius: 12,
               onTap: () => Navigator.pop(c, result),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                if (lead != null) ...[WebIc(lead, size: 18.23, color: fg), const SizedBox(width: 6)],
-                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(15.2, FontWeight.w800, fg, 22.8))),
-              ]),
+              child: LayoutBuilder(builder: (context, box) {
+                final style = css(15.2, FontWeight.w800, fg, 22.8);
+                final row = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  if (lead != null) ...[WebIc(lead, size: 18.23, color: fg), const SizedBox(width: 6)],
+                  Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+                ]);
+                if (lead == null) return row;
+                final wide = TextPainter(text: TextSpan(text: label, style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+                final need = wide.width + 18.23 + 6 + 32;   // the web's 16px of padding each side
+                wide.dispose();
+                if (need <= box.maxWidth) return row;
+                // too narrow (360px): the web lets the words go to a second line, the icon with the first
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text.rich(
+                    TextSpan(children: [
+                      WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: WebIc(lead, size: 18.23, color: fg))),
+                      TextSpan(text: label),
+                    ]),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: style,
+                  ),
+                );
+              }),
             );
         final main = button(confirm, kind == SheetKind.danger ? wRed : wPop, Colors.white, 'ok', lead: confirmIcon);
         final ghost = cancel == null ? null : button(cancel, const Color(0xFFEEF1F6), wSec, '');
