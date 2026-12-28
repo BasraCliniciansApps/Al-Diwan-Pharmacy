@@ -365,6 +365,7 @@ class FakeWriter implements CloudWriter {
     final m = script.isNotEmpty ? script.removeAt(0) : mode;
     if (m == Mode.offline) throw RemoteError('unavailable');
     if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<void>().future;
     final doc = server.col('pharmacy_invoices')[invId];
     if (doc == null || doc['deleted'] == true) return;
     checkInvoiceDelete(by, {...doc, 'id': invId});

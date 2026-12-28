@@ -977,7 +977,7 @@
      "control": "leaving a form by the header («الرئيسية», sign out): each form asks or holds as for Back",
      "app": "same",
      "status": "works",
-     "note": "tested: both payment forms, new item, purchase entry, count. Edit of an issued invoice and its data form are not pressed through the header. After agreeing to leave, «الرئيسية» is tapped once more"
+     "note": "tested: both payment forms, new item, purchase entry, count, edit of an issued invoice, its data form. After agreeing to leave, «الرئيسية» is tapped once more"
     }
    ]
   },
@@ -1240,12 +1240,12 @@
      "control": "«إلغاء الفاتورة»: in the edit screen only, as on the web; needs the manager or «cancelOwn» on own",
      "app": "same",
      "status": "works",
-     "note": "widget test: refused without cancelOwn and done from the edit; emulator test: stock returned once"
+     "note": "widget tests: hidden and refused without cancelOwn, done from the edit by the manager; emulator test: stock returned once"
     },
     {
      "control": "delete refused while the invoice has an unsent operation",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     },
     {
      "control": "delete keeps a copy on the phone (and in the cloud trash for the manager or «stockEdit»)",
@@ -1256,7 +1256,7 @@
     {
      "control": "delete with no answer from the server says the outcome is unknown",
      "app": "same",
-     "status": "untested"
+     "status": "works"
     }
    ]
   }

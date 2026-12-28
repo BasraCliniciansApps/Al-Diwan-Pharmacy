@@ -476,13 +476,16 @@ void main() {
     await tap(tester, find.text('نعم، حُلّت'));
     expect(state.outbox.ops, isEmpty);
 
-    // «إلغاء الفاتورة» is in the edit only; without «cancelOwn» it is refused
+    // «إلغاء الفاتورة» is in the edit only, and not there without «cancelOwn»
     await tap(tester, find.byKey(const Key('bill-tab-issued')));
     expect(find.text('إلغاء الفاتورة'), findsNothing);
     await tap(tester, find.byKey(const Key('card-edit-a')));
-    await tap(tester, find.byKey(const Key('cancel-invoice-edit')));
-    await tap(tester, find.text('نعم، ألغِ'));
-    expect(find.textContaining('لا تملك صلاحية إلغاء'), findsWidgets);
+    await waitFor(tester, () => find.byKey(const Key('save-edit')).evaluate().isNotEmpty);
+    expect(find.byKey(const Key('cancel-invoice-edit')), findsNothing);
+    Object? refusal;
+    unawaited(state.cancelInvoice('a').then((_) {}, onError: (Object e) => refusal = e));
+    await longSettle(tester);
+    expect('$refusal', contains('لا تملك صلاحية إلغاء'));
     expect(server.col('pharmacy_invoices')['a']!['cancelled'], isFalse);
     expect(tester.takeException(), isNull);
     await close(tester, state);
@@ -542,6 +545,46 @@ void main() {
     await tester.enterText(find.byKey(const Key('pay-amount')), '400');
     await tap(tester, find.byKey(const Key('pay-ok')));
     expect('${server.col('pharmacy_invoices')['owed']!['paid']}', '400');
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('invoices page: deleting with no answer, and with an unsent operation', (tester) async {
+    debugDisableShadows = false;
+    final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
+    final server = FakeRemote();
+    final data = sampleData();
+    for (final e in data.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(data.stock[e.key]!));
+    }
+    server.put('pharmacy_invoices', 'a', invoice('a', ownerUid));
+    server.put('pharmacy_invoices', 'c', invoice('c', ownerUid, cancelled: true));
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    unawaited(state.invoices.start(owner));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('tile-bill')));
+
+    writer.mode = Mode.hang;
+    await tap(tester, find.byKey(const Key('card-delete-c')));
+    await tap(tester, find.text('احذف نهائياً'));
+    await tester.pump(const Duration(seconds: 13));
+    await longSettle(tester);
+    expect(find.textContaining('قد تكون الفاتورة حُذفت أو لم تُحذف'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+
+    // a cancel that has not been sent holds the delete back
+    writer.mode = Mode.offline;
+    unawaited(state.cancelInvoice('a').then((_) {}, onError: (Object _) {}));
+    await longSettle(tester);
+    expect(state.outbox.cancelPending('a'), isTrue);
+    await tap(tester, find.byKey(const Key('card-delete-a')));
+    await tap(tester, find.text('احذف نهائياً'));
+    expect(find.textContaining('عملية لم تُرسل بعد'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    expect(server.col('pharmacy_invoices')['a']!['deleted'], isNot(true));
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });
@@ -1548,6 +1591,12 @@ void main() {
     expect(find.text('إلغاء التعديل؟'), findsOneWidget);
     await shot(tester, 'edit_leave');
     await tap(tester, find.text('رجوع').last);
+    // the header's «الرئيسية» asks the same question
+    await tap(tester, find.bySemanticsLabel('القائمة'));
+    await tap(tester, find.text('الرئيسية'));
+    expect(find.text('إلغاء التعديل؟'), findsOneWidget);
+    await tap(tester, find.text('رجوع').last);
+    expect(find.byKey(const Key('save-edit')), findsOneWidget);
     await tap(tester, find.byKey(const Key('save-edit')));
     expect(find.text('حفظ تعديل الفاتورة؟'), findsOneWidget);
     expect(find.textContaining('على الزبون مبلغ إضافي'), findsOneWidget);
@@ -1593,6 +1642,12 @@ void main() {
     await waitFor(tester, () => find.byKey(const Key('save-data')).evaluate().isNotEmpty);
     await shot(tester, 'edit_data');
     await tester.enterText(find.descendant(of: find.byKey(const Key('edit-discount')), matching: find.byType(TextField)), '750');
+    await settle(tester);
+    await tap(tester, find.bySemanticsLabel('القائمة'));
+    await tap(tester, find.text('الرئيسية'));
+    expect(find.text('إلغاء التعديل؟'), findsOneWidget);
+    await tap(tester, find.text('رجوع').last);
+    expect(find.byKey(const Key('save-data')), findsOneWidget);
     await tap(tester, find.byKey(const Key('save-data')));
     expect(find.textContaining('أرجِع للزبون 750'), findsOneWidget);
     await shot(tester, 'edit_data_confirm');
