@@ -203,6 +203,9 @@ jobs:
           cache: true
       - name: The app's screens in the same states
         working-directory: flutter
+        # the web pictures are taken in this zone; invoices show the phone's time
+        env:
+          TZ: Asia/Baghdad
         run: |
           flutter create --platforms=android --org iq.aldiwan .
           rm -f test/widget_test.dart

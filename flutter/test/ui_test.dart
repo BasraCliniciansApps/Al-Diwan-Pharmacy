@@ -706,12 +706,13 @@ void main() {
     await tester.tap(find.byKey(const Key('mode-pdf')));
     await waitFor(tester, () => printer.saved.isNotEmpty);
     expect(printer.saved.single, 'INV-1ABC-000a.pdf');
+    await waitFor(tester, () => printer.shared.length == 2);
     // the «saved» notice covers the buttons until it leaves
     await tester.pump(const Duration(seconds: 5));
     await longSettle(tester);
     // shared as previewed: the receipt, not an A4 sheet
     await tester.tap(find.byKey(const Key('print-share')));
-    await waitFor(tester, () => printer.shared.length == 2);
+    await waitFor(tester, () => printer.shared.length == 3);
     expect(printer.shared.last.$1, 'INV-1ABC-000a.pdf');
     expect(latin1.decode(printer.files['INV-1ABC-000a.pdf']!), isNot(contains('/MediaBox [0 0 595.28 841.89]')));
 

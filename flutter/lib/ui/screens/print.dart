@@ -311,7 +311,7 @@ class _InvoicePreviewState extends State<InvoicePreview> {
         ('thermal-usb', 'lu_receipt_text', 'حرارية — USB', 'طباعة الإيصال بكبل USB'),
       ] else
         ('normal', 'lu_printer', 'طابعة عادية', 'طباعة A4 عبر نافذة الطباعة'),
-      ('pdf', 'lu_file_text', 'ملف PDF', 'حفظ في الجهاز'),
+      ('pdf', 'lu_file_text', 'ملف PDF', 'حفظ في الجهاز وفتح نافذة المشاركة'),
     ]);
     if (mode == null || !mounted) return;
     final no = _no(widget.inv), title = 'فاتورة $no';
@@ -320,8 +320,12 @@ class _InvoicePreviewState extends State<InvoicePreview> {
         await _sendThermal(context, Link.bt, _same);
       case 'thermal-usb':
         await _sendThermal(context, Link.usb, _same);
+      case 'pdf':
+        // as the web: the file is kept, then offered to send
+        await _run(context, PrintAction.save, _same, no, title);
+        if (mounted) await _run(context, PrintAction.share, _same, no, title);
       default:
-        await _run(context, mode == 'pdf' ? PrintAction.save : PrintAction.print, _same, no, title);
+        await _run(context, PrintAction.print, _same, no, title);
     }
   }
 

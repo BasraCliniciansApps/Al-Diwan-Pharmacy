@@ -79,6 +79,8 @@ void main() {
     await key(t, 'pu-tab-lists');
   }
 
+  late TestState current;
+  late FakeWriter currentWriter;
   Future<void> bills(WidgetTester t) => key(t, 'tile-bill');
   Future<void> tab(WidgetTester t, String name) async {
     await bills(t);
@@ -168,7 +170,13 @@ void main() {
       await invoice(t);
       await key(t, 'print');
     },
-    'bill_sync_item': (t) => tab(t, 'sync'),
+    'bill_sync_item': (t) async {
+      // a change the server refused: its invoice waits in «لم تُزامن»
+      currentWriter.mode = Mode.deny;
+      unawaited(current.cancelInvoice('e1').then((_) {}, onError: (_) {}));
+      await settle(t, 8);
+      await tab(t, 'sync');
+    },
     'bill_debt': (t) => tab(t, 'debt'),
     'bill_pay': (t) async {
       await tab(t, 'debt');
@@ -186,7 +194,9 @@ void main() {
     'bill_reports_empty': (t) => tab(t, 'reports'),
     'bill_settings_open': (t) async {
       await tab(t, 'settings');
-      await key(t, 'set-id');
+      for (final k in ['set-id', 'set-sig', 'set-cont', 'set-sale']) {
+        await key(t, k);
+      }
     },
     'head_search': (t) async {
       await bills(t);
@@ -307,7 +317,9 @@ void main() {
             server.put(c, e.key, Map.of(e.value));
           }
         }
-        final app = TestState(db, server: server, writer: FakeWriter(server));
+        currentWriter = FakeWriter(server);
+        final app = TestState(db, server: server, writer: currentWriter);
+        current = app;
         if (state == 'login') {
           app.booting = false;
         } else {

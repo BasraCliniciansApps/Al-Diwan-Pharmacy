@@ -391,7 +391,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
           if (mayDelete) act('card-delete', 'lu_trash', 'حذف نهائي', () => _delete(inv), danger: true),
         ];
     return Opacity(
-      opacity: cancelled ? .6 : 1,
+      opacity: cancelled ? .85 : 1,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(10),
@@ -551,7 +551,6 @@ class _IssuedScreenState extends State<IssuedScreen> {
     Widget pair(Widget a, Widget b) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]));
     Widget heading(String text) => Padding(padding: const EdgeInsets.fromLTRB(2, 8, 2, 0), child: Text(text, style: css(14.4, FontWeight.w700, wNavy, 21.6)));
     Widget row(List<Widget> children) => Container(height: 38.39, margin: const EdgeInsets.only(top: 0), padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)), child: Row(children: children));
-    final most = r.days.fold<double>(1, (m, d) => d.$2 > m ? d.$2 : m);
     Widget record(String name, String about) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => notBuilt(context, name),
@@ -586,15 +585,9 @@ class _IssuedScreenState extends State<IssuedScreen> {
           row([
             SizedBox(width: 78, child: Text(dateDMY(date), style: css(12.48, FontWeight.w700, wSec, 18.72))),
             const SizedBox(width: 8),
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FractionallySizedBox(
-                  widthFactor: (value / most).clamp(.04, 1).toDouble(),
-                  child: Container(height: 10, decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), gradient: const LinearGradient(colors: [Color(0xFFF4B73F), Color(0xFFB45309)]))),
-                ),
-              ),
-            ),
+            // the web's bar is «flex: 1», which overrides the width it is given:
+            // every day draws a full bar there, and so it does here
+            Expanded(child: Container(height: 10, decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), gradient: const LinearGradient(colors: [Color(0xFFF4B73F), Color(0xFFB45309)])))),
             const SizedBox(width: 8),
             Text(fmtNum(value), style: css(13.6, FontWeight.w900, wNavy, 20.4)),
           ]),
@@ -603,7 +596,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
       if (r.top.isEmpty) _none('لا مبيعات في هذه الفترة.'),
       for (final (name, qty, value) in r.top)
         row([
-          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: css(13.6, FontWeight.w700, _ink, 20.4))),
+          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: RegExp(r'^[^A-Za-z]*[\u0600-\u06FF]').hasMatch(name) ? TextDirection.rtl : TextDirection.ltr, style: css(13.6, FontWeight.w700, _ink, 20.4))),
           const SizedBox(width: 8),
           Text('× ${fmtNum(qty)}', style: css(11.33, FontWeight.w400, wMute, 17)),
           const SizedBox(width: 8),
@@ -626,15 +619,16 @@ class _IssuedScreenState extends State<IssuedScreen> {
     void later() => _toast('يُغيَّر هذا من التطبيق الحالي (الويب) حالياً', SheetKind.warning);
     final filled = [m.addr, m.phone, m.lic, m.ret, m.foot].where((v) => v.trim().isNotEmpty).length;
     final kept = s.products.where((p) => p['noRound'] == true && p['arch'] != true).length;
-    Widget field(String label, String value, String hint) => Container(
+    Widget field(String label, String value, String hint, {bool ltr = false}) => Container(
           constraints: const BoxConstraints(minHeight: 44),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1)))),
           child: Row(children: [
             Flexible(child: Text(label, style: css(13.6, FontWeight.w800, _ink, 20.4))),
             const SizedBox(width: 8),
             Expanded(
               child: GestureDetector(
                 onTap: later,
-                child: Text(value.isEmpty ? hint : value, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(15.2, FontWeight.w600, value.isEmpty ? wMute : Colors.black, 22.8)),
+                child: Text(value.isEmpty ? hint : value, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: ltr && value.isNotEmpty ? TextDirection.ltr : null, textAlign: ltr && value.isNotEmpty ? TextAlign.right : null, style: css(15.2, FontWeight.w600, value.isEmpty ? wMute : Colors.black, 22.8)),
               ),
             ),
           ]),
@@ -696,7 +690,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
         child: Column(children: [
           section('id', 'هوية الفاتورة', true, 'مُدخل $filled من 5', [
             field('العنوان', m.addr, 'مثال: البصرة - ...'),
-            field('الهاتف', m.phone, ''),
+            field('الهاتف', m.phone, '', ltr: true),
             field('رقم تسجيل الصيدلاني أو رقم الإجازة', m.lic, 'يظهر أسفل الهاتف في الفاتورة'),
             field('سياسة الإرجاع', m.ret, 'مثال: الأدوية المباعة لا تُرد ولا تُستبدل بعد الاستلام'),
             field('سطر أسفل الفاتورة', m.foot, 'مثال: شكراً لثقتكم'),
