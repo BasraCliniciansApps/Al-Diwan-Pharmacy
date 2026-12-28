@@ -1257,6 +1257,22 @@
      "control": "delete with no answer from the server says the outcome is unknown",
      "app": "same",
      "status": "works"
+    },
+    {
+     "control": "«الآجل» and «التقارير» count every invoice the phone holds, not only the newest 300",
+     "app": "same",
+     "status": "works"
+    },
+    {
+     "control": "settings: no identity / count settings in the cloud yet: the save is refused (save once on the web)",
+     "app": "differs",
+     "status": "works",
+     "note": "the web writes its defaults"
+    },
+    {
+     "control": "settings: a text typed just before leaving the page is still saved",
+     "app": "same",
+     "status": "works"
     }
    ]
   }

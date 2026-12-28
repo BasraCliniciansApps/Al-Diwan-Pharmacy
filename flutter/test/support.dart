@@ -185,7 +185,8 @@ class FakeWriter implements CloudWriter {
     if (mode == Mode.offline) throw RemoteError('unavailable');
     if (mode == Mode.deny) throw RemoteError('permission-denied');
     final old = server.col('pharmacy')['metadata']?[field];
-    final out = <String, dynamic>{if (old is Map) ...old.cast<String, dynamic>(), ...changes};
+    if (old is! Map) throw RemoteError('no-field');
+    final out = <String, dynamic>{...old.cast<String, dynamic>(), ...changes};
     server.put('pharmacy', 'metadata', {...?server.col('pharmacy')['metadata'], field: out});
     return out;
   }

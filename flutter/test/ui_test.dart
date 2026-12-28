@@ -516,7 +516,7 @@ void main() {
     await close(tester, state);
   });
 
-  testWidgets('invoices page: search reaches past the newest 300, and a payment from «الآجل»', (tester) async {
+  testWidgets('invoices page: search, debts and reports reach past the newest 300', (tester) async {
     debugDisableShadows = false;
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
     final server = FakeRemote();
@@ -525,15 +525,16 @@ void main() {
       server.put('pharmacy_invoices', 'n$i', invoice('n$i', ownerUid, at: i));
     }
     server.put('pharmacy_invoices', 'owed', invoice('owed', ownerUid, paid: 0, customer: 'زبون تجريبي', at: 59));
+    server.put('pharmacy_invoices', 'olddebt', {...invoice('olddebt', ownerUid, paid: 0, customer: 'زبون قديم'), 'issuedTs': '2025-01-02T09:00:00.000Z', 'date': '2025-01-02'});
     final writer = FakeWriter(server);
     final state = await open(tester, owner, own: own, server: server, writer: writer);
     state.engine.seedRole(owner);
     unawaited(state.invoices.start(owner));
     await tester.runAsync(() => state.outbox.setSelling(true));
-    for (var i = 0; i < 20 && state.invoiceView.length < 303; i++) {
+    for (var i = 0; i < 20 && state.invoiceView.length < 304; i++) {
       await longSettle(tester);
     }
-    expect(state.invoiceView.length, 303);
+    expect(state.invoiceView.length, 304);
     await tap(tester, find.byKey(const Key('tile-bill')));
     await tester.enterText(find.byKey(const Key('bill-search')), 'OLD-7777');
     await longSettle(tester);
@@ -541,10 +542,17 @@ void main() {
 
     await tester.ensureVisible(find.byKey(const Key('bill-tab-debt')));
     await tap(tester, find.byKey(const Key('bill-tab-debt')));
+    // older than the newest 300, and still owed
+    expect(find.text('2,000 د.ع'), findsOneWidget);
+    expect(find.byKey(const Key('debt-pay-olddebt')), findsOneWidget);
     await tap(tester, find.byKey(const Key('debt-pay-owed')));
     await tester.enterText(find.byKey(const Key('pay-amount')), '400');
     await tap(tester, find.byKey(const Key('pay-ok')));
     expect('${server.col('pharmacy_invoices')['owed']!['paid']}', '400');
+    await tester.ensureVisible(find.byKey(const Key('bill-tab-reports')));
+    await tap(tester, find.byKey(const Key('bill-tab-reports')));
+    await tap(tester, find.byKey(const Key('range-all')));
+    expect(find.descendant(of: find.byKey(const Key('rep-الفواتير')), matching: find.text('304')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });
@@ -617,6 +625,13 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     await longSettle(tester);
 
+    // nothing saved by the web yet: refused, so that the other fields are not lost
+    await tap(tester, find.byKey(const Key('sw-exp')));
+    expect(find.textContaining('احفظها مرة واحدة من الموقع'), findsOneWidget);
+    expect(server.col('pharmacy')['metadata'], isNull);
+    await tap(tester, find.text('حسناً'));
+    server.put('pharmacy', 'metadata', {'invMeta': {'foot': 'سطر تجريبي'}, 'scan': {'posCount': false}});
+
     await tester.ensureVisible(find.byKey(const Key('meta-addr')));
     await tester.enterText(find.byKey(const Key('meta-addr')), 'البصرة - عنوان تجريبي');
     await tester.pump(const Duration(milliseconds: 1600));
@@ -647,6 +662,15 @@ void main() {
     expect(find.textContaining('فروقات بين الحركات (1)'), findsOneWidget);
     await shot(tester, 'bill_recon');
     await tap(tester, find.text('إغلاق'));
+    // left before the second and a half is over: still saved
+    await tester.ensureVisible(find.byKey(const Key('bill-tab-settings')));
+    await tap(tester, find.byKey(const Key('bill-tab-settings')));
+    await tester.ensureVisible(find.byKey(const Key('meta-phone')));
+    await tester.enterText(find.byKey(const Key('meta-phone')), '0700 000 0000');
+    Navigator.of(tester.element(find.byKey(const Key('meta-phone')))).pop();
+    await longSettle(tester);
+    expect((server.col('pharmacy')['metadata']!['invMeta'] as Map)['phone'], '0700 000 0000');
+    expect((server.col('pharmacy')['metadata']!['invMeta'] as Map)['foot'], 'سطر تجريبي');
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });

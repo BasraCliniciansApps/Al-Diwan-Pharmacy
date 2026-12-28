@@ -294,25 +294,33 @@ extension Selling on AppState {
       await engine.adoptSetting(field, out);
     } on RemoteError catch (e) {
       if (e.code == 'permission-denied') throw Refused('لا تملك صلاحية تغيير هذا الإعداد على السحابة.');
+      // writing only these keys would leave the web with its defaults for the rest
+      if (e.code == 'no-field') throw Refused('هذه الإعدادات غير محفوظة على السحابة بعد. احفظها مرة واحدة من الموقع، ثم عدّلها من هنا.');
       throw Unconfirmed('لم يصل ردّ السحابة، وقد يكون الإعداد حُفظ أو لم يُحفظ. تأكد من الاتصال ثم راجعه.');
     } on ArgumentError {
       throw Refused('لم يُحفظ: يغيّر الإعدادات المدير فقط، والنص 300 حرف على الأكثر.');
     }
   }
 
-  Future<void> setNoRound(int pid, bool on) async {
+  /// False: saved, but it could not be read back yet, so it shows with the sync.
+  Future<bool> setNoRound(int pid, bool on) async {
     if (!sellingOn) throw Refused('البيع غير مفعّل على هذا الهاتف');
     try {
       await saveNoRound(writer: cloud, enabled: () => sellingOn, by: role!, pid: pid, on: on, now: outbox.serverNow).timeout(const Duration(seconds: 17), onTimeout: () => throw RemoteError('timeout'));
-      final doc = await remote.getDoc('pharmacy_products', '$pid').timeout(const Duration(seconds: 12));
-      await engine.adopt({'pharmacy_products/$pid': doc});
     } on RemoteError catch (e) {
       if (e.code == 'permission-denied') throw Refused('لا تملك صلاحية تغيير المادة على السحابة.');
       throw Unconfirmed('لم يصل ردّ السحابة. تأكد من الاتصال ثم راجع القائمة.');
     } on ArgumentError {
       throw Refused('يغيّرها المدير فقط.');
     }
+    try {
+      final doc = await remote.getDoc('pharmacy_products', '$pid').timeout(const Duration(seconds: 12), onTimeout: () => throw RemoteError('timeout'));
+      await engine.adopt({'pharmacy_products/$pid': doc});
+    } on RemoteError {
+      return false;
+    }
     refresh();
+    return true;
   }
 
   /// Why this invoice cannot be cancelled yet (null: nothing is waiting on it).

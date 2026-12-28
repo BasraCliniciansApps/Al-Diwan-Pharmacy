@@ -254,6 +254,39 @@ void main() {
     expect(app.sellingOn, isTrue);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('shared invoice settings and «مستثناة من التسوية»: the manager under the real rules, a seller refused', () async {
+    var app = await signIn('owner');
+    await app.setSelling(true);
+    addTearDown(() => rest('PATCH', 'pharmacy/metadata', {}, '?updateMask.fieldPaths=invMeta&updateMask.fieldPaths=scan'));
+    // nothing saved by the web yet: nothing is written
+    await expectLater(app.saveSetting('scan', {'posCount': true}), throwsA(isA<Refused>()));
+    expect((await server('pharmacy/metadata'))!.containsKey('scan'), isFalse);
+    await rest('PATCH', 'pharmacy/metadata', {'invMeta': {'addr': 'قديم', 'foot': 'سطر'}, 'scan': {'posCount': false, 'other': 7}}, '?updateMask.fieldPaths=invMeta&updateMask.fieldPaths=scan');
+    await app.saveSetting('invMeta', {'addr': 'جديد'});
+    await app.saveSetting('scan', {'posCount': true});
+    var doc = (await server('pharmacy/metadata'))!;
+    expect(doc['invMeta'], {'addr': 'جديد', 'foot': 'سطر'});
+    expect(doc['scan'], {'posCount': true, 'other': 7});
+    expect(doc['lowStockThreshold'], 2);
+
+    await app.setNoRound(3, true);
+    var item = (await server('pharmacy_products/3'))!;
+    expect(item['noRound'], true);
+    expect(item['_su'], isNotNull);
+    await app.setNoRound(3, false);
+    item = (await server('pharmacy_products/3'))!;
+    expect(item.containsKey('noRound'), isFalse);
+
+    // the rules themselves, past the app's own check
+    app = await signIn('seller');
+    final refused = throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied'));
+    await expectLater(FirestoreWriter().commitShared(Role.owner(ownerUid), 'invMeta', {'addr': 'x'}), refused);
+    await expectLater(FirestoreWriter().commitNoRound(Role.owner(ownerUid), 3, true, 1), refused);
+    doc = (await server('pharmacy/metadata'))!;
+    expect((doc['invMeta'] as Map)['addr'], 'جديد');
+    expect((await server('pharmacy_products/3'))!.containsKey('noRound'), isFalse);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('every selling role sells; the rules accept the writes', () async {
     for (final (who, uid) in [('owner', 'VrZUN6AMvTPMklvhlZcwKlqJciY2'), ('seller', sellerUid), ('own', 'ownUid0000001'), ('invlist', 'invUid0000001')]) {
       final app = await signIn(who);

@@ -21,6 +21,7 @@ import '../web/header.dart';
 import '../web/overlays.dart';
 import '../web/switch.dart';
 import '../web/tools.dart';
+import '../widgets/common.dart' show appNotice;
 import '../widgets/payments.dart';
 import '../widgets/selling.dart';
 import 'edit_data.dart';
@@ -110,8 +111,34 @@ class _IssuedScreenState extends State<IssuedScreen> {
     });
   }
 
+  /// Kept for [dispose], which may not look up the tree.
+  AppState? _app;
+  NavigatorState? _root;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _app = AppScope.read(context);
+    _root = Navigator.of(context, rootNavigator: true);
+  }
+
+  /// Leaving within a second and a half of the last letter still saves it.
+  void _flushLeaving() {
+    final app = _app, root = _root;
+    if (_typed.isEmpty || app == null || app.role == null) return;
+    final changes = Map<String, dynamic>.of(_typed);
+    _typed.clear();
+    // after this frame: saving redraws the app, which dispose must not
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(app.saveSetting('invMeta', changes).catchError((Object e) async {
+        if (root != null && root.mounted) await appNotice(root.context, title: 'لم يُحفظ الإعداد', text: e is Refused ? e.message : 'تأكد من الاتصال ثم راجع الإعدادات.');
+      }));
+    });
+  }
+
   @override
   void dispose() {
+    _flushLeaving();
     _wait?.cancel();
     _metaWait?.cancel();
     _q.dispose();
@@ -515,7 +542,8 @@ class _IssuedScreenState extends State<IssuedScreen> {
 
   // ---- الآجل ----
   Widget _debt(AppState s) {
-    final list = _shown(s).where((b) => invRemaining(b) > 0).toList();
+    // renderDebt: every invoice held, not only the newest 300 of the list
+    final list = _byIssue(s.invoiceView).where((b) => invRemaining(b) > 0).toList();
     final total = list.fold<double>(0, (a, b) => a + invRemaining(b));
     return ListView.builder(
       padding: _pad(),
@@ -564,7 +592,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
 
   // ---- التقارير ----
   Widget _reports(AppState s) {
-    final r = report(_shown(s), _range, s.today.toLocal(), label: (it) => billPartLabel(it, (pid) => s.product('$pid')));
+    final r = report(_byIssue(s.invoiceView), _range, s.today.toLocal(), label: (it) => billPartLabel(it, (pid) => s.product('$pid')));
     Widget range(ReportRange v, String label) => Expanded(
           child: Box(key: Key('range-${v.name}'), height: 44, color: _range == v ? wNavy : Colors.white, border: _range == v ? wNavy : wSoftLine, radius: 12, onTap: () => setState(() => _range = v), child: Text(label, style: css(13.33, FontWeight.w800, _range == v ? Colors.white : wNavy, 20))),
         );
@@ -699,8 +727,9 @@ class _IssuedScreenState extends State<IssuedScreen> {
     if (!on && await webSheet(context, kind: SheetKind.question, title: 'إزالة الاستثناء؟', text: 'ستعود المادة «${s.forms.dispName(p)}» تدخل في تسوية السعر.', confirm: 'نعم، أزل', cancel: 'إلغاء') != 'ok') return;
     if (!mounted) return;
     try {
-      await s.busy(() => s.setNoRound(intOf(p['id']), on));
+      final shown = await s.busy(() => s.setNoRound(intOf(p['id']), on));
       if (mounted && on) setState(_rn.clear);
+      if (mounted && !shown) _toast('حُفظ على السحابة، ويظهر هنا بعد المزامنة', SheetKind.info);
     } on Refused catch (e) {
       if (mounted) await _refuse(e is Unconfirmed ? 'لم يتأكد الحفظ' : 'لم يُحفظ', e.message);
     }

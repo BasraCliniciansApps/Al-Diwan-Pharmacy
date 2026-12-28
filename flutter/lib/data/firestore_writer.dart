@@ -252,15 +252,19 @@ class FirestoreWriter implements CloudWriter {
     checkShared(by, field, changes);
     final ref = _db.doc('pharmacy/metadata');
     var out = <String, dynamic>{};
+    var missing = false;
     try {
       await _db.runTransaction((t) async {
         final old = (await t.get(ref)).data()?[field];
-        out = {if (old is Map) ...old.cast<String, dynamic>(), ...changes};
+        missing = old is! Map;
+        if (old is! Map) return;
+        out = {...old.cast<String, dynamic>(), ...changes};
         t.set(ref, {field: out}, SetOptions(mergeFields: [field]));
       }, timeout: const Duration(seconds: 15));
     } on FirebaseException catch (e) {
       throw RemoteError(e.code, e.message ?? '');
     }
+    if (missing) throw RemoteError('no-field');
     return out;
   }
 
