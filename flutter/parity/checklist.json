@@ -2,12 +2,12 @@
  "screen": "sale (main view) and shared header",
  "legend": {
   "status": {
-   "works": "a CI test drives it (flow), checks its calculation (logic) or, for pure display, draws it",
+   "works": "a CI test presses it in the app and checks what happens (pure display: draws it and compares it with the web)",
    "built_untested": "code is there, no test presses it",
    "partial": "differs from the web in behaviour or target",
    "not_built": "kept in place, says it is not built or does nothing"
   },
-  "tested": "CI only, headless widget tests and the emulator; nothing was run on a phone"
+  "tested": "CI only: headless widget tests and the Firestore emulator; nothing was run on a phone. S = sale_screen_test.dart, U = ui_test.dart, E = emulator_test.dart"
  },
  "controls": [
   {
@@ -61,8 +61,8 @@
    "behaviour": "opens the page",
    "permission": "all",
    "status": "works",
-   "tested": "render only",
-   "note": "headless control test: leaves to the home screen"
+   "tested": "press: S «menu»",
+   "note": "the target screen is not matched to the web (not step A)"
   },
   {
    "area": "menu",
@@ -70,8 +70,8 @@
    "behaviour": "opens the page",
    "permission": "sell",
    "status": "works",
-   "tested": "render only",
-   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
+   "tested": "press: S «menu»",
+   "note": "the target screen is not matched to the web (not step A)"
   },
   {
    "area": "menu",
@@ -79,8 +79,8 @@
    "behaviour": "opens the page",
    "permission": "stockView",
    "status": "works",
-   "tested": "render only",
-   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
+   "tested": "press: S «menu»",
+   "note": "the target screen is not matched to the web (not step A)"
   },
   {
    "area": "menu",
@@ -88,8 +88,8 @@
    "behaviour": "opens the page",
    "permission": "purchases",
    "status": "works",
-   "tested": "render only",
-   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
+   "tested": "press: S «menu»",
+   "note": "the target screen is not matched to the web (not step A)"
   },
   {
    "area": "menu",
@@ -103,11 +103,11 @@
   {
    "area": "menu",
    "control": "بيع سريع",
-   "behaviour": "opens the page",
+   "behaviour": "the sale screen as new again; the bill is kept",
    "permission": "sell",
    "status": "works",
-   "tested": "render only",
-   "note": "headless control test"
+   "tested": "press: S «بيع سريع»",
+   "note": ""
   },
   {
    "area": "menu",
@@ -133,8 +133,8 @@
    "behaviour": "opens the page",
    "permission": "stockEdit",
    "status": "partial",
-   "tested": "render only",
-   "note": "headless control test: opens; the calculator dialog itself is not matched"
+   "tested": "press: S «menu» (opens); U «price calculator»",
+   "note": "the calculator dialog itself is not matched to the web"
   },
   {
    "area": "menu",
@@ -148,10 +148,10 @@
   {
    "area": "menu",
    "control": "طلب غير متوفر",
-   "behaviour": "opens the page",
+   "behaviour": "opens the request form, empty",
    "permission": "sell",
-   "status": "not_built",
-   "tested": "render only",
+   "status": "works",
+   "tested": "press: S «menu»",
    "note": ""
   },
   {
@@ -169,8 +169,8 @@
    "behaviour": "opens the page",
    "permission": "owner",
    "status": "works",
-   "tested": "render only",
-   "note": "headless control test: opens its screen; that screen is not matched yet (not step A)"
+   "tested": "press: S «menu» (with its selling switches)",
+   "note": "the settings screen is not matched to the web"
   },
   {
    "area": "menu",
@@ -187,8 +187,8 @@
    "behaviour": "opens the page",
    "permission": "all",
    "status": "works",
-   "tested": "render only",
-   "note": "headless control test: asks, «رجوع» stays; the sign-out itself is not pressed here"
+   "tested": "press: S «menu»",
+   "note": "asks; «رجوع» stays; the sign-out itself is not pressed there"
   },
   {
    "area": "hold",
@@ -196,8 +196,8 @@
    "behaviour": "opens the held list; shown when there is a bill or a held one, hidden while editing",
    "permission": "sell",
    "status": "works",
-   "tested": "render",
-   "note": "headless control test: park, list, resume, delete after the question"
+   "tested": "press: S «held bills», S «seller»",
+   "note": ""
   },
   {
    "area": "hold",
@@ -205,8 +205,8 @@
    "behaviour": "parks the bill (max 5, per user, kept on the phone); the screen empties",
    "permission": "sell",
    "status": "works",
-   "tested": "render only (the hold itself is run by the parity steps, nothing asserts it)",
-   "note": "headless control test: park, list, resume, delete after the question"
+   "tested": "press: S «held bills», S «seller»",
+   "note": ""
   },
   {
    "area": "hold",
@@ -214,8 +214,8 @@
    "behaviour": "brings the bill back; the current one takes its place",
    "permission": "sell",
    "status": "works",
-   "tested": "none",
-   "note": "headless control test: park, list, resume, delete after the question"
+   "tested": "press: S «held bills», S «seller»",
+   "note": ""
   },
   {
    "area": "hold",
@@ -223,8 +223,8 @@
    "behaviour": "asks, then deletes it",
    "permission": "sell",
    "status": "works",
-   "tested": "render of the question only",
-   "note": "headless control test: park, list, resume, delete after the question"
+   "tested": "press: S «held bills», S «seller»",
+   "note": ""
   },
   {
    "area": "search",
@@ -232,7 +232,7 @@
    "behaviour": "8 best results while typing; closes the held list",
    "permission": "sell",
    "status": "works",
-   "tested": "flow",
+   "tested": "press: S, U",
    "note": ""
   },
   {
@@ -241,8 +241,8 @@
    "behaviour": "web: known barcode adds it; unknown code (6+ digits) offers new item or linking; else first result",
    "permission": "sell",
    "status": "works",
-   "tested": "none",
-   "note": "headless control test: barcode, unknown number (the two offers), name, silent. Enter is sent as the keyboard action; no physical scanner was tried"
+   "tested": "press: S «Enter»",
+   "note": "Enter is sent as the keyboard action; no hardware scanner tried"
   },
   {
    "area": "search",
@@ -250,17 +250,17 @@
    "behaviour": "adds one unit (default unit); asks a price when the item has none",
    "permission": "sell",
    "status": "works",
-   "tested": "flow (price question: none)",
+   "tested": "press: S (price-less item: S «no price»)",
    "note": ""
   },
   {
    "area": "search",
    "control": "«لم تجد المادة؟»",
-   "behaviour": "records a wanted item",
+   "behaviour": "opens the request form; saved once through the write switch",
    "permission": "sell",
-   "status": "not_built",
-   "tested": "render",
-   "note": ""
+   "status": "works",
+   "tested": "press: S «لم تجد المادة؟»; E (seller and manager, one document each)",
+   "note": "the web's «طُلبت سابقاً» suggestions are not ported"
   },
   {
    "area": "search",
@@ -268,8 +268,8 @@
    "behaviour": "shows the receipt of the current bill without issuing",
    "permission": "sell",
    "status": "works",
-   "tested": "none",
-   "note": "frame compared with the web; headless control test: draws, shares its PDF, closes. The receipt inside is drawn by the app printing module and is not identical"
+   "tested": "press: S «share», S «seller»",
+   "note": "frame compared with the web; the receipt inside is drawn by the app"
   },
   {
    "area": "search",
@@ -277,17 +277,17 @@
    "behaviour": "remembered per phone; opens the camera when the screen opens",
    "permission": "sell",
    "status": "works",
-   "tested": "render (the toggle only)",
-   "note": "headless control test: remembered"
+   "tested": "press: S «auto camera», S «seller»",
+   "note": "remembered on the phone; no real camera tried"
   },
   {
    "area": "search",
    "control": "camera button",
-   "behaviour": "scans and adds; unknown code handling",
+   "behaviour": "camera stays open and adds item after item; unknown code offered after a second reading; typed code; picture",
    "permission": "sell",
-   "status": "partial",
-   "tested": "flow of the older scanner test",
-   "note": "scanner screen is not matched to the web"
+   "status": "works",
+   "tested": "press: S «camera», S «seller» (readings are injected)",
+   "note": "real camera never tried on a device; a typed unknown code is offered as new (the web closes and does nothing)"
   },
   {
    "area": "card",
@@ -295,17 +295,17 @@
    "behaviour": "asks, then removes the item",
    "permission": "sell",
    "status": "works",
-   "tested": "render of the question",
+   "tested": "press: S «auto camera» (both answers), S «manager»",
    "note": "headless control test: both answers"
   },
   {
    "area": "card",
    "control": "stock line + pencil",
-   "behaviour": "shows the stock; tap opens the stock sheet",
+   "behaviour": "opens «مخزن المادة»; for a seller the line is read only",
    "permission": "shown: stockView; tap: owner, stockEdit or invList",
    "status": "partial",
-   "tested": "render",
-   "note": "opens the app item sheet, not the web stock window"
+   "tested": "press: U «sales card», S «seller»",
+   "note": "the web also lets «invList» save here; the app (and the published rules) do not"
   },
   {
    "area": "card",
@@ -313,7 +313,7 @@
    "behaviour": "date, available, warning colour; tap changes the batch",
    "permission": "sell",
    "status": "works",
-   "tested": "flow (split over two batches)",
+   "tested": "press: S «batch window», S «typed count», S «seller»",
    "note": "compared; headless control test: units, price, another batch, save"
   },
   {
@@ -322,7 +322,7 @@
    "behaviour": "move the quantity to the previous/next batch",
    "permission": "sell",
    "status": "works",
-   "tested": "logic",
+   "tested": "press: S «manager»",
    "note": ""
   },
   {
@@ -331,7 +331,7 @@
    "behaviour": "changes the unit; hidden when part selling is locked",
    "permission": "sell",
    "status": "works",
-   "tested": "render + logic",
+   "tested": "press: S «manager»",
    "note": ""
   },
   {
@@ -340,17 +340,17 @@
    "behaviour": "steps or sets the count; capped by stock unless over-selling is allowed",
    "permission": "sell",
    "status": "works",
-   "tested": "flow",
+   "tested": "press: S «seller», S «quantity typed», S «held bills»",
    "note": ""
   },
   {
    "area": "card",
    "control": "«لم تُجرد بعد» count button",
-   "behaviour": "count an uncounted item from the card (web setting, off by default)",
+   "behaviour": "opens «مخزن المادة»",
    "permission": "stockEdit",
-   "status": "not_built",
-   "tested": "none",
-   "note": ""
+   "status": "works",
+   "tested": "press: U «sales card»",
+   "note": "shown only with setup mode and the scan setting, as on the web"
   },
   {
    "area": "total",
@@ -358,7 +358,7 @@
    "behaviour": "item count, discount, net",
    "permission": "all",
    "status": "works",
-   "tested": "flow",
+   "tested": "checked after presses: S",
    "note": ""
   },
   {
@@ -367,7 +367,7 @@
    "behaviour": "opens the discount section: %, amount, 0–20 chips",
    "permission": "sell",
    "status": "works",
-   "tested": "flow",
+   "tested": "press: S «manager», S «seller»",
    "note": ""
   },
   {
@@ -376,7 +376,7 @@
    "behaviour": "discount down to cost",
    "permission": "owner or posCost",
    "status": "works",
-   "tested": "logic",
+   "tested": "press: S «manager» (absent for the seller)",
    "note": ""
   },
   {
@@ -385,7 +385,7 @@
    "behaviour": "sets the largest safe discount",
    "permission": "owner or scanDisc",
    "status": "works",
-   "tested": "logic",
+   "tested": "press: S «manager»",
    "note": ""
   },
   {
@@ -394,7 +394,7 @@
    "behaviour": "rounds the total to the thousand; choose line and 250/500/750; undo",
    "permission": "shown when the total can be rounded",
    "status": "works",
-   "tested": "render + logic",
+   "tested": "press: S «manager»",
    "note": ""
   },
   {
@@ -403,7 +403,7 @@
    "behaviour": "nothing paid, or a partial payment; a customer name is then required",
    "permission": "sell",
    "status": "works",
-   "tested": "flow",
+   "tested": "press: S «manager», S «data page»; U «edit»",
    "note": ""
   },
   {
@@ -412,7 +412,7 @@
    "behaviour": "switch, received amount, banknotes, مطابق, مسح, change or shortfall (becomes credit)",
    "permission": "sell",
    "status": "works",
-   "tested": "flow (typed amount); banknote buttons render only",
+   "tested": "press: S «manager» (banknotes, «مطابق», «مسح»); U «edit»",
    "note": ""
   },
   {
@@ -421,7 +421,7 @@
    "behaviour": "checks expiry, stock, discount limit, credit; one idempotent invoice",
    "permission": "sell + write switch on",
    "status": "works",
-   "tested": "flow + emulator",
+   "tested": "press: S «seller», S «quantity typed»; E",
    "note": ""
   },
   {
@@ -430,8 +430,8 @@
    "behaviour": "asks the invoice data, issues, then prints",
    "permission": "sell + write switch on",
    "status": "works",
-   "tested": "render of the data page only",
-   "note": "headless control test: data page, then the web choice sheet; giving up saves nothing. No paper printed"
+   "tested": "press: S «issue and print»",
+   "note": "no paper printed"
   },
   {
    "area": "button",
@@ -439,8 +439,8 @@
    "behaviour": "asks, then empties the bill",
    "permission": "sell",
    "status": "works",
-   "tested": "render of the question only",
-   "note": "headless control test: both answers"
+   "tested": "press: S «auto camera» (both answers)",
+   "note": ""
   },
   {
    "area": "dialog",
@@ -448,8 +448,8 @@
    "behaviour": "warns; «تسجيل المنتهي» records the expired stock",
    "permission": "all",
    "status": "partial",
-   "tested": "render",
-   "note": "«تسجيل المنتهي» is not built"
+   "tested": "press: S «a seller gets no»",
+   "note": "«تسجيل المنتهي» (manager only) is not built"
   },
   {
    "area": "dialog",
@@ -457,8 +457,8 @@
    "behaviour": "refused without overSell; asked with it",
    "permission": "overSell",
    "status": "works",
-   "tested": "logic",
-   "note": ""
+   "tested": "press: S «seller», S «phone settings»; logic",
+   "note": "the web's override log («سجل التجاوزات») is not ported"
   },
   {
    "area": "dialog",
@@ -466,7 +466,7 @@
    "behaviour": "refused for a seller; owner confirms a loss",
    "permission": "owner / seller",
    "status": "works",
-   "tested": "logic",
+   "tested": "press: S «seller»",
    "note": ""
   },
   {
@@ -475,8 +475,8 @@
    "behaviour": "company, customer, doctor, date, notes; متابعة / تخطي / إلغاء",
    "permission": "sell",
    "status": "partial",
-   "tested": "flow",
-   "note": "name suggestions and remembered names tested; the date picker is Flutter's (English month names) and no test changes the date"
+   "tested": "press: S «issue and print», S «invoice date», S «data page»",
+   "note": "Flutter's Arabic date picker, not the phone's native one; as on the web a new sale is dated today at issue whatever is chosen"
   },
   {
    "area": "page",
@@ -493,7 +493,7 @@
    "behaviour": "back to an empty bill (opens the camera when auto is on)",
    "permission": "sell",
    "status": "works",
-   "tested": "flow",
+   "tested": "press: S «seller»",
    "note": ""
   },
   {
@@ -502,8 +502,8 @@
    "behaviour": "prints the issued invoice",
    "permission": "sell",
    "status": "works",
-   "tested": "none",
-   "note": "the web choice sheet; no paper printed"
+   "tested": "press: S «seller» (choice sheet opened and left)",
+   "note": "no paper printed"
   },
   {
    "area": "done",
@@ -511,7 +511,7 @@
    "behaviour": "shares the PDF",
    "permission": "sell",
    "status": "works",
-   "tested": "none",
+   "tested": "press: S «share» (fake Android)",
    "note": "headless control test: a PDF is handed to Android (fake printer)"
   },
   {
@@ -520,7 +520,7 @@
    "behaviour": "save, cancel invoice, asks before leaving",
    "permission": "web invoice rights",
    "status": "partial",
-   "tested": "flow",
+   "tested": "press: U «edit» (save, «حفظ وطباعة», «إلغاء الفاتورة», calculator)",
    "note": "fold, إلى شركة, three buttons and title as the web, compared; save and «حفظ وطباعة» given-up are tested; «بيع آجل» does not change the paid amount from here (a notice says where); «إلغاء الفاتورة» from this screen is not pressed by a test; printing after save untested"
   },
   {
@@ -539,6 +539,87 @@
    "permission": "manager sets it",
    "status": "works",
    "tested": "flow + guard script",
+   "note": ""
+  },
+  {
+   "area": "dialog",
+   "control": "«يوجد بديل ينتهي أبكر»",
+   "behaviour": "keep or replace, on adding an item not yet on the bill",
+   "permission": "sell",
+   "status": "works",
+   "tested": "press: S «يوجد بديل»",
+   "note": ""
+  },
+  {
+   "area": "dialog",
+   "control": "item with no price",
+   "behaviour": "opens the batch/price window; «إضافة ومسح التالي» goes on to the camera",
+   "permission": "sell",
+   "status": "works",
+   "tested": "press: S «no price»",
+   "note": ""
+  },
+  {
+   "area": "camera",
+   "control": "«بحث» (typed code)",
+   "behaviour": "closes the camera and looks the code up",
+   "permission": "sell",
+   "status": "works",
+   "tested": "press: S «camera»",
+   "note": ""
+  },
+  {
+   "area": "camera",
+   "control": "«قراءة من صورة»",
+   "behaviour": "takes a picture and reads its barcode",
+   "permission": "sell",
+   "status": "built_untested",
+   "tested": "none",
+   "note": "needs a real camera"
+  },
+  {
+   "area": "camera",
+   "control": "«إضافة» for an unknown code",
+   "behaviour": "opens the new item form",
+   "permission": "stockEdit",
+   "status": "works",
+   "tested": "press: S «camera»",
+   "note": ""
+  },
+  {
+   "area": "camera",
+   "control": "«إغلاق»",
+   "behaviour": "closes the camera",
+   "permission": "sell",
+   "status": "works",
+   "tested": "press: S «seller»",
+   "note": ""
+  },
+  {
+   "area": "stock window",
+   "control": "price, counts, rows, «＋ دفعة», delete (asked), «حفظ», «إلغاء»",
+   "behaviour": "saves once through the write switch",
+   "permission": "stockEdit / owner",
+   "status": "works",
+   "tested": "press: U «sales card»; E (rules, manager and «stockEdit»)",
+   "note": "after saving, the lines are spread again but companions are not re-added (the web re-adds them)"
+  },
+  {
+   "area": "stock window",
+   "control": "expiry month picker",
+   "behaviour": "the app's own month picker",
+   "permission": "stockEdit / owner",
+   "status": "built_untested",
+   "tested": "none",
+   "note": "the web uses the native month field"
+  },
+  {
+   "area": "settings",
+   "control": "stock guard, owner over-stock, low-stock number",
+   "behaviour": "kept on this phone, like the web",
+   "permission": "owner",
+   "status": "works",
+   "tested": "press: S «menu»; effect: S «phone settings»",
    "note": ""
   }
  ]
