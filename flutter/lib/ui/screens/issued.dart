@@ -469,7 +469,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
         ),
         const SizedBox(height: 20),
       ],
-      for (final o in ops) ProblemCard(o, key: ValueKey(o.seq)),
+      for (final o in ops) ProblemCard(o, web: true, key: ValueKey(o.seq)),
       if (ops.isEmpty)
         Padding(
           padding: const EdgeInsets.all(30),

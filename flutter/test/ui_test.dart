@@ -282,7 +282,7 @@ void main() {
     expect(find.text('المعروض 2 فاتورة.'), findsOneWidget);
     await shot(tester, 'bill_issued');
 
-    await tester.enterText(find.byKey(const Key('bill-search')), 'sample a');
+    await tester.enterText(find.byKey(const Key('bill-search')), 'زبون تجريبي');
     await longSettle(tester);
     expect(find.byKey(const Key('inv-a')), findsOneWidget);
     expect(find.byKey(const Key('inv-c')), findsNothing);
@@ -567,7 +567,7 @@ void main() {
     printOnFailure('step: statement');
     await tester.tap(find.byKey(const Key('pay-customer')));
     await longSettle(tester);
-    await tester.enterText(find.descendant(of: find.byKey(const Key('pay-amount')), matching: find.byType(TextField)), '٧٠٠٠');
+    await tester.enterText(find.byKey(const Key('pay-amount')), '٧٠٠٠');
     await tester.tap(find.text('متابعة'));
     await longSettle(tester);
     expect(find.textContaining('INV-1ABC-000a  :  5,000\nINV-1ABC-000b  :  2,000'), findsOneWidget);
@@ -706,6 +706,9 @@ void main() {
     await tester.tap(find.byKey(const Key('mode-pdf')));
     await waitFor(tester, () => printer.saved.isNotEmpty);
     expect(printer.saved.single, 'INV-1ABC-000a.pdf');
+    // the «saved» notice covers the buttons until it leaves
+    await tester.pump(const Duration(seconds: 5));
+    await longSettle(tester);
     // shared as previewed: the receipt, not an A4 sheet
     await tester.tap(find.byKey(const Key('print-share')));
     await waitFor(tester, () => printer.shared.length == 2);

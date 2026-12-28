@@ -184,8 +184,11 @@ List<OutboxOp> waitingEdits(AppState s) => [for (final o in s.outbox.ops) if (o.
 List<OutboxOp> problemOps(AppState s) => [for (final o in s.outbox.ops) if (o.failed || s.outbox.isStale(o)) o];
 
 class ProblemCard extends StatelessWidget {
-  const ProblemCard(this.op, {super.key});
+  const ProblemCard(this.op, {super.key, this.web = false});
   final OutboxOp op;
+
+  /// «لم تُزامن» of the invoices page draws a sale the web's way.
+  final bool web;
 
   String get _stockName => switch (op.intent['type']) { 'new' => 'إضافة مادة', 'receive' => 'استلام كمية', 'count' || 'card' => 'تصحيح رصيد', _ => 'تعديل مادة' };
 
@@ -386,7 +389,7 @@ class ProblemCard extends StatelessWidget {
     final problem = op.failed || s.outbox.isStale(op);
     // a refused or old count is never sent again: only removed
     final maySend = !op.isFinalOnce || !problem;
-    if (op.kind == 'sale' || op.kind == 'cancel') {
+    if (web && (op.kind == 'sale' || op.kind == 'cancel')) {
       final inv = s.invoiceView.where((i) => i['id'] == op.inv).firstOrNull;
       if (inv != null) return _webCard(context, s, inv, mine: mine, mayDiscard: mayDiscard, problem: problem, maySend: maySend);
     }
