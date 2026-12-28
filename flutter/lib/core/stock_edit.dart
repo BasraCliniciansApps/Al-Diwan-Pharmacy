@@ -240,7 +240,7 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
       // posStockOpen: a price that differs becomes a manual price
       final price = num0(intent['price']);
       if (price <= 0) throw StockBlocked('أدخل سعر المادة');
-      if (price != num0(old['price'])) {
+      if (intent['keepPrice'] != true && price != num0(old['price'])) {
         p['price'] = tidy(price);
         p['pricing'] = 'manual';
         pubData['price'] = p['price'];

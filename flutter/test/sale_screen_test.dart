@@ -272,6 +272,34 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('batch window: a count typed for one unit does not survive a switch to the other', (tester) async {
+    final state = await open(tester);
+    await add(tester, 100, 'panadol');
+    await tap(tester, find.byKey(const Key('batch-100-0')));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('batch-count')), matching: find.byType(EditableText)), '3');
+    await tap(tester, find.byKey(const Key('batch-unit-part')));
+    await tap(tester, find.byKey(const Key('batch-save')));
+    expect(state.cart.bill.items.where((l) => l.unit == 'part').fold<num>(0, (s, l) => s + l.qty), 1);
+    await close(tester, state);
+  });
+
+  testWidgets('held bills: a quantity typed and not left goes with the bill being parked', (tester) async {
+    final state = await open(tester);
+    await add(tester, 99, 'augmentin');
+    await tap(tester, find.byKey(const Key('hold-bar')));
+    await tap(tester, find.text('تعليق الفاتورة').last);
+    webToastClear();
+    await add(tester, 97, 'brufen');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('qty-97')), matching: find.byType(EditableText)), '3');
+    await tap(tester, find.byKey(const Key('hold-bar')));
+    await tap(tester, find.byKey(const Key('held-0')));
+    expect([qtyOf(state, 99), qtyOf(state, 97)], [1, 0]);
+    await tap(tester, find.byKey(const Key('hold-bar')));
+    await tap(tester, find.byKey(const Key('held-0')));
+    expect([qtyOf(state, 99), qtyOf(state, 97)], [0, 3]);
+    await close(tester, state);
+  });
+
   testWidgets('a quantity typed on the card is what «إصدار» issues', (tester) async {
     final state = await open(tester);
     await add(tester, 99, 'augmentin');

@@ -1,35 +1,6 @@
 // Small widgets of the sale screen.
 part of 'sale.dart';
 
-/// .setup-sw: 52x32, the knob at the start when off.
-class _Switch extends StatelessWidget {
-  const _Switch({super.key, required this.on, required this.onTap});
-  final bool on;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        toggled: on,
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: 52,
-            height: 32,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: on ? const Color(0xFF0B7A5A) : wControl, borderRadius: BorderRadius.circular(999)),
-            alignment: on ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-            child: Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [cssShadow(const Color(0x59000000), 0, 1, 3)]),
-              child: on ? const Center(child: WebIc('lu_check', size: 14, color: Color(0xFF0B7A5A))) : null,
-            ),
-          ),
-        ),
-      );
-}
-
 /// border: 1px dashed, radius 10.
 class _Dashed extends CustomPainter {
   const _Dashed({this.color = const Color(0xFF94A3B8)});
@@ -500,7 +471,7 @@ class _BatchWindowState extends State<_BatchWindow> {
       });
 
   Widget _input(TextEditingController? c, String value, double w, ValueChanged<String> onDone, {Key? key, double size = 16, Color line = wControl, bool focus = false}) {
-    final id = '${key ?? w}';
+    final id = '$_unit-${key ?? w}';
     final field = TextFormField(
       key: c == null ? ValueKey('$id-$value') : key,
       controller: c,
@@ -607,9 +578,11 @@ class _BatchWindowState extends State<_BatchWindow> {
     }
 
     Widget unitButton(String u, String t) => Expanded(
-          child: Box(height: 44, color: _unit == u ? wNavy : Colors.white, radius: 12, border: _unit == u ? wNavy : wSoftLine, borderWidth: 1.5, onTap: () {
+          child: Box(key: Key('batch-unit-$u'), height: 44, color: _unit == u ? wNavy : Colors.white, radius: 12, border: _unit == u ? wNavy : wSoftLine, borderWidth: 1.5, onTap: () {
             if (_unit == u) return;
             setState(() {
+              // a count typed for the other unit is not this one's
+              _pending.clear();
               _unit = u;
               _price.text = jsStr(u == 'part' ? subPriceOf(p) : tidy(floatOf(p['price'])));
               _auto(1);

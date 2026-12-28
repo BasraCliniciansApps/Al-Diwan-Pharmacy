@@ -1,3 +1,4 @@
+import 'dart:math';
 // «مخزن المادة»: the window the pencil of a sales card opens (pos.js
 // posStockOpen): batches, counts and the pack price of one item.
 import 'package:flutter/material.dart';
@@ -39,10 +40,18 @@ class _SaleStockPageState extends State<SaleStockPage> {
   late final List<_Batch> _rows = [for (final b in getBatches(_p)) _Batch(str(b['e']), intOf(b['q']), intOf(b['l']), num0(b['pr']))];
   late final _packs = TextEditingController(text: '${intOf(_p['qty'])}');
   late final _parts = TextEditingController(text: '${intOf(_p['loose'])}');
-  late final _price = TextEditingController(text: floatOf(_p['price']) > 0 ? jsStr(tidy(floatOf(_p['price']))) : '');
-  late final String _shown = stockMeaning(_p);
+  late final _price = TextEditingController(text: _openedPrice);
+  late final String _shown, _openedPrice;
   String? _error;
   bool _saving = false;
+
+  /// What the window was opened on: what is compared at saving (posStockOpen).
+  @override
+  void initState() {
+    super.initState();
+    _shown = stockMeaning(_p);
+    _openedPrice = floatOf(_p['price']) > 0 ? jsStr(tidy(floatOf(_p['price']))) : '';
+  }
 
   @override
   void dispose() {
@@ -117,6 +126,9 @@ class _SaleStockPageState extends State<SaleStockPage> {
             shown: _shown,
             body: {
               'price': tidy(price),
+              // the box as it was opened: no price change of this phone's, so a
+              // price changed elsewhere meanwhile stays
+              if (price == floatOf(_openedPrice)) 'keepPrice': true,
               if (plain) 'plain': true,
               'rows': [for (final b in rows) {'e': b.e, 'q': b.q, 'l': _retail ? b.l : 0, if (b.pr > 0) 'pr': tidy(b.pr)}],
             },
@@ -179,20 +191,25 @@ class _SaleStockPageState extends State<SaleStockPage> {
 
   Widget _row(int i, _Batch b) {
     final month = b.e.length >= 7 ? '${months[(intOf(b.e.substring(5, 7)) - 1).clamp(0, 11)]} ${b.e.substring(0, 4)}' : '---------- ----';
+    // .ps-br: 1.5fr 1fr 1fr 34px, the month field never under its own width
+    final least = MediaQuery.sizeOf(context).width <= 380 ? 154.0 : 152.0;
     return SizedBox(
       key: ObjectKey(b),
       height: 48,
-      child: Row(children: [
-        SizedBox(
-          width: 152,
-          child: Box(key: Key('card-month-$i'), height: 48, radius: 8, border: wControl, onTap: () => _month(b), child: Text(month, textDirection: TextDirection.ltr, style: css(14, FontWeight.w400, Colors.black))),
-        ),
-        const SizedBox(width: 6),
-        SizedBox(width: 78.5, height: 48, child: _cell('${b.q}', key: Key('card-q-$i'), onChanged: (n) => b.q = n)),
-        if (_retail) ...[const SizedBox(width: 6), SizedBox(width: 78.5, height: 48, child: _cell('${b.l}', key: Key('card-l-$i'), onChanged: (n) => b.l = n))],
-        const SizedBox(width: 6),
-        Box(key: Key('card-del-$i'), width: 34, height: 34, color: wRedSoft, radius: 8, label: 'حذف الدفعة', onTap: () => _remove(b), child: const WebIc('lu_x', size: 16, color: wRed)),
-      ]),
+      child: LayoutBuilder(builder: (context, box) {
+        final free = box.maxWidth - 3 * 6 - 34, wide = max(least, free * 1.5 / 3.5), cell = (free - wide) / 2;
+        return Row(children: [
+          SizedBox(
+            width: wide,
+            child: Box(key: Key('card-month-$i'), height: 48, radius: 8, border: wControl, onTap: () => _month(b), child: Text(month, textDirection: TextDirection.ltr, style: css(14, FontWeight.w400, Colors.black))),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(width: cell, height: 48, child: _cell('${b.q}', key: Key('card-q-$i'), onChanged: (n) => b.q = n)),
+          if (_retail) ...[const SizedBox(width: 6), SizedBox(width: cell, height: 48, child: _cell('${b.l}', key: Key('card-l-$i'), onChanged: (n) => b.l = n))],
+          const SizedBox(width: 6),
+          Box(key: Key('card-del-$i'), width: 34, height: 34, color: wRedSoft, radius: 8, label: 'حذف الدفعة', onTap: () => _remove(b), child: const WebIc('lu_x', size: 16, color: wRed)),
+        ]);
+      }),
     );
   }
 
@@ -226,7 +243,7 @@ class _SaleStockPageState extends State<SaleStockPage> {
                     Box(key: const Key('card-add'), width: 69.84, height: 36, color: const Color(0xFF0F766E), radius: 10, padding: const EdgeInsets.symmetric(horizontal: 6), onTap: () {
                       _rows.add(_Batch('', 0, 0, 0));
                       _refresh();
-                    }, child: Text('＋ دفعة', style: css(13.3333, FontWeight.w400, Colors.white))),
+                    }, child: Text('+  دفعة', style: css(13.3333, FontWeight.w400, Colors.white))),
                   ]),
                 ),
                 for (var i = 0; i < _rows.length; i++) ...[const SizedBox(height: 6), _row(i, _rows[i])],

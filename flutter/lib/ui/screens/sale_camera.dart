@@ -171,8 +171,8 @@ class SaleCameraState extends State<SaleCamera> {
         padding: EdgeInsets.symmetric(horizontal: width == null ? 16 : 6),
         onTap: onTap,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[WebIc(icon, size: 16.89), const SizedBox(width: 6)],
           Text(t, style: css(14.08, FontWeight.w700, wNavy, 21.12)),
-          if (icon != null) ...[const SizedBox(width: 6), WebIc(icon, size: 16.89)],
         ]),
       );
 

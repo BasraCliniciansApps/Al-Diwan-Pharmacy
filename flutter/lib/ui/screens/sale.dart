@@ -28,6 +28,7 @@ import '../theme.dart';
 import '../web/css.dart';
 import '../web/header.dart';
 import '../web/overlays.dart';
+import '../web/switch.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'customers.dart';
@@ -759,6 +760,8 @@ class _SaleScreenState extends State<SaleScreen> {
 
 
   void _reset() {
+    // counts typed on the cards of the bill that goes
+    _typed.clear();
     for (final c in [_q, _discount, _percent, _paid, _received, _customer, _doctor, _notesField, _company]) {
       c.clear();
     }
@@ -817,6 +820,9 @@ class _SaleScreenState extends State<SaleScreen> {
     final rest = [..._held];
     final at = rest.indexWhere((x) => x['id'] == h['id']);
     if (at < 0) return;
+    // a quantity typed and not left yet belongs to the bill being parked
+    await _flushQty();
+    if (!mounted) return;
     if (_canHold) {
       rest[at] = _snapshot();
     } else {
@@ -1622,7 +1628,7 @@ class _SaleScreenState extends State<SaleScreen> {
         height: 32,
         child: Row(children: [
           Expanded(child: Text('حاسبة الباقي (بيع نقدي)', style: css(13.6, FontWeight.w800, wSec, 20.4))),
-          _Switch(key: const Key('calc-switch'), on: _calcOn, onTap: _toggleCalc),
+          WebSwitch(key: const Key('calc-switch'), on: _calcOn, onTap: _toggleCalc),
         ]),
       ),
       if (_calcOn) ...[

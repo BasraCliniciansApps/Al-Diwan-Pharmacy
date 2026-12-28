@@ -61,7 +61,7 @@ extension StockChanges on AppState {
     }
     var asked = body;
     final change = body['edit'];
-    final newPrice = change is Map ? change['price'] : (type == 'card' && num0(body['price']) != num0(pub['price']) ? body['price'] : null);
+    final newPrice = change is Map ? change['price'] : (type == 'card' && body['keepPrice'] != true && num0(body['price']) != num0(pub['price']) ? body['price'] : null);
     if (newPrice != null) {
       var cost = 0.0;
       if (isOwner) {

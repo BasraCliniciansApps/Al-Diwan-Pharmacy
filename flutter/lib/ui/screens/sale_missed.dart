@@ -9,6 +9,7 @@ import '../../core/stock.dart';
 import '../app_state.dart';
 import '../web/css.dart';
 import '../web/header.dart';
+import '../web/switch.dart';
 import '../widgets/common.dart';
 
 class MissedPage extends StatefulWidget {
@@ -129,6 +130,28 @@ class _MissedPageState extends State<MissedPage> {
         ),
       );
 
+  /// .cu-seg: each chip its word's width, the room left over shared equally.
+  Widget _altRow() {
+    final narrow = MediaQuery.sizeOf(context).width <= 380;
+    final size = narrow ? 12.0 : 14.0, pad = narrow ? 4.0 : 8.0, gap = narrow ? 4.0 : 6.0;
+    TextStyle style(bool on) => css(size, FontWeight.w800, on ? Colors.white : wNavy, size * 1.2);
+    final words = [
+      for (final t in missedAlt.values) (TextPainter(text: TextSpan(text: t, style: style(false)), textDirection: TextDirection.rtl, textScaler: MediaQuery.textScalerOf(context))..layout()).width + 2 * pad + 2
+    ];
+    return LayoutBuilder(builder: (context, box) {
+      final extra = (box.maxWidth - 2 * gap - words.fold<double>(0, (a, b) => a + b)) / words.length;
+      return Row(children: [
+        for (final (i, k) in missedAlt.keys.indexed) ...[
+          if (i > 0) SizedBox(width: gap),
+          Expanded(
+            flex: max(1, ((words[i] + extra) * 100).round()),
+            child: Box(key: Key('miss-alt-$k'), height: 44, color: _alt == k ? wNavy : Colors.white, radius: 12, border: _alt == k ? wNavy : wControl, padding: EdgeInsets.symmetric(horizontal: pad), onTap: () => setState(() => _alt = k), child: FittedBox(fit: BoxFit.scaleDown, child: Text(missedAlt[k]!, maxLines: 1, style: style(_alt == k)))),
+          ),
+        ],
+      ]);
+    });
+  }
+
   Widget _choice(String label, bool on, VoidCallback tap, Key key) => Expanded(
         child: Box(key: key, height: 44, color: on ? wNavy : Colors.white, radius: 12, border: on ? wNavy : wControl, padding: const EdgeInsets.symmetric(horizontal: 8), onTap: tap, child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: css(14, FontWeight.w800, on ? Colors.white : wNavy, 16.8)))),
       );
@@ -184,9 +207,7 @@ class _MissedPageState extends State<MissedPage> {
             const SizedBox(height: 26),
             _caption('ماذا فعل الزبون؟'),
             const SizedBox(height: 10),
-            Row(children: [
-              for (final (i, k) in missedAlt.keys.indexed) ...[if (i > 0) const SizedBox(width: 6), _choice(missedAlt[k]!, _alt == k, () => setState(() => _alt = k), Key('miss-alt-$k'))],
-            ]),
+            _altRow(),
             const SizedBox(height: 18),
             _caption('سبب عدم البيع (اختياري)'),
             const SizedBox(height: 10),
@@ -207,11 +228,14 @@ class _MissedPageState extends State<MissedPage> {
                 const SizedBox(width: 10),
                 SizedBox(
                   height: 44,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Switch(key: const Key('miss-rx'), value: _rx, onChanged: (v) => setState(() => _rx = v)),
-                    const SizedBox(width: 8),
-                    Text('بوصفة طبية', style: css(13, FontWeight.w800, wMute, 22.75)),
-                  ]),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      WebSwitch(key: const Key('miss-rx'), on: _rx, onTap: () => setState(() => _rx = !_rx)),
+                      const SizedBox(width: 8),
+                      Text('بوصفة طبية', style: css(13, FontWeight.w800, wMute, 22.75)),
+                    ]),
+                  ),
                 ),
               ]),
             ),

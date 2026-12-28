@@ -1807,4 +1807,31 @@ void main() {
     expect(writer.calls, calls);
     await close(tester, state);
   });
+
+  testWidgets('sales card: a count-only save keeps a price changed elsewhere meanwhile', (tester) async {
+    debugDisableShadows = false;
+    ScannerScreen.camera = false;
+    addTearDown(() => ScannerScreen.camera = true);
+    final (state, server, _) = await stockPhone(tester);
+    state.engine.seedRole(owner);
+    unawaited(Navigator.of(tester.element(find.byKey(const Key('tile-pos')))).push(MaterialPageRoute<void>(builder: (_) => const SaleScreen())));
+    await longSettle(tester);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('sale-search')), matching: find.byType(TextField)), 'augmentin');
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('result-99')));
+    webToastClear();
+
+    await tap(tester, find.byKey(const Key('stock-99')));
+    // another device prices it while the window is open
+    final pricing = server.col('pharmacy_products')['99']!['pricing'];
+    server.col('pharmacy_products')['99'] = {...server.col('pharmacy_products')['99']!, 'price': 7000};
+    await tester.enterText(find.byKey(const Key('card-q-0')), '6');
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('card-save')));
+    await waitFor(tester, () => find.byKey(const Key('card-save')).evaluate().isEmpty);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), greaterThanOrEqualTo(6));
+    expect(server.col('pharmacy_products')['99']!['price'], 7000);
+    expect(server.col('pharmacy_products')['99']!['pricing'], pricing);
+    await close(tester, state);
+  });
 }

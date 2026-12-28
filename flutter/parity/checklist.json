@@ -521,7 +521,7 @@
    "permission": "web invoice rights",
    "status": "partial",
    "tested": "press: U «edit» (save, «حفظ وطباعة», «إلغاء الفاتورة», calculator)",
-   "note": "fold, إلى شركة, three buttons and title as the web, compared; save and «حفظ وطباعة» given-up are tested; «بيع آجل» does not change the paid amount from here (a notice says where); «إلغاء الفاتورة» from this screen is not pressed by a test; printing after save untested"
+   "note": "fold, إلى شركة, three buttons and title as the web, compared; save and «حفظ وطباعة» given-up are tested; «بيع آجل» and «حاسبة الباقي» set the paid amount from here (tested: U «edit»); «إلغاء الفاتورة» from this screen is not pressed by a test; printing after save untested"
   },
   {
    "area": "system",
