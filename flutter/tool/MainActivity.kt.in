@@ -35,6 +35,11 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import io.flutter.FlutterInjector
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -44,7 +49,6 @@ class ShareProvider : FileProvider()
 
 // Written by tool/configure_android.py: the sale sounds; share, print and save.
 class MainActivity : FlutterActivity() {
-    private val rate = 22050
     private val thermal = Thermal(this)
 
     private var saving: Pair<String, MethodChannel.Result>? = null
@@ -93,8 +97,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/thermal").setMethodCallHandler(thermal::handle)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/beep").setMethodCallHandler { call, result ->
             if (call.method == "play") {
-                @Suppress("UNCHECKED_CAST")
-                play(call.arguments as List<List<Int>>)
+                play(call.argument<String>("sound")!!, call.argument<List<Int>>("vibrate")!!)
                 result.success(null)
             } else {
                 result.notImplemented()
@@ -156,27 +159,36 @@ class MainActivity : FlutterActivity() {
         (getSystemService(Context.PRINT_SERVICE) as PrintManager).print(job, adapter, PrintAttributes.Builder().setMediaSize(media).build())
     }
 
-    /** Notes are [frequency, milliseconds, start delay]. */
-    private fun play(notes: List<List<Int>>) {
-        val end = notes.maxOf { it[2] + it[1] }
-        val buffer = ShortArray(rate * end / 1000)
-        for ((freq, ms, delay) in notes.map { Triple(it[0], it[1], it[2]) }) {
-            val from = rate * delay / 1000
-            val length = rate * ms / 1000
-            for (i in 0 until length) {
-                if (from + i < buffer.size) buffer[from + i] = if ((i * freq * 2 / rate) % 2 == 0) 9000 else -9000
+    /** The web's sale sound (assets/sounds, 16-bit mono WAV) and its vibration. */
+    private fun play(sound: String, vibrate: List<Int>) {
+        try {
+            // off and on in turn, starting with off; the web's starts with on
+            val pattern = longArrayOf(0) + vibrate.map { it.toLong() }.toLongArray()
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            if (Build.VERSION.SDK_INT >= 26) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(pattern, -1)
             }
+        } catch (_: Exception) {
+            // no vibrator is never an error
         }
         try {
+            val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/sounds/$sound.wav")
+            val wav = assets.open(key).use { it.readBytes() }
+            val header = 44
+            val size = wav.size - header
+            val rate = ByteBuffer.wrap(wav, 24, 4).order(ByteOrder.LITTLE_ENDIAN).int
             val track = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(buffer.size * 2)
+                .setBufferSizeInBytes(size)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            track.write(buffer, 0, buffer.size)
+            track.write(wav, header, size)
             track.play()
-            Handler(Looper.getMainLooper()).postDelayed({ track.release() }, end + 200L)
+            Handler(Looper.getMainLooper()).postDelayed({ track.release() }, size * 500L / rate + 200L)
         } catch (_: Exception) {
             // no sound is never an error
         }

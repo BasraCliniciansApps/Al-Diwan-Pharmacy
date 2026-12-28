@@ -238,6 +238,10 @@ class AddResult {
 
   /// Companions that were added / could not be added (no price).
   final List<String> companions = [], companionsFailed = [];
+
+  /// The companions' own results, in the order added: each is a posAdd of the
+  /// web with its own sound.
+  final List<({int pid, AddResult result})> linked = [];
 }
 
 class Cart {
@@ -322,6 +326,7 @@ class Cart {
     try {
       final unit = hasRetail(lp) && sellMode(lp) != 'packOnly' ? 'part' : sellDefUnit(lp);
       final res = add(intOf(lp['id']), unit, n);
+      r?.linked.add((pid: intOf(lp['id']), result: res));
       (res.added > 0 ? r?.companions : r?.companionsFailed)?.add('${str(lp['name'])} ×${tidy(n)}');
     } finally {
       _linking = false;

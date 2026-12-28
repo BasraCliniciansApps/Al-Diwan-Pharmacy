@@ -77,6 +77,15 @@ class Plan {
 
   int get count => _entries.length;
 
+  /// What would be left of an item after this bill, null when the bill takes
+  /// nothing from its stock.
+  ({int qty, int loose})? left(int pid) {
+    for (final e in _entries) {
+      if (intOf(e.p['id']) == pid) return (qty: e.toQ, loose: e.toL);
+    }
+    return null;
+  }
+
   /// Counted items asked beyond what is on the shelf.
   List<Json> get shortCounted => [for (final e in _entries) if (e.short && sgGuarded(e.p, _env)) e.p];
 }

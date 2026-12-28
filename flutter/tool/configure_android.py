@@ -43,6 +43,7 @@ manifest = android / 'app' / 'src' / 'main' / 'AndroidManifest.xml'
 sub(manifest, r'android:label="[^"]*"', 'android:label="ديوان الجديد"')
 sub(manifest, r'^(\s*)<application', r'''\1<uses-permission android:name="android.permission.INTERNET"/>
 \1<uses-permission android:name="android.permission.CAMERA"/>
+\1<uses-permission android:name="android.permission.VIBRATE"/>
 \1<uses-feature android:name="android.hardware.camera" android:required="false"/>
 \1<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
 \1<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
@@ -67,7 +68,7 @@ gradle.write_text(gradle.read_text() + '\ndependencies {\n    implementation("an
 debug = android / 'app' / 'src' / 'debug' / 'AndroidManifest.xml'
 sub(debug, r'</manifest>', '    <application android:usesCleartextTraffic="true"/>\n</manifest>')
 
-# The sale sounds (web posBeep): square waves, no sound files and no plugin.
+# The sale sounds (web posBeep): the files of assets/sounds, no plugin.
 activity = list((android / 'app' / 'src' / 'main').rglob('MainActivity.kt'))
 if len(activity) != 1:
     sys.exit(f'configure_android: {len(activity)} MainActivity.kt files')

@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -110,7 +109,6 @@ class SaleCameraState extends State<SaleCamera> {
       final r = await widget.read(code);
       if (!mounted) return;
       if (r != null) {
-        unawaited(HapticFeedback.mediumImpact());
         setState(() {
           _found = r;
           _unknown = null;

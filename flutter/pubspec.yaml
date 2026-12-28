@@ -35,6 +35,7 @@ flutter:
     - assets/drugdb.json
     - assets/images/logo.jpg
     - assets/notes/
+    - assets/sounds/
     - assets/fonts/OFL.txt
   fonts:
     - family: Tajawal

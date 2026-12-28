@@ -235,55 +235,74 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   // ---- adding ----
-  Future<void> _report(AddResult? r, int pid) async {
+  /// The sound of one posAdd of the web (pos.js, stockguard.js), and the note
+  /// for few packs left when that is its reason.
+  String? _sound(AddResult r, int pid) {
+    final p = _app.product('$pid');
+    if (p == null) return null;
+    if (r.expiredOnly || r.blocked > 0) {
+      beep(Beep.block);
+    } else if (r.over > 0) {
+      beep(Beep.ok);
+    } else if (r.added > 0) {
+      if (expiredBatches(p, _app.today).isNotEmpty) {
+        beep(Beep.block);
+      } else {
+        return _lowNote(p, pid);
+      }
+    }
+    return null;
+  }
+
+  /// [scanned]: added from the search field or a scanner (p2AddProduct).
+  /// [companionsFirst]: the batch window offers them before its own check
+  /// (sellpop.js spCommit).
+  Future<void> _report(AddResult? r, int pid, {bool scanned = false, bool companionsFirst = false}) async {
     if (r == null) return;
     final p = _app.product('$pid');
     if (p == null) return;
+    // every sound before the first window opens, in the web's order: the first
+    // alert is the one that is heard
+    void companions() {
+      for (final l in r.linked) {
+        _sound(l.result, l.pid);
+      }
+    }
+
+    if (companionsFirst) companions();
+    final low = _sound(r, pid);
+    if (!companionsFirst) companions();
+    if (scanned && r.ok && !r.needPrice && !r.expiredOnly) beep(Beep.ok);
     if (r.expiredOnly) {
-      beep(Beep.block);
       await _expiredSheet(p, 'جميع المتوفر من هذه المادة منتهي الصلاحية، فلا يمكن بيعها ولم تُضف للفاتورة.');
       return;
     }
     if (r.blocked > 0) {
-      beep(Beep.block);
       _warn('المتوفر ${stockLabel(p)} فقط، لا يمكن إضافة المزيد (نقص ${money(r.blocked)})');
     } else if (r.over > 0) {
-      beep(Beep.ok);
       _warn('المطلوب أكبر من المتوفر بـ ${money(r.over)}');
-    } else if (r.added > 0) {
-      if (expiredBatches(p, _app.today).isNotEmpty) {
-        beep(Beep.low);
-        await _expiredSheet(p, 'الدفعة المنتهية لا تُباع، وقد أُضيفت دفعة أخرى للفاتورة.');
-      } else {
-        _lowNote(p, pid);
-      }
+    } else if (r.added > 0 && expiredBatches(p, _app.today).isNotEmpty) {
+      await _expiredSheet(p, 'الدفعة المنتهية لا تُباع، وقد أُضيفت دفعة أخرى للفاتورة.');
+    } else if (low != null) {
+      _warn(low);
     }
     if (!mounted) return;
     if (r.companions.isNotEmpty) _say('أُضيف المرافق: ${r.companions.join(' + ')}');
     if (r.companionsFailed.isNotEmpty) _warn('تعذّر إضافة المرافق: ${r.companionsFailed.join(' + ')}');
   }
 
-  /// stockguard.js sgLowNote: few packs left after this bill.
-  void _lowNote(Json p, int pid) {
+  /// stockguard.js sgLowNote: few packs left after this bill. While editing,
+  /// as the web, it counts from the shelf as it is now.
+  String? _lowNote(Json p, int pid) {
     final env = _cart.env;
-    // while editing, what the invoice already took is still off the shelf
-    if (!sgGuarded(p, env) || setupSkip(p, env) || _edit != null) {
-      beep(Beep.ok);
-      return;
-    }
-    var q = intOf(p['qty']), lo = intOf(p['loose']);
-    for (final it in _bill.items.where((i) => i.pid == pid)) {
-      final a = stockAfterSale(p, q, lo, it.qty, unitOf(it, env));
-      q = a.qty;
-      lo = a.loose;
-    }
-    final rem = q + lo / max(1, subCountOf(p));
-    if (rem > env.lowAt) {
-      beep(Beep.ok);
-      return;
-    }
-    beep(Beep.low);
-    _warn(rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ${hasRetail(p) && lo != 0 ? '$q+$lo' : '$q'} فقط من هذه المادة');
+    // an invoice that took nothing from the stock (bill.deduct off)
+    if (!sgGuarded(p, env) || (_edit != null && _edit!['deducted'] == false)) return null;
+    final left = billPlan(_bill, env).left(pid);
+    if (left == null) return null;
+    final rem = left.qty + left.loose / (hasRetail(p) ? max(1, subCountOf(p)) : 1);
+    if (rem > env.lowAt) return null;
+    beep(rem <= 0 ? Beep.block : Beep.low);
+    return rem <= 0 ? 'تنبيه: ستنفد هذه المادة بعد هذه الفاتورة' : 'تنبيه: يتبقى ${hasRetail(p) && left.loose != 0 ? '${left.qty}+${left.loose}' : '${left.qty}'} فقط من هذه المادة';
   }
 
   Future<void> _add(String id) async {
@@ -298,7 +317,8 @@ class _SaleScreenState extends State<SaleScreen> {
     _changed();
     // no price: the batch window makes one be typed (web posAdd)
     if (r.needPrice) return _addWindow(p);
-    await _report(r, pid);
+    // pos2.js p2AddProduct: what was searched or scanned sounds when it is added
+    await _report(r, pid, scanned: true);
     if (mounted) _changed();
     if (r.added > 0 && !had && mounted) {
       final other = await _askAlt(p);
@@ -350,7 +370,7 @@ class _SaleScreenState extends State<SaleScreen> {
   /// sellpop.js spOpen for a new item: count, batches and the price.
   Future<void> _addWindow(Json p) async {
     final pid = intOf(p['id']);
-    if (sgExpOnly(p, _app.today)) return;
+    if (sgExpOnly(p, _app.today)) return _report(AddResult()..expiredOnly = true, pid);
     FocusManager.instance.primaryFocus?.unfocus();
     final had = _bill.items.any((i) => i.pid == pid);
     final result = await showGeneralDialog<_Split>(
@@ -370,7 +390,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final n = _cart.addRows(pid, result.unit, result.rows, tidy(result.price));
     final r = _cart.offerLinked(pid, n, result.unit);
     _changed();
-    await _report(r, pid);
+    await _report(r, pid, companionsFirst: true);
     if (!mounted) return;
     _changed();
     if (result.next) await _scan();
@@ -436,7 +456,8 @@ class _SaleScreenState extends State<SaleScreen> {
     if (code == null || !mounted) return;
     final hit = _app.barcodes.find(code);
     if (hit != null) return _add(jsStr(hit['id']));
-    await _unknownCode(code);
+    // the web sounds no second time for what the camera hands back
+    await _unknownCode(code, silent: true);
   }
 
   /// «بيع سريع» (web p2Open): the screen as freshly opened, the bill kept.
@@ -479,8 +500,8 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   /// data.js offerUnknownBarcode.
-  Future<void> _unknownCode(String code) async {
-    beep(Beep.unknown);
+  Future<void> _unknownCode(String code, {bool silent = false}) async {
+    if (!silent) beep(Beep.unknown);
     FocusManager.instance.primaryFocus?.unfocus();
     final mayAdd = _app.can('newItem');
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -548,7 +569,6 @@ class _SaleScreenState extends State<SaleScreen> {
     if (bill.isEmpty) return webToast(context, 'أضف مادة أولاً', ms: 1500);
     final expired = cart.expiredLines();
     if (expired.isNotEmpty) {
-      beep(Beep.block);
       return _refuse('دفعة منتهية الصلاحية', 'لا يمكن بيع دفعة منتهية:\n${[for (final it in expired) '${it.name} (${expLabel(it.exp)})'].join('\n')}\nاحذف السطر أو غيّر الدفعة.');
     }
     // counted items beyond what is on the shelf
@@ -563,7 +583,6 @@ class _SaleScreenState extends State<SaleScreen> {
 
       final list = [for (final p in short) '${app.forms.dispName(p)}\nالمطلوب ${wanted(p)}، المتوفر ${stockLabel(p)}'].join('\n');
       if (!env.canOverSell) {
-        beep(Beep.block);
         return _refuse('لا يمكن البيع فوق المتوفر', '$list\nخفّض الكمية إلى المتوفر، أو اطلب من المدير.');
       }
       if (!await _ask(SheetKind.warning, 'تجاوز المخزون', 'الكميات التالية أكبر من المتوفر بعد الجرد:\n$list\nسيصبح رصيدها 0 ويُسجَّل التجاوز.', 'تجاوز وإصدار')) return;
@@ -572,7 +591,6 @@ class _SaleScreenState extends State<SaleScreen> {
     final limits = cart.limits();
     final d = bill.disc;
     if (!env.owner && d > limits.allow) {
-      beep(Beep.block);
       return _refuse(limits.allow > 0 ? 'الخصم يتجاوز الحد المسموح' : 'لا يُسمح بخصم على هذه المواد', limits.allow > 0 ? 'أعلى خصم مسموح ${money(limits.allow)} د.ع' : null);
     }
     if (env.owner && d > 0 && !limits.unknown && d > limits.allow) {
@@ -616,7 +634,6 @@ class _SaleScreenState extends State<SaleScreen> {
     try {
       final inv = await app.busy(() => app.issue(bill));
       if (!mounted) return;
-      beep(Beep.ok);
       _reset();
       setState(() => _done = inv);
       unawaited(_loadNo());
@@ -624,7 +641,6 @@ class _SaleScreenState extends State<SaleScreen> {
     } on Refused catch (e) {
       if (!mounted) return;
       if (e is SaleNotSynced) {
-        beep(Beep.block);
         setState(_reset);
         unawaited(_loadNo());
       }
@@ -675,7 +691,6 @@ class _SaleScreenState extends State<SaleScreen> {
       await _saveChecked(print);
     } on Refused catch (e) {
       if (!mounted) return;
-      beep(Beep.block);
       await appNotice(context, title: e.title, text: e.message);
       // what this screen shows is no longer the invoice
       if (mounted && e.message == invoiceChanged) _leave();
@@ -726,7 +741,6 @@ class _SaleScreenState extends State<SaleScreen> {
     final saved = await app.busy(() => app.saveItemEdit(opened, bill));
     if (!mounted) return;
     if (saved) {
-      beep(Beep.ok);
       _say('حُفظ تعديل الفاتورة');
       final inv = app.invoiceView.where((i) => i['id'] == opened['id']).firstOrNull;
       if (mode != null && inv != null) await printInvoiceBy(context, inv, mode);
@@ -899,6 +913,10 @@ class _SaleScreenState extends State<SaleScreen> {
     if (result == null || !mounted) return;
     cart.split(g.pid, result.unit, result.rows, price: result.price);
     _changed();
+    // spCommit after an edit checks the item again, without companions
+    await _report(AddResult()
+      ..added = 1
+      ..ok = true, g.pid);
   }
 
   // ---- header, menu ----
@@ -1315,7 +1333,11 @@ class _SaleScreenState extends State<SaleScreen> {
     final warn = days != null && days <= 90;
     final arrows = batches.length > 1 && at >= 0;
     void move(int d) {
-      if (!_cart.batchStep(g.pid, g.unit, i, d)) _warn('لا يوجد متاح في هذه الدفعة');
+      if (_cart.batchStep(g.pid, g.unit, i, d)) {
+        beep(Beep.ok);
+      } else {
+        _warn('لا يوجد متاح في هذه الدفعة');
+      }
       _changed();
     }
 

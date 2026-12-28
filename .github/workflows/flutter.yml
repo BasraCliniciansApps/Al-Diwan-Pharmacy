@@ -25,6 +25,8 @@ jobs:
           node flutter/tool/gen_assets.js
           node flutter/tool/gen_web_icons.js
           node flutter/tool/gen_parity_fixtures.js
+          # the sale sounds still equal a fresh render of pos.js posBeep
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_sounds.js --check
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_golden.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_sale_golden.js
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/tool/gen_customers_golden.js
