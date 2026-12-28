@@ -201,7 +201,20 @@ class _SaleStockPageState extends State<SaleStockPage> {
         return Row(children: [
           SizedBox(
             width: wide,
-            child: Box(key: Key('card-month-$i'), height: 48, radius: 8, border: wControl, onTap: () => _month(b), child: Text(month, textDirection: TextDirection.ltr, style: css(14, FontWeight.w400, Colors.black))),
+            child: Box(
+              key: Key('card-month-$i'),
+              height: 48,
+              radius: 8,
+              border: wControl,
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              onTap: () => _month(b),
+              // as the browser draws a month field: the words centred in the
+              // room left of its picker sign
+              child: Row(textDirection: TextDirection.ltr, children: [
+                Expanded(child: Text(month, maxLines: 1, textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: css(14, FontWeight.w400, Colors.black))),
+                const CustomPaint(size: Size(17, 46), painter: _MonthSign()),
+              ]),
+            ),
           ),
           const SizedBox(width: 6),
           SizedBox(width: cell, height: 48, child: _cell('${b.q}', key: Key('card-q-$i'), onChanged: (n) => b.q = n)),
@@ -238,8 +251,8 @@ class _SaleStockPageState extends State<SaleStockPage> {
                 SizedBox(
                   height: 36,
                   child: Row(children: [
-                    const WebIc('lu_calendar_days', size: 16.8, color: Color(0xFF718096)),
-                    Expanded(child: Text(' الدفعات وتواريخ الانتهاء', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14, FontWeight.w800, const Color(0xFF718096), 21))),
+                    const WebIc('lu_calendar_days', size: 16.8, color: wSub),
+                    Expanded(child: Text(' الدفعات وتواريخ الانتهاء', maxLines: 1, overflow: TextOverflow.ellipsis, style: css(14, FontWeight.w700, wSub, 21))),
                     Box(key: const Key('card-add'), width: 69.84, height: 36, color: const Color(0xFF0F766E), radius: 10, padding: const EdgeInsets.symmetric(horizontal: 6), onTap: () {
                       _rows.add(_Batch('', 0, 0, 0));
                       _refresh();
@@ -269,4 +282,28 @@ class _SaleStockPageState extends State<SaleStockPage> {
       ]),
     );
   }
+}
+
+/// The browser's picker sign of a month field, as measured on the web's.
+class _MonthSign extends CustomPainter {
+  const _MonthSign();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const x = 1.7, w = 10.7, h = 11.4;
+    final y = (size.height - h) / 2;
+    final fill = Paint()..color = Colors.black;
+    final line = Paint()
+      ..color = Colors.black
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + .6, y + 1.7, w - 1.2, h - 2.3), const Radius.circular(.9)), line);
+    canvas.drawRect(Rect.fromLTWH(x + .6, y + 1.7, w - 1.2, 2.3), fill);
+    for (final dx in [1.6, w - 2.9]) {
+      canvas.drawRect(Rect.fromLTWH(x + dx, y, 1.3, 1.8), fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MonthSign oldDelegate) => false;
 }
