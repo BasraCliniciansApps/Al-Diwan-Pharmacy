@@ -38,7 +38,8 @@ function inspect() {
       for (const q of range.getClientRects()) ink = ink ? [Math.min(ink[0], q.left), Math.min(ink[1], q.top), Math.max(ink[2], q.right), Math.max(ink[3], q.bottom)] : [q.left, q.top, q.right, q.bottom];
     }
     const cx = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), cy = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 1), at = document.elementFromPoint(cx, cy);
-    const shown = !!at && (e === at || e.contains(at) || at.contains(e));
+    // the inside of a folded <details> is laid out but not drawn
+    const shown = !!at && (e === at || e.contains(at) || at.contains(e)) && (!e.checkVisibility || e.checkVisibility());
     elements.push({ ...(typeof e.className === 'string' && e.className ? { cls: e.className } : {}), ...(ink ? { ink: [ink[0], ink[1], ink[2] - ink[0], ink[3] - ink[1]].map(v => Math.round(v * 100) / 100) } : {}), shown, el: e.tagName.toLowerCase() + (e.id ? '#' + e.id : ''), box: [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100), ...(text ? { text } : {}),
       style: { color: cs.color, background: cs.backgroundColor, font: cs.fontFamily, size: cs.fontSize, weight: cs.fontWeight, radius: cs.borderRadius, border: cs.borderTop } });
   }

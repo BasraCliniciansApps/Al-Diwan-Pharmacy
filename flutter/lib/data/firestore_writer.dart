@@ -242,7 +242,12 @@ class FirestoreWriter implements CloudWriter {
         final List<Map<String, dynamic>> writes;
         try {
           writes = plan(docs);
-          checkListChange(by, listId, writes);
+          // no list: «سجل الطلبيات»'s marks, order and closed months
+          if (listId.isEmpty) {
+            checkLedgerChange(by, writes);
+          } else {
+            checkListChange(by, listId, writes);
+          }
         } catch (e, s) {
           refused = e;
           where = s;
@@ -252,10 +257,11 @@ class FirestoreWriter implements CloudWriter {
           final ref = _db.doc(w['path'] as String);
           final data = _value(w['data']) as Map<String, dynamic>;
           switch (w['m']) {
+            // «سجل الطلبيات»'s events as the web's fsSet: the server's time, for the other devices' reads
             case 'set':
-              t.set(ref, data);
+              t.set(ref, listId.isEmpty ? (data..['_su'] = FieldValue.serverTimestamp()) : data);
             case 'setMerge':
-              t.set(ref, data, SetOptions(merge: true));
+              t.set(ref, listId.isEmpty ? (data..['_su'] = FieldValue.serverTimestamp()) : data, SetOptions(merge: true));
             case 'update':
               t.update(ref, data..['_su'] = FieldValue.serverTimestamp());
             case 'delete':

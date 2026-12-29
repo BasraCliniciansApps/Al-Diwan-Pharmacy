@@ -27,7 +27,7 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_|lg_)')
+GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
@@ -37,6 +37,9 @@ EXCEPT = [
     ('^lg_open', r'^text:×$', 2.5, 'the close «×» is drawn in Chrome\'s monospace font (24 px wide), here in Tajawal (20 px): the same middle, 2 px narrower each side'),
     ('^lg_open_more$', r'^text:(SAMPLE|لم يُحدَّث)$', None, 'at 400 px the web breaks the «لم يُحدَّث» tag itself over two lines after «SAMPLE»; the phone keeps the tag whole on the next line (Saad: no words split over lines)'),
     ('^bill_sync_item$', r'^text:بدون اسم$', 3, 'other data: the invoice number before the name has other digits, so another width'),
+    ('^hb_month', r'^text:شهر • |^text:سنة كاملة • ', 10, 'the folded options\' summary is cut with «…» at its end: Chrome reports the whole run\'s width past its box, the phone only what is drawn'),
+    ('^hb_month_year', r'^text:', 3, 'a year table narrower than the page: Chrome shares the room left between its columns by its own rule (the month\'s column a little wider); the app by what each column would like, so a few columns sit up to 3 px apart'),
+    ('^hb_month', r'^text:مردود غير مقطوع يخص هذا الشهر', None, 'the web\'s words around the bold amount are one text of two pieces; the phone draws the same line in three runs'),
 ]
 # region -> most % of pixels over THRESHOLD; (state, region) wins
 LIMITS = {}
@@ -54,9 +57,9 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 # sticky search row still sits under the header. «dialog» states compare the
 # sheet alone, which covers the page the same on both.
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
-INCOMING = re.compile(r'^(in|lg)_')
-BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom)$')
-DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel))$')
+INCOMING = re.compile(r'^(in|lg|hb)_')
+BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom)$')
+DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq))$')
 
 
 def clean(s):

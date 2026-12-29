@@ -77,6 +77,24 @@ module.exports = [
       { name: 'in_save_price', web: [go, online, head, two[0], "puSetView('cards'); puToggle(0); puItemEdit(0, 'pprice', '3500')", 'puSave()'] },
     ];
   })(),
+  // the incoming section's «السجلات» tab (29/12/2026): the hub and «سجل الطلبيات»
+  ...(() => {
+    const hub = "showView('purch'); puTab('hub')", month = "showView('purch'); puTab('month')";
+    const opts = "document.querySelector('#puPane-month details.lg-opts').open = true";
+    return [
+      { name: 'hb_hub', web: [hub] },
+      { name: 'hb_hub_bottom', web: [hub, 'window.scrollTo(0, 99999)'] },
+      { name: 'hb_month', web: [month] },
+      { name: 'hb_month_opts', web: [month, opts] },
+      { name: 'hb_month_bottom', web: [month, 'window.scrollTo(0, 99999)'] },
+      { name: 'hb_month_nov', web: [month, "$b('puMonth').value = '2026-11'; $b('puMonth').dispatchEvent(new Event('input', { bubbles: true }))"] },
+      { name: 'hb_month_group', web: [month, opts, "$b('puGroup').checked = true; renderPuMonth()"] },
+      { name: 'hb_month_year', web: [month, opts, "$b('puPType').value = 'year'; $b('puPType').dispatchEvent(new Event('change', { bubbles: true }))"] },
+      { name: 'hb_month_year_bottom', web: [month, "$b('puPType').value = 'year'; $b('puPType').dispatchEvent(new Event('change', { bubbles: true }))", 'window.scrollTo(0, 99999)'] },
+      { name: 'hb_month_close', web: [month, "lgToggleClose('2026-12')"] },
+      { name: 'hb_month_seq', web: [month, "lgSeqMove('stmt', 2)"] },
+    ];
+  })(),
   // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of
   // tabs as «وارد جديد» is
   ...(() => {

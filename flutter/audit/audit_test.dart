@@ -94,6 +94,16 @@ void main() {
     await purchases(t);
     await key(t, 'pu-tab-suppliers');
   }
+  Future<void> hub(WidgetTester t) async {
+    await purchases(t);
+    await key(t, 'pu-tab-hub');
+  }
+
+  Future<void> month(WidgetTester t) async {
+    await hub(t);
+    await key(t, 'hb-card-month');
+  }
+
   Future<void> lists(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-lists');
@@ -346,6 +356,61 @@ void main() {
     'pu_supplier_pay': (t) async {
       await debts(t);
       await key(t, 'pay-supplier');
+    },
+    // the incoming «السجلات» tab: parity/audit/states.js hb_*
+    'hb_hub': hub,
+    'hb_hub_bottom': (t) async {
+      await hub(t);
+      await end(t, 'hb-list');
+    },
+    'hb_month': month,
+    'hb_month_opts': (t) async {
+      await month(t);
+      await key(t, 'reg-opts-head');
+      await top(t);
+    },
+    'hb_month_bottom': (t) async {
+      await month(t);
+      await end(t, 'pm-list');
+    },
+    'hb_month_nov': (t) async {
+      await month(t);
+      await key(t, 'reg-opts-head');
+      await key(t, 'pm-month');
+      await key(t, 'mp-11');
+      await key(t, 'reg-opts-head');
+      await top(t);
+    },
+    'hb_month_group': (t) async {
+      await month(t);
+      await key(t, 'reg-opts-head');
+      await key(t, 'pm-group');
+      await top(t);
+    },
+    'hb_month_year': (t) async {
+      await month(t);
+      await key(t, 'reg-opts-head');
+      await key(t, 'pm-type');
+      await key(t, 'pm-type-year');
+      await top(t);
+    },
+    'hb_month_year_bottom': (t) async {
+      await month(t);
+      await key(t, 'reg-opts-head');
+      await key(t, 'pm-type');
+      await key(t, 'pm-type-year');
+      await key(t, 'reg-opts-head');
+      await end(t, 'pm-list');
+    },
+    'hb_month_close': (t) async {
+      await month(t);
+      await key(t, 'pm-close');
+      await top(t);
+    },
+    'hb_month_seq': (t) async {
+      await month(t);
+      await key(t, 'pm-seq-2');
+      await top(t);
     },
     // the incoming «الفواتير» tab: parity/audit/states.js lg_*
     'lg_list': lists,

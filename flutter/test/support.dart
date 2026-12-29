@@ -379,7 +379,11 @@ class FakeWriter implements CloudWriter {
       docs[path] = d == null ? null : (Map<String, dynamic>.of(d)..remove('_su'));
     }
     final writes = plan(docs);
-    checkListChange(by, listId, writes);
+    if (listId.isEmpty) {
+      checkLedgerChange(by, writes);
+    } else {
+      checkListChange(by, listId, writes);
+    }
     for (final w in writes) {
       final p = (w['path'] as String).split('/');
       if (w['m'] == 'delete') {
@@ -388,7 +392,8 @@ class FakeWriter implements CloudWriter {
       }
       final old = server.col(p[0])[p[1]];
       final next = applyWrite(old ?? <String, dynamic>{}, w);
-      next['_su'] = (old?['_su'] as int? ?? 0) + 10000000;
+      // the server's clock: after everything already there
+      next['_su'] = server.col(p[0]).values.fold<int>(0, (m, d) => d['_su'] is int && (d['_su'] as int) > m ? d['_su'] as int : m) + 10000000;
       server.col(p[0])[p[1]] = next;
     }
     listChanged++;

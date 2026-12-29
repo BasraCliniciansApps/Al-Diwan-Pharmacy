@@ -22,7 +22,8 @@ extension ListEdits on AppState {
     return null;
   }
 
-  String _at() => outbox.serverNow.toUtc().toIso8601String();
+  // as the web's toISOString: milliseconds, three digits
+  String _at() => DateTime.fromMillisecondsSinceEpoch(outbox.serverNow.millisecondsSinceEpoch, isUtc: true).toIso8601String();
 
   /// Runs [plan] on [id]'s list. Null when written, else why not.
   Future<String?> _change(String id, ListPlan plan, {List<String> more = const []}) async {
@@ -43,6 +44,26 @@ extension ListEdits on AppState {
 
   /// puSeqEdit / lgToggleStmt.
   Future<String?> listEdit(String id, Json fields) => _change(id, planListFields(id, fields, _at()));
+
+  /// «سجل الطلبيات»: a ledger event's mark, the order of the lines, a month
+  /// closed (core/ledger.dart). Null when written, else why not.
+  Future<String?> ledgerChange(List<String> reads, ListPlan plan) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    try {
+      await cloud.commitListChange(role!, '', reads, plan).timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
+    } on StateError {
+      return 'السجل غير موجود. حدّث الصفحة.';
+    } on RemoteError catch (e) {
+      return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+    } catch (_) {
+      return 'تعذّر الحفظ';
+    }
+    unawaited(purchases.refresh(soon: true));
+    return null;
+  }
+
+  String get ledgerNow => _at();
 
   /// puSetReturn.
   Future<String?> listSetReturn(String id, double amount) {

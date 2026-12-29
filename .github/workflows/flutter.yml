@@ -174,7 +174,7 @@ jobs:
           ONLY=$(cd flutter/parity/audit && node -e "console.log(require('./states.js').map(s=>s.name).filter(n=>new RegExp(require('./data.js').gated).test(n)).join(','))") \
             NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/parity/audit/extract.js flutter/build/gate/web
           cd flutter
-          flutter test audit/audit_test.dart --name '_(bill|head|in|lg)_'
+          flutter test audit/audit_test.dart --name '_(bill|head|in|lg|hb)_'
           mkdir -p build/gate && mv build/audit/flutter build/gate/flutter
       - name: Gate the invoices page, the incoming list and the header
         run: /usr/bin/python3 flutter/parity/audit/gate.py flutter/build/gate/web flutter/build/gate/flutter flutter/build/gate/diff

@@ -24,10 +24,15 @@ const purchases = [
     { pid: 5, name: 'Sample Label Price 1g', qty: 1, bonus: 1, cost: 5000, applied: false }]),
 ];
 const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
-const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 }];
+const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 },
+  // «السجلات» (29/12): a general return with its credit note, an unrecovered one
+  // taken off this month, and November closed
+  { id: 'r1', kind: 'ret', mode: 'net', listId: '', listNo: '', supplier: 'Sample Store', amount: 1500, reason: 'تالف', cnNo: 'CN-7', cnDate: '2026-12-19', date: '2026-12-18', createdTs: at('2026-12-18'), items: [], _su: 3 },
+  { id: 'r2', kind: 'ret', mode: 'unrec', listId: '', listNo: '', supplier: 'مذخر تجريبي', amount: 2500, reason: 'قريب الانتهاء', deductMonth: '2026-12', date: '2026-11-20', createdTs: at('2026-11-20'), items: [], _su: 4 },
+  { id: 'close-2026-11', kind: 'close', month: '2026-11', date: '2026-12-01', createdTs: at('2026-12-01'), _su: 5 }];
 const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

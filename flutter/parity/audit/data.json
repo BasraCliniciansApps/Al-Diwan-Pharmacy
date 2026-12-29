@@ -458,6 +458,45 @@
    "ts": "2026-12-10T09:00:00.000Z",
    "by": "المدير",
    "_su": 2
+  },
+  {
+   "id": "r1",
+   "kind": "ret",
+   "mode": "net",
+   "listId": "",
+   "listNo": "",
+   "supplier": "Sample Store",
+   "amount": 1500,
+   "reason": "تالف",
+   "cnNo": "CN-7",
+   "cnDate": "2026-12-19",
+   "date": "2026-12-18",
+   "createdTs": "2026-12-18T09:00:00.000Z",
+   "items": [],
+   "_su": 3
+  },
+  {
+   "id": "r2",
+   "kind": "ret",
+   "mode": "unrec",
+   "listId": "",
+   "listNo": "",
+   "supplier": "مذخر تجريبي",
+   "amount": 2500,
+   "reason": "قريب الانتهاء",
+   "deductMonth": "2026-12",
+   "date": "2026-11-20",
+   "createdTs": "2026-11-20T09:00:00.000Z",
+   "items": [],
+   "_su": 4
+  },
+  {
+   "id": "close-2026-11",
+   "kind": "close",
+   "month": "2026-11",
+   "date": "2026-12-01",
+   "createdTs": "2026-12-01T09:00:00.000Z",
+   "_su": 5
   }
  ],
  "sizes": [
@@ -480,5 +519,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_)"
 }

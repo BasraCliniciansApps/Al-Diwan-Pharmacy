@@ -2530,4 +2530,77 @@ void main() {
     expect(server.col('pharmacy_products')['99']!['pricing'], pricing);
     await close(tester, state);
   });
+
+  testWidgets('«السجلات»: the hub, then «سجل الطلبيات»: a statement mark on a list and on a return, a line moved, the month closed', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.put('pharmacy_purchases', 'puabcdef1', {
+      'id': 'puabcdef1', 'seq': 3, 'supplier': 'Sample Store', 'no': '15', 'date': '2026-12-20', 'cash': false, 'stmt': false, 'paid': 0, 'payments': [], 'returnAmt': 0, 'notes': '', 'cancelled': false,
+      'createdTs': '2026-12-20T08:00:00.000Z', 'items': [{'pid': 99, 'name': 'Augmentin 1g', 'qty': 4, 'cost': 3000}], '_su': 3000000,
+    });
+    // lists of this app's own ids only (a move writes every line)
+    server.col('pharmacy_purchases')
+      ..remove('p1')
+      ..remove('p2');
+    server.put('pharmacy_ledger', 'rg1', {'id': 'rg1', 'kind': 'ret', 'mode': 'net', 'supplier': 'Sample Store', 'amount': 400, 'reason': 'تالف', 'date': '2026-12-05', 'createdTs': '2026-12-05T08:00:00.000Z', 'items': [], '_su': 3100000});
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    // two returns wait for their credit note: on the card and on the tab
+    expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
+    expect(find.text('السجلات (2)'), findsOneWidget);
+    // a register not built yet says so
+    await tap(tester, find.byKey(const Key('hb-card-pay')));
+    await settle(tester);
+    expect(find.text('«التسديد والحسابات» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-month')));
+    await longSettle(tester);
+    // the month's lines by date: the general return, the list of the 20th
+    for (final (i, id) in ['rg1', 'puabcdef1'].indexed) {
+      expect(find.byKey(Key('pm-row-$id')), findsOneWidget, reason: id);
+      expect(tester.getTopLeft(find.byKey(Key('pm-seq-${i + 1}'))).dy, lessThan(tester.getTopLeft(find.byKey(Key('pm-row-$id'))).dy + 60));
+    }
+    expect(find.text('اقتطاع مردود غير مقطوع'), findsNothing);
+    expect(find.text('مردود عام — تالف'), findsOneWidget);
+    final page = find.descendant(of: find.byKey(const Key('pm-list')), matching: find.byType(Scrollable)).first;
+    Future<void> show(String k) => tester.scrollUntilVisible(find.byKey(Key(k)), 150, scrollable: page, maxScrolls: 40);
+    // «الكشف» on the list, then on the return
+    await show('pm-ck-2');
+    await tap(tester, find.byKey(const Key('pm-ck-2')));
+    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')['puabcdef1']!['stmt'], true);
+    await show('pm-ck-1');
+    await tap(tester, find.byKey(const Key('pm-ck-1')));
+    await longSettle(tester);
+    expect(server.col('pharmacy_ledger')['rg1']!['stmt'], true);
+    expect(server.col('pharmacy_ledger')['rg1']!['amount'], 400, reason: 'merged, the rest kept');
+    // the 2nd line to the top: every line gets its place
+    await show('pm-seq-2');
+    await tap(tester, find.byKey(const Key('pm-seq-2')));
+    await settle(tester);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('pm-seq-input')), matching: find.byType(EditableText)).first, '1');
+    await tap(tester, find.byKey(const Key('pm-seq-ok')));
+    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')['puabcdef1']!['ord_stmt'], 1);
+    expect(server.col('pharmacy_ledger')['rg1']!['ord_stmt'], 2);
+    // closing the month, asked first
+    await tester.scrollUntilVisible(find.byKey(const Key('pm-close')), -150, scrollable: page, maxScrolls: 40);
+    await tap(tester, find.byKey(const Key('pm-close')));
+    await settle(tester);
+    expect(find.text('إغلاق شهر 12/2026؟'), findsOneWidget);
+    await tap(tester, find.text('إغلاق'));
+    await longSettle(tester);
+    final closed = server.col('pharmacy_ledger')['close-2026-12']!;
+    expect([closed['kind'], closed['month'], closed['del'], closed['date']], ['close', '2026-12', false, '2026-12-26']);
+    await waitFor(tester, () => find.text('هذا الشهر مُغلق (أُرسل للحسابات)').evaluate().isNotEmpty);
+    expect(find.text('إعادة فتح الشهر'), findsOneWidget);
+    await close(tester, state);
+  });
 }

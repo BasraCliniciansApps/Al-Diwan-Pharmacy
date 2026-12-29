@@ -144,6 +144,51 @@ void checkPurchaseWrites(Role by, List<String> reads, List<Map<String, dynamic>>
 
 /// A change to one saved list (core/list_edits.dart): the manager; the list
 /// updated with its own fields, or deleted; a copy in the trash.
+/// The writes of «سجل الطلبيات» (core/ledger.dart): a list's statement mark
+/// or order, a ledger event's, or a month closed or opened.
+void checkLedgerChange(Role by, List<Map<String, dynamic>> writes) {
+  Never no(String what) => throw ArgumentError('write refused: ledger change $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  if (writes.isEmpty) no('with nothing');
+  final ord = RegExp(r'^ord_[a-z]+$');
+  for (final w in writes) {
+    final path = w['path'] as String, m = w['m'];
+    final data = (w['data'] as Map).cast<String, dynamic>();
+    final parts = path.split('/');
+    final id = parts.length == 2 ? parts[1] : '';
+    bool fields(Set<String> also) => data.isNotEmpty && data.keys.every((k) => also.contains(k) || ord.hasMatch(k));
+    final ok = switch (parts[0]) {
+      'pharmacy_purchases' => m == 'update' &&
+          isListId(id) &&
+          fields({'stmt', '_u'}) &&
+          (!data.containsKey('stmt') || data['stmt'] is bool) &&
+          data['_u'] is String &&
+          data.entries.every((e) => !ord.hasMatch(e.key) || e.value is int),
+      // a whole close event: every field it needs, nothing else
+      'pharmacy_ledger' when id.startsWith('close-') => m == 'set' &&
+          RegExp(r'^\d{4}-\d{2}$').hasMatch('${data['month']}') &&
+          id == 'close-${data['month']}' &&
+          data['id'] == id &&
+          data['kind'] == 'close' &&
+          data['del'] is bool &&
+          ['date', 'createdTs', 'upd', '_u'].every((k) => data[k] is String && (data[k] as String).isNotEmpty) &&
+          (data['del'] == true) == (data['delAt'] is String && data['delBy'] is String) &&
+          data.keys.every({'id', 'kind', 'month', 'date', 'del', 'createdTs', 'upd', '_u', 'delAt', 'delBy'}.contains),
+      // a mark or a place on an event already there
+      'pharmacy_ledger' => m == 'setMerge' &&
+          RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$').hasMatch(id) &&
+          !id.startsWith('close-') &&
+          fields({'stmt', 'upd', '_u'}) &&
+          (!data.containsKey('stmt') || data['stmt'] is bool) &&
+          data['upd'] is String &&
+          data['_u'] == data['upd'] &&
+          data.entries.every((e) => !ord.hasMatch(e.key) || e.value is int),
+      _ => false,
+    };
+    if (!ok) no(path);
+  }
+}
+
 void checkListChange(Role by, String listId, List<Map<String, dynamic>> writes) {
   Never no(String what) => throw ArgumentError('write refused: list change $what');
   if (!by.owner || by.uid != ownerUid) no('by another account');

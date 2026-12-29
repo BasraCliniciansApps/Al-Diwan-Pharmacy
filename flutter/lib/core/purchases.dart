@@ -61,7 +61,7 @@ class SupplierRow {
 
 class PurData {
   /// [purchases], [suppliers] and [ledger] in document-id order.
-  PurData({required List<Json> purchases, required this.suppliers, required List<Json> ledger})
+  PurData({required List<Json> purchases, required this.suppliers, required this.ledger})
       : purchases = _sorted(purchases),
         returns = [for (final e in ledger) if (e['kind'] == 'ret' && !truthy(e['del'])) e],
         pays = [for (final e in ledger) if (e['kind'] == 'pay' && !truthy(e['del'])) e],
@@ -70,6 +70,9 @@ class PurData {
   /// Newest first, as the web keeps them.
   final List<Json> purchases;
   final List<Json> suppliers, returns, pays;
+
+  /// Every ledger event (returns, payments, closed months, bonus imports...).
+  final List<Json> ledger;
 
   /// Months already sent to the accounts.
   final Set<String> closed;

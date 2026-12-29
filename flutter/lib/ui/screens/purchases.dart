@@ -20,6 +20,7 @@ import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'list_pay_form.dart';
 import 'purchase_entry.dart';
+import 'purchase_hub.dart';
 import 'purchase_log.dart';
 import 'supplier_pay_form.dart';
 
@@ -410,11 +411,17 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final d = p.data;
     // the web opens on «وارد جديد», which only the manager can enter here
     final tab = _tab ?? (s.isOwner ? PuTab.add : PuTab.debt);
-    final bar = BottomTabBar<PuTab>(tabs: _puTabs, on: tab, onTap: (t) => setState(() => _tab = t));
+    // lgTabBadge: «السجلات (n)», the returns waiting for their credit note
+    final pend = d == null ? 0 : d.returns.where((e) => !truthy(e['cnNo'])).length;
+    final tabs = [for (final t in _puTabs) t.$1 == PuTab.hub && pend > 0 ? (t.$1, t.$2, t.$3, '${t.$4} ($pend)') : t];
+    final bar = BottomTabBar<PuTab>(tabs: tabs, on: tab, onTap: (t) => setState(() => _tab = t));
     if (tab == PuTab.add) {
       return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseEntryScreen(embedded: true, onEdited: () => setState(() => _tab = PuTab.log)))]));
     }
-    if (tab == PuTab.hub || tab == PuTab.sup || tab == PuTab.pull) {
+    if (tab == PuTab.hub) {
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchaseHub())]));
+    }
+    if (tab == PuTab.sup || tab == PuTab.pull) {
       final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;
       return Scaffold(bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: _message('«$name» لم تُبنَ بعد في التطبيق الجديد.'))]));
     }
