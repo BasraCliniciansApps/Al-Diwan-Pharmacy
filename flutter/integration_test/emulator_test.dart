@@ -8,6 +8,7 @@ import 'package:diwan_next/core/missed.dart';
 import 'package:diwan_next/core/purchase_entry.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/list_edits.dart';
 import 'package:diwan_next/core/list_pay.dart';
 import 'package:diwan_next/core/new_item.dart';
 import 'package:diwan_next/core/print/document.dart';
@@ -135,6 +136,8 @@ class Recorder implements CloudWriter {
   Future<bool> commitSupplierPay(Role by, Json pay) => _real.commitSupplierPay(by, pay);
   @override
   Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) => _real.commitListPay(by, pay, linked);
+  @override
+  Future<void> commitListChange(Role by, String listId, List<String> reads, ListPlan plan) => _real.commitListChange(by, listId, reads, plan);
   @override
   Future<PayResult> commitPayment(String invId, Json pay) => offline ? Future.error(RemoteError('unavailable')) : _real.commitPayment(invId, pay);
   @override
