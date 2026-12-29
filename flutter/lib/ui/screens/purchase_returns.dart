@@ -77,24 +77,7 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
   }
 
   /// lgOptSave: the selects and the month kept on this phone, with the other registers' choices.
-  Future<void> _save() async {
-    final db = AppScope.read(context).db;
-    Json o = {};
-    try {
-      o = (jsonDecode(await db.getDevice('lg_opts') ?? '{}') as Map).cast<String, dynamic>();
-    } catch (_) {}
-    if (_unrec) {
-      o
-        ..['lgunrec-sup'] = _sup
-        ..['lgunrec-y'] = _year.text;
-    } else {
-      o
-        ..['lgret-sup'] = _sup
-        ..['lgret-st'] = _st
-        ..['lgret-m'] = _month;
-    }
-    await db.setDevice('lg_opts', jsonEncode(o));
-  }
+  Future<void> _save() => lgOptPut(AppScope.read(context).db, _unrec ? {'lgunrec-sup': _sup, 'lgunrec-y': _year.text} : {'lgret-sup': _sup, 'lgret-st': _st, 'lgret-m': _month});
 
   void _set(VoidCallback f) {
     setState(f);

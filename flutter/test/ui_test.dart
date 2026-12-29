@@ -2555,9 +2555,9 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
     expect(find.text('السجلات (2)'), findsOneWidget);
     // a register not built yet says so
-    await tap(tester, find.byKey(const Key('hb-card-pay')));
+    await tap(tester, find.byKey(const Key('hb-card-bonus')));
     await settle(tester);
-    expect(find.text('«التسديد والحسابات» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
+    expect(find.text('«البونص» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
     await tap(tester, find.text('حسناً'));
     await settle(tester);
     await tap(tester, find.byKey(const Key('hb-card-month')));
@@ -2737,6 +2737,69 @@ void main() {
     await tester.enterText(find.descendant(of: find.byKey(const Key('ur-year')), matching: find.byType(EditableText)), '2024');
     await longSettle(tester);
     expect(find.text('لا يوجد مردود غير مقطوع.'), findsOneWidget);
+    await close(tester, state);
+  });
+
+  testWidgets('«التسديد والحسابات»: a receipt added, a payment with its discount and a new supplier, marked, then deleted after a question', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-pay')));
+    await longSettle(tester);
+    // a receipt: the amount is asked for, then it is written
+    await tap(tester, find.byKey(const Key('py-seg-recv')));
+    await tap(tester, find.byKey(const Key('py-add')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('py-f-save')));
+    expect(find.text('أدخل مبلغ الوصل'), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('py-f-no')), matching: find.byType(EditableText)), 'R-7');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('py-f-amount')), matching: find.byType(EditableText)), '400000');
+    await tap(tester, find.byKey(const Key('py-f-save')));
+    await longSettle(tester);
+    final recv = server.col('pharmacy_ledger').values.where((e) => e['kind'] == 'recv').single;
+    expect([recv['no'], recv['amount'], recv['date']], ['R-7', 400000, '2026-12-26']);
+    await waitFor(tester, () => find.text('وصل R-7').evaluate().isNotEmpty);
+    // a payment: 98,000 paid at 2% is 2,000 of discount, 100,000 before it
+    await tap(tester, find.byKey(const Key('py-seg-sup')));
+    await tap(tester, find.byKey(const Key('py-add')));
+    await longSettle(tester);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('py-f-sup')), matching: find.byType(EditableText)), 'مذخر الاختبار');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('py-f-net')), matching: find.byType(EditableText)), '98000');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('py-f-pct')), matching: find.byType(EditableText)), '2');
+    await longSettle(tester);
+    expect(find.text('المبلغ قبل الخصم: 100,000 د.ع'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('py-f-save')));
+    await longSettle(tester);
+    final pay = server.col('pharmacy_ledger').values.where((e) => e['kind'] == 'pay' && e['supplier'] == 'مذخر الاختبار').single;
+    expect([pay['gross'], pay['disc'], pay['net'], pay['pct'], pay['by'], pay['stmt']], [100000, 2000, 98000, 2, 'accounts', false]);
+    expect(server.col('pharmacy_suppliers').values.where((x) => x['name'] == 'مذخر الاختبار'), hasLength(1));
+    final id = '${pay['id']}';
+    await waitFor(tester, () => find.byKey(Key('py-card-$id')).evaluate().isNotEmpty);
+    // «استلمت الكشف»
+    await tap(tester, find.byKey(Key('py-card-$id')));
+    await tap(tester, find.byKey(const Key('py-do-stmt')));
+    await longSettle(tester);
+    expect(server.col('pharmacy_ledger')[id]!['stmt'], true);
+    // «حذف»: asked first; «إلغاء» keeps it
+    await tap(tester, find.byKey(Key('py-card-$id')));
+    await tap(tester, find.byKey(const Key('py-do-delete')));
+    expect(find.text('حذف هذا السجل؟'), findsOneWidget);
+    await tap(tester, find.text('إلغاء'));
+    await longSettle(tester);
+    expect(server.col('pharmacy_ledger')[id]!['del'], isNull);
+    await tap(tester, find.byKey(Key('py-card-$id')));
+    await tap(tester, find.byKey(const Key('py-do-delete')));
+    await tap(tester, find.text('حذف').last);
+    await longSettle(tester);
+    expect(server.col('pharmacy_ledger')[id]!['del'], true);
+    await waitFor(tester, () => find.byKey(Key('py-card-$id')).evaluate().isEmpty);
     await close(tester, state);
   });
 }

@@ -145,6 +145,39 @@ module.exports = [
       { name: 'rt_un_open', web: [un, "lgRetOpen('r2')"] },
     ];
   })(),
+  // «السجلات» → «التسديد والحسابات» (29/12/2026): the receipts, the payments, the balances
+  ...(() => {
+    const pay = "showView('purch'); puTab('pay')";
+    const seg = s => `lgPaySegSet('${s}')`;
+    const opts = "document.querySelector('#puPane-pay details.lg-opts').open = true";
+    const type = t => `$b('lgpType').value = '${t}'; $b('lgpType').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const month = m => `$b('lgpMonth').value = '${m}'; $b('lgpMonth').dispatchEvent(new Event('input', { bubbles: true }))`;
+    const sup = n => `$b('lgpSup').value = '${n}'; $b('lgpSup').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    const ok = "Swal.clickConfirm()";
+    return [
+      { name: 'py_recv', web: [pay, seg('recv')] },
+      { name: 'py_recv_opts', web: [pay, seg('recv'), opts] },
+      { name: 'py_recv_year', web: [pay, seg('recv'), opts, type('year')] },
+      { name: 'py_recv_all', web: [pay, seg('recv'), type('all')] },
+      { name: 'py_recv_none', web: [pay, seg('recv'), opts, month('2026-10')] },
+      { name: 'py_sup', web: [pay, seg('sup')] },
+      { name: 'py_sup_opts', web: [pay, seg('sup'), opts] },
+      { name: 'py_sup_nov', web: [pay, seg('sup'), opts, month('2026-11')] },
+      { name: 'py_sup_filter', web: [pay, seg('sup'), opts, type('all'), sup('Sample Store')] },
+      { name: 'py_bal', web: [pay, seg('bal')] },
+      { name: 'py_bal_bottom', web: [pay, seg('bal'), 'window.scrollTo(0, 99999)'] },
+      { name: 'py_open_recv', web: [pay, seg('recv'), "lgPayOpen('v1')"] },
+      { name: 'py_open_sup', web: [pay, seg('sup'), "lgPayOpen('y2')"] },
+      { name: 'py_form_recv', web: [pay, seg('recv'), 'lgPayAdd()'] },
+      { name: 'py_form_recv_none', web: [pay, seg('recv'), 'lgPayAdd()', ok, '0'] },
+      { name: 'py_form_sup', web: [pay, seg('sup'), 'lgPayAdd()'] },
+      { name: 'py_form_sup_calc', web: [pay, seg('sup'), 'lgPayAdd()', val('swPG', '98000'), val('swPP', '2')] },
+      { name: 'py_form_sup_nosup', web: [pay, seg('sup'), 'lgPayAdd()', ok, '0'] },
+      { name: 'py_form_edit', web: [pay, seg('sup'), "lgPayForm('pay', lgAll.find(x => x.id === 'y2'))"] },
+      { name: 'py_del', web: [pay, seg('sup'), "lgPayDel('y2')"] },
+    ];
+  })(),
   // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of
   // tabs as «وارد جديد» is
   ...(() => {

@@ -32,10 +32,16 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'close-2026-11', kind: 'close', month: '2026-11', date: '2026-12-01', createdTs: at('2026-12-01'), _su: 5 },
   // «المردود للمذاخر» (29/12): a return on list A-102, its stock taken out, late for its credit note
   { id: 'r3', kind: 'ret', mode: 'net', listId: 'pu000002', listNo: 'A-102', supplier: 'Sample Store', amount: 4000, reason: 'خطأ في الطلبية', note: 'أُرجعت مع المندوب', cnNo: '', cnDate: '', stmt: true, stockOut: true, deductMonth: '', date: '2026-11-25', createdTs: at('2026-11-25'),
-    items: [{ pid: 2, name: 'Sample Retail 500mg', qty: 1, cost: 4000, bq: 0 }], _su: 6 }];
+    items: [{ pid: 2, name: 'Sample Retail 500mg', qty: 1, cost: 4000, bq: 0 }], _su: 6 },
+  // «التسديد والحسابات» (29/12): receipts from the accounts, payments to the suppliers with a discount
+  { id: 'v1', kind: 'recv', no: 'R-101', amount: 500000, note: 'دفعة كانون الأول', stmt: true, date: '2026-12-05', createdTs: at('2026-12-05'), _su: 7 },
+  { id: 'v2', kind: 'recv', no: 'R-102', amount: 250000, note: '', date: '2026-12-20', createdTs: at('2026-12-20'), _su: 8 },
+  { id: 'v3', kind: 'recv', no: 'R-099', amount: 300000, note: '', date: '2026-11-15', createdTs: at('2026-11-15'), _su: 9 },
+  { id: 'y2', kind: 'pay', supplier: 'مذخر تجريبي', gross: 102040, pct: 2, disc: 2040, net: 100000, by: 'accounts', no: 'Q-55', note: 'كشف تشرين الثاني', stmt: true, date: '2026-12-12', createdTs: at('2026-12-12'), _su: 10 },
+  { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
 const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

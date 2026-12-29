@@ -525,6 +525,69 @@
     }
    ],
    "_su": 6
+  },
+  {
+   "id": "v1",
+   "kind": "recv",
+   "no": "R-101",
+   "amount": 500000,
+   "note": "دفعة كانون الأول",
+   "stmt": true,
+   "date": "2026-12-05",
+   "createdTs": "2026-12-05T09:00:00.000Z",
+   "_su": 7
+  },
+  {
+   "id": "v2",
+   "kind": "recv",
+   "no": "R-102",
+   "amount": 250000,
+   "note": "",
+   "date": "2026-12-20",
+   "createdTs": "2026-12-20T09:00:00.000Z",
+   "_su": 8
+  },
+  {
+   "id": "v3",
+   "kind": "recv",
+   "no": "R-099",
+   "amount": 300000,
+   "note": "",
+   "date": "2026-11-15",
+   "createdTs": "2026-11-15T09:00:00.000Z",
+   "_su": 9
+  },
+  {
+   "id": "y2",
+   "kind": "pay",
+   "supplier": "مذخر تجريبي",
+   "gross": 102040,
+   "pct": 2,
+   "disc": 2040,
+   "net": 100000,
+   "by": "accounts",
+   "no": "Q-55",
+   "note": "كشف تشرين الثاني",
+   "stmt": true,
+   "date": "2026-12-12",
+   "createdTs": "2026-12-12T09:00:00.000Z",
+   "_su": 10
+  },
+  {
+   "id": "y3",
+   "kind": "pay",
+   "supplier": "Sample Store",
+   "gross": 50000,
+   "pct": "",
+   "disc": 0,
+   "net": 50000,
+   "by": "me",
+   "no": "",
+   "note": "",
+   "stmt": false,
+   "date": "2026-11-30",
+   "createdTs": "2026-11-30T09:00:00.000Z",
+   "_su": 11
   }
  ],
  "sizes": [
@@ -547,5 +610,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_|hb_|rt_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_)"
 }

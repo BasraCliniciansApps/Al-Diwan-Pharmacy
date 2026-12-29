@@ -71,7 +71,7 @@ class PurchaseRepo {
   }
 
   Future<void> _delete() => _locked(() => db.commit(clear: [...collections.keys], meta: {
-        for (final k in ['pu_full', 'pu_at', 'pu_draft', for (final c in collections.keys) 'pu_cur_$c']) k: null,
+        for (final k in ['pu_full', 'pu_at', 'pu_kinds', 'pu_draft', for (final c in collections.keys) 'pu_cur_$c']) k: null,
       }));
 
   /// The list being typed in. It holds cost prices: it goes with the cache.
@@ -145,10 +145,13 @@ class PurchaseRepo {
     updated = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
   }
 
+  /// The ledger events the cache keeps; a copy made with fewer is read again whole.
+  static const ledgerKinds = ['ret', 'pay', 'close', 'recv'];
+
   /// What the cache keeps of a document; null: not kept (or no longer).
   static DocRow? _row(String kind, RemoteDoc d) {
     if (!truthy(d.data['id'])) return null;
-    if (kind == 'pulg' && (truthy(d.data['del']) || !const ['ret', 'pay', 'close'].contains(d.data['kind']))) return null;
+    if (kind == 'pulg' && (truthy(d.data['del']) || !ledgerKinds.contains(d.data['kind']))) return null;
     return (id: d.id, su: intOf(d.data['_su']), data: Map<String, dynamic>.of(d.data)..remove('_su'));
   }
 
@@ -157,11 +160,12 @@ class PurchaseRepo {
   Future<void> _sync(int gen, bool force, bool soon) async {
     final at = int.tryParse(await db.getMeta('pu_at') ?? '');
     final fullAt = int.tryParse(await db.getMeta('pu_full') ?? '');
+    final kinds = await db.getMeta('pu_kinds');
     if (gen != _gen) return;
     final t = now().millisecondsSinceEpoch;
     final tried = _tried;
     if (!force && !soon && (offline || failed) && tried != null && t >= tried && t - tried < every.inMilliseconds) return;
-    final full = force || fullAt == null || t < fullAt || t - fullAt >= fullEvery.inMilliseconds;
+    final full = force || fullAt == null || kinds != ledgerKinds.join(',') || t < fullAt || t - fullAt >= fullEvery.inMilliseconds;
     if (!full && !soon && !offline && !failed && at != null && t >= at && t - at < every.inMilliseconds) return;
     _tried = t;
     loading = true;
@@ -216,7 +220,7 @@ class PurchaseRepo {
     final t = '$started';
     await _locked(() async {
       if (gen != _gen) return;
-      await db.commit(clear: [...collections.keys], put: put, meta: {...meta, 'pu_full': t, 'pu_at': t});
+      await db.commit(clear: [...collections.keys], put: put, meta: {...meta, 'pu_full': t, 'pu_at': t, 'pu_kinds': ledgerKinds.join(',')});
     });
   }
 

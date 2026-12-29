@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:math';
 
 import '../core/js.dart';
+import '../core/ledger.dart' show ledgerPath;
+import '../core/ledger_pay.dart';
 import '../core/list_edits.dart';
 import '../core/list_stock.dart';
 import '../core/purchases.dart';
@@ -98,6 +100,32 @@ extension ListEdits on AppState {
     if (deduct) await outbox.rereadPaths({for (final pid in pids) ...['pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid']});
     return out;
   }
+
+  /// puUpsertSupplier: a new supplier's id when [name] is not one of the records.
+  String? _newSupplierId(Object? name) {
+    final d = purchases.data;
+    if (str(name).trim().isEmpty || (d != null && d.suppliers.any((x) => puKey(x['name']) == puKey(name)))) return null;
+    return 's${outbox.serverNow.millisecondsSinceEpoch}${Random().nextInt(99)}';
+  }
+
+  /// lgPayForm without a record: a receipt ('recv') or a payment ('pay') with [id], fixed for the form.
+  Future<String?> payNew(String kind, String id, Json fields) {
+    final now = _at(), t = today;
+    final sid = kind == 'pay' ? _newSupplierId(fields['supplier']) : null;
+    return ledgerChange([ledgerPath(id), if (sid != null) 'pharmacy_suppliers/$sid'], planPayNew(kind, id, fields, now: now, today: _isoDay(t), supplierId: sid));
+  }
+
+  /// lgPayForm(kind, ev).
+  Future<String?> payEdit(String id, Json fields) {
+    final now = _at(), t = today;
+    final sid = fields.containsKey('supplier') ? _newSupplierId(fields['supplier']) : null;
+    return ledgerChange([ledgerPath(id), if (sid != null) 'pharmacy_suppliers/$sid'], planPayEdit(id, fields, now: now, today: _isoDay(t), supplierId: sid));
+  }
+
+  /// lgPayDel.
+  Future<String?> payDelete(String id) => ledgerChange([ledgerPath(id)], planPayDelete(id, now: _at(), by: actorEmail));
+
+  static String _isoDay(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /// lgId: 'lg' + Date.now() + 0..998, fixed for one window (two taps write it once).
   String newLgId() => 'lg${outbox.serverNow.millisecondsSinceEpoch}${Random().nextInt(999)}';

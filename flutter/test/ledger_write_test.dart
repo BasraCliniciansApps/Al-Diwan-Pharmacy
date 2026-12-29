@@ -1,6 +1,7 @@
 // What «سجل الطلبيات» writes, against the web's lgToggleStmt, lgSeqMove and
 // lgToggleClose (ledger.js, ledger5.js), and the guard that lets only that through.
 import 'package:diwan_next/core/ledger.dart';
+import 'package:diwan_next/core/ledger_pay.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/list_edits.dart';
 import 'package:diwan_next/core/list_stock.dart';
@@ -108,8 +109,11 @@ void main() {
     final stock = w('update', 'pharmacy_products/2', {'mt': 5, '_su': 1});
     expect(() => checkLedgerChange(owner, [stock]), throwsArgumentError, reason: 'the stock alone');
     final del = w('setMerge', 'pharmacy_ledger/r3', {'del': true, 'delAt': at, 'delBy': 'a', 'upd': at, '_u': at});
-    checkLedgerChange(owner, [stock, w('set', 'pharmacy_moves/lgdel:r3', {'key': 'lgdel:r3', 'kind': 'lgdel', 'inv': 'r3'}), del]);
-    expect(() => checkLedgerChange(owner, [stock, w('set', 'pharmacy_moves/lgdel:r9', {'key': 'lgdel:r9', 'kind': 'lgdel', 'inv': 'r9'}), del]), throwsArgumentError, reason: 'another return\'s move');
+    final read = {'pharmacy_ledger/r3': <String, dynamic>{'id': 'r3', 'kind': 'ret'}};
+    checkLedgerChange(owner, [stock, w('set', 'pharmacy_moves/lgdel:r3', {'key': 'lgdel:r3', 'kind': 'lgdel', 'inv': 'r3'}), del], read);
+    expect(() => checkLedgerChange(owner, [stock, w('set', 'pharmacy_moves/lgdel:r9', {'key': 'lgdel:r9', 'kind': 'lgdel', 'inv': 'r9'}), del], read), throwsArgumentError, reason: 'another return\'s move');
+    // without what was read, the stock is not given back
+    expect(() => checkLedgerChange(owner, [stock, w('set', 'pharmacy_moves/lgdel:r3', {'key': 'lgdel:r3', 'kind': 'lgdel', 'inv': 'r3'}), del]), throwsArgumentError);
   });
 
   test('«＋ تسجيل مردود»: the return whole, the stock taken once, a new supplier, the journal; the guard lets only that through', () {
@@ -175,5 +179,83 @@ void main() {
     // over a return already there, or a supplier already there
     expect(() => checkLedgerChange(owner, w, {...docs, 'pharmacy_ledger/$id': {'id': id}}), throwsArgumentError);
     expect(() => checkLedgerChange(owner, w, {...docs, 'pharmacy_suppliers/s1766750000123': {'id': 's1766750000123', 'name': 'old', 'phone': '07'}}), throwsArgumentError);
+  });
+
+  test('«التسديد والحسابات»: the arithmetic, a receipt and a payment written whole, edited, marked, deleted; the guard', () {
+    // lgPayCalc: the discount from the net and the percent, whole dinars down
+    expect(payDiscOf('98000', '2'), '2000');
+    expect(payDiscOf('100000', '2'), '2040');
+    expect(payDiscOf('100000', ''), '');
+    expect(payDiscOf('100000', '100'), '');
+    // preConfirm
+    expect(payFields(supplier: ' ', date: '', net: '5', pct: '', disc: '', manual: false, by: 'me', no: '', note: '', stmt: false).$1, 'اكتب اسم المذخر');
+    expect(payFields(supplier: 'X', date: '', net: '0', pct: '', disc: '', manual: false, by: 'me', no: '', note: '', stmt: false).$1, 'أدخل المبلغ المسدَّد');
+    expect(payFields(supplier: 'X', date: '2026-12-01', net: '98000', pct: '2', disc: '2000', manual: false, by: 'accounts', no: ' Q-1 ', note: '', stmt: true).$2,
+        {'supplier': 'X', 'date': '2026-12-01', 'gross': 100000, 'pct': 2, 'disc': 2000, 'by': 'accounts', 'no': 'Q-1', 'note': '', 'stmt': true});
+    // a discount typed by hand: its own percent
+    expect(payFields(supplier: 'X', date: '', net: '97000', pct: '2', disc: '3000', manual: true, by: 'me', no: '', note: '', stmt: false).$2!['pct'], 3);
+    expect(payFields(supplier: 'X', date: '', net: '97000', pct: '', disc: '', manual: false, by: 'me', no: '', note: '', stmt: false).$2!['pct'], '');
+    expect(recvFields(date: '', no: '', amount: '', note: '').$1, 'أدخل مبلغ الوصل');
+    const now = '2026-12-29T10:00:00.123Z';
+    const id = 'lg1766750000123456';
+    final docs = <String, Json?>{ledgerPath(id): null, 'pharmacy_suppliers/s1766750000123': null};
+    final p = planPayNew('pay', id, payFields(supplier: 'مذخر جديد', date: '', net: '98000', pct: '2', disc: '2000', manual: false, by: 'me', no: '', note: '', stmt: false).$2!, now: now, today: '2026-12-29', supplierId: 's1766750000123')(docs);
+    expect(p.first['data'], {
+      'id': id, 'kind': 'pay', 'createdTs': now, 'supplier': 'مذخر جديد', 'date': '2026-12-29', 'gross': 100000, 'pct': 2, 'disc': 2000, 'by': 'me', 'no': '', 'note': '', 'stmt': false, 'net': 98000, 'upd': now, '_u': now,
+    });
+    expect(p.last['data'], {'id': 's1766750000123', 'name': 'مذخر جديد', 'phone': ''});
+    checkLedgerChange(owner, p, docs);
+    final r = planPayNew('recv', id, recvFields(date: '2026-12-05', no: 'R-1', amount: '500000', note: 'x').$2!, now: now, today: '2026-12-29')(docs);
+    expect(r.single['data'], {'id': id, 'kind': 'recv', 'createdTs': now, 'date': '2026-12-05', 'no': 'R-1', 'amount': 500000, 'note': 'x', 'upd': now, '_u': now});
+    checkLedgerChange(owner, r, docs);
+    // twice: refused
+    expect(() => planPayNew('recv', id, {'amount': 1}, now: now, today: '')({ledgerPath(id): {'id': id}}), throwsStateError);
+    // edit, mark, delete over a payment there
+    final there = <String, Json?>{ledgerPath('y2'): {'id': 'y2', 'kind': 'pay', 'supplier': 'S', 'gross': 102040, 'disc': 2040, 'net': 100000}, 'pharmacy_suppliers/s1766750000124': null};
+    final ed = planPayEdit('y2', {'supplier': 'S', 'date': '2026-12-12', 'gross': 100000, 'pct': '', 'disc': 0, 'by': 'accounts', 'no': '', 'note': '', 'stmt': true}, now: now, today: '')(there);
+    expect(ed.single['data']['net'], 100000);
+    checkLedgerChange(owner, ed, there);
+    checkLedgerChange(owner, planEventStmt('y2', false, now)(there), there);
+    final del = planPayDelete('y2', now: now, by: 'owner@example.com')(there);
+    expect(del.single['data'], {'del': true, 'delAt': now, 'delBy': 'owner@example.com', 'upd': now, '_u': now});
+    checkLedgerChange(owner, del, there);
+    expect(() => planPayDelete('r9', now: now, by: '')({ledgerPath('r9'): {'id': 'r9', 'kind': 'ret'}}), throwsStateError);
+    // the guard
+    Map<String, dynamic> set(Map<String, dynamic> d) => {'m': 'set', 'path': ledgerPath(id), 'data': d};
+    final good = Map<String, dynamic>.of(p.first['data']);
+    for (final bad in [
+      [set({...good, 'net': 1})],
+      [set({...good, 'gross': -5, 'net': -7005})],
+      [set({...good, 'by': 'boss'})],
+      [set({...good, 'extra': 1})],
+      [set({...good, 'amount': 5})],
+      [set({...good, 'supplier': ''})],
+      [set({...good}..remove('gross'))],
+      [set({...good}), {'m': 'setMerge', 'path': ledgerPath('r1'), 'data': {'stmt': true, 'upd': now, '_u': now}}],
+      [set({...good}), {'m': 'set', 'path': 'pharmacy_suppliers/s1766750000123', 'data': {'id': 's1766750000123', 'name': 'another', 'phone': ''}}],
+      [set({...r.single['data'] as Map<String, dynamic>, 'amount': 0})],
+    ]) {
+      expect(() => checkLedgerChange(owner, bad, docs), throwsArgumentError, reason: '$bad');
+    }
+    // a receipt carries none of a payment's fields, nor names a supplier
+    expect(() => checkLedgerChange(owner, [set({...r.single['data'] as Map<String, dynamic>, 'supplier': 'x'})], docs), throwsArgumentError);
+    expect(() => checkLedgerChange(owner, [set({...r.single['data'] as Map<String, dynamic>, 'stmt': 'yes'})], docs), throwsArgumentError);
+    expect(() => checkLedgerChange(owner, [{'m': 'setMerge', 'path': ledgerPath('y2'), 'data': {'ord_pay': 'a', 'upd': now, '_u': now}}], there), throwsArgumentError);
+    // a payment deleted takes no move either
+    expect(() => checkLedgerChange(owner, [...del, {'m': 'set', 'path': 'pharmacy_moves/lgdel:y2', 'data': {'key': 'lgdel:y2', 'kind': 'lgdel', 'inv': 'y2'}}], there), throwsArgumentError);
+    // over a record already there, or without what was read
+    expect(() => checkLedgerChange(owner, p, {...docs, ledgerPath(id): {'id': id}}), throwsArgumentError);
+    expect(() => checkLedgerChange(owner, r), throwsArgumentError);
+    // an edit may not change the kind, nor give a return a payment's fields
+    expect(() => checkLedgerChange(owner, [{'m': 'setMerge', 'path': ledgerPath('y2'), 'data': {'kind': 'recv', 'upd': now, '_u': now}}], there), throwsArgumentError);
+    expect(() => checkLedgerChange(owner, [{'m': 'setMerge', 'path': ledgerPath('r1'), 'data': {'gross': 5, 'disc': 0, 'net': 5, 'upd': now, '_u': now}}], {ledgerPath('r1'): {'id': 'r1', 'kind': 'ret'}}), throwsArgumentError);
+    // the stock never goes with a payment deleted
+    expect(
+        () => checkLedgerChange(owner, [
+              ...del,
+              {'m': 'set', 'path': 'pharmacy_moves/lgdel:y2', 'data': {'key': 'lgdel:y2', 'kind': 'lgdel', 'inv': 'y2'}},
+              {'m': 'update', 'path': 'pharmacy_products/2', 'data': {'mt': 5}},
+            ], there),
+        throwsArgumentError);
   });
 }

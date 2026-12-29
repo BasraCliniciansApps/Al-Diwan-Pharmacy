@@ -9,6 +9,7 @@ import '../../core/js.dart';
 import '../../core/ledger.dart';
 import '../../core/print/words.dart';
 import '../../core/purchases.dart';
+import '../../data/local_db.dart';
 import '../app_state.dart';
 import '../list_edits.dart';
 import '../print/receipt.dart' show logoAsset;
@@ -337,16 +338,16 @@ class _PurchaseMonthState extends State<PurchaseMonth> {
     });
   }
 
-  /// lgOptSave: every choice kept on this phone.
-  void _save() {
-    final db = AppScope.read(context).db;
-    db.setDevice('lg_opts', jsonEncode({'puPType': _year ? 'year' : 'month', 'puMonth': _month ?? '', 'puYear': _yearText, 'puMonthSup': _sup, 'puOrd': _ord, 'puDetail': _detail, 'puGroup': _group}));
-    db.setDevice('pu_ord', _ord);
-  }
+  Json _opts() => {'puPType': _year ? 'year' : 'month', 'puMonth': _month ?? '', 'puYear': _yearText, 'puMonthSup': _sup, 'puOrd': _ord, 'puDetail': _detail, 'puGroup': _group};
 
+  /// lgOptSave: the choice that changed kept on this phone, with the other registers' choices.
   void _set(VoidCallback f) {
+    final was = _opts();
     setState(f);
-    _save();
+    final now = _opts();
+    final db = AppScope.read(context).db;
+    lgOptPut(db, {for (final e in now.entries) if (was[e.key] != e.value) e.key: e.value});
+    db.setDevice('pu_ord', _ord);
   }
 
   String _nowMonth(AppState s) => '${s.today.year}-${lgPad(s.today.month)}';
@@ -679,3 +680,20 @@ class _PurchaseMonthState extends State<PurchaseMonth> {
   }
 }
 
+
+
+Future<void> _lgOptChain = Future.value();
+
+/// lgOptSave: [changes] merged into the choices kept on this phone ('lg_opts'),
+/// one write after the other, so no register's choices are lost.
+Future<void> lgOptPut(LocalDb db, Json changes) {
+  if (changes.isEmpty) return _lgOptChain;
+  return _lgOptChain = _lgOptChain.then((_) async {
+    Json o = {};
+    try {
+      o = (jsonDecode(await db.getDevice('lg_opts') ?? '{}') as Map).cast<String, dynamic>();
+    } catch (_) {}
+    o.addAll(changes);
+    await db.setDevice('lg_opts', jsonEncode(o));
+  }).catchError((_) {});
+}

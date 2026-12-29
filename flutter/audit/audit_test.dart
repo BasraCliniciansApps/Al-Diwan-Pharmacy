@@ -114,6 +114,19 @@ void main() {
     await key(t, 'hb-card-unrec');
   }
 
+  Future<void> pays(WidgetTester t, String seg) async {
+    await hub(t);
+    await key(t, 'hb-card-pay');
+    await key(t, 'py-seg-$seg');
+    await top(t);
+  }
+
+  Future<void> payOpts(WidgetTester t, String seg) async {
+    await pays(t, seg);
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
   Future<void> retDo(WidgetTester t, String id, String what) async {
     await rets(t);
     await key(t, 'rt-open-$id');
@@ -447,6 +460,95 @@ void main() {
       await top(t);
     },
     // «المردود للمذاخر»: parity/audit/states.js rt_*
+    'py_recv': (t) => pays(t, 'recv'),
+    'py_recv_opts': (t) => payOpts(t, 'recv'),
+    'py_recv_year': (t) async {
+      await payOpts(t, 'recv');
+      await key(t, 'py-type');
+      await key(t, 'py-type-year');
+      await top(t);
+    },
+    'py_recv_all': (t) async {
+      await payOpts(t, 'recv');
+      await key(t, 'py-type');
+      await key(t, 'py-type-all');
+      await key(t, 'reg-opts-head');
+      await top(t);
+    },
+    'py_recv_none': (t) async {
+      await payOpts(t, 'recv');
+      await key(t, 'py-month');
+      await key(t, 'mp-10');
+      await top(t);
+    },
+    'py_sup': (t) => pays(t, 'sup'),
+    'py_sup_opts': (t) => payOpts(t, 'sup'),
+    'py_sup_nov': (t) async {
+      await payOpts(t, 'sup');
+      await key(t, 'py-month');
+      await key(t, 'mp-11');
+      await top(t);
+    },
+    'py_sup_filter': (t) async {
+      await payOpts(t, 'sup');
+      await key(t, 'py-type');
+      await key(t, 'py-type-all');
+      await key(t, 'py-sup');
+      await key(t, 'py-sup-Sample Store');
+      await top(t);
+    },
+    'py_bal': (t) => pays(t, 'bal'),
+    'py_bal_bottom': (t) async {
+      await pays(t, 'bal');
+      await end(t, 'py-list');
+    },
+    'py_open_recv': (t) async {
+      await pays(t, 'recv');
+      await key(t, 'py-card-v1');
+      await top(t);
+    },
+    'py_open_sup': (t) async {
+      await pays(t, 'sup');
+      await key(t, 'py-card-y2');
+      await top(t);
+    },
+    'py_form_recv': (t) async {
+      await pays(t, 'recv');
+      await key(t, 'py-add');
+    },
+    'py_form_recv_none': (t) async {
+      await pays(t, 'recv');
+      await key(t, 'py-add');
+      await key(t, 'py-f-save');
+    },
+    'py_form_sup': (t) async {
+      await pays(t, 'sup');
+      await key(t, 'py-add');
+    },
+    'py_form_sup_calc': (t) async {
+      await pays(t, 'sup');
+      await key(t, 'py-add');
+      await type(t, 'py-f-net', '98000');
+      await type(t, 'py-f-pct', '2');
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester(t, 'py-f-body').jumpTo(0);
+      await settle(t, 2);
+    },
+    'py_form_sup_nosup': (t) async {
+      await pays(t, 'sup');
+      await key(t, 'py-add');
+      await key(t, 'py-f-save');
+    },
+    'py_form_edit': (t) async {
+      await pays(t, 'sup');
+      await key(t, 'py-card-y2');
+      await key(t, 'py-do-edit');
+    },
+    'py_del': (t) async {
+      await pays(t, 'sup');
+      await key(t, 'py-card-y2');
+      await key(t, 'py-do-delete');
+    },
     'rt_un_list': unrec,
     'rt_un_opts': (t) async {
       await unrec(t);

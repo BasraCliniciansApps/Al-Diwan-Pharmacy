@@ -174,13 +174,34 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, 
   final stockWrites = writes.where((w) => RegExp(r'^pharmacy_(products|stock|cost)/').hasMatch('${w['path']}')).length;
   final moved = writes.where((w) => '${w['path']}'.startsWith('pharmacy_moves/')).length;
   if (stockWrites > 0 && (delRet == null || moved == 0)) no('the stock without its move');
+  if ((stockWrites > 0 || moved > 0) && delRet0 != null && docs?['pharmacy_ledger/$delRet0']?['kind'] != 'ret') no('the stock with another event deleted');
+  // a new receipt or payment (core/ledger_pay.dart planPayNew): one, alone, where
+  // nothing is, with its supplier when new
+  final newPays = [
+    for (final w in writes)
+      if ('${w['path']}'.startsWith('pharmacy_ledger/') && w['m'] == 'set' && _payKinds.contains((w['data'] as Map)['kind'])) '${w['path']}'.substring('pharmacy_ledger/'.length)
+  ];
+  bool absent(String path) => docs != null && docs.containsKey(path) && docs[path] == null;
+  // a payment's own supplier, new: with the payment written or edited
+  final payNames = {
+    for (final w in writes)
+      if ('${w['path']}'.startsWith('pharmacy_ledger/') && (w['data'] as Map)['supplier'] is String && ((w['data'] as Map)['kind'] == 'pay' || docs?['${w['path']}']?['kind'] == 'pay'))
+        (w['data'] as Map)['supplier']
+  };
+  if (newPays.length > 1 || (newPays.isNotEmpty && (newRet != null || delRet0 != null))) no('two events at once');
+  if (newPays.isNotEmpty) {
+    if (!absent('pharmacy_ledger/${newPays.single}')) no('a payment over another event');
+    for (final w in writes) {
+      final path = '${w['path']}';
+      if (path != 'pharmacy_ledger/${newPays.single}' && !path.startsWith('pharmacy_suppliers/')) no('other writes with a new payment');
+    }
+  }
   if (writes.where((w) => '${w['path']}'.startsWith('pharmacy_suppliers/')).length > 1) no('two suppliers at once');
   // a new return: written alone with what goes with it, where nothing is yet,
   // its stock only for its own items and only when it takes them out
   Map<String, dynamic>? newEv;
   if (newRet != null) {
     newEv = (writes.firstWhere((w) => w['path'] == 'pharmacy_ledger/$newRet')['data'] as Map).cast<String, dynamic>();
-    bool absent(String path) => docs != null && docs.containsKey(path) && docs[path] == null;
     if (!absent('pharmacy_ledger/$newRet')) no('a return over another event');
     for (final w in writes) {
       final path = '${w['path']}';
@@ -227,6 +248,25 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, 
           data['stmt'] is bool &&
           data['stockOut'] is bool &&
           data['_u'] == data['upd'],
+      // a new receipt or payment: its fields, typed
+      'pharmacy_ledger' when m == 'set' && _payKinds.contains(data['kind']) =>
+          RegExp(r'^lg\d{10,20}$').hasMatch(id) &&
+          data['id'] == id &&
+          data.keys.every({..._payFields, 'id', 'kind', 'createdTs', '_su'}.contains) &&
+          (data['kind'] == 'recv' ? _recvOk(data, whole: true) : _payOk(data, whole: true)) &&
+          data['createdTs'] is String &&
+          data['upd'] is String &&
+          data['_u'] == data['upd'],
+      // a receipt or payment edited or deleted (lgPayForm with ev, lgPayDel), as read
+      'pharmacy_ledger' when m == 'setMerge' && _payKinds.contains(docs?[path]?['kind']) =>
+          RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$').hasMatch(id) &&
+          fields({..._payFields, 'del', 'delAt', 'delBy'}) &&
+          (docs![path]!['kind'] == 'recv' ? _recvOk(data, whole: false) : _payOk(data, whole: false)) &&
+          ['ord_pay', 'ord_recv'].every((k) => !data.containsKey(k) || data[k] is int) &&
+          !data.keys.any(const {'kind', 'id', 'createdTs'}.contains) &&
+          (!data.containsKey('del') || (data['del'] == true && data['delAt'] is String && data['delBy'] is String)) &&
+          data['upd'] is String &&
+          data['_u'] == data['upd'],
       // a whole close event: every field it needs, nothing else
       'pharmacy_ledger' when id.startsWith('close-') => m == 'set' &&
           RegExp(r'^\d{4}-\d{2}$').hasMatch('${data['month']}') &&
@@ -258,13 +298,55 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, 
       'pharmacy_cost' => delRet != null && m == 'setMerge' && RegExp(r'^\d+$').hasMatch(id) && '${data['id']}' == id && data.keys.every(_purchaseCostFields.contains),
       'pharmacy_moves' => delRet != null && m == 'set' && data['kind'] == moveKind && data['key'] == '$moveKind:$delRet' && data['inv'] == delRet && id.split('#')[0] == data['key'],
       // a new supplier with it (puUpsertSupplier)
-      'pharmacy_suppliers' => newRet != null && m == 'set' && RegExp(r'^s\d{10,20}$').hasMatch(id) && data['id'] == id && data['name'] is String && data.keys.every(const {'id', 'name', 'phone', '_su'}.contains),
+      'pharmacy_suppliers' => (newRet != null || (payNames.contains(data['name']) && absent(path))) &&
+          m == 'set' &&
+          RegExp(r'^s\d{10,20}$').hasMatch(id) &&
+          data['id'] == id &&
+          data['name'] is String &&
+          data.keys.every(const {'id', 'name', 'phone', '_su'}.contains),
       // logAction('qty') of its items
       'pharmacy_log' => newRet != null && m == 'set' && id.startsWith('lr_${newRet}_') && data['action'] == 'qty' && data.keys.every(const {'at', 'by', 'action', 'productId', 'name', 'changes'}.contains),
       _ => false,
     };
     if (!ok) no(path);
   }
+}
+
+const _payKinds = {'pay', 'recv'};
+const _payFields = {'supplier', 'date', 'gross', 'pct', 'disc', 'net', 'by', 'no', 'note', 'stmt', 'amount', 'upd', '_u', 'ord_pay', 'ord_recv'};
+
+/// A receipt: its amount above 0, its words text, none of a payment's fields.
+bool _recvOk(Map<String, dynamic> d, {required bool whole}) {
+  bool has(String k) => d.containsKey(k);
+  if (whole && !['amount', 'date', 'no', 'note'].every(has)) return false;
+  if (d.keys.any(const {'supplier', 'gross', 'pct', 'disc', 'net', 'by', 'stmt'}.contains)) return false;
+  if (has('amount') && (d['amount'] is! num || !((d['amount'] as num) > 0))) return false;
+  for (final k in ['date', 'no', 'note']) {
+    if (has(k) && d[k] is! String) return false;
+  }
+  return true;
+}
+
+/// A payment's numbers: the net is the gross less the discount, none below 0,
+/// the percent a number or ''. [whole]: a new one has them all.
+bool _payOk(Map<String, dynamic> d, {required bool whole}) {
+  bool has(String k) => d.containsKey(k);
+  if (whole && !['supplier', 'gross', 'disc', 'net', 'by', 'date'].every(has)) return false;
+  if (has('amount')) return false;
+  if (has('supplier') && (d['supplier'] is! String || (d['supplier'] as String).trim().isEmpty)) return false;
+  for (final k in ['gross', 'disc', 'net']) {
+    if (has(k) && (d[k] is! num || (d[k] as num) < 0)) return false;
+  }
+  if (has('gross') && !((d['gross'] as num) > 0)) return false;
+  if (has('gross') != has('disc') || has('gross') != has('net')) return false;
+  if (has('net') && (d['net'] as num) != (d['gross'] as num) - (d['disc'] as num)) return false;
+  if (has('pct') && d['pct'] is! num && d['pct'] != '') return false;
+  if (has('by') && d['by'] != 'accounts' && d['by'] != 'me') return false;
+  for (final k in ['date', 'no', 'note']) {
+    if (has(k) && d[k] is! String) return false;
+  }
+  if (has('stmt') && d['stmt'] is! bool) return false;
+  return true;
 }
 
 const _retFields = {'id', 'kind', 'date', 'supplier', 'listId', 'listNo', 'items', 'amount', 'reason', 'note', 'mode', 'cnNo', 'cnDate', 'stmt', 'stockOut', 'deductMonth', 'createdTs', 'upd', '_u', '_su'};
