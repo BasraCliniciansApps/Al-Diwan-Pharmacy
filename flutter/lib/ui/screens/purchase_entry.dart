@@ -19,6 +19,7 @@ import '../app_state.dart';
 import '../selling.dart';
 import '../web/css.dart';
 import '../web/header.dart';
+import '../web/dialogs.dart';
 import '../web/overlays.dart';
 import '../web/switch.dart';
 import '../widgets/common.dart';
@@ -151,61 +152,6 @@ class _Line {
       };
 }
 
-/// The web's top line of a dialog: navy, and gold at its start (.dw-pop).
-class _DialogTop extends StatelessWidget {
-  const _DialogTop();
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 4,
-        child: Row(children: [const Expanded(flex: 1, child: ColoredBox(color: wGold)), Expanded(flex: 2, child: Container(color: wNavy))]),
-      );
-}
-
-Widget _dialogFrame(BuildContext c, Widget child) => Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Material(
-          color: Colors.white,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          child: child,
-        ),
-      ),
-    );
-
-Widget _dialogButton(String label, Color bg, Color fg, VoidCallback onTap, {Key? key}) => Box(key: key, height: 46, color: bg, radius: 12, onTap: onTap, child: Text(label, style: css(15.2, FontWeight.w800, fg, 22.8)));
-
-/// A swal with one «حسناً» (Swal.fire({icon:'warning', title, text})): in the
-/// middle of the screen, as the web draws it.
-Future<void> webAlert(BuildContext context, String title, {String? text}) => showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'إغلاق',
-      barrierColor: const Color(0x66000000),
-      transitionDuration: const Duration(milliseconds: 150),
-      pageBuilder: (c, _, _) => _dialogFrame(
-        c,
-        Column(key: const Key('alert'), mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const _DialogTop(),
-          const SizedBox(height: 14),
-          Center(
-            child: Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(color: const Color(0xFFFDF3D8), borderRadius: BorderRadius.circular(16)),
-              child: const Center(child: WebIc('lu_triangle_alert', size: 52, color: Color(0xFFF8BB86))),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(title, textAlign: TextAlign.center, style: css(16.8, FontWeight.w800, wPop, 25.2))),
-          if (text != null) Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(text, textAlign: TextAlign.center, style: css(14.4, FontWeight.w400, wSub, 25.2))),
-          const SizedBox(height: 24),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: _dialogButton('حسناً', wPop, Colors.white, () => Navigator.pop(c), key: const Key('alert-ok'))),
-          const SizedBox(height: 14),
-        ]),
-      ),
-    );
-
 /// The end of [text] that fits [width], «…» before it: CSS text-overflow in an
 /// RTL box over LTR words clips their start.
 String _cutStart(String text, TextStyle style, double width) {
@@ -219,86 +165,29 @@ String _cutStart(String text, TextStyle style, double width) {
 }
 
 /// ptRet: how many of a line go back to the supplier. Null: «رجوع».
-Future<int?> _askReturn(BuildContext context, String name, int now, int max) {
-  final c = TextEditingController(text: '$now');
-  String? bad;
-  return showGeneralDialog<int>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'إغلاق',
-    barrierColor: const Color(0x66000000),
-    transitionDuration: const Duration(milliseconds: 150),
-    pageBuilder: (ctx, _, _) => StatefulBuilder(
-      builder: (ctx, set) {
-        void done() {
-          final v = int.tryParse(_digits(c.text)) ?? 0;
-          if (v > max) return set(() => bad = 'أكبر من عدد الفاتورة');
-          Navigator.pop(ctx, v < 0 ? 0 : v);
-        }
-
-        return _dialogFrame(
-          ctx,
-          Column(key: const Key('ret-dialog'), mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(
-              constraints: const BoxConstraints(minHeight: 89.6),
-              decoration: const BoxDecoration(color: wNavy, border: Border(bottom: BorderSide(color: wGold, width: 3))),
-              child: CustomPaint(
-                painter: const WebOrnament(),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 19.8),
-                  child: Text('مردود «$name»', textAlign: TextAlign.start, style: cssRuqaa(19.2, Colors.white, 28.4)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 32),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text('العدد المراد إرجاعه للمذخر (0 = إلغاء الإرجاع)', textAlign: TextAlign.center, style: css(16, FontWeight.w400, wText, 24))),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: SizedBox(
-                height: 46,
-                child: TextField(
-                  key: const Key('ret-input'),
-                  controller: c,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  textAlignVertical: TextAlignVertical.center,
-                  expands: true,
-                  maxLines: null,
-                  style: css(16, FontWeight.w400, wNavy),
-                  onSubmitted: (_) => done(),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: wSoftLine)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: wNavy, width: 1.5)),
-                  ),
-                ),
-              ),
-            ),
-            if (bad != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(bad!, textAlign: TextAlign.center, style: css(13.6, FontWeight.w700, wRed, 20))),
-            const SizedBox(height: 18),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(children: [
-                Expanded(child: _dialogButton('رجوع', const Color(0xFFEEF1F6), wSec, () => Navigator.pop(ctx), key: const Key('ret-back'))),
-                const SizedBox(width: 8),
-                Expanded(child: _dialogButton('تعيين', wPop, Colors.white, done, key: const Key('ret-ok'))),
-              ]),
-            ),
-            const SizedBox(height: 14),
-          ]),
-        );
-      },
-    ),
-  ).whenComplete(c.dispose);
+Future<int?> _askReturn(BuildContext context, String name, int now, int max) async {
+  final v = await webInput(context,
+      title: 'مردود «$name»',
+      label: 'العدد المراد إرجاعه للمذخر (0 = إلغاء الإرجاع)',
+      value: '$now',
+      confirm: 'تعيين',
+      cancel: 'رجوع',
+      keyPrefix: 'ret',
+      check: (t) => (int.tryParse(_digits(t)) ?? 0) > max ? 'أكبر من عدد الفاتورة' : null);
+  if (v == null) return null;
+  final n = int.tryParse(_digits(v)) ?? 0;
+  return n < 0 ? 0 : n;
 }
 
 class PurchaseEntryScreen extends StatefulWidget {
-  const PurchaseEntryScreen({super.key, this.embedded = false});
+  const PurchaseEntryScreen({super.key, this.embedded = false, this.onEdited});
 
   /// The pane of the incoming section's «وارد جديد», under its header and
   /// above its bar; otherwise a page of its own.
   final bool embedded;
+
+  /// An edited list was saved: back to «الفواتير» (puTab('log')).
+  final VoidCallback? onEdited;
   @override
   State<PurchaseEntryScreen> createState() => _PurchaseEntryState();
 }
@@ -317,6 +206,11 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   late String _uid;
   late String _date;
 
+  /// «تعديل الفاتورة» (puEdit): the list being edited, and its paid amount
+  /// when the edit began.
+  String? _editId;
+  Object? _paidWas;
+
   String _newUid() {
     final r = Random.secure();
     const abc = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -327,6 +221,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final s = AppScope.read(context);
     final t = s.today;
     _uid = str(d?['uid']).isEmpty ? _newUid() : str(d!['uid']);
+    _editId = str(d?['editId']).isEmpty ? null : str(d!['editId']);
+    _paidWas = d?['paidWas'];
     _date = str(d?['date']).isEmpty ? '${t.year}-${'${t.month}'.padLeft(2, '0')}-${'${t.day}'.padLeft(2, '0')}' : str(d!['date']);
     _supplier.text = str(d?['supplier']);
     _no.text = str(d?['no']);
@@ -360,7 +256,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     s.purchases.readDraft().then((d) {
       if (!mounted || d == null) return;
       // saved after all (the answer was lost): nothing of it is kept
-      if (s.purchases.data?.list(purchaseId(d)) != null) {
+      if (str(d['editId']).isEmpty && s.purchases.data?.list(purchaseId(d)) != null) {
         s.purchases.writeDraft(null);
         return;
       }
@@ -370,6 +266,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
 
   Json _draft() => {
         'uid': _uid,
+        if (_editId != null) ...{'editId': _editId, 'paidWas': _paidWas},
         'supplier': _supplier.text.trim(),
         'no': _no.text.trim(),
         'date': _date,
@@ -397,6 +294,13 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   Future<void> _clear() async {
     final has = _lines.isNotEmpty || _supplier.text.trim().isNotEmpty || _no.text.trim().isNotEmpty;
     if (has && (!await _ask('وارد جديد؟', 'سيتم مسح البيانات الحالية.', 'نعم', cancel: 'إلغاء') || !mounted)) return;
+    await AppScope.read(context).purchases.writeDraft(null);
+    if (mounted) setState(() => _fill(null));
+  }
+
+  /// puCancelEdit.
+  Future<void> _cancelEdit() async {
+    if (!await _ask('إلغاء التعديل؟', 'ستضيع كل التغييرات غير المحفوظة على هذه الفاتورة.', 'إلغاء التعديل', kind: SheetKind.danger) || !mounted) return;
     await AppScope.read(context).purchases.writeDraft(null);
     if (mounted) setState(() => _fill(null));
   }
@@ -561,27 +465,43 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final d = s.purchases.data;
     if (d == null || s.purchases.offline || s.purchases.failed) return webAlert(context, 'تعذّر الاتصال', text: 'يحتاج حفظ الوارد إلى الإنترنت.');
     final id = purchaseId(draft);
-    if (d.list(id) != null) {
+    final editing = _editId == null ? null : d.list(id);
+    if (_editId != null && (editing == null || truthy(editing['cancelled']))) {
+      await s.purchases.writeDraft(null);
+      if (!mounted) return;
+      setState(() => _fill(null));
+      return webAlert(context, 'القائمة غير موجودة أو ملغاة');
+    }
+    if (editing == null && d.list(id) != null) {
       await s.purchases.writeDraft(null);
       if (!mounted) return;
       setState(() => _fill(null));
       return webAlert(context, 'القائمة محفوظة سلفاً');
     }
-    if (d.purchases.any((r) => !truthy(r['cancelled']) && !puIsBonusOnly(r) && puKey(r['supplier']) == puKey(supplier) && puKey(r['no']) == puKey(no))) {
+    if (d.purchases.any((r) => jsStr(r['id']) != _editId && !truthy(r['cancelled']) && !puIsBonusOnly(r) && puKey(r['supplier']) == puKey(supplier) && puKey(r['no']) == puKey(no))) {
       if (!await _ask('رقم الفاتورة مسجّل سابقاً لهذا المذخر', 'هل تريد تسجيلها مرة أخرى؟', 'تسجيل', kind: SheetKind.warning) || !mounted) return;
     }
     // writesAllowed, after the question on the number as the web asks it
     final why = _blocked(s);
     if (why != null) return webAlert(context, why);
-    if (items.any((it) => s.outbox.hasOpForItem(intOf(it['pid'])))) return webAlert(context, 'لبعض المواد عمليات لم تُرسل بعد', text: 'انتظر وصولها ثم احفظ.');
-    // puMonthOf: «اعتماد تاريخ الإدخال» puts the list in this month
+    final oldPids = editing == null ? const <int>[] : [for (final l in puLines(editing)) intOf(l['pid'])];
+    if ([...items.map((it) => intOf(it['pid'])), ...oldPids].any(s.outbox.hasOpForItem)) return webAlert(context, 'لبعض المواد عمليات لم تُرسل بعد', text: 'انتظر وصولها ثم احفظ.');
+    // puMonthOf: «اعتماد تاريخ الإدخال» puts the list in this month (an
+    // edited one in the month it was entered)
     final today = s.today;
-    final month = _useEntry ? '${today.year}-${'${today.month}'.padLeft(2, '0')}' : _date.substring(0, 7);
-    if (d.closed.contains(month)) {
-      if (!await _ask('الشهر مُغلق', 'شهر ${month.substring(5)}/${month.substring(0, 4)} مُغلق (أُرسل للحسابات). تعديله يغيّر ما أُرسل. هل تريد المتابعة؟', 'متابعة', kind: SheetKind.warning, cancel: 'إلغاء') || !mounted) return;
+    final month = editing != null
+        ? puMonthOf({...editing, 'date': _date, 'useEntry': _useEntry})
+        : (_useEntry ? '${today.year}-${'${today.month}'.padLeft(2, '0')}' : _date.substring(0, 7));
+    // lgGuardClosed: the month it goes to, and the one it was in
+    final months = {month, if (editing != null) puMonthOf({...editing, 'useEntry': _useEntry})};
+    final closed = [for (final m in months) if (d.closed.contains(m)) m];
+    if (closed.isNotEmpty) {
+      final names = [for (final m in closed) '${m.substring(5)}/${m.substring(0, 4)}'].join('، ');
+      if (!await _ask('الشهر مُغلق', 'شهر $names مُغلق (أُرسل للحسابات). تعديله يغيّر ما أُرسل. هل تريد المتابعة؟', 'متابعة', kind: SheetKind.warning, cancel: 'إلغاء') || !mounted) return;
     }
     if (floatOf(draft['returnAmt']) > entryTotal(draft) + 1e-6) return webAlert(context, 'مبلغ الاسترجاع أكبر من مجموع الفاتورة');
-    final review = priceCandidates(draft, (pid) => s.product('$pid'), s.pricing, s.engine.setupMode);
+    // an edit is not asked: the price set before stays
+    final review = editing != null ? const <({int pid, Json product, num oldPrice, num newPrice})>[] : priceCandidates(draft, (pid) => s.product('$pid'), s.pricing, s.engine.setupMode);
     var keepOrReplace = <int, String>{};
     if (review.isNotEmpty) {
       final chosen = await _reviewPrices(s, review);
@@ -593,8 +513,12 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final createdTs = DateTime.fromMillisecondsSinceEpoch(now, isUtc: true).toIso8601String();
     final supplierId = d.suppliers.any((x) => puKey(x['name']) == puKey(supplier)) ? null : 's$now${10 + Random.secure().nextInt(89)}';
     final actor = s.actor(), forms = s.forms;
-    final seq = nextSeq(d, month);
-    final pids = {for (final it in items) intOf(it['pid'])};
+    // puNextSeq: the edited list itself does not count
+    final seq = editing == null
+        ? nextSeq(d, month)
+        : d.purchases.where((r) => jsStr(r['id']) != id && !puIsBonusOnly(r) && !truthy(r['cash']) && puMonthOf(r) == month).fold(0, (a, r) => intOf(r['seq']) > a ? intOf(r['seq']) : a) + 1;
+    final pids = {for (final it in items) intOf(it['pid']), ...oldPids};
+    final day = '${today.year}-${'${today.month}'.padLeft(2, '0')}-${'${today.day}'.padLeft(2, '0')}';
     final returns = [for (final it in items) if (intOf(it['ret']) > 0) it];
     await s.purchases.writeDraft(_draft());
     bool saved;
@@ -605,9 +529,21 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
             no: no,
             move: purchaseMove(draft),
             items: pids,
-            reads: entryReads(draft, supplierId: supplierId),
-            refresh: entryItemPaths(draft),
-            plan: (docs) => buildPurchase(draft: draft, docs: docs, keepOrReplace: keepOrReplace, seq: seq, supplierId: supplierId, createdTs: createdTs, mt: now, actor: actor, dispName: (p) => forms.dispName(p), noExpiry: noExpiry),
+            reads: entryReads(draft, supplierId: supplierId, oldPids: oldPids),
+            refresh: entryItemPaths(draft, oldPids),
+            plan: (docs) => buildPurchase(
+                draft: draft,
+                docs: docs,
+                keepOrReplace: keepOrReplace,
+                seq: seq,
+                supplierId: supplierId,
+                createdTs: createdTs,
+                mt: now,
+                actor: actor,
+                dispName: (p) => forms.dispName(p),
+                dispPart: (p) => forms.dispName(p, part: true),
+                noExpiry: noExpiry,
+                today: day),
           ));
     } on EntryExists catch (e) {
       await s.purchases.writeDraft(null);
@@ -634,9 +570,12 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     if (!mounted) return;
     final bonusOnly = s.purchases.data?.list(id)?['autoBonus'] == true ||
         entryLooksBonus({'stmt': draft['stmt'], 'returnAmt': draft['returnAmt'], 'items': [for (final it in items) {'qty': entryQty(it), 'bonus': it['bonus'], 'ret': it['ret']}]});
-    webToast(context, bonusOnly ? 'حُفظت كقائمة بونص وأُضيفت للمخزن (سجل البونص فقط)' : 'حُفظ الوارد وأُضيفت الكميات للمخزن', kind: SheetKind.info, ms: 2500);
+    webToast(context, bonusOnly ? 'حُفظت كقائمة بونص وأُضيفت للمخزن (سجل البونص فقط)' : editing != null ? 'حُفظت التعديلات وصُحّح المخزن' : 'حُفظ الوارد وأُضيفت الكميات للمخزن', kind: SheetKind.info, ms: 2500);
     // the pane starts a new list, as the web's does; a page of its own leaves
-    if (widget.embedded) {
+    if (editing != null && widget.onEdited != null) {
+      setState(() => _fill(null));
+      widget.onEdited!();
+    } else if (widget.embedded) {
       setState(() => _fill(null));
     } else {
       Navigator.pop(context);
@@ -1907,6 +1846,36 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     ]);
   }
 
+  /// #puEditBar: the list being edited, and the way out of it.
+  Widget _editBar() => Container(
+        key: const Key('pe-editbar'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: const Color(0xFFE0F2FE), border: Border.all(color: const Color(0xFF38BDF8)), borderRadius: BorderRadius.circular(10)),
+        child: Row(children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsetsDirectional.only(end: 4), child: WebIc('lu_pencil', size: 16.1, color: Color(0xFF075985)))),
+                const TextSpan(text: 'أنت تعدّل فاتورة مسجّلة — سيُصحَّح المخزن تلقائياً بالفرق.'),
+              ]),
+              style: css(13.44, FontWeight.w800, const Color(0xFF075985), 20.6),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Box(
+            key: const Key('pe-edit-cancel'),
+            // flex-shrink beside the text: 66 px at 360, a sixth of every px more
+            width: 66 + max(0, MediaQuery.sizeOf(context).width - 360) * .163,
+            height: 42,
+            radius: 8,
+            color: const Color(0xFF0369A1),
+            onTap: _cancelEdit,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Text('إلغاء التعديل', textAlign: TextAlign.center, style: css(13.333, FontWeight.w400, Colors.white, 15.5)),
+          ),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
@@ -1931,6 +1900,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
               if (_lines.isNotEmpty)
                 Padding(padding: const EdgeInsets.fromLTRB(2, 4, 2, 0), child: Text(key: const Key('pe-count'), 'عدد المواد في الفاتورة: ${_lines.length}', style: css(14.4, FontWeight.w900, _green, 21.6))),
               const SizedBox(height: 8),
+              if (_editId != null) ...[_editBar(), const SizedBox(height: 8)],
               _viewBar(s, table),
               const SizedBox(height: 8),
               if (table) _table(s) else _cards(s),
@@ -1952,9 +1922,9 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                       radius: 12,
                       onTap: _saving ? null : _save,
                       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        const WebIc('lu_circle_check', size: 15, color: wNavy),
+                        WebIc(_editId != null ? 'lu_save' : 'lu_circle_check', size: 15, color: wNavy),
                         const SizedBox(width: 6),
-                        Padding(padding: const EdgeInsets.only(top: 1.6), child: Text('حفظ الوارد وإضافته للمخزن', style: css(12.48, FontWeight.w800, wNavy, 18.7))),
+                        Padding(padding: const EdgeInsets.only(top: 1.6), child: Text(_editId != null ? 'حفظ التعديلات' : 'حفظ الوارد وإضافته للمخزن', style: css(12.48, FontWeight.w800, wNavy, 18.7))),
                       ]),
                     ),
                   ),

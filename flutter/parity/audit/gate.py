@@ -27,12 +27,15 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_)')
+GATED = re.compile(r'^(bill_|head_|in_|lg_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
     ('.', r'^text:الفواتير$', 3, 'the page title in Aref Ruqaa: Flutter draws the word 2.5 px wider than Chrome, from the same left edge'),
     ('^bill_sync_item$', r'^text:(INV-1ABC-0001|السبب)', None, 'other data: the app lists only sales made on this phone, so the state is a fresh refused sale with its own number and reason'),
+    ('^lg_open', r'^text:مبلغ الاسترجاع$', 3, 'Chrome draws these two words in Tajawal 800 3.3 px wider than Flutter, from the same right edge (every other label in the sheet matches)'),
+    ('^lg_open', r'^text:×$', 2.5, 'the close «×» is drawn in Chrome\'s monospace font (24 px wide), here in Tajawal (20 px): the same middle, 2 px narrower each side'),
+    ('^lg_open_more$', r'^text:(SAMPLE|لم يُحدَّث)$', None, 'at 400 px the web breaks the «لم يُحدَّث» tag itself over two lines after «SAMPLE»; the phone keeps the tag whole on the next line (Saad: no words split over lines)'),
     ('^bill_sync_item$', r'^text:بدون اسم$', 3, 'other data: the invoice number before the name has other digits, so another width'),
 ]
 # region -> most % of pixels over THRESHOLD; (state, region) wins
@@ -51,9 +54,9 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 # sticky search row still sits under the header. «dialog» states compare the
 # sheet alone, which covers the page the same on both.
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
-INCOMING = re.compile(r'^in_')
-BOTTOM = re.compile(r'^in_(new_bottom|table_bottom|totals|cash)$')
-DIALOG = re.compile(r'^in_(ret|del|clear|save_.*)$')
+INCOMING = re.compile(r'^(in|lg)_')
+BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom)$')
+DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel))$')
 
 
 def clean(s):
@@ -160,8 +163,11 @@ def geometry(els, app, w, h, header_only=False, place=lambda b: b):
                 if head:
                     return max(abs(ix + iw - a - c), abs(iy + ih / 2 - b - d / 2))
                 return max(abs(ix - a), abs(ix + iw - a - c), abs(iy + ih / 2 - b - d / 2))
+            # words that wrap over lines of a longer run (a <bdi> part of a name): they must lie inside it
+            def within(a, b, c, d):
+                return max(0, a - ix, ix + iw - a - c, b - iy, iy + ih - b - d)
             best = min([edges(a, b, c, d) for a, b, c, d in exact]
-                       + [abs(iy + ih / 2 - b - d / 2) for t, (a, b, c, d) in texts if t != words and holes and re.search(holes, t)])
+                       + [min(abs(iy + ih / 2 - b - d / 2), within(a, b, c, d) if ih > 20 else 999) for t, (a, b, c, d) in texts if t != words and holes and re.search(holes, t)])
             if best > MAX_PX:
                 off.append((f'text:{words[:40]}', round(best, 1), e['ink']))
     return off

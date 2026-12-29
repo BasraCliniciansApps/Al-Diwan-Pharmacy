@@ -348,6 +348,95 @@
     }
    ],
    "_su": 3
+  },
+  {
+   "id": "pu000004",
+   "supplier": "مذخر تجريبي",
+   "no": "A-104",
+   "date": "2026-12-15",
+   "createdTs": "2026-12-15T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 0,
+   "items": [
+    {
+     "pid": 4,
+     "name": "Sample Expired Cream",
+     "qty": 4,
+     "cost": 1500
+    }
+   ],
+   "_su": 4,
+   "seq": 3,
+   "cancelled": true,
+   "cancelledAt": "2026-12-16"
+  },
+  {
+   "id": "pu000005",
+   "supplier": "Sample Store",
+   "no": "A-105",
+   "date": "2026-12-22",
+   "createdTs": "2026-12-22T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 9000,
+   "items": [
+    {
+     "pid": 2,
+     "name": "Sample Retail 500mg",
+     "qty": 3,
+     "cost": 3000
+    }
+   ],
+   "_su": 5,
+   "cash": true,
+   "payments": [
+    {
+     "at": "2026-12-22",
+     "amount": 9000
+    }
+   ]
+  },
+  {
+   "id": "pu000006",
+   "supplier": "مذخر تجريبي",
+   "no": "A-106",
+   "date": "2026-12-24",
+   "createdTs": "2026-12-24T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 2000,
+   "items": [
+    {
+     "pid": 3,
+     "name": "Sample Two Dates Syrup",
+     "qty": 2,
+     "cost": 3000,
+     "expiry": "2028-09",
+     "xb": [
+      {
+       "q": 1,
+       "expiry": "2029-01",
+       "batch": ""
+      }
+     ]
+    },
+    {
+     "pid": 5,
+     "name": "Sample Label Price 1g",
+     "qty": 1,
+     "bonus": 1,
+     "cost": 5000,
+     "applied": false
+    }
+   ],
+   "_su": 6,
+   "seq": 4,
+   "stmt": true,
+   "returnAmt": 1000,
+   "payments": [
+    {
+     "at": "2026-12-24",
+     "amount": 2000
+    }
+   ]
   }
  ],
  "suppliers": [
@@ -391,5 +480,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_)"
+ "gated": "^(bill_|head_|in_|lg_)"
 }

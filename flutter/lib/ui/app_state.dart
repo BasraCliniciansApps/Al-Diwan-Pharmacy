@@ -12,6 +12,7 @@ import 'print/job.dart';
 import '../core/discount.dart';
 import '../core/display.dart';
 import '../core/js.dart';
+import '../core/list_edits.dart';
 import '../core/list_pay.dart';
 import '../core/merge.dart';
 import '../core/pricing.dart';
@@ -62,6 +63,8 @@ class _NoWriter implements CloudWriter {
 
   @override
   Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) async => throw RemoteError('unavailable');
+  @override
+  Future<void> commitListChange(Role by, String listId, List<String> reads, ListPlan plan) async => throw RemoteError('unavailable');
 }
 
 class AppState extends ChangeNotifier {

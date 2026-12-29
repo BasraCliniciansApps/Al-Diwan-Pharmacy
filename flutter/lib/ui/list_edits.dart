@@ -1,0 +1,93 @@
+// The incoming «الفواتير» tab's writes: a saved list's number, statement,
+// return amount, deletion and one list's payment. The manager only, with the
+// write switch on, online only; decided on the server's copy (core/list_edits.dart).
+import 'dart:async';
+
+import '../core/js.dart';
+import '../core/list_edits.dart';
+import '../core/list_stock.dart';
+import '../core/purchases.dart';
+import '../core/list_pay.dart';
+import '../data/list_pay.dart';
+import '../data/remote_source.dart';
+import 'app_state.dart';
+import 'selling.dart';
+
+extension ListEdits on AppState {
+  /// Why the manager cannot change lists from here, or null.
+  String? get listEditBlocked {
+    final r = role;
+    if (r == null || !r.owner) return 'تعديل القوائم للمدير فقط';
+    if (!outbox.sellingEnabled) return 'الكتابة متوقفة. فعّلها من الإعدادات.';
+    return null;
+  }
+
+  String _at() => outbox.serverNow.toUtc().toIso8601String();
+
+  /// Runs [plan] on [id]'s list. Null when written, else why not.
+  Future<String?> _change(String id, ListPlan plan, {List<String> more = const []}) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    try {
+      await cloud.commitListChange(role!, id, [listPath(id), ...more], plan).timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
+    } on ListRefused catch (e) {
+      return e.message;
+    } on RemoteError catch (e) {
+      return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+    } catch (_) {
+      return 'تعذّر الحفظ';
+    }
+    unawaited(purchases.refresh(soon: true));
+    return null;
+  }
+
+  /// puSeqEdit / lgToggleStmt.
+  Future<String?> listEdit(String id, Json fields) => _change(id, planListFields(id, fields, _at()));
+
+  /// puSetReturn.
+  Future<String?> listSetReturn(String id, double amount) {
+    final r = purchases.data?.list(id);
+    final linked = r == null ? 0.0 : purchases.data!.linked(r);
+    return _change(id, planListReturn(id, amount, linked, _at()));
+  }
+
+  /// puDeletePermanently.
+  Future<String?> listDelete(String id) => _change(id, planListDelete(id, at: _at(), by: actor().by, trash: true));
+
+  /// puPay: one list, as «تسديد» pays (list_pay.dart). Null: nothing sent.
+  Future<ListSent?> payOneList(Json r, double amount) async {
+    if (listPay.blocked != null || listPay.pending != null) return null;
+    final pay = buildListPay(pid: newPayPid(outbox.serverNow), today: today, supplier: str(r['supplier']), shares: [(id: jsStr(r['id']), no: str(r['no']), amount: amount)]);
+    return listPay.send(pay);
+  }
+
+  /// Runs a plan that also changes the stock of [r]'s items, then reads
+  /// those items again. Null when written, else why not.
+  Future<String?> _stockChange(Json r, String key, ListPlan plan) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    final pids = {for (final l in puLines(r)) intOf(l['pid'])}..remove(0);
+    if (pids.any(outbox.hasOpForItem)) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
+    final id = jsStr(r['id']);
+    final reads = listStockReads(r, key);
+    final out = await _change(id, plan, more: reads.where((x) => x != listPath(id)).toList());
+    await outbox.rereadPaths({for (final pid in pids) ...['pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid']});
+    return out;
+  }
+
+  /// puCancel: the stock back as it was before the list, the list cancelled.
+  Future<String?> listCancel(String id) {
+    final r = purchases.data?.list(id);
+    if (r == null) return Future.value('القائمة غير موجودة. حدّث الصفحة.');
+    final now = outbox.serverNow;
+    return _stockChange(r, cancelMoveKey(id), planListCancel(id, others: purchases.data!.purchases, today: '${today.year}-${'${today.month}'.padLeft(2, '0')}-${'${today.day}'.padLeft(2, '0')}', ts: _at(), mt: now.millisecondsSinceEpoch, actor: actor()));
+  }
+
+  /// puApplyLines: the picked lines that were left out go in the stock.
+  Future<String?> listApply(String id, List<int> lines) {
+    final r = purchases.data?.list(id);
+    if (r == null) return Future.value('القائمة غير موجودة. حدّث الصفحة.');
+    final now = outbox.serverNow;
+    return _stockChange(r, applyMoveKey(id, lines), planListApply(id, lines, ts: _at(), mt: now.millisecondsSinceEpoch, actor: actor()));
+  }
+}

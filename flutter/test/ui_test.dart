@@ -1802,37 +1802,29 @@ void main() {
     expect(tester.takeException(), isNull);
     await shot(tester, 'purchases_suppliers');
 
+    // «الفواتير»: the newest month's lists, the search, one list's sheet
     await tap(tester, find.byKey(const Key('pu-tab-lists')));
     await settle(tester);
-    expect(find.byKey(const Key('list-p9')), findsOneWidget);
+    expect(find.byKey(const Key('lg-card-p9')), findsOneWidget);
     await shot(tester, 'purchases_lists');
-    await tester.enterText(find.descendant(of: find.byKey(const Key('pu-search')), matching: find.byType(TextField)), 'sunblock');
+    await tester.enterText(find.byKey(const Key('lg-search')), 'sunblock');
     await settle(tester);
-    expect(find.byKey(const Key('list-p9')), findsOneWidget);
-    expect(find.byKey(const Key('list-p1')), findsNothing);
-    await tester.enterText(find.descendant(of: find.byKey(const Key('pu-search')), matching: find.byType(TextField)), '');
-    await settle(tester);
-    await tap(tester, find.byKey(const Key('pu-supplier')));
-    await settle(tester);
-    await tap(tester, find.text('Old').last);
-    await settle(tester);
-    expect(find.byKey(const Key('list-p3')), findsOneWidget);
-    expect(find.byKey(const Key('list-p9')), findsNothing);
-    await tap(tester, find.byKey(const Key('pu-supplier')));
-    await settle(tester);
-    await tap(tester, find.text('كل المذاخر').last);
+    expect(find.byKey(const Key('lg-card-p9')), findsOneWidget);
+    expect(find.byKey(const Key('lg-card-p1')), findsNothing);
+    await tester.enterText(find.byKey(const Key('lg-search')), '');
     await settle(tester);
 
-    await tap(tester, find.byKey(const Key('list-p9')));
+    await tap(tester, find.byKey(const Key('lg-open-p9')));
     await settle(tester);
     await shot(tester, 'purchases_list');
-    await tester.scrollUntilVisible(find.byKey(const Key('pu-remaining')), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.byKey(const Key('lg-sum-remaining')), 200, scrollable: find.descendant(of: find.byKey(const Key('lg-sheet-scroll')), matching: find.byType(Scrollable)).first);
     await settle(tester);
-    expect(text('pu-total'), '102,000');
-    expect(text('pu-returns'), '8,500');
-    expect(text('pu-net'), '93,500');
-    expect(text('pu-paid'), '5,000');
-    expect(text('pu-remaining'), '88,500');
+    String sum(String k) => tester.widget<Text>(find.byKey(Key('lg-sum-$k'))).textSpan!.toPlainText();
+    expect(sum('total'), 'المجموع: 102,000');
+    expect(sum('returns'), 'الاسترجاع: 8,500');
+    expect(sum('net'), 'الصافي: 93,500');
+    expect(sum('paid'), 'المدفوع: 5,000');
+    expect(sum('remaining'), 'المتبقي: 88,500');
     expect(tester.takeException(), isNull);
     await shot(tester, 'purchases_list_totals');
     await close(tester, state);
@@ -2056,34 +2048,28 @@ void main() {
     expect([server.col('pharmacy_purchases')['p1']!['paid'], server.col('pharmacy_purchases')['p2']!['paid']], [9700, 300]);
     expect(text('pu-owed-all'), '900 د.ع');
 
-    // one list
+    // one list: «تسديد» in its sheet (puPay) pays at most what is left
     await tap(tester, find.byKey(const Key('pu-tab-lists')));
-    await tap(tester, find.byKey(const Key('list-p2')));
     await settle(tester);
-    await tester.scrollUntilVisible(find.byKey(const Key('lp-list')), 200, scrollable: find.byType(Scrollable).last);
-    await tap(tester, find.byKey(const Key('lp-list')));
+    await tap(tester, find.byKey(const Key('lg-open-p2')));
     await settle(tester);
-    expect(text('lp-owed'), '200 د.ع');
-    await amount('201');
-    await tap(tester, find.byKey(const Key('lp-save')));
-    await longSettle(tester);
-    expect(find.text('المبلغ أكبر من المتبقي.'), findsOneWidget);
-    await tap(tester, find.text('حسناً'));
-    // cancelling asks first
-    await tap(tester, find.byKey(const Key('lp-cancel')));
+    await tester.scrollUntilVisible(find.byKey(const Key('lg-do-pay')), 200, scrollable: find.descendant(of: find.byKey(const Key('lg-sheet-scroll')), matching: find.byType(Scrollable)).first);
+    await tap(tester, find.byKey(const Key('lg-do-pay')));
     await settle(tester);
-    await tap(tester, find.text('نعم، إلغاء'));
+    expect(find.textContaining('المتبقي: 200 د.ع', findRichText: true), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('lg-payd-input')), '201');
+    await tap(tester, find.byKey(const Key('lg-payd-ok')));
+    await waitFor(tester, () => writer.listPaid == 2);
     await longSettle(tester);
-    expect(writer.calls, 1);
-    await tester.binding.handlePopRoute();
-    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')['p2']!['paid'], 500);
+    expect(writer.calls, 2);
 
     // an old web copy saves p1 over the payment
     server.put('pharmacy_purchases', 'p1', {...older, '_su': 99000000});
-    await tap(tester, find.byKey(const Key('pu-reload')));
-    await longSettle(tester);
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await settle(tester);
+    await tap(tester, find.byKey(const Key('pu-reload')));
+    await longSettle(tester);
     expect(find.text('دفعة اختفت من القائمة'), findsOneWidget);
     expect(find.text('راجع القائمة في التطبيق الحالي'), findsOneWidget);
     expect(find.text('26/12/2026'), findsWidgets);
@@ -2093,7 +2079,7 @@ void main() {
     await tap(tester, find.text('إخفاء'));
     await longSettle(tester);
     expect(find.text('دفعة اختفت من القائمة'), findsNothing);
-    expect(writer.calls, 1, reason: 'nothing is rewritten');
+    expect(writer.calls, 2, reason: 'nothing is rewritten');
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });
@@ -2303,6 +2289,83 @@ void main() {
     // the tabs not built yet say so
     await tap(tester, find.byKey(const Key('pu-tab-pull')));
     expect(find.text('«مسحوبات المواد» لم تُبنَ بعد في التطبيق الجديد.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('«الفواتير»: a list edited (the stock by the difference), then cancelled (the stock back)', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    server.put('pharmacy_purchases', 'puabcdef1', {
+      'id': 'puabcdef1', 'seq': 3, 'supplier': 'Sample Store', 'no': '15', 'date': '2026-12-20', 'cash': false, 'stmt': false, 'paid': 0, 'payments': [], 'returnAmt': 0, 'notes': '', 'cancelled': false,
+      'createdTs': '2026-12-20T08:00:00.000Z',
+      'items': [
+        {'pid': 99, 'name': 'Augmentin 1g', 'qty': 4, 'bonus': 0, 'cost': 3000, 'expiry': '2029-03', 'batch': '', 'prevQty': 0, 'prevCost': 4500, 'expAdded': false, 'salePrice': 5750, 'bonusSale': 0, 'applied': true},
+      ],
+      '_su': 3000000,
+    });
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Future<void> openList() async {
+      await tap(tester, find.byKey(const Key('lg-open-puabcdef1')));
+      await settle(tester);
+    }
+
+    Future<void> doIt(String what) async {
+      await tester.scrollUntilVisible(find.byKey(Key('lg-do-$what')), 200, scrollable: find.descendant(of: find.byKey(const Key('lg-sheet-scroll')), matching: find.byType(Scrollable)).first);
+      await tap(tester, find.byKey(Key('lg-do-$what')));
+      await longSettle(tester);
+    }
+
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-lists')));
+    await longSettle(tester);
+    await openList();
+    await doIt('edit');
+    // «وارد جديد» with the list in it, and the bar that says so
+    expect(find.byKey(const Key('pe-editbar')), findsOneWidget);
+    expect(find.text('حفظ التعديلات'), findsOneWidget);
+    expect(find.text('15'), findsOneWidget);
+    final page = find.descendant(of: find.byKey(const Key('pe-list')), matching: find.byType(Scrollable)).first;
+    await tap(tester, find.byKey(const Key('pe-view-cards')));
+    await settle(tester);
+    // the card opens on its bar
+    await tap(tester, find.byKey(const Key('card-bar-99')));
+    await settle(tester);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('qty-99')), matching: find.byType(TextField)), '6');
+    await settle(tester);
+    await tester.scrollUntilVisible(find.byKey(const Key('pe-save')), 250, scrollable: page, maxScrolls: 60);
+    await tap(tester, find.byKey(const Key('pe-save')));
+    await longSettle(tester);
+    await waitFor(tester, () => writer.purchased == 1);
+    await longSettle(tester);
+    final list = server.col('pharmacy_purchases')['puabcdef1']!;
+    expect(((list['items'] as List).single as Map)['qty'], 6);
+    expect(list['seq'], 3);
+    expect(list['editedAt'], isNotNull);
+    expect(server.col('pharmacy_stock')['99']!['qty'], 2 + 2, reason: 'the difference only');
+    // back on «الفواتير», as the web's puTab('log')
+    expect(find.byKey(const Key('lg-card-puabcdef1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await openList();
+    await doIt('cancel');
+    expect(find.text('إلغاء الوارد؟'), findsOneWidget);
+    await tap(tester, find.text('نعم، إلغاء'));
+    await waitFor(tester, () => writer.listChanged == 1);
+    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')['puabcdef1']!['cancelled'], true);
+    expect(server.col('pharmacy_stock')['99']!['qty'], 0);
+    expect(server.col('pharmacy_moves').keys, contains('pu:puabcdef1:cancel'));
     expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());

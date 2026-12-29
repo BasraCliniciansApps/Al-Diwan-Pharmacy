@@ -16,12 +16,18 @@ const purchases = [
     { pid: 3, name: 'Sample Two Dates Syrup', qty: 5, cost: 3000, expiry: '2028-09' }]),
   list(2, 'Sample Store', '2026-12-02', {}, [{ pid: 2, name: 'Sample Retail 500mg', qty: 3, cost: 4000 }]),
   list(3, 'مذخر تجريبي', '2026-11-15', {}, [{ pid: 5, name: 'Sample Label Price 1g', qty: 2, cost: 5000 }]),
+  // the incoming «الفواتير» tab (29/12): a cancelled list, a cash one, one with its statement and a return
+  list(4, 'مذخر تجريبي', '2026-12-15', { seq: 3, cancelled: true, cancelledAt: '2026-12-16' }, [{ pid: 4, name: 'Sample Expired Cream', qty: 4, cost: 1500 }]),
+  list(5, 'Sample Store', '2026-12-22', { cash: true, paid: 9000, payments: [{ at: '2026-12-22', amount: 9000 }] }, [{ pid: 2, name: 'Sample Retail 500mg', qty: 3, cost: 3000 }]),
+  list(6, 'مذخر تجريبي', '2026-12-24', { seq: 4, stmt: true, returnAmt: 1000, paid: 2000, payments: [{ at: '2026-12-24', amount: 2000 }] }, [
+    { pid: 3, name: 'Sample Two Dates Syrup', qty: 2, cost: 3000, expiry: '2028-09', xb: [{ q: 1, expiry: '2029-01', batch: '' }] },
+    { pid: 5, name: 'Sample Label Price 1g', qty: 1, bonus: 1, cost: 5000, applied: false }]),
 ];
 const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
 const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 }];
 const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

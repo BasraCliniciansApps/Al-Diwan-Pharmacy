@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/list_edits.dart';
 import '../core/list_pay.dart';
 import '../core/roles.dart';
 import 'cloud_writer.dart';
@@ -209,6 +210,56 @@ class FirestoreWriter implements CloudWriter {
               t.set(ref, data, SetOptions(merge: true));
             case 'update':
               t.update(ref, data);
+            default:
+              throw ArgumentError('unknown write ${w['m']}');
+          }
+        }
+      }, timeout: const Duration(seconds: 60));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    if (refused != null) Error.throwWithStackTrace(refused!, where!);
+  }
+
+  @override
+  Future<void> commitListChange(Role by, String listId, List<String> reads, ListPlan plan) async {
+    Object? refused;
+    StackTrace? where;
+    try {
+      await _db.runTransaction((t) async {
+        refused = null;
+        final docs = <String, Json?>{};
+        // side by side, a few at a time: all reads still precede every write
+        for (var i = 0; i < reads.length; i += 15) {
+          await Future.wait([
+            for (final read in reads.skip(i).take(15))
+              () async {
+                final data = (await t.get(_db.doc(read))).data();
+                docs[read] = data == null ? null : (FirestoreSource.jsonOf(data)..remove('_su'));
+              }()
+          ]);
+        }
+        final List<Map<String, dynamic>> writes;
+        try {
+          writes = plan(docs);
+          checkListChange(by, listId, writes);
+        } catch (e, s) {
+          refused = e;
+          where = s;
+          return;
+        }
+        for (final w in writes) {
+          final ref = _db.doc(w['path'] as String);
+          final data = _value(w['data']) as Map<String, dynamic>;
+          switch (w['m']) {
+            case 'set':
+              t.set(ref, data);
+            case 'setMerge':
+              t.set(ref, data, SetOptions(merge: true));
+            case 'update':
+              t.update(ref, data..['_su'] = FieldValue.serverTimestamp());
+            case 'delete':
+              t.delete(ref);
             default:
               throw ArgumentError('unknown write ${w['m']}');
           }

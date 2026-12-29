@@ -9,7 +9,7 @@ import 'css.dart';
 enum SheetKind { danger, warning, info, question }
 
 /// The bottom sheet of every question. Returns 'ok', 'deny' or null.
-Future<String?> webSheet(BuildContext context, {required SheetKind kind, required String title, String? text, Widget? body, required String confirm, String? cancel, String? deny, String? denyIcon, String? confirmIcon}) =>
+Future<String?> webSheet(BuildContext context, {required SheetKind kind, required String title, String? text, Widget? body, required String confirm, String? cancel, String? deny, String? denyIcon, String? confirmIcon, bool icon = true}) =>
     showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
@@ -18,7 +18,7 @@ Future<String?> webSheet(BuildContext context, {required SheetKind kind, require
       transitionDuration: const Duration(milliseconds: 180),
       transitionBuilder: (c, a, _, child) => SlideTransition(position: Tween(begin: const Offset(0, .15), end: Offset.zero).animate(a), child: FadeTransition(opacity: a, child: child)),
       pageBuilder: (c, _, _) {
-        final (soft, ink, icon) = switch (kind) {
+        final (soft, ink, symbol) = switch (kind) {
           SheetKind.danger => (wRedSoft, wRed, 'lu_triangle_alert'),
           SheetKind.warning => (wAmberSoft, const Color(0xFFB45309), 'lu_triangle_alert'),
           SheetKind.info => (const Color(0xFFCCFBF1), const Color(0xFF0F766E), 'lu_info'),
@@ -84,7 +84,8 @@ Future<String?> webSheet(BuildContext context, {required SheetKind kind, require
                   child: SingleChildScrollView(
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Row(children: [
-                        Box(width: 44, height: 44, color: soft, radius: 12, child: WebIc(icon, size: 24, color: ink)),
+                        // a question asked with no icon keeps the icon's room empty
+                        if (icon) Box(width: 44, height: 44, color: soft, radius: 12, child: WebIc(symbol, size: 24, color: ink)) else const SizedBox(width: 44),
                         const SizedBox(width: 12),
                         Expanded(child: Text(title, style: css(16.8, FontWeight.w800, wPop, 25.2))),
                       ]),

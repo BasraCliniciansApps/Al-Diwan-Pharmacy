@@ -1134,6 +1134,9 @@ class Outbox {
   }
 
   /// Brings the cache up to date after listener updates were held back.
+  /// Reads [paths] again from the server (after a write made elsewhere).
+  Future<void> rereadPaths(Set<String> paths) => _refresh(paths);
+
   Future<void> _refresh(Set<String> paths) async {
     if (paths.isEmpty || _closed) return;
     final b = db.raw.batch();

@@ -47,7 +47,11 @@ missed=$(grep -n 'Future<void> commitMissed(' "$writer" | cut -d: -f1)
 wipe=$(grep -n 'Future<void> commitInvoiceDelete(' "$writer" | cut -d: -f1)
 [ -n "$wipe" ] || fail "commitInvoiceDelete is missing"
 [ "$purchase" -lt "$wipe" ] && [ "$wipe" -lt "$missed" ] || fail "commitInvoiceDelete sits between commitPurchase and commitMissed"
-purchasepart=$(sed -n "${purchase},$((wipe - 1))p" "$writer")
+listchange=$(grep -n 'Future<void> commitListChange(' "$writer" | cut -d: -f1)
+[ -n "$listchange" ] || fail "commitListChange is missing"
+[ "$purchase" -lt "$listchange" ] && [ "$listchange" -lt "$wipe" ] || fail "commitListChange sits between commitPurchase and commitInvoiceDelete"
+purchasepart=$(sed -n "${purchase},$((listchange - 1))p" "$writer")
+listchangepart=$(sed -n "${listchange},$((wipe - 1))p" "$writer")
 shared=$(grep -n 'Future<Json> commitShared(' "$writer" | cut -d: -f1)
 noround=$(grep -n 'Future<void> commitNoRound(' "$writer" | cut -d: -f1)
 [ -n "$shared" ] && [ -n "$noround" ] || fail "commitShared or commitNoRound is missing"
@@ -104,6 +108,14 @@ for word in 'arrayUnion' '.delete(' 'batch' '.increment(' '.commit(' '.collectio
   if grep -nF -- "$word" <<<"$purchasepart"; then fail "forbidden in commitPurchase: $word"; fi
 done
 [ "$(grep -c 'Future<' <<<"$purchasepart")" = 1 ] || fail "nothing else between the last transactions"
+# a saved list changed from «الفواتير» (its fields, its cancel, its lines to
+# the stock, its deletion): one transaction, every write checked
+[ "$(grep -o 'runTransaction' <<<"$listchangepart" | wc -l)" = 1 ] || fail "one transaction in commitListChange"
+grep -q 'checkListChange(by, listId, writes);' <<<"$listchangepart" || fail "a list change must be checked"
+for word in 'arrayUnion' 'batch' '.increment(' '.commit(' '.collection(' '.update(ref, {' 'pharmacy_'; do
+  if grep -nF -- "$word" <<<"$listchangepart"; then fail "forbidden in commitListChange: $word"; fi
+done
+[ "$(grep -c 'Future<' <<<"$listchangepart")" = 1 ] || fail "nothing else between the last transactions"
 # «حذف نهائي»: one transaction; marks four fields of a checked invoice and keeps a copy
 [ "$(grep -o 'runTransaction' <<<"$wipepart" | wc -l)" = 1 ] || fail "one transaction in commitInvoiceDelete"
 [ "$(grep -o 't\.update(' <<<"$wipepart" | wc -l)" = 1 ] || fail "one update in commitInvoiceDelete"
@@ -159,7 +171,14 @@ if grep -rn "\.commitSupplierPay(" lib | grep -v "^lib/data/supplier_pay.dart"; 
 if grep -rnE "runTransaction|arrayUnion" lib | grep -v "^$writer:"; then fail "transaction or arrayUnion outside the writer"; fi
 if grep -rn "\.commitPayment(" lib | grep -v "^lib/data/outbox.dart"; then fail "payment sent outside the outbox"; fi
 if grep -rn "\.commitEdit(" lib | grep -v "^lib/data/outbox.dart"; then fail "edit sent outside the outbox"; fi
-if grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()'; then fail "forbidden delete in $writer"; fi
+# documents are never deleted, but for a cancelled purchase list deleted for
+# good from «الفواتير» (puDeletePermanently), whose path checkListChange holds
+dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' || true)
+[ "$(grep -c . <<<"$dels")" -le 1 ] || fail "forbidden delete in $writer: $dels"
+if [ -n "$dels" ]; then
+  n=$(cut -d: -f1 <<<"$dels")
+  [ "$n" -gt "$listchange" ] && [ "$n" -lt "$wipe" ] && grep -q 't\.delete(ref);' <<<"$dels" || fail "forbidden delete in $writer: $dels"
+fi
 grep -q 'checkWritePath(path)' "$writer" || fail "the writer must check every path"
 
 # one construction, in main.dart; nothing else names the writer

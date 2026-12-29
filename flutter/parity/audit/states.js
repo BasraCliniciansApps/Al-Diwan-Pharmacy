@@ -31,10 +31,7 @@ module.exports = [
   { name: 'new_item_bottom', web: ["showView('stock')", 'openFormModal()'], scroll: true },
   { name: 'pu_debt', web: ["showView('purch'); puTab('debt')"] },
   { name: 'pu_suppliers', web: ["showView('purch'); puTab('sup')"] },
-  { name: 'pu_lists', web: ["showView('purch'); puTab('log')"] },
-  { name: 'pu_list', web: ["showView('purch'); puTab('log')", "puOpen('pu000001')"] },
   { name: 'pu_supplier_pay', web: ["showView('purch'); puTab('debt')", "lgPayForm('pay', null)"] },
-  { name: 'pu_list_pay', web: ["showView('purch'); puTab('log')", "puPay('pu000001')"] },
   // the incoming section's «وارد جديد» (29/12/2026): the app has the section's
   // tabs at the bottom (Saad's one change), so gate.py moves the web's page up
   // by its strip of tabs. AT puts an element where the page's content begins.
@@ -78,6 +75,42 @@ module.exports = [
       { name: 'in_save_noexp', web: [go, online, head, ...two, 'puSave()'] },
       { name: 'in_save_dup', web: [go, online, "$b('puSupplier').value = 'Sample Store'; $b('puNo').value = 'A-101'; puChanged()", two[0], 'puSave()'] },
       { name: 'in_save_price', web: [go, online, head, two[0], "puSetView('cards'); puToggle(0); puItemEdit(0, 'pprice', '3500')", 'puSave()'] },
+    ];
+  })(),
+  // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of
+  // tabs as «وارد جديد» is
+  ...(() => {
+    const go = "showView('purch'); puTab('log')";
+    const at = (sel, y = 168.19) => `window.scrollBy(0, document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top - ${y})`;
+    const find = q => `$b('puLogSearch').value = ${JSON.stringify(q)}; renderPuLog()`;
+    const online = 'window.writesAllowed = () => true';
+    return [
+      { name: 'lg_list', web: [go] },
+      { name: 'lg_list_bottom', web: [go, 'window.scrollTo(0, 99999)'] },
+      { name: 'lg_all', web: [go, "$b('puLogMonth').value = ''; renderPuLog()"] },
+      { name: 'lg_nov', web: [go, "$b('puLogMonth').value = '2026-11'; renderPuLog()"] },
+      { name: 'lg_search', web: [go, find('A-102')] },
+      { name: 'lg_search_item', web: [go, find('syrup')] },
+      { name: 'lg_none', web: [go, find('zzz')] },
+      { name: 'lg_sel', web: [go, 'puSelStart()'] },
+      { name: 'lg_sel_one', web: [go, 'puSelStart()', "puSelToggle('pu000001')"] },
+      { name: 'lg_sel_all', web: [go, 'puSelStart()', 'puSelAllShown()', at('#puLogList')] },
+      { name: 'lg_sel_out', web: [go, 'puSelStart()', "puSelToggle('pu000001')", "puSelOut('csv')"] },
+      { name: 'lg_open', web: [go, "puOpen('pu000001')"] },
+      { name: 'lg_open_bottom', web: [go, "puOpen('pu000001')", "document.querySelector('.swal2-container').scrollTop = 99999"] },
+      { name: 'lg_open_more', web: [go, "puOpen('pu000006')"] },
+      { name: 'lg_open_cancelled', web: [go, "puOpen('pu000004')"] },
+      { name: 'lg_seq', web: [go, "puSeqEdit('pu000001')"] },
+      { name: 'lg_return', web: [go, "puSetReturn('pu000001')"] },
+      { name: 'lg_pay', web: [go, "puPay('pu000001')"] },
+      { name: 'lg_pay_none', web: [go, "puPay('pu000005')"] },
+      { name: 'lg_cancel', web: [go, "puCancel('pu000001')"] },
+      { name: 'lg_delete', web: [go, online, "puDeletePermanently('pu000004')"] },
+      { name: 'lg_apply', web: [go, "puApplyDialog('pu000006')"] },
+      // «تعديل الفاتورة»: the list in «وارد جديد», to be saved over itself
+      { name: 'lg_edit', web: [go, "puEdit('pu000006')"] },
+      { name: 'lg_edit_bottom', web: [go, "puEdit('pu000006')", 'window.scrollTo(0, 99999)'] },
+      { name: 'lg_edit_cancel', web: [go, "puEdit('pu000006')", 'puCancelEdit()'] },
     ];
   })(),
   { name: 'unsynced', web: ["showView('bill'); billTab('sync')"] },

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
+import 'package:diwan_next/core/list_edits.dart';
 import 'package:diwan_next/core/list_pay.dart';
 import 'package:diwan_next/core/purchases.dart';
 import 'package:diwan_next/core/roles.dart';
@@ -358,6 +359,40 @@ class FakeWriter implements CloudWriter {
     }
     if (m == Mode.hangAfterApply) return Completer<PayResult>().future;
     return PayResult(outcome, doc == null ? null : (Map.of(doc)..remove('_su')));
+  }
+
+  /// Lists changed through commitListChange.
+  int listChanged = 0;
+
+  @override
+  Future<void> commitListChange(Role by, String listId, List<String> reads, ListPlan plan) async {
+    calls++;
+    onCommit?.call();
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<void>().future;
+    final docs = <String, Json?>{};
+    for (final path in reads) {
+      final p = path.split('/');
+      final d = server.col(p[0])[p[1]];
+      docs[path] = d == null ? null : (Map<String, dynamic>.of(d)..remove('_su'));
+    }
+    final writes = plan(docs);
+    checkListChange(by, listId, writes);
+    for (final w in writes) {
+      final p = (w['path'] as String).split('/');
+      if (w['m'] == 'delete') {
+        server.col(p[0]).remove(p[1]);
+        continue;
+      }
+      final old = server.col(p[0])[p[1]];
+      final next = applyWrite(old ?? <String, dynamic>{}, w);
+      next['_su'] = (old?['_su'] as int? ?? 0) + 10000000;
+      server.col(p[0])[p[1]] = next;
+    }
+    listChanged++;
+    if (m == Mode.lost) throw RemoteError('unavailable');
   }
 
   @override

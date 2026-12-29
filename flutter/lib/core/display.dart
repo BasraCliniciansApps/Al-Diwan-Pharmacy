@@ -115,10 +115,15 @@ class Forms {
     return m.isNotEmpty ? '$m | $f' : f;
   }
 
-  String dispName(Map p, {bool part = false}) {
+  /// dispParts: the name, the pack size and form, the maker.
+  ({String name, List<String> mid, String brand}) dispParts(Map p, {bool part = false}) {
     final asPart = part && hasRetail(p);
-    final mid = [asPart ? subSizeOf(p) : fixMetaOrder(p['meta']).trim(), dispForm(p)].where((s) => s.isNotEmpty).join(' ');
-    return [str(p['name']).trim(), mid, str(p['brand']).trim()].where((s) => s.isNotEmpty).join(' | ');
+    return (name: str(p['name']).trim(), mid: [asPart ? subSizeOf(p) : fixMetaOrder(p['meta']).trim(), dispForm(p)].where((s) => s.isNotEmpty).toList(), brand: str(p['brand']).trim());
+  }
+
+  String dispName(Map p, {bool part = false}) {
+    final d = dispParts(p, part: part);
+    return [d.name, d.mid.join(' '), d.brand].where((s) => s.isNotEmpty).join(' | ');
   }
 }
 

@@ -20,6 +20,7 @@ import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'list_pay_form.dart';
 import 'purchase_entry.dart';
+import 'purchase_log.dart';
 import 'supplier_pay_form.dart';
 
 const _red = Color(0xFFB91C1C);
@@ -411,11 +412,14 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final tab = _tab ?? (s.isOwner ? PuTab.add : PuTab.debt);
     final bar = BottomTabBar<PuTab>(tabs: _puTabs, on: tab, onTap: (t) => setState(() => _tab = t));
     if (tab == PuTab.add) {
-      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchaseEntryScreen(embedded: true))]));
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseEntryScreen(embedded: true, onEdited: () => setState(() => _tab = PuTab.log)))]));
     }
     if (tab == PuTab.hub || tab == PuTab.sup || tab == PuTab.pull) {
       final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;
       return Scaffold(bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: _message('«$name» لم تُبنَ بعد في التطبيق الجديد.'))]));
+    }
+    if (tab == PuTab.log) {
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseLog(onEdit: () => setState(() => _tab = PuTab.add)))]));
     }
     final lists = tab == PuTab.log;
     Widget body;

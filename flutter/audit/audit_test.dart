@@ -99,17 +99,17 @@ void main() {
   }
 
   /// Puts the element [k] at [y] on the screen, scrolling «وارد جديد».
-  Future<void> at(WidgetTester t, String k, double y) async {
+  Future<void> at(WidgetTester t, String k, double y, {String list = 'pe-list'}) async {
     // the web's pictures are taken with nothing focused: a focused field
     // would scroll itself into view again
     FocusManager.instance.primaryFocus?.unfocus();
     await settle(t, 2);
     // from the top: a row that sticks under the header shows not where it lies
-    tester(t, 'pe-list').jumpTo(0);
+    tester(t, list).jumpTo(0);
     await settle(t, 2);
     final f = find.byKey(Key(k));
     if (f.evaluate().isEmpty) throw StateError('not found: $k');
-    final page = tester(t, 'pe-list');
+    final page = tester(t, list);
     page.jumpTo((page.pixels + t.getTopLeft(f.first).dy - y).clamp(0, page.maxScrollExtent));
     await settle(t, 2);
   }
@@ -124,8 +124,8 @@ void main() {
     await settle(t, 2);
   }
 
-  Future<void> end(WidgetTester t) async {
-    final page = tester(t, 'pe-list');
+  Future<void> end(WidgetTester t, [String list = 'pe-list']) async {
+    final page = tester(t, list);
     page.jumpTo(page.maxScrollExtent);
     await settle(t, 2);
   }
@@ -335,21 +335,138 @@ void main() {
       await purchases(t);
       await key(t, 'pu-tab-sup');
     },
-    'pu_lists': lists,
-    'pu_list': (t) async {
-      await lists(t);
-      await key(t, 'list-pu000001');
-    },
     'pu_supplier_pay': (t) async {
       await debts(t);
       await key(t, 'pay-supplier');
     },
-    'pu_list_pay': (t) async {
+    // the incoming «الفواتير» tab: parity/audit/states.js lg_*
+    'lg_list': lists,
+    'lg_list_bottom': (t) async {
       await lists(t);
-      await key(t, 'list-pu000001');
-      // below the fold at 360 wide, where a lazy list has not built it yet
-      if (find.byKey(const Key('lp-list')).evaluate().isEmpty) await down(t);
-      await key(t, 'lp-list');
+      await end(t, 'lg-list');
+    },
+    'lg_all': (t) async {
+      await lists(t);
+      await key(t, 'lg-month');
+      await key(t, 'lg-month-');
+      await top(t);
+    },
+    'lg_nov': (t) async {
+      await lists(t);
+      await key(t, 'lg-month');
+      await key(t, 'lg-month-2026-11');
+      await top(t);
+    },
+    'lg_search': (t) async {
+      await lists(t);
+      await type(t, 'lg-search', 'A-102');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await top(t);
+    },
+    'lg_search_item': (t) async {
+      await lists(t);
+      await type(t, 'lg-search', 'syrup');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await top(t);
+    },
+    'lg_none': (t) async {
+      await lists(t);
+      await type(t, 'lg-search', 'zzz');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await top(t);
+    },
+    'lg_sel': (t) async {
+      await lists(t);
+      await key(t, 'lg-sel-start');
+      await top(t);
+    },
+    'lg_sel_one': (t) async {
+      await lists(t);
+      await key(t, 'lg-sel-start');
+      await key(t, 'lg-ck-pu000001');
+      await top(t);
+    },
+    'lg_sel_all': (t) async {
+      await lists(t);
+      await key(t, 'lg-sel-start');
+      await key(t, 'lg-sel-all');
+      await at(t, 'lg-card-pu000004', 105.19, list: 'lg-list');
+    },
+    'lg_sel_out': (t) async {
+      await lists(t);
+      await key(t, 'lg-sel-start');
+      await key(t, 'lg-ck-pu000001');
+      await top(t);
+      await key(t, 'lg-sel-csv');
+    },
+    'lg_open': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000001');
+    },
+    'lg_open_bottom': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000001');
+      await end(t, 'lg-sheet-scroll');
+    },
+    'lg_open_more': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000006');
+    },
+    'lg_open_cancelled': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000004');
+    },
+    'lg_seq': (t) async {
+      await lists(t);
+      await key(t, 'lg-seq-pu000001');
+    },
+    'lg_return': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000001');
+      await key(t, 'lg-do-return');
+    },
+    'lg_pay': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000001');
+      await key(t, 'lg-do-pay');
+    },
+    'lg_pay_none': (t) async {
+      await lists(t);
+      await t.scrollUntilVisible(find.byKey(const Key('lg-open-pu000005')), 200, scrollable: find.descendant(of: find.byKey(const Key('lg-list')), matching: find.byType(Scrollable)).first);
+      await key(t, 'lg-open-pu000005');
+      await key(t, 'lg-do-pay');
+    },
+    'lg_cancel': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000001');
+      await key(t, 'lg-do-cancel');
+    },
+    'lg_delete': (t) async {
+      await lists(t);
+      await key(t, 'lg-del-pu000004');
+    },
+    'lg_apply': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000006');
+      await key(t, 'lg-do-apply');
+    },
+    // «تعديل الفاتورة»: the list in «وارد جديد»
+    'lg_edit': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000006');
+      await key(t, 'lg-do-edit');
+    },
+    'lg_edit_bottom': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000006');
+      await key(t, 'lg-do-edit');
+      await end(t);
+    },
+    'lg_edit_cancel': (t) async {
+      await lists(t);
+      await key(t, 'lg-open-pu000006');
+      await key(t, 'lg-do-edit');
+      await key(t, 'pe-edit-cancel');
     },
     // «وارد جديد»: the same steps as parity/audit/states.js in_*
     'in_new': purchases,

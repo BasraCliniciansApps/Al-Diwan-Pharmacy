@@ -1,6 +1,7 @@
 // The write side of the cloud, and what it is allowed to touch.
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/list_edits.dart';
 import '../core/list_pay.dart';
 import '../core/missed.dart';
 import '../core/roles.dart';
@@ -102,7 +103,7 @@ void checkListPay(Role by, Json pay) {
   if (!ok) throw ArgumentError('write refused: list payment');
 }
 
-const _purchaseProductFields = {'price', 'pricing', 'subPrice', 'subManual', 'subType', 'inStock', 'dlim', 'noExp', 'mt', 'metaUpdatedAt', '_su'};
+const _purchaseProductFields = {'price', 'pricing', 'subCount', 'subPrice', 'subManual', 'subType', 'arch', 'inStock', 'dlim', 'noExp', 'mt', 'metaUpdatedAt', '_su'};
 const _purchaseStockFields = {'id', 'qty', 'costPrice', 'markupPct', 'lastPurchase', 'expiryDates', 'expiryDate', 'bt', '_su'};
 const _purchaseCostFields = {'id', 'costPrice', 'lastPurchase', 'markupPct', '_su'};
 const _listFields = {'id', 'seq', 'stmt', 'useEntry', 'cash', 'supplier', 'no', 'date', 'items', 'returnAmt', 'paid', 'payments', 'notes', 'cancelled', 'createdTs', '_u', '_su'};
@@ -123,7 +124,11 @@ void checkPurchaseWrites(Role by, List<String> reads, List<Map<String, dynamic>>
     bool only(Set<String> fields) => data.keys.every(fields.contains);
     final number = RegExp(r'^\d+$').hasMatch(id);
     final ok = switch (collection) {
-      'pharmacy_purchases' => m == 'set' && RegExp(r'^pu[a-z0-9]{6,}$').hasMatch(id) && data['id'] == id && only(_listFields) && reads.contains(path) && lists.add(id),
+      'pharmacy_purchases' => RegExp(r'^pu[a-z0-9]{6,}$').hasMatch(id) &&
+          reads.contains(path) &&
+          lists.add(id) &&
+          // a new list whole; an edited one by what changed (puEdit)
+          ((m == 'set' && data['id'] == id && only(_listFields)) || (m == 'update' && !data.containsKey('id') && only({..._listFields, 'editedAt', 'bonusOnly', 'autoBonus'}))),
       'pharmacy_suppliers' => m == 'set' && RegExp(r'^s\d{10,20}$').hasMatch(id) && data['id'] == id && only(const {'id', 'name', 'phone', '_su'}) && reads.contains(path),
       'pharmacy_products' => m == 'update' && number && only(_purchaseProductFields),
       'pharmacy_stock' => m == 'setMerge' && number && '${data['id']}' == id && only(_purchaseStockFields),
@@ -135,6 +140,40 @@ void checkPurchaseWrites(Role by, List<String> reads, List<Map<String, dynamic>>
     if (!ok) no(path);
   }
   if (lists.length != 1) no('without exactly one list');
+}
+
+/// A change to one saved list (core/list_edits.dart): the manager; the list
+/// updated with its own fields, or deleted; a copy in the trash.
+void checkListChange(Role by, String listId, List<Map<String, dynamic>> writes) {
+  Never no(String what) => throw ArgumentError('write refused: list change $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  if (!isListId(listId)) no(listId);
+  var touched = 0;
+  for (final w in writes) {
+    final path = w['path'] as String, m = w['m'];
+    final data = (w['data'] as Map).cast<String, dynamic>();
+    final parts = path.split('/');
+    final id = parts.length == 2 ? parts[1] : '';
+    final number = RegExp(r'^\d+$').hasMatch(id);
+    bool only(Set<String> fields) => data.keys.every(fields.contains);
+    final ok = switch (parts[0]) {
+      _ when path == listPath(listId) => (m == 'update' && data.keys.every({..._listFields, 'cancelledAt'}.contains) && !data.containsKey('id')) || (m == 'delete' && data.isEmpty),
+      _ when path == 'pharmacy_trash/purchase_$listId' => m == 'set' && data['id'] == 'purchase_$listId' && data['kind'] == 'purchase',
+      // cancelling the list or adding its lines (core/list_stock.dart): its items' stock
+      'pharmacy_products' => m == 'update' && number && only(_purchaseProductFields),
+      'pharmacy_stock' => m == 'setMerge' && number && '${data['id']}' == id && only(_purchaseStockFields),
+      'pharmacy_cost' => m == 'setMerge' && number && '${data['id']}' == id && only(_purchaseCostFields),
+      'pharmacy_moves' => m == 'set' &&
+          id.split('#')[0] == data['key'] &&
+          data['inv'] == listId &&
+          ((data['kind'] == 'pucancel' && data['key'] == 'pu:$listId:cancel') || (data['kind'] == 'puapply' && '${data['key']}'.startsWith('puapply:$listId:'))),
+      'pharmacy_log' => m == 'set' && id.startsWith('pa_${listId}_'),
+      _ => false,
+    };
+    if (!ok) no(path);
+    if (path == listPath(listId)) touched++;
+  }
+  if (touched != 1) no('without the list once');
 }
 
 /// What happened to one debt payment.
@@ -191,6 +230,11 @@ abstract class CloudWriter {
   /// [plan] returns is written (checked by [checkPurchaseWrites]), or nothing.
   /// Throws what [plan] throws, or RemoteError.
   Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan);
+
+  /// A change to one saved list in ONE transaction: [reads] are read, then
+  /// what [plan] returns is written (checked by [checkListChange]), or
+  /// nothing. Throws what [plan] throws (ListRefused), or RemoteError.
+  Future<void> commitListChange(Role by, String listId, List<String> reads, ListPlan plan);
 
   /// Creates one «لم تجد المادة؟» request under its own id (never a second
   /// one). Throws RemoteError.
