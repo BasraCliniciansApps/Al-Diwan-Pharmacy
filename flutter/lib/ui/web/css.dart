@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme.dart';
+import 'bar_icons.dart';
 import 'web_icons.g.dart';
 
 /// style.css variables used by the sales screen.
@@ -49,7 +50,7 @@ class WebIc extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => SvgPicture.string(webSvg[name]!, width: size, height: size, colorFilter: ColorFilter.mode(color, BlendMode.srcIn));
+  Widget build(BuildContext context) => SvgPicture.string(webSvg[name] ?? barSvg[name]!, width: size, height: size, colorFilter: ColorFilter.mode(color, BlendMode.srcIn));
 }
 
 /// A tappable box: background, radius, border, fixed size.

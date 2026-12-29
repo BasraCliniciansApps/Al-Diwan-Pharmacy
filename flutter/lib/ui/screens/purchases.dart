@@ -2,6 +2,8 @@
 // only; cost prices stay inside this screen. Written from here: a new
 // «مسدَّد للمذاخر» record (supplier_pay.dart), «تسديد» on lists (list_pay.dart)
 // and a new list (purchase_entry.dart).
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +14,7 @@ import '../../data/list_pay.dart';
 import '../../data/supplier_pay.dart';
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/bottom_bar.dart';
 import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
@@ -109,6 +112,18 @@ class PickField extends StatelessWidget {
       );
 }
 
+/// admin.html #puTabs, at the bottom of the phone (Saad, 29/12).
+enum PuTab { add, log, hub, debt, sup, pull }
+
+const _puTabs = [
+  (PuTab.add, 'pu-new', 'bar_new', 'وارد جديد'),
+  (PuTab.log, 'pu-tab-lists', 'lu_receipt_text', 'الفواتير'),
+  (PuTab.hub, 'pu-tab-hub', 'lu_archive', 'السجلات'),
+  (PuTab.debt, 'pu-tab-suppliers', 'bar_due', 'المستحقات'),
+  (PuTab.sup, 'pu-tab-sup', 'bar_store', 'المذاخر'),
+  (PuTab.pull, 'pu-tab-pull', 'bar_pull', 'مسحوبات المواد'),
+];
+
 class PurchasesScreen extends StatefulWidget {
   const PurchasesScreen({super.key});
   @override
@@ -117,7 +132,8 @@ class PurchasesScreen extends StatefulWidget {
 
 class _PurchasesScreenState extends State<PurchasesScreen> {
   final _q = TextEditingController();
-  bool _lists = false, _opened = false;
+  bool _opened = false;
+  PuTab? _tab;
   String _monthPick = '';
   String? _supplier;
 
@@ -128,6 +144,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     _opened = true;
     final s = AppScope.read(context);
     // after the first frame: these notify listeners
+    unawaited(s.loadPurchaseView());
     WidgetsBinding.instance.addPostFrameCallback((_) => s.busy(() async {
           await s.purchases.open();
           await s.supplierPay.check();
@@ -390,12 +407,23 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     const header = AppHeader(title: 'الوارد من المذاخر', icon: 'tile_purch');
     if (!s.can('purchases')) return Scaffold(body: Column(children: [header, Expanded(child: _message('لا تملك صلاحية عرض الوارد.'))]));
     final d = p.data;
+    // the web opens on «وارد جديد», which only the manager can enter here
+    final tab = _tab ?? (s.isOwner ? PuTab.add : PuTab.debt);
+    final bar = BottomTabBar<PuTab>(tabs: _puTabs, on: tab, onTap: (t) => setState(() => _tab = t));
+    if (tab == PuTab.add) {
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchaseEntryScreen(embedded: true))]));
+    }
+    if (tab == PuTab.hub || tab == PuTab.sup || tab == PuTab.pull) {
+      final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;
+      return Scaffold(bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: _message('«$name» لم تُبنَ بعد في التطبيق الجديد.'))]));
+    }
+    final lists = tab == PuTab.log;
     Widget body;
     if (d == null) {
       final text = p.loading ? 'جاري التحميل' : (p.denied ? 'رفض الخادم القراءة.' : (p.offline ? 'لا يوجد اتصال بالإنترنت.' : (p.failed ? 'تعذّرت القراءة.' : 'جاري التحميل')));
       final retry = p.offline || p.failed || p.denied;
       body = Expanded(child: _message(text, retry ? AppButton('إعادة المحاولة', onTap: () => _reload(s)) : null));
-    } else if (!_lists) {
+    } else if (!lists) {
       final rows = d.supplierRows;
       // a read that failed for another reason than no network: no totals
       final head = [if (s.isOwner) ..._listAlerts(s, d), if (!p.failed) _totals(d), if (s.isOwner) _payBox(s)];
@@ -421,10 +449,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Column(children: [
-              if (s.isOwner) ...[
-                SizedBox(width: double.infinity, child: AppButton('قائمة شراء جديدة', key: const Key('pu-new'), onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PurchaseEntryScreen())))),
-                const SizedBox(height: 8),
-              ],
               Row(children: [
                 Expanded(child: PickField(key: const Key('pu-month'), label: month.isEmpty ? 'كل الأشهر' : _month(month), options: [('', 'كل الأشهر'), for (final m in months) (m, _month(m))], value: month, onPicked: (v) => setState(() => _monthPick = v ?? ''))),
                 const SizedBox(width: 8),
@@ -445,17 +469,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       );
     }
     return Scaffold(
+      bottomNavigationBar: bar,
       body: Column(children: [
         header,
         _status(s),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Row(children: [
-            Expanded(child: ChoiceBox('المذاخر', key: const Key('pu-tab-suppliers'), on: !_lists, onTap: () => setState(() => _lists = false))),
-            const SizedBox(width: 8),
-            Expanded(child: ChoiceBox('القوائم', key: const Key('pu-tab-lists'), on: _lists, onTap: () => setState(() => _lists = true))),
-          ]),
-        ),
         body,
       ]),
     );

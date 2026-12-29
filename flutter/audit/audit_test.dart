@@ -84,6 +84,10 @@ void main() {
   }
 
   Future<void> purchases(WidgetTester t) => key(t, 'tile-purch');
+  Future<void> debts(WidgetTester t) async {
+    await purchases(t);
+    await key(t, 'pu-tab-suppliers');
+  }
   Future<void> lists(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-lists');
@@ -255,15 +259,20 @@ void main() {
       await key(t, 'new-item');
       await down(t);
     },
-    'pu_debt': purchases,
-    'pu_suppliers': purchases,
+    // the section opens on «وارد جديد»; the balances are «المستحقات»
+    'pu_debt': debts,
+    // «المذاخر» is not built yet: its tab says so
+    'pu_suppliers': (t) async {
+      await purchases(t);
+      await key(t, 'pu-tab-sup');
+    },
     'pu_lists': lists,
     'pu_list': (t) async {
       await lists(t);
       await key(t, 'list-pu000001');
     },
     'pu_supplier_pay': (t) async {
-      await purchases(t);
+      await debts(t);
       await key(t, 'pay-supplier');
     },
     'pu_list_pay': (t) async {

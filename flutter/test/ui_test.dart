@@ -1790,6 +1790,8 @@ void main() {
     server.put('pharmacy_ledger', 'r9', {'id': 'r9', 'kind': 'ret', 'listId': 'p9', 'amount': 8500, 'date': '2026-12-22', 'reason': 'تالف', 'mode': 'unrec', '_su': 2600000});
     final state = await open(tester, owner, own: own, server: server);
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
     // 9700 + 500 + 700 + (102000 - 8500 - 5000)
@@ -1859,6 +1861,8 @@ void main() {
     seedPurchases(server);
     final state = await open(tester, owner, own: own, server: server);
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     expect(find.text('لا يوجد اتصال بالإنترنت.'), findsOneWidget);
     expect(find.byKey(const Key('pu-owed-all')), findsNothing);
@@ -1878,6 +1882,8 @@ void main() {
     final writer = FakeWriter(server);
     final state = await open(tester, owner, own: own, server: server, writer: writer);
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     AppButton button() => tester.widget<AppButton>(find.byKey(const Key('pay-supplier')));
     expect(button().onTap, isNull, reason: 'the write switch is off');
@@ -1955,6 +1961,8 @@ void main() {
     final buying = await open(tester, buyer, own: other, server: shared);
     await tester.runAsync(() => buying.outbox.setSelling(true));
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     expect(find.byKey(const Key('pu-owed-all')), findsOneWidget);
     expect(find.byKey(const Key('pay-supplier')), findsNothing);
@@ -1972,6 +1980,8 @@ void main() {
       final state = await open(tester, owner, own: own, server: server, writer: writer);
       await tester.runAsync(() => state.outbox.setSelling(true));
       await tap(tester, find.byKey(const Key('tile-purch')));
+      // the section opens on «وارد جديد», as the web's does
+      await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
       await longSettle(tester);
       final save = find.byKey(Key(list ? 'lp-save' : 'pay-save'));
       if (list) {
@@ -2017,6 +2027,8 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     final older = Map<String, dynamic>.of(server.col('pharmacy_purchases')['p1']!);
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
     await tap(tester, find.byKey(const Key('lp-sup-sample store')));
@@ -2096,6 +2108,8 @@ void main() {
     final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
     await tester.runAsync(() => state.outbox.setSelling(true));
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('lp-sup-many')));
     await settle(tester);
@@ -2135,6 +2149,8 @@ void main() {
     }
 
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('pu-tab-lists')));
     await tap(tester, find.byKey(const Key('pu-new')));
@@ -2144,6 +2160,8 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const Key('pe-find')), 250, scrollable: find.byType(Scrollable).first);
     await type('pe-find', 'Augmentin');
     await reach(find.byKey(const Key('found-99')));
+    // the price is on the cards (the quick table has none)
+    await reach(find.byKey(const Key('pe-view-cards')));
     await tester.scrollUntilVisible(find.byKey(const Key('price-99')), 200, scrollable: find.byType(Scrollable).first);
     await type('qty-99', '٤');
     await type('cost-99', '3000');
@@ -2153,6 +2171,8 @@ void main() {
 
     // leaving keeps the draft
     await tester.binding.handlePopRoute();
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('tile-purch')));
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('pu-new')));
     await longSettle(tester);
@@ -2168,6 +2188,7 @@ void main() {
     await tap(tester, find.byKey(const Key('review-ok')));
     await longSettle(tester);
     expect(find.text('حفظ القائمة؟'), findsOneWidget);
+    expect(find.textContaining('المجموع: 12,000 د.ع'), findsOneWidget);
     expect(writer.calls, 0);
     await shot(tester, 'entry_confirm');
     await tap(tester, find.text('حفظ').last);
@@ -2185,6 +2206,108 @@ void main() {
     await tap(tester, find.byKey(const Key('pu-new')));
     await longSettle(tester);
     expect(find.text('77'), findsNothing);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('incoming: the bar, the form, the quick table, the cards and the totals as the web', (tester) async {
+    debugDisableShadows = false;
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Future<void> type(String key, String v) async {
+      await tester.enterText(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField)), v);
+      await settle(tester);
+    }
+
+    Future<void> reach(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: find.byType(Scrollable).first, maxScrolls: 60);
+      await tap(tester, f);
+      await settle(tester);
+    }
+
+    Future<Json> draft() async => (await tester.runAsync(() => state.purchases.readDraft()))!;
+
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    // the web opens on «وارد جديد», its quick table first
+    for (final k in ['pu-new', 'pu-tab-lists', 'pu-tab-hub', 'pu-tab-suppliers', 'pu-tab-sup', 'pu-tab-pull']) {
+      expect(find.byKey(Key(k)), findsOneWidget);
+    }
+    expect(find.byKey(const Key('pt-add')), findsOneWidget);
+    expect(find.text('اكتب اسم المادة فوق، وبعدها العدد والسعر، واضغط Enter.'), findsOneWidget);
+    await shot(tester, 'incoming_new');
+
+    // the three switches are kept with the draft
+    await tap(tester, find.byKey(const Key('pe-stmt')));
+    await tap(tester, find.byKey(const Key('pe-entry')));
+    await longSettle(tester);
+    expect(((await draft())['stmt'], (await draft())['useEntry'], (await draft())['cash']), (true, true, false));
+
+    // a line from the quick table: name, count, bonus, cost and MMYY
+    await reach(find.byKey(const Key('pt-name')));
+    await type('pt-name', 'Augmentin');
+    await reach(find.byKey(const Key('pt-found-99')));
+    await type('pt-qty', '3');
+    await type('pt-bonus', '1');
+    await type('pt-cost', '2000');
+    await type('pt-exp', '13');
+    await tester.ensureVisible(find.byKey(const Key('pt-commit')));
+    await tester.tap(find.byKey(const Key('pt-commit')));
+    // a notice leaves by itself: look before the long settle
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('الانتهاء غير صحيح — اكتبه بصيغة 0627'), findsOneWidget);
+    await longSettle(tester);
+    await type('pt-exp', '0627');
+    await reach(find.byKey(const Key('pt-commit')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('line-99')), findsOneWidget);
+    expect(find.textContaining('3 × 2,000 = '), findsOneWidget);
+    expect(find.text('عدد المواد في الفاتورة: 1'), findsOneWidget);
+    final line = ((await draft())['items'] as List).single as Map;
+    expect((line['qty'], line['bonus'], line['cost'], line['expiry']), ('3', '1', '2000', '2027-06'));
+    await shot(tester, 'incoming_table');
+
+    // the totals open onto the return, the net and what is paid
+    await reach(find.byKey(const Key('pe-totals-open')));
+    await type('pe-return', '1000');
+    expect(tester.widget<Text>(find.byKey(const Key('pe-net'))).data, '5,000');
+    await type('pe-paid', '2000');
+    expect(find.descendant(of: find.byKey(const Key('pe-totals')), matching: find.text('3,000')), findsOneWidget);
+    // cash: the paid is the net and cannot be typed
+    await reach(find.byKey(const Key('pe-cash')));
+    await longSettle(tester);
+    expect((await draft())['cash'], true);
+    await shot(tester, 'incoming_totals');
+
+    // the cards show the same line
+    await reach(find.byKey(const Key('pe-view-cards')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('line-99')), findsOneWidget);
+    await reach(find.byKey(const Key('line-open-99')));
+    expect(find.byKey(const Key('price-99')), findsOneWidget);
+    await shot(tester, 'incoming_cards');
+
+    // «＋ جديد» asks, then empties
+    await reach(find.byKey(const Key('pe-clear')));
+    expect(find.text('وارد جديد؟'), findsOneWidget);
+    await tap(tester, find.text('نعم'));
+    await longSettle(tester);
+    expect(find.byKey(const Key('line-99')), findsNothing);
+    expect(find.text('ابحث عن دواء أو امسح باركوده لإضافته إلى الفاتورة الواردة.'), findsOneWidget);
+    await shot(tester, 'incoming_cards_empty');
+
+    // the tabs not built yet say so
+    await tap(tester, find.byKey(const Key('pu-tab-pull')));
+    expect(find.text('«مسحوبات المواد» لم تُبنَ بعد في التطبيق الجديد.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });
@@ -2214,6 +2337,8 @@ void main() {
     }
 
     await tap(tester, find.byKey(const Key('tile-purch')));
+    // the section opens on «وارد جديد», as the web's does
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('pu-tab-lists')));
     await tap(tester, find.byKey(const Key('pu-new')));
@@ -2223,6 +2348,8 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const Key('pe-find')), 250, scrollable: find.byType(Scrollable).first);
     await type('pe-find', 'Augmentin');
     await reach(find.byKey(const Key('found-99')));
+    // the price is on the cards (the quick table has none)
+    await reach(find.byKey(const Key('pe-view-cards')));
     await tester.scrollUntilVisible(find.byKey(const Key('price-99')), 200, scrollable: find.byType(Scrollable).first);
     // a count that is not whole is refused by name
     await type('qty-99', '1.5');

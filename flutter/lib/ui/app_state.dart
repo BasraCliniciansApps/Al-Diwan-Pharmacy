@@ -259,6 +259,24 @@ class AppState extends ChangeNotifier {
 
   DateTime get today => clock();
 
+  /// «وارد جديد»'s view (purchase2.js puView): the quick table, the web's
+  /// first, or the cards. Kept on this phone, as the web keeps it.
+  String purchaseView = 'table';
+
+  Future<void> loadPurchaseView() async {
+    final v = await db.getDevice('pu_view');
+    if ((v == 'cards' || v == 'table') && v != purchaseView) {
+      purchaseView = v!;
+      notifyListeners();
+    }
+  }
+
+  void setPurchaseView(String v) {
+    purchaseView = v;
+    notifyListeners();
+    unawaited(db.setDevice('pu_view', v));
+  }
+
   void start() {
     _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {

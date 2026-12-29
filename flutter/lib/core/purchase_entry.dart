@@ -4,7 +4,7 @@
 // cancels such a list from the fields written here.
 //
 // The draft has the shape of the web's `pu`:
-//   {uid, supplier, no, date, cash, paid, notes,
+//   {uid, supplier, no, date, stmt, useEntry, cash, returnAmt, paid, notes,
 //    items: [{pid, qty, q0?, bonus, cost, expiry, batch, xb: [{q, expiry, batch}],
 //             pmode?, pmarkup?, pprice?}]}
 // (with extra batches `q0` is the first batch and `qty` is not used).
@@ -217,7 +217,12 @@ List<Write> buildPurchase({
   final total = entryTotal(draft);
   final cash = truthy(draft['cash']);
   final typed = floatOf(draft['paid']);
-  if (!cash && typed > total + 1e-6) throw EntryBlocked('المدفوع أكبر من مجموع القائمة');
+  // «مبلغ الاسترجاع»: the net is what is owed (puNetOf)
+  final ret = floatOf(draft['returnAmt']);
+  if (ret < 0 || !ret.isFinite) throw EntryBlocked('مبلغ الاسترجاع يجب أن يكون رقماً غير سالب');
+  if (ret > total + 1e-6) throw EntryBlocked('مبلغ الاسترجاع أكبر من مجموع الفاتورة');
+  final net = total - ret > 0 ? total - ret : 0.0;
+  if (!cash && typed > net + 1e-6) throw EntryBlocked('المدفوع أكبر من صافي القائمة');
 
   final meta = docs['pharmacy/metadata'] ?? const <String, dynamic>{};
   final pricing = normPricingCfg(meta['pricingCfg']);
@@ -443,18 +448,18 @@ List<Write> buildPurchase({
     }
   }
 
-  final paid = cash ? total : (typed > 0 ? (typed < total ? typed : total) : 0.0);
+  final paid = cash ? net : (typed > 0 ? (typed < net ? typed : net) : 0.0);
   final rec = <String, dynamic>{
     'id': id,
     if (!cash) 'seq': seq,
-    'stmt': false,
-    'useEntry': false,
+    'stmt': truthy(draft['stmt']),
+    'useEntry': truthy(draft['useEntry']),
     'cash': cash,
     'supplier': supplier,
     'no': no,
     'date': date,
     'items': lines,
-    'returnAmt': 0,
+    'returnAmt': ret == 0 ? 0 : ret,
     'paid': paid,
     'payments': paid > 0 ? [{'at': date, 'amount': paid}] : <Object>[],
     'notes': str(draft['notes']).trim(),

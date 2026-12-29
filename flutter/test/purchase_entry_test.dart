@@ -64,6 +64,23 @@ void main() {
     expect((qty(), writer.purchased, box.ops.length), (7, 1, 0));
   });
 
+  test('the statement, the entry month and a return amount are kept as the web keeps them', () async {
+    // puSave0: returnAmt is a number, paid at most the net, cash pays the net
+    expect(await save({...draft, 'uid': 'uretrn1', 'stmt': true, 'useEntry': true, 'returnAmt': '1500', 'paid': '1000'}), isTrue);
+    final r = server.col('pharmacy_purchases')['puuretrn1']!;
+    expect([r['stmt'], r['useEntry'], r['returnAmt'], r['paid']], [true, true, 1500.0, 1000.0]);
+    // the helper names a new supplier each time
+    server.col('pharmacy_suppliers').clear();
+    expect(await save({...draft, 'uid': 'ucashh1', 'no': '10', 'cash': true, 'returnAmt': '500'}), isTrue);
+    expect(server.col('pharmacy_purchases')['puucashh1']!['paid'], 3500.0);
+    expect(server.col('pharmacy_purchases')['puucashh1']!['returnAmt'], 500.0);
+    // more returned than bought, or paid beyond the net: refused, nothing written
+    server.col('pharmacy_suppliers').clear();
+    await expectLater(() => save({...draft, 'uid': 'ubadxx1', 'no': '11', 'returnAmt': '5000'}), throwsA(isA<EntryBlocked>()));
+    await expectLater(() => save({...draft, 'uid': 'ubadxx2', 'no': '12', 'returnAmt': '1000', 'paid': '3500'}), throwsA(isA<EntryBlocked>()));
+    expect(server.col('pharmacy_purchases').keys, ['puuretrn1', 'puucashh1']);
+  });
+
   test('a negative cost or a count that is not whole is refused, naming the item', () async {
     for (final (field, value) in const [('cost', '-5'), ('cost', 'abc'), ('qty', '2.5'), ('qty', '-1'), ('bonus', '1.5'), ('bonus', '-2')]) {
       final bad = <String, dynamic>{...draft, 'items': [{'pid': 1, 'qty': '4', 'cost': '1000', field: value}]};
