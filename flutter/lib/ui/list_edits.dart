@@ -54,6 +54,8 @@ extension ListEdits on AppState {
       await cloud.commitListChange(role!, '', reads, plan).timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
     } on StateError {
       return 'السجل غير موجود. حدّث الصفحة.';
+    } on ListRefused catch (e) {
+      return e.message;
     } on RemoteError catch (e) {
       return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
     } catch (_) {
@@ -64,6 +66,22 @@ extension ListEdits on AppState {
   }
 
   String get ledgerNow => _at();
+
+  /// lgDelRet with «إعادة الكميات إلى المخزن»: the items back, then the return
+  /// deleted, in one go; the items read again after.
+  Future<String?> retDeleteStock(Json e) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    final pids = {for (final l in (e['items'] is List ? e['items'] as List : const [])) if (l is Map) intOf(l['pid'])}..remove(0);
+    if (pids.any(outbox.hasOpForItem)) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
+    final id = jsStr(e['id']);
+    final out = await ledgerChange(retStockReads(e, retDelMoveKey(id)), planRetDeleteStock(id, upd: _at(), mt: outbox.serverNow.millisecondsSinceEpoch, actor: actor()));
+    await outbox.rereadPaths({for (final pid in pids) ...['pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid']});
+    return out;
+  }
+
+  /// Who deletes, as the web's actorName(): the account's email.
+  String get actorEmail => actor().email.isEmpty ? 'غير معروف' : actor().email;
 
   /// puSetReturn.
   Future<String?> listSetReturn(String id, double amount) {

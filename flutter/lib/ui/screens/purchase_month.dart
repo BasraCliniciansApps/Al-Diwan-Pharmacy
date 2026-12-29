@@ -195,7 +195,7 @@ Widget regHead(String title, String sub, VoidCallback onBack) => SizedBox(
     );
 
 /// «⬇️ Excel» and «🖨️ طباعة» (bill-actions).
-Widget regActions(BuildContext context) {
+Widget regActions(BuildContext context, {Widget? lead}) {
   Widget b(String label, String icon, Key key) => Expanded(
         child: Box(
           key: key,
@@ -214,7 +214,10 @@ Widget regActions(BuildContext context) {
   return Container(
     color: const Color(0xFFE8ECF3),
     padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(children: [b('Excel', 'lu_download', const Key('reg-csv')), const SizedBox(width: 8), b('طباعة', 'lu_printer', const Key('reg-print'))]),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (lead != null) ...[lead, const SizedBox(height: 8)],
+      Row(children: [b('Excel', 'lu_download', const Key('reg-csv')), const SizedBox(width: 8), b('طباعة', 'lu_printer', const Key('reg-print'))]),
+    ]),
   );
 }
 
@@ -225,6 +228,76 @@ Widget regSheet(List<Widget> children, {Key? key}) => Container(
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), boxShadow: [cssShadow(const Color(0x2E0F1C38), 0, 6, 26)]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     );
+
+/// A select's list, from the bottom.
+Future<T?> regChoose<T>(BuildContext context, List<(T, String)> options, T now, String keyPrefix) => showModalBottomSheet<T>(
+        context: context,
+        backgroundColor: Colors.white,
+        isScrollControlled: true,
+        builder: (c) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
+            child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 8), children: [
+              for (final (k, label) in options)
+                InkWell(
+                  key: Key('$keyPrefix-$k'),
+                  onTap: () => Navigator.pop(c, k),
+                  child: Container(
+                    height: 48,
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    color: k == now ? const Color(0xFFEEF2F8) : null,
+                    child: Text(label, style: css(16, FontWeight.w400, Colors.black, 24)),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      );
+
+/// An input type=month: twelve months under the year.
+/// [clear]: a «مسح» under the months, as Chrome's month box has; it gives ''.
+Future<String?> regPickMonth(BuildContext context, String now, {bool clear = false}) async {
+    var y = int.tryParse(now.substring(0, 4)) ?? DateTime.now().year;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          contentPadding: const EdgeInsets.all(12),
+          content: SizedBox(
+            width: 300,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                IconButton(key: const Key('mp-next'), onPressed: () => set(() => y++), icon: const Icon(Icons.chevron_left)),
+                Expanded(child: Text('$y', textAlign: TextAlign.center, style: css(18, FontWeight.w800, _navy, 26))),
+                IconButton(key: const Key('mp-prev'), onPressed: () => set(() => y--), icon: const Icon(Icons.chevron_right)),
+              ]),
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                childAspectRatio: 1.6,
+                children: [
+                  for (var k = 1; k <= 12; k++)
+                    InkWell(
+                      key: Key('mp-$k'),
+                      onTap: () => Navigator.pop(c, '$y-${lgPad(k)}'),
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: now == '$y-${lgPad(k)}' ? const Color(0xFFEEF2F8) : null, borderRadius: BorderRadius.circular(8)),
+                        child: Text(lgPad(k), style: css(16, FontWeight.w700, _navy, 24)),
+                      ),
+                    ),
+                ],
+              ),
+              if (clear) TextButton(key: const Key('mp-clear'), onPressed: () => Navigator.pop(c, ''), child: Text('مسح', style: css(15, FontWeight.w700, _navy, 22))),
+            ]),
+          ),
+        ),
+      ),
+    );
+    return picked;
+  }
+
 
 class PurchaseMonth extends StatefulWidget {
   const PurchaseMonth({super.key, required this.onBack});
@@ -287,68 +360,10 @@ class _PurchaseMonthState extends State<PurchaseMonth> {
     return (year: false, from: m, to: m, label: lgMonthLabel(m), month: m);
   }
 
-  Future<T?> _choose<T>(List<(T, String)> options, T now, String keyPrefix) => showModalBottomSheet<T>(
-        context: context,
-        backgroundColor: Colors.white,
-        isScrollControlled: true,
-        builder: (c) => SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
-            child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 8), children: [
-              for (final (k, label) in options)
-                InkWell(
-                  key: Key('$keyPrefix-$k'),
-                  onTap: () => Navigator.pop(c, k),
-                  child: Container(
-                    height: 48,
-                    alignment: AlignmentDirectional.centerStart,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    color: k == now ? const Color(0xFFEEF2F8) : null,
-                    child: Text(label, style: css(16, FontWeight.w400, Colors.black, 24)),
-                  ),
-                ),
-            ]),
-          ),
-        ),
-      );
+  Future<T?> _choose<T>(List<(T, String)> options, T now, String keyPrefix) => regChoose(context, options, now, keyPrefix);
 
   Future<void> _pickMonth(String now) async {
-    var y = int.tryParse(now.substring(0, 4)) ?? DateTime.now().year;
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          contentPadding: const EdgeInsets.all(12),
-          content: SizedBox(
-            width: 300,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                IconButton(key: const Key('mp-next'), onPressed: () => set(() => y++), icon: const Icon(Icons.chevron_left)),
-                Expanded(child: Text('$y', textAlign: TextAlign.center, style: css(18, FontWeight.w800, _navy, 26))),
-                IconButton(key: const Key('mp-prev'), onPressed: () => set(() => y--), icon: const Icon(Icons.chevron_right)),
-              ]),
-              GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                childAspectRatio: 1.6,
-                children: [
-                  for (var k = 1; k <= 12; k++)
-                    InkWell(
-                      key: Key('mp-$k'),
-                      onTap: () => Navigator.pop(c, '$y-${lgPad(k)}'),
-                      child: Container(
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: now == '$y-${lgPad(k)}' ? const Color(0xFFEEF2F8) : null, borderRadius: BorderRadius.circular(8)),
-                        child: Text(lgPad(k), style: css(16, FontWeight.w700, _navy, 24)),
-                      ),
-                    ),
-                ],
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
+    final picked = await regPickMonth(context, now);
     if (picked != null && mounted) _set(() => _month = picked);
   }
 

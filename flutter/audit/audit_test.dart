@@ -104,6 +104,17 @@ void main() {
     await key(t, 'hb-card-month');
   }
 
+  Future<void> rets(WidgetTester t) async {
+    await hub(t);
+    await key(t, 'hb-card-ret');
+  }
+
+  Future<void> retDo(WidgetTester t, String id, String what) async {
+    await rets(t);
+    await key(t, 'rt-open-$id');
+    await key(t, 'rt-do-$what');
+  }
+
   Future<void> lists(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-lists');
@@ -412,6 +423,59 @@ void main() {
       await key(t, 'pm-seq-2');
       await top(t);
     },
+    // «المردود للمذاخر»: parity/audit/states.js rt_*
+    'rt_list': rets,
+    'rt_opts': (t) async {
+      await rets(t);
+      await key(t, 'reg-opts-head');
+      await top(t);
+    },
+    'rt_bottom': (t) async {
+      await rets(t);
+      await end(t, 'rt-list');
+    },
+    'rt_pending': (t) async {
+      await rets(t);
+      await key(t, 'reg-opts-head');
+      await key(t, 'rt-st');
+      await key(t, 'rt-st-pending');
+      await top(t);
+    },
+    'rt_month': (t) async {
+      await rets(t);
+      await key(t, 'reg-opts-head');
+      await key(t, 'rt-month');
+      await key(t, 'mp-12');
+      await top(t);
+    },
+    'rt_none': (t) async {
+      await rets(t);
+      await key(t, 'reg-opts-head');
+      await type(t, 'rt-q', 'zzz');
+      await top(t);
+    },
+    'rt_open': (t) async {
+      await rets(t);
+      await key(t, 'rt-open-r3');
+      await top(t);
+    },
+    'rt_open_unrec': (t) async {
+      await rets(t);
+      await key(t, 'rt-open-r2');
+      await top(t);
+    },
+    'rt_open_done': (t) async {
+      await rets(t);
+      await key(t, 'rt-open-r1');
+      await top(t);
+    },
+    'rt_cn': (t) => retDo(t, 'r3', 'cn'),
+    'rt_cn_edit': (t) => retDo(t, 'r1', 'cn'),
+    'rt_deduct': (t) => retDo(t, 'r2', 'deduct'),
+    'rt_edit': (t) => retDo(t, 'r1', 'edit'),
+    'rt_edit_items': (t) => retDo(t, 'r3', 'edit'),
+    'rt_del': (t) => retDo(t, 'r3', 'delete'),
+    'rt_del_plain': (t) => retDo(t, 'r1', 'delete'),
     // the incoming «الفواتير» tab: parity/audit/states.js lg_*
     'lg_list': lists,
     'lg_list_bottom': (t) async {

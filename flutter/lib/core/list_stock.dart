@@ -252,3 +252,50 @@ ListPlan planListApply(String id, List<int> idxs, {required String ts, required 
         {'m': 'update', 'path': listPath(id), 'data': {'items': tidyDeep(lines), '_u': ts}},
       ];
     };
+
+// ---------------------------------------------------------------------------
+// «المردود للمذاخر» (ledger.js lgDelRet with «إعادة الكميات إلى المخزن»)
+
+String retDelMoveKey(String id) => 'lgdel:$id';
+
+/// What deleting a return with its stock reads: the return, its items, the
+/// cost switch, the setup mark, the scan limits and the move that guards it.
+List<String> retStockReads(Json e, String moveKey) => [
+      'pharmacy_ledger/${jsStr(e['id'])}',
+      'pharmacy/metadata',
+      'pharmacy_cost/_meta',
+      'pharmacy_stock/_setup',
+      'pharmacy_moves/$moveKey',
+      'pharmacy_moves/$moveKey#0',
+      for (final pid in {for (final l in (e['items'] is List ? e['items'] as List : const [])) if (l is Map) intOf(l['pid'])}.where((p) => p > 0)) ...[
+        'pharmacy_products/$pid',
+        'pharmacy_stock/$pid',
+        'pharmacy_cost/$pid',
+      ],
+    ];
+
+/// lgDelRet: the quantities (and the bonus) back in the stock when [stock],
+/// then the return marked deleted. Items not counted yet in the setup are left.
+ListPlan planRetDeleteStock(String id, {required String upd, required int mt, required Actor actor}) => (docs) {
+      final e = docs['pharmacy_ledger/$id'];
+      if (e == null || truthy(e['del']) || e['kind'] != 'ret') throw ListRefused('المردود غير موجود. حدّث الصفحة.');
+      final split = docs['pharmacy_cost/_meta']?['on'] == true;
+      final setup = truthy(docs['pharmacy_stock/_setup']?['on']);
+      final lines = [for (final l in (e['items'] is List ? e['items'] as List : const [])) if (l is Map) l.cast<String, dynamic>()];
+      _allRead(docs, lines.map((l) => intOf(l['pid'])));
+      final items = _items(docs, lines.map((l) => intOf(l['pid'])), split);
+      final touched = <int, _Item>{};
+      for (final l in lines) {
+        final it = items[intOf(l['pid'])];
+        if (it == null || (setup && it.p['counted'] != true)) continue;
+        it.p['qty'] = (puNum(it.p['qty']) + puNum(l['qty']) + puNum(l['bq'])).floor();
+        touched[intOf(l['pid'])] = it;
+      }
+      final key = retDelMoveKey(id);
+      // the same delete from two phones gives the stock back once
+      final done = _moved(docs, key);
+      return [
+        if (!done && touched.isNotEmpty) ..._stockWrites(docs, touched, split, mt, key, 'lgdel', {'id': id, 'no': str(e['supplier'])}, actor, upd),
+        {'m': 'setMerge', 'path': 'pharmacy_ledger/$id', 'data': {'del': true, 'delAt': upd, 'delBy': actor.email.isEmpty ? 'غير معروف' : actor.email, 'upd': upd, '_u': upd}},
+      ];
+    };

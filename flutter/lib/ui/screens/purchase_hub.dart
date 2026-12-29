@@ -11,6 +11,7 @@ import '../app_state.dart';
 import '../web/css.dart';
 import '../web/dialogs.dart';
 import 'purchase_month.dart';
+import 'purchase_returns.dart';
 
 const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38);
 
@@ -75,7 +76,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
   }
 
   void _open(String id) {
-    if (id == 'month') {
+    if (id == 'month' || id == 'ret') {
       setState(() => _reg = id);
       return;
     }
@@ -132,6 +133,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
       return Center(child: Text(text, style: css(16, FontWeight.w700, _mute, 24)));
     }
     if (_reg == 'month') return PurchaseMonth(onBack: () => setState(() => _reg = null));
+    if (_reg == 'ret') return PurchaseReturns(onBack: () => setState(() => _reg = null));
     final b = hubBadges(d, now: s.today, days: _days, hasProduct: (id) => s.product(id) != null);
     return ListView(
       key: const Key('hb-list'),

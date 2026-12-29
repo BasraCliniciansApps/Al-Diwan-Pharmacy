@@ -26,6 +26,8 @@ class WCell {
     this.key,
     this.extra = 0,
     this.fixed = 0,
+    this.start = false,
+    this.dir,
   });
   final String text;
   final int span;
@@ -55,6 +57,12 @@ class WCell {
 
   /// A width the css gives the column (with its padding): room left over goes there first.
   final double fixed;
+
+  /// text-align: start (else the middle).
+  final bool start;
+
+  /// The cell's direction (dir="ltr").
+  final TextDirection? dir;
 
   TextStyle get style => css(size, weight, color, size * 1.5);
 }
@@ -183,7 +191,7 @@ class WebTable extends StatelessWidget {
           var col = 0, x0 = 0.5;
           for (final x in r.cells) {
             final cw = [for (var k = col; k < col + x.span; k++) w[k]].fold(0.0, (a, b) => a + b);
-            Widget inner = x.child ?? Text(x.text, textAlign: TextAlign.center, softWrap: !x.nowrap, style: x.style);
+            Widget inner = x.child ?? Text(x.text, textAlign: x.start ? TextAlign.start : TextAlign.center, textDirection: x.dir, softWrap: !x.nowrap, style: x.style);
             cells.add(PositionedDirectional(
               key: x.key,
               start: x0 - 0.5,
@@ -199,7 +207,7 @@ class WebTable extends StatelessWidget {
                   foregroundDecoration: BoxDecoration(border: Border.all(color: x.line)),
                   // the box is the column and its half borders: the text gets the column less the padding
                   padding: x.pad + const EdgeInsets.symmetric(horizontal: .5),
-                  alignment: Alignment.center,
+                  alignment: x.start ? AlignmentDirectional.centerStart : Alignment.center,
                   child: inner,
                 ),
               ),

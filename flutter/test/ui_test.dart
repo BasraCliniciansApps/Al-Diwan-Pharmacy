@@ -2603,4 +2603,51 @@ void main() {
     expect(find.text('إعادة فتح الشهر'), findsOneWidget);
     await close(tester, state);
   });
+
+  testWidgets('«المردود للمذاخر»: a credit note, then the return deleted with its stock given back', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    final before = intOf(server.col('pharmacy_stock')['99']!['qty']);
+    server.put('pharmacy_ledger', 'rg9', {
+      'id': 'rg9', 'kind': 'ret', 'mode': 'net', 'supplier': 'Sample Store', 'listId': '', 'listNo': '', 'amount': 6000, 'reason': 'تالف', 'date': '2026-12-05',
+      'createdTs': '2026-12-05T08:00:00.000Z', 'stockOut': true, 'items': [{'pid': 99, 'name': 'Augmentin 1g', 'qty': 2, 'cost': 3000, 'bq': 0}], '_su': 3100000,
+    });
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-ret')));
+    await longSettle(tester);
+    expect(find.text('بانتظار فاتورة المردود · 21 يوم'), findsOneWidget);
+    // «تسجيل فاتورة المردود»
+    await tap(tester, find.byKey(const Key('rt-open-rg9')));
+    await tap(tester, find.byKey(const Key('rt-do-cn')));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('rt-cn-no')), matching: find.byType(EditableText)), 'CN-11');
+    await tap(tester, find.byKey(const Key('sw-ok')));
+    await longSettle(tester);
+    final ev = server.col('pharmacy_ledger')['rg9']!;
+    expect([ev['cnNo'], ev['cnDate'], ev['amount']], ['CN-11', '2026-12-26', 6000]);
+    await waitFor(tester, () => find.text('فاتورة مردود CN-11').evaluate().isNotEmpty);
+    // «حذف», the stock given back
+    await tap(tester, find.byKey(const Key('rt-open-rg9')));
+    await tap(tester, find.byKey(const Key('rt-do-delete')));
+    expect(find.text('إعادة الكميات إلى المخزن'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('ask-ok')));
+    await longSettle(tester);
+    final gone = server.col('pharmacy_ledger')['rg9']!;
+    expect([gone['del'], gone['cnNo']], [true, 'CN-11']);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before + 2);
+    expect(server.col('pharmacy_moves').keys, contains('lgdel:rg9'));
+    await waitFor(tester, () => find.byKey(const Key('rt-card-rg9')).evaluate().isEmpty);
+    await close(tester, state);
+  });
 }

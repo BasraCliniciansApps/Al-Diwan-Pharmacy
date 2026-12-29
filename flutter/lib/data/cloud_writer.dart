@@ -151,6 +151,16 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes) {
   if (!by.owner || by.uid != ownerUid) no('by another account');
   if (writes.isEmpty) no('with nothing');
   final ord = RegExp(r'^ord_[a-z]+$');
+  // the stock may change only with one return deleted in the same writes
+  final dels = [
+    for (final w in writes)
+      if ('${w['path']}'.startsWith('pharmacy_ledger/') && w['m'] == 'setMerge' && (w['data'] as Map)['del'] == true) '${w['path']}'.substring('pharmacy_ledger/'.length)
+  ];
+  final delRet = dels.length == 1 ? dels.single : null;
+  // the stock changes only with that return's move, which keeps it from changing twice
+  final stockWrites = writes.where((w) => RegExp(r'^pharmacy_(products|stock|cost)/').hasMatch('${w['path']}')).length;
+  final moved = writes.where((w) => '${w['path']}'.startsWith('pharmacy_moves/')).length;
+  if (stockWrites > 0 && (delRet == null || moved == 0)) no('the stock without its move');
   for (final w in writes) {
     final path = w['path'] as String, m = w['m'];
     final data = (w['data'] as Map).cast<String, dynamic>();
@@ -174,20 +184,33 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes) {
           ['date', 'createdTs', 'upd', '_u'].every((k) => data[k] is String && (data[k] as String).isNotEmpty) &&
           (data['del'] == true) == (data['delAt'] is String && data['delBy'] is String) &&
           data.keys.every({'id', 'kind', 'month', 'date', 'del', 'createdTs', 'upd', '_u', 'delAt', 'delBy'}.contains),
-      // a mark or a place on an event already there
+      // a mark or a place on an event already there; a return's credit note,
+      // its month, its edit (ledger.js lgSetCn, lgSetDeduct, lgEditRet) or its deletion
       'pharmacy_ledger' => m == 'setMerge' &&
           RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$').hasMatch(id) &&
           !id.startsWith('close-') &&
-          fields({'stmt', 'upd', '_u'}) &&
+          fields({'stmt', 'upd', '_u', ..._retText, 'amount', 'mode', 'del'}) &&
           (!data.containsKey('stmt') || data['stmt'] is bool) &&
+          _retText.every((k) => !data.containsKey(k) || data[k] is String) &&
+          (!data.containsKey('amount') || (data['amount'] is num && (data['amount'] as num) > 0)) &&
+          (!data.containsKey('mode') || data['mode'] == 'net' || data['mode'] == 'unrec') &&
+          (!data.containsKey('del') || (data['del'] == true && data['delAt'] is String && data['delBy'] is String)) &&
           data['upd'] is String &&
           data['_u'] == data['upd'] &&
           data.entries.every((e) => !ord.hasMatch(e.key) || e.value is int),
+      // a deleted return's items back in the stock (core/list_stock.dart planRetDeleteStock)
+      // quantities only: nothing of the price
+      'pharmacy_products' => delRet != null && m == 'update' && RegExp(r'^\d+$').hasMatch(id) && data.keys.every(const {'inStock', 'dlim', 'noExp', 'mt', 'metaUpdatedAt', '_su'}.contains),
+      'pharmacy_stock' => delRet != null && m == 'setMerge' && RegExp(r'^\d+$').hasMatch(id) && '${data['id']}' == id && data.keys.every(_purchaseStockFields.contains),
+      'pharmacy_cost' => delRet != null && m == 'setMerge' && RegExp(r'^\d+$').hasMatch(id) && '${data['id']}' == id && data.keys.every(_purchaseCostFields.contains),
+      'pharmacy_moves' => delRet != null && m == 'set' && data['kind'] == 'lgdel' && data['key'] == 'lgdel:$delRet' && data['inv'] == delRet && id.split('#')[0] == data['key'],
       _ => false,
     };
     if (!ok) no(path);
   }
 }
+
+const _retText = {'cnNo', 'cnDate', 'deductMonth', 'date', 'reason', 'note', 'delAt', 'delBy'};
 
 void checkListChange(Role by, String listId, List<Map<String, dynamic>> writes) {
   Never no(String what) => throw ArgumentError('write refused: list change $what');

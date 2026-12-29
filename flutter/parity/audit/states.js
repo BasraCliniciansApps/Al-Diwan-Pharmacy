@@ -95,6 +95,32 @@ module.exports = [
       { name: 'hb_month_seq', web: [month, "lgSeqMove('stmt', 2)"] },
     ];
   })(),
+  // «السجلات» → «المردود للمذاخر» (29/12/2026)
+  ...(() => {
+    const ret = "showView('purch'); puTab('ret')";
+    const opts = "document.querySelector('#puPane-ret details.lg-opts').open = true";
+    return [
+      { name: 'rt_list', web: [ret] },
+      { name: 'rt_opts', web: [ret, opts] },
+      { name: 'rt_bottom', web: [ret, 'window.scrollTo(0, 99999)'] },
+      { name: 'rt_pending', web: [ret, opts, "$b('lgret-st').value = 'pending'; lgRenderRet('ret')"] },
+      { name: 'rt_month', web: [ret, opts, "$b('lgret-m').value = '2026-12'; lgRenderRet('ret')"] },
+      { name: 'rt_none', web: [ret, opts, "$b('lgret-q').value = 'zzz'; lgRenderRet('ret')"] },
+      { name: 'rt_open', web: [ret, "lgRetOpen('r3')"] },
+      { name: 'rt_open_unrec', web: [ret, "lgRetOpen('r2')"] },
+      { name: 'rt_open_done', web: [ret, "lgRetOpen('r1')"] },
+      { name: 'rt_cn', web: [ret, "lgSetCn('r3')"] },
+      { name: 'rt_cn_edit', web: [ret, "lgSetCn('r1')"] },
+      { name: 'rt_deduct', web: [ret, "lgSetDeduct('r2')"] },
+      { name: 'rt_edit', web: [ret, "lgEditRet('r1')"] },
+      { name: 'rt_edit_items', web: [ret, "lgEditRet('r3')"] },
+      { name: 'rt_del', web: [ret, "lgDelRet('r3')"] },
+      { name: 'rt_del_plain', web: [ret, "lgDelRet('r1')"] },
+      { name: 'rt_new', web: [ret, 'lgOpenReturn({})'] },
+      { name: 'rt_new_list', web: [ret, "lgOpenReturn({ listId: 'pu000001' })"] },
+      { name: 'rt_new_nosup', web: [ret, 'lgOpenReturn({})', 'lgrSave()'] },
+    ];
+  })(),
   // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of
   // tabs as «وارد جديد» is
   ...(() => {

@@ -321,3 +321,93 @@ List<Map<String, dynamic>> Function(Map<String, Json?>) planMonthClose(String mo
         }
       ];
     };
+
+// ---------------------------------------------------------------------------
+// «المردود للمذاخر» (ledger.js lgRetFiltered, lgRetChips, lgRenderRet,
+// lgSetCn, lgSetDeduct, lgEditRet, lgDelRet)
+
+/// LG_REASONS.
+const lgReasons = ['قريب الانتهاء', 'منتهي الصلاحية', 'تالف', 'مشكلة في التسعيرة', 'لا يطابق المطلوب', 'ملصق ممزق', 'خطأ في الطلبية', 'أخرى'];
+
+/// The «الحالة» choices of the register.
+const lgRetStates = [('', 'الكل'), ('pending', 'بانتظار فاتورة المردود'), ('done', 'صدرت فاتورة المردود'), ('nostmt', 'بدون كشف')];
+
+/// lgRetFiltered(kind): kind 'ret' (every return) or 'unrec'; [q] the search
+/// box, [st] the state, [month] 'YYYY-MM' (ret), [year] (unrec).
+List<Json> retFiltered(PurData d, String kind, {String sup = '', String q = '', String st = '', String month = '', String year = ''}) {
+  var arr = [for (final e in d.returns) if ((kind != 'unrec' || e['mode'] == 'unrec') && (sup.isEmpty || puKey(e['supplier']) == puKey(sup))) e];
+  final k = puKey(q);
+  if (k.isNotEmpty) {
+    arr = [
+      for (final e in arr)
+        if ([e['listNo'], e['reason'], e['supplier']].any((x) => puKey(x).contains(k)) || (e['items'] is List && (e['items'] as List).any((l) => l is Map && puKey(l['name']).contains(k)))) e
+    ];
+  }
+  if (kind == 'ret') {
+    if (st == 'pending') arr = [for (final e in arr) if (lgPending(e)) e];
+    if (st == 'done') arr = [for (final e in arr) if (!lgPending(e)) e];
+    if (st == 'nostmt') arr = [for (final e in arr) if (!truthy(e['stmt'])) e];
+    if (month.isNotEmpty) arr = [for (final e in arr) if (lgMonthOfDate(e['date']) == month) e];
+  } else if (year.isNotEmpty) {
+    arr = [for (final e in arr) if (str(e['date']).length >= 4 && str(e['date']).substring(0, 4) == year) e];
+  }
+  return stableSorted(arr, (a, b) {
+    final o = lgOrdCmp(kind, a, b);
+    if (o != 0) return o;
+    final c = str(b['date']).compareTo(str(a['date']));
+    return c != 0 ? c : str(b['createdTs']).compareTo(str(a['createdTs']));
+  });
+}
+
+/// lgRetChips: (text, tone) with tone '' (plain), 'bad' or 'warn'; 'stmt' is «✓ كشف».
+List<(String, String)> retChips(Json e, {required DateTime now, required int days}) {
+  final age = lgDaysSince(e['date'], now);
+  return [
+    if (!lgPending(e)) ('فاتورة مردود ${str(e['cnNo'])}', '') else ('بانتظار فاتورة المردود · $age يوم', age > days ? 'bad' : 'warn'),
+    if (e['mode'] == 'unrec') (str(e['deductMonth']).isNotEmpty ? 'سيُقتطع في ${lgMonthLabel(str(e['deductMonth']))}' : 'غير مقطوع', 'warn'),
+    if (truthy(e['stmt'])) ('كشف', 'stmt'),
+  ];
+}
+
+/// The card's grey line: date • list or «مردود عام» • reason • n مادة.
+String retLine(Json e, String Function(Object?) dmy) {
+  final items = e['items'] is List ? (e['items'] as List).length : 0;
+  return [
+    dmy(e['date']),
+    str(e['listNo']).isNotEmpty ? 'قائمة ${str(e['listNo'])}' : 'مردود عام',
+    if (str(e['reason']).isNotEmpty) str(e['reason']),
+    if (items > 0) '$items مادة',
+  ].join(' • ');
+}
+
+List<Map<String, dynamic>> Function(Map<String, Json?>) _merge(String id, Json fields, String upd) => (docs) {
+      // a return, still there
+      if (_live(docs, ledgerPath(id))['kind'] != 'ret') throw StateError('not a return');
+      return [
+        {'m': 'setMerge', 'path': ledgerPath(id), 'data': {...fields, 'upd': upd, '_u': upd}}
+      ];
+    };
+
+/// lgSetCn: the credit note's number and date (no number: back to pending).
+List<Map<String, dynamic>> Function(Map<String, Json?>) planRetCn(String id, String no, String date, String upd) => _merge(id, {'cnNo': no, 'cnDate': no.isNotEmpty ? date : ''}, upd);
+
+/// lgSetDeduct: the month the unrecovered return is taken off ('' to keep it).
+List<Map<String, dynamic>> Function(Map<String, Json?>) planRetDeduct(String id, String month, String upd) => _merge(id, {'deductMonth': month}, upd);
+
+/// lgEditRet: date, reason, note, mode, and the amount when no items.
+List<Map<String, dynamic>> Function(Map<String, Json?>) planRetEdit(String id, {required String date, required String reason, required String note, required String mode, double? amount, required String upd}) => (docs) {
+      final e = _live(docs, ledgerPath(id));
+      if (e['kind'] != 'ret') throw StateError('not a return');
+      final hasItems = e['items'] is List && (e['items'] as List).isNotEmpty;
+      return _merge(id, {
+        'date': date.isNotEmpty ? date : str(e['date']),
+        'reason': reason,
+        'note': note,
+        if (!hasItems && amount != null) 'amount': tidy(amount),
+        'mode': mode,
+        if (mode != 'unrec') 'deductMonth': '',
+      }, upd)(docs);
+    };
+
+/// lgDelRet without the stock: the return marked deleted.
+List<Map<String, dynamic>> Function(Map<String, Json?>) planRetDelete(String id, {required String upd, required String by}) => _merge(id, {'del': true, 'delAt': upd, 'delBy': by}, upd);

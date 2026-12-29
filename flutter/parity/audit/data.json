@@ -497,6 +497,34 @@
    "date": "2026-12-01",
    "createdTs": "2026-12-01T09:00:00.000Z",
    "_su": 5
+  },
+  {
+   "id": "r3",
+   "kind": "ret",
+   "mode": "net",
+   "listId": "pu000002",
+   "listNo": "A-102",
+   "supplier": "Sample Store",
+   "amount": 4000,
+   "reason": "خطأ في الطلبية",
+   "note": "أُرجعت مع المندوب",
+   "cnNo": "",
+   "cnDate": "",
+   "stmt": true,
+   "stockOut": true,
+   "deductMonth": "",
+   "date": "2026-11-25",
+   "createdTs": "2026-11-25T09:00:00.000Z",
+   "items": [
+    {
+     "pid": 2,
+     "name": "Sample Retail 500mg",
+     "qty": 1,
+     "cost": 4000,
+     "bq": 0
+    }
+   ],
+   "_su": 6
   }
  ],
  "sizes": [
@@ -519,5 +547,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_|hb_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_|rt_(?!new))"
 }
