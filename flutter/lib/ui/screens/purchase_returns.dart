@@ -216,7 +216,11 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         color: _navy,
         border: _navy,
         onTap: () => showReturnNew(context),
-        child: Text('＋ تسجيل مردود', style: css(12.48, FontWeight.w800, Colors.white, 18.7)),
+        // «＋» (a full-width plus): no bundled font has it, so the plain «+» in its 12.5 px
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          SizedBox(width: 12.5, child: Center(child: Text('+', style: css(12.48, FontWeight.w800, Colors.white, 18.7)))),
+          Text(' تسجيل مردود', style: css(12.48, FontWeight.w800, Colors.white, 18.7)),
+        ]),
       ));
 
   /// #lgunrec-sum: the total, what is still piling up, what has its month.
