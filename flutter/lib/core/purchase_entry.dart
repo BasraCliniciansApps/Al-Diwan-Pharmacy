@@ -1,12 +1,12 @@
-// A NEW purchase list: purchase.js puSave0 (new, not a gift, no line returns,
-// bonus not counted into cost) with what data.js saveProductsDelta writes for
+// A NEW purchase list: purchase.js puSave0 (new, not a gift; a line's «مردود»
+// opens the return form after the save, as the web's) with what data.js saveProductsDelta writes for
 // its items (btPrepare, splitProduct). Nothing is redesigned: the web edits and
 // cancels such a list from the fields written here.
 //
 // The draft has the shape of the web's `pu`:
 //   {uid, supplier, no, date, stmt, useEntry, cash, returnAmt, paid, notes,
 //    items: [{pid, qty, q0?, bonus, cost, expiry, batch, xb: [{q, expiry, batch}],
-//             pmode?, pmarkup?, pprice?}]}
+//             pmode?, pmarkup?, pprice?, bc?, rsc?, rst?, rsp?, ret?}]}
 // (with extra batches `q0` is the first batch and `qty` is not used).
 import 'dart:convert';
 
@@ -67,6 +67,35 @@ String? entryProblem(Json draft, String Function(int pid) name) {
   return null;
 }
 
+/// puEffCost: with the bonus counted into the cost («احتساب البونص من الكلفة»)
+/// a piece costs (count × cost) ÷ (count + bonus); the list's total does not change.
+double entryEffCost(Json it) {
+  final q = entryQty(it), b = intOf(it['bonus']);
+  final c = floatOf(it['cost']);
+  return truthy(it['bc']) && b > 0 && q > 0 && c > 0 ? jsRound(c * q / (q + b) * 100) / 100 : c;
+}
+
+/// puRC / puRT / puRP: the parts, the part's size and its price on a line.
+Object entryParts(Json it, Map p) => it['rsc'] ?? (subCountOf(p) > 0 ? subCountOf(p) : '');
+String entryPartSize(Json it, Map p) {
+  final typed = str(it['rst']);
+  if (typed.isNotEmpty) return typed;
+  final auto = partSizeCalc(str(p['meta']), intOf(entryParts(it, p)));
+  return auto.isNotEmpty ? auto : str(p['subType']);
+}
+
+Object entryPartPrice(Json it, Map p) => it['rsp'] ?? (entrySubManual(p) ? p['subPrice'] : '');
+
+/// puSubManual: the saved part price was typed by hand.
+bool entrySubManual(Map p) => _subManual(Map<String, dynamic>.from(p));
+
+/// puLooksBonus: every line only bonus (no count), no statement and no return.
+bool entryLooksBonus(Json rec) {
+  final lines = [for (final l in (rec['items'] as List? ?? const [])) (l as Map)];
+  return !truthy(rec['gift']) && !truthy(rec['stmt']) && !(floatOf(rec['returnAmt']) > 0) && lines.isNotEmpty &&
+      lines.every((l) => intOf(l['qty']) == 0 && intOf(l['bonus']) > 0 && !(floatOf(l['ret']) > 0));
+}
+
 double entryTotal(Json draft) => draftItems(draft).fold(0.0, (s, it) => s + entryQty(it) * floatOf(it['cost']));
 
 /// puPM / puMk: the pricing of this line.
@@ -77,7 +106,7 @@ Object entryMarkup(Json it, Map p) =>
 
 /// puNewPriceOf: the sell price this line will set (0: no change).
 num entryNewPrice(Json it, Map p, Json pricing) {
-  final cost = floatOf(it['cost']);
+  final cost = entryEffCost(it);
   final mode = entryMode(it, p);
   if (mode == 'percent') return cost > 0 ? markupCalc(cost, floatOf(entryMarkup(it, p)), pricing) : 0;
   if (mode == 'syndicate') return cost > 0 ? ((syndCalc(cost, pricing)?['price'] as num?) ?? 0) : 0;
@@ -198,6 +227,7 @@ List<Write> buildPurchase({
   required int mt,
   required Actor actor,
   required String Function(Json product) dispName,
+  List<int> noExpiry = const [],
 }) {
   final id = purchaseId(draft), uid = str(draft['uid']);
   if (docs['pharmacy_purchases/$id'] != null) throw EntryExists();
@@ -213,7 +243,6 @@ List<Write> buildPurchase({
   final unreadable = entryProblem(draft, (pid) => str(docs['pharmacy_products/$pid']?['name']));
   if (unreadable != null) throw EntryBlocked(unreadable);
   if (items.any((it) => !(entryQty(it) > 0 || intOf(it['bonus']) > 0))) throw EntryBlocked('اكتب عدد كل مادة');
-  if (items.every((it) => entryQty(it) == 0)) throw EntryBlocked('قائمة البونص تُدخل من التطبيق الحالي.');
   final total = entryTotal(draft);
   final cash = truthy(draft['cash']);
   final typed = floatOf(draft['paid']);
@@ -222,7 +251,6 @@ List<Write> buildPurchase({
   if (ret < 0 || !ret.isFinite) throw EntryBlocked('مبلغ الاسترجاع يجب أن يكون رقماً غير سالب');
   if (ret > total + 1e-6) throw EntryBlocked('مبلغ الاسترجاع أكبر من مجموع الفاتورة');
   final net = total - ret > 0 ? total - ret : 0.0;
-  if (!cash && typed > net + 1e-6) throw EntryBlocked('المدفوع أكبر من صافي القائمة');
 
   final meta = docs['pharmacy/metadata'] ?? const <String, dynamic>{};
   final pricing = normPricingCfg(meta['pricingCfg']);
@@ -234,7 +262,6 @@ List<Write> buildPurchase({
     final pub = docs['pharmacy_products/$pid'], stock = docs['pharmacy_stock/$pid'];
     if (pub == null || stock == null) throw EntryBlocked('مادة في القائمة لم تعد موجودة');
     final p = mergeProduct(pub, stock, docs['pharmacy_cost/$pid']);
-    if (truthy(p['arch'])) throw EntryBlocked('مادة مؤرشفة: ${str(p['name'])}. تُدخل قائمتها من التطبيق الحالي.');
     return p;
   }
 
@@ -253,7 +280,7 @@ List<Write> buildPurchase({
     final pub = docs['pharmacy_products/$pid']!, stock = docs['pharmacy_stock/$pid']!;
     final p = <String, dynamic>{...old};
     final n = entryQty(it), bonus = intOf(it['bonus']);
-    final cost = floatOf(it['cost']);
+    final cost = floatOf(it['cost']), ecost = entryEffCost(it), isBc = truthy(it['bc']) && bonus > 0 && ecost != cost;
     final expiry = str(it['expiry']);
     final xb = [
       for (final b in _extra(it))
@@ -272,6 +299,11 @@ List<Write> buildPurchase({
       'prevCost': truthy(p['costPrice']) ? p['costPrice'] : 0,
       'expAdded': false,
     };
+    if (isBc) {
+      // the bonus counted into the cost: not in the bonus record nor its profits
+      line['bc'] = true;
+      line['ecost'] = ecost;
+    }
     final applied = !_setupSkip(p, setupMode);
     if (!applied) line['setupSkip'] = true;
     line['applied'] = applied;
@@ -280,17 +312,17 @@ List<Write> buildPurchase({
     if (decision == 'keep') _stampOld(p, wasPrice);
     if (xb.isNotEmpty) line['xb'] = xb;
     // cost and sell price are kept even when setup mode leaves the quantity
-    if (cost > 0) p['costPrice'] = tidy(cost);
+    if (ecost > 0) p['costPrice'] = tidy(ecost);
     final mode = entryMode(it, p);
     if (mode == 'percent') {
       final markup = floatOf(entryMarkup(it, p));
       p['pricing'] = 'percent';
       p['markupPct'] = tidy(markup);
-      if (cost > 0) p['price'] = markupCalc(cost, markup, pricing);
+      if (ecost > 0) p['price'] = markupCalc(ecost, markup, pricing);
     } else if (mode == 'syndicate') {
       p['markupPct'] = null;
       p['pricing'] = 'syndicate';
-      if (cost > 0) p['price'] = (syndCalc(cost, pricing)!['price'] as num);
+      if (ecost > 0) p['price'] = (syndCalc(ecost, pricing)!['price'] as num);
     } else {
       p['markupPct'] = null;
       p['pricing'] = mode == 'free' ? 'free' : 'manual';
@@ -303,7 +335,7 @@ List<Write> buildPurchase({
     final wanted = {for (final b in xb) if (str(b['expiry']).isNotEmpty) str(b['expiry'])}.toList();
     var hints = const <String, int>{};
     if (!applied) {
-      line['bonusSale'] = tidy(bonus * price);
+      line['bonusSale'] = isBc ? 0 : tidy(bonus * price);
       // the date is real even when the quantity waits for the first count
       if (expiry.isNotEmpty && _expiryPush(p, expiry)) line['expAdded'] = true;
       final added = [for (final e in wanted) if (_expiryPush(p, e)) e];
@@ -313,8 +345,25 @@ List<Write> buildPurchase({
       final q = intOf(p['qty']) + n + bonus;
       p['qty'] = q < 0 ? 0 : q;
       hints = _batchMap(line);
-      if (hasRetail(p) && !wasManual && subCountOf(p) > 1) p['subPrice'] = subPriceCalc(p['price'], subCountOf(p));
-      line['bonusSale'] = tidy(bonus * price);
+      if (it.containsKey('rsc') || it.containsKey('rst') || it.containsKey('rsp')) {
+        // the parts, edited on the card (puRC, puRT, puRP)
+        final rc = jsRound(floatOf(entryParts(it, old)));
+        if (rc > 1) {
+          p['subCount'] = rc;
+          p['subType'] = entryPartSize(it, old);
+          final man = floatOf(entryPartPrice(it, old));
+          p['subManual'] = man > 0 ? (floatOf(p['price']) > 0 ? p['price'] : true) : false;
+          p['subPrice'] = man > 0 ? tidy(man) : subPriceCalc(p['price'], rc);
+        } else {
+          p['subCount'] = '';
+          p['subPrice'] = '';
+          p['subManual'] = false;
+          p['loose'] = 0;
+        }
+      } else if (hasRetail(p) && !wasManual && subCountOf(p) > 1) {
+        p['subPrice'] = subPriceCalc(p['price'], subCountOf(p));
+      }
+      line['bonusSale'] = isBc ? 0 : tidy(bonus * price);
       if (expiry.isNotEmpty && _expiryPush(p, expiry)) line['expAdded'] = true;
       if (xb.isNotEmpty) line['expAddedX'] = [for (final e in wanted) if (_expiryPush(p, e)) e];
       final last = p['lastPurchase'];
@@ -373,11 +422,18 @@ List<Write> buildPurchase({
 
     // the product: only what changed
     final pubData = <String, dynamic>{};
-    for (final k in const ['price', 'pricing', 'subPrice', 'subManual', 'subType']) {
+    for (final k in const ['price', 'pricing', 'subCount', 'subPrice', 'subManual', 'subType']) {
       if (p.containsKey(k) && _same(p[k]) != _same(old[k])) pubData[k] = p[k];
     }
     if (noExpiryOver) pubData['noExp'] = deleteField;
-    final inStock = !truthy(p['arch']) && (intOf(p['qty']) > 0 || intOf(p['loose']) > 0);
+    // «بلا تاريخ فعلاً», ticked when the list was saved without a date
+    if (noExpiry.contains(pid) && !truthy(p['noExp'])) pubData['noExp'] = true;
+    // puAddProduct: an archived item that comes in a new list is shown again
+    if (truthy(p['arch'])) {
+      pubData['arch'] = false;
+      p['arch'] = false;
+    }
+    final inStock = intOf(p['qty']) > 0 || intOf(p['loose']) > 0;
     if (inStock != pub['inStock']) pubData['inStock'] = inStock;
     final limit = scLimitFor(p, scan);
     if (limit != null && (pub['dlim'] == null || num0(pub['dlim']) != limit)) pubData['dlim'] = limit;
@@ -397,6 +453,7 @@ List<Write> buildPurchase({
     }
     final u = <String, dynamic>{'id': pid};
     if (dq != 0) u['qty'] = increment(dq);
+    if (intOf(p['loose']) != intOf(old['loose'])) u['loose'] = intOf(p['loose']);
     if (!split) {
       if (costChanged) {
         u['costPrice'] = p['costPrice'];
@@ -449,9 +506,10 @@ List<Write> buildPurchase({
   }
 
   final paid = cash ? net : (typed > 0 ? (typed < net ? typed : net) : 0.0);
+  final looksBonus = entryLooksBonus({'stmt': draft['stmt'], 'returnAmt': ret, 'items': [for (var i = 0; i < lines.length; i++) {...lines[i], 'ret': items[i]['ret']}]});
   final rec = <String, dynamic>{
     'id': id,
-    if (!cash) 'seq': seq,
+    if (!cash && !looksBonus) 'seq': seq,
     'stmt': truthy(draft['stmt']),
     'useEntry': truthy(draft['useEntry']),
     'cash': cash,
@@ -465,6 +523,8 @@ List<Write> buildPurchase({
     'notes': str(draft['notes']).trim(),
     'cancelled': false,
     'createdTs': createdTs,
+    // a list all of bonus: the bonus record only, not the purchases nor the orders
+    if (looksBonus) ...{'bonusOnly': true, 'autoBonus': true},
     '_u': createdTs,
     '_su': serverTs,
   };

@@ -2181,21 +2181,14 @@ void main() {
     await longSettle(tester);
     // no expiry date on the line
     expect(find.text('مواد بلا تاريخ نفاذ'), findsOneWidget);
-    await tap(tester, find.text('متابعة'));
+    await tap(tester, find.text('حفظ كما هي'));
     await longSettle(tester);
     expect(find.text('مراجعة أسعار الوارد'), findsOneWidget);
     await shot(tester, 'entry_review');
-    await tap(tester, find.byKey(const Key('review-ok')));
-    await longSettle(tester);
-    expect(find.text('حفظ القائمة؟'), findsOneWidget);
-    expect(find.textContaining('المجموع: 12,000 د.ع'), findsOneWidget);
+    // as the web: no question after the review, the list is saved
     expect(writer.calls, 0);
-    await shot(tester, 'entry_confirm');
-    await tap(tester, find.text('حفظ').last);
+    await tap(tester, find.text('اعتماد'));
     await waitFor(tester, () => writer.purchased == 1);
-    await longSettle(tester);
-    expect(find.text('لا تُدخل هذه الكميات أيضاً عبر «استلام كمية».'), findsOneWidget);
-    await tap(tester, find.text('حسناً'));
     await longSettle(tester);
     expect(server.col('pharmacy_stock')['99']!['qty'], (d.stock['99']!['qty'] as int) + 4);
     expect(server.col('pharmacy_products')['99']!['price'], 7000);
@@ -2290,8 +2283,8 @@ void main() {
     // the cards show the same line
     await reach(find.byKey(const Key('pe-view-cards')));
     await longSettle(tester);
-    expect(find.byKey(const Key('line-99')), findsOneWidget);
-    await reach(find.byKey(const Key('line-open-99')));
+    expect(find.byKey(const Key('card-99')), findsOneWidget);
+    await reach(find.byKey(const Key('card-bar-99')));
     expect(find.byKey(const Key('price-99')), findsOneWidget);
     await shot(tester, 'incoming_cards');
 
@@ -2300,9 +2293,12 @@ void main() {
     expect(find.text('وارد جديد؟'), findsOneWidget);
     await tap(tester, find.text('نعم'));
     await longSettle(tester);
-    expect(find.byKey(const Key('line-99')), findsNothing);
+    expect(find.byKey(const Key('card-99')), findsNothing);
     expect(find.text('ابحث عن دواء أو امسح باركوده لإضافته إلى الفاتورة الواردة.'), findsOneWidget);
     await shot(tester, 'incoming_cards_empty');
+    await tester.drag(find.byKey(const Key('pe-list')), const Offset(0, 3000));
+    await longSettle(tester);
+    await shot(tester, 'incoming_cards_top');
 
     // the tabs not built yet say so
     await tap(tester, find.byKey(const Key('pu-tab-pull')));
@@ -2351,22 +2347,12 @@ void main() {
     // the price is on the cards (the quick table has none)
     await reach(find.byKey(const Key('pe-view-cards')));
     await tester.scrollUntilVisible(find.byKey(const Key('price-99')), 200, scrollable: find.byType(Scrollable).first);
-    // a count that is not whole is refused by name
-    await type('qty-99', '1.5');
-    await reach(find.byKey(const Key('pe-save')));
-    await longSettle(tester);
-    expect(find.textContaining('العدد يجب أن يكون رقماً صحيحاً'), findsOneWidget);
-    await tap(tester, find.text('حسناً'));
-    await longSettle(tester);
-    expect(writer.calls, 0);
-    await tester.scrollUntilVisible(find.byKey(const Key('qty-99')), -200, scrollable: find.byType(Scrollable).first);
-    await type('qty-99', '2');
+    // the count is read as the web's parseInt: «2.5» is 2
+    await type('qty-99', '2.5');
     await type('cost-99', '3000');
     await reach(find.byKey(const Key('pe-save')));
     await longSettle(tester);
-    await tap(tester, find.text('متابعة'));
-    await longSettle(tester);
-    await tap(tester, find.text('حفظ').last);
+    await tap(tester, find.text('حفظ كما هي'));
     await waitFor(tester, () => writer.purchased == 1);
     await longSettle(tester);
     expect(find.text('لم يتأكد حفظ القائمة'), findsOneWidget);

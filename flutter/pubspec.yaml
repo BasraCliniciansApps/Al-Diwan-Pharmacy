@@ -37,6 +37,7 @@ flutter:
     - assets/notes/
     - assets/sounds/
     - assets/fonts/OFL.txt
+    - assets/fonts/DejaVu-LICENSE.txt
   fonts:
     - family: Tajawal
       fonts:
@@ -65,4 +66,11 @@ flutter:
     - family: ArefRuqaaLatin
       fonts:
         - asset: assets/fonts/ArefRuqaaLatin-700.ttf
+          weight: 700
+    # arrows and marks the Arabic fonts lack (← ≈ ⚠ ✓ …), from DejaVu Sans
+    - family: Symbols
+      fonts:
+        - asset: assets/fonts/Symbols-400.ttf
+          weight: 400
+        - asset: assets/fonts/Symbols-700.ttf
           weight: 700

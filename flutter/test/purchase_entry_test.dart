@@ -74,11 +74,14 @@ void main() {
     expect(await save({...draft, 'uid': 'ucashh1', 'no': '10', 'cash': true, 'returnAmt': '500'}), isTrue);
     expect(server.col('pharmacy_purchases')['puucashh1']!['paid'], 3500.0);
     expect(server.col('pharmacy_purchases')['puucashh1']!['returnAmt'], 500.0);
-    // more returned than bought, or paid beyond the net: refused, nothing written
+    // more returned than bought: refused, nothing written
     server.col('pharmacy_suppliers').clear();
     await expectLater(() => save({...draft, 'uid': 'ubadxx1', 'no': '11', 'returnAmt': '5000'}), throwsA(isA<EntryBlocked>()));
-    await expectLater(() => save({...draft, 'uid': 'ubadxx2', 'no': '12', 'returnAmt': '1000', 'paid': '3500'}), throwsA(isA<EntryBlocked>()));
     expect(server.col('pharmacy_purchases').keys, ['puuretrn1', 'puucashh1']);
+    // paid beyond the net: kept at the net, as the web's Math.min
+    server.col('pharmacy_suppliers').clear();
+    expect(await save({...draft, 'uid': 'ubadxx2', 'no': '12', 'returnAmt': '1000', 'paid': '3500'}), isTrue);
+    expect(server.col('pharmacy_purchases')['puubadxx2']!['paid'], 3000.0);
   });
 
   test('a negative cost or a count that is not whole is refused, naming the item', () async {

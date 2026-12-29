@@ -33,7 +33,11 @@ class BottomTabBar<T> extends StatelessWidget {
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       WebIc(icon, size: 24, color: value == on ? wNavy : _off),
                       const SizedBox(height: 3),
-                      Text(name, maxLines: 2, textAlign: TextAlign.center, style: css(12, value == on ? FontWeight.w800 : FontWeight.w600, value == on ? wNavy : _off, 14)),
+                      // two words may take two lines; one word never breaks: it shrinks to fit
+                      if (name.contains(' '))
+                        Text(name, maxLines: 2, textAlign: TextAlign.center, style: css(12, value == on ? FontWeight.w800 : FontWeight.w600, value == on ? wNavy : _off, 14))
+                      else
+                        FittedBox(fit: BoxFit.scaleDown, child: Text(name, maxLines: 1, softWrap: false, textAlign: TextAlign.center, style: css(12, value == on ? FontWeight.w800 : FontWeight.w600, value == on ? wNavy : _off, 14))),
                     ]),
                   ),
                 ),

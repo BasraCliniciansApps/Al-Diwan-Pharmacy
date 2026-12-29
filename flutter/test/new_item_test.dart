@@ -82,6 +82,16 @@ void main() {
     expect(r.app.outbox.ops, isEmpty);
   });
 
+  test('an item made from the purchase table: no price yet, marked incomplete', () async {
+    final r = await setup();
+    await r.add(it: {'name': 'Sample Quick', 'brand': '', 'department': 'Sample', 'category': 'Sample', 'price': 0, 'pricing': 'manual', 'incomplete': true, 'rows': const []});
+    final p = r.product(r.id)!;
+    expect([p['incomplete'], p['price'], p['brand'], p['inStock']], [true, 0, 'GENERIC', false]);
+    expect(r.server.col('pharmacy_stock')['${r.id}']!['qty'], 0);
+    // without the mark a price is still asked for
+    await expectLater(r.add(it: {...item(), 'price': 0}, n: r.id + 5), refused('اكتب سعر البيع'));
+  });
+
   test('the id is already taken: another one, and the other item is untouched', () async {
     final r = await setup();
     r.server.put('pharmacy_products', '${r.id}', {'id': r.id, 'name': 'From the web'});

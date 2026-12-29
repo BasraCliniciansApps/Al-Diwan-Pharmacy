@@ -21,7 +21,7 @@ const ruqaa = 'ArefRuqaa';
 
 TextStyle ts(double size, [FontWeight weight = FontWeight.w400, Color color = textMain, double? height]) => TextStyle(
       fontFamily: body,
-      fontFamilyFallback: const ['TajawalLatin'],
+      fontFamilyFallback: const ['TajawalLatin', 'Symbols'],
       fontSize: size,
       fontWeight: weight,
       color: color,
@@ -30,7 +30,7 @@ TextStyle ts(double size, [FontWeight weight = FontWeight.w400, Color color = te
 
 TextStyle rq(double size, Color color, [double height = 1.3]) => TextStyle(
       fontFamily: ruqaa,
-      fontFamilyFallback: const ['ArefRuqaaLatin', 'Tajawal'],
+      fontFamilyFallback: const ['ArefRuqaaLatin', 'Tajawal', 'Symbols'],
       fontSize: size,
       fontWeight: FontWeight.w700,
       color: color,
@@ -57,7 +57,7 @@ ThemeData appTheme() => ThemeData(
       brightness: Brightness.light,
       scaffoldBackgroundColor: bg,
       fontFamily: body,
-      fontFamilyFallback: const ['TajawalLatin'],
+      fontFamilyFallback: const ['TajawalLatin', 'Symbols'],
       colorScheme: ColorScheme.fromSeed(seedColor: navy, primary: navy, surface: Colors.white),
       splashFactory: NoSplash.splashFactory,
     );

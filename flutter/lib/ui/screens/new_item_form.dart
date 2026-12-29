@@ -60,10 +60,16 @@ class _Choice extends StatelessWidget {
 }
 
 class NewItemScreen extends StatefulWidget {
-  const NewItemScreen({super.key, this.barcode});
+  const NewItemScreen({super.key, this.barcode, this.name = '', this.brand = '', this.fromPurchase = false});
 
   /// The scanned code it starts with.
   final String? barcode;
+
+  /// The name and company typed in «وارد جديد» (puCreateProduct, ptNew).
+  final String name, brand;
+
+  /// Opened from «وارد جديد»: the quantity comes from the list itself.
+  final bool fromPurchase;
   @override
   State<NewItemScreen> createState() => _NewState();
 }
@@ -83,6 +89,8 @@ class _NewState extends State<NewItemScreen> {
   void initState() {
     super.initState();
     _id = AppScope.read(context).outbox.serverNow.millisecondsSinceEpoch;
+    _name.text = widget.name;
+    _brand.text = widget.brand;
   }
 
   @override

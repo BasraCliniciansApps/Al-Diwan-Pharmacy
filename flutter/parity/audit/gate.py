@@ -27,7 +27,7 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_)')
+GATED = re.compile(r'^(bill_|head_|in_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
@@ -42,9 +42,22 @@ HEADER = 95
 PAGE = re.compile(r'^bill_(search|none|bottom|cancelled|sync_item|debt|reports|reports_bottom|reports_empty|settings_open)$')
 DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة» tab: the eye opens the receipt in a pop-up'}
 
+# The incoming section (in_*) on the phone has its strip of tabs at the bottom
+# (Saad, 29/12/2026: the one change; the rest is the web's). So the web's page
+# below the strip (TABS_TOP..TABS_BOTTOM) is moved up by the strip's height, and
+# the app's bar (BAR px at the bottom) hides what lies under it. «top» states
+# are scrolled from the top of the page (or an element put where the content
+# begins), «bottom» ones to its end: there the page ends above the bar, but the
+# sticky search row still sits under the header. «dialog» states compare the
+# sheet alone, which covers the page the same on both.
+TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
+INCOMING = re.compile(r'^in_')
+BOTTOM = re.compile(r'^in_(new_bottom|table_bottom|totals|cash)$')
+DIALOG = re.compile(r'^in_(ret|del|clear|save_.*)$')
+
 
 def clean(s):
-    return re.sub(r'\s+', ' ', re.sub('[\u200e\u200f\u2066-\u2069\u202a-\u202e]', '', s)).strip()
+    return re.sub(r'\s+', ' ', re.sub('[\u200e\u200f\u2066-\u2069\u202a-\u202e\ufe0f]', '', s)).strip()
 
 
 def excepted(state, what, px):
@@ -52,11 +65,56 @@ def excepted(state, what, px):
                  if re.search(st, state) and re.search(pat, what) and (most is None or (px is not None and px <= most))), None)
 
 
-def geometry(els, app, w, h, header_only=False):
+def placer(state, els, h):
+    """How a web box lands on the phone: None when it is not compared."""
+    if DIALOG.match(state):
+        pop = next((e['box'] for e in els if 'swal2-popup' in e.get('cls', '')), None)
+        if not pop:
+            return lambda b: None
+        px, py, pw, ph = pop
+        return lambda b: b if b[0] >= px - 1 and b[1] >= py - 1 and b[0] + b[2] <= px + pw + 1 and b[1] + b[3] <= py + ph + 1 else None
+    if not INCOMING.match(state):
+        return lambda b: b
+    up = TABS_BOTTOM - TABS_TOP
+    # a page scrolled as far as it goes (its end in view) lies on the bar
+    view = next((e['box'] for e in els if e['el'] == 'div#purchView'), None)
+    at_end = view is not None and view[1] + view[3] < h - 1
+    shift = -BAR if BOTTOM.match(state) or at_end else -up
+    # the search row: where the web has it (sticky under the strip once scrolled)
+    row = next((e['box'] for e in els if e.get('cls', '').split(' ')[0] == 'bill-add'), None)
+    stuck = row is not None and abs(row[1] - TABS_BOTTOM) < 1.5
+
+    def inside(b, r):
+        return r is not None and r[1] - 1 <= b[1] and b[1] + b[3] <= r[1] + r[3] + 1
+
+    def place(b):
+        x, y, bw, bh = b
+        if y + bh <= TABS_TOP + 1:
+            return b
+        if y < TABS_BOTTOM - 1:
+            return None
+        in_row = inside(b, row)
+        # the row sits under the header when stuck; otherwise it goes with the page
+        y2 = y + (-up if in_row and stuck else shift)
+        # what the sticky row covers on the phone, and what the bar covers
+        if stuck and not in_row and y2 < row[1] + row[3] - up - 1:
+            return None
+        if y2 + bh > h - BAR + 1:
+            return None
+        return [x, y2, bw, bh]
+    return place
+
+
+def geometry(els, app, w, h, header_only=False, place=lambda b: b):
     boxes = app['boxes']
     texts = [(clean(t), r) for t, r in app['texts']]
     off = []
     for e in els:
+        moved = place(e['box'])
+        if moved is None:
+            continue
+        dy = moved[1] - e['box'][1]
+        e = dict(e, box=moved, **({'ink': [e['ink'][0], e['ink'][1] + dy, e['ink'][2], e['ink'][3]]} if 'ink' in e else {}))
         x, y, bw, bh = e['box']
         # only what can be seen: covered or half outside the screen is not compared
         if not e.get('shown') or x < 0 or y < 0 or x + bw > w + 1 or y + bh > h + 1:
@@ -72,6 +130,20 @@ def geometry(els, app, w, h, header_only=False):
         if 'ink' in e and tag not in ('input', 'option'):
             ix, iy, iw, ih = e['ink']
             words = clean(e['text'])
+            if not words:
+                continue
+            # the web's «＋» glyph (at the right) is the plus icon on the phone: the words' left end
+            plus = words.startswith('＋ ')
+            if plus:
+                words = words[2:]
+                e = dict(e, text=e['text'].replace('＋ ', '', 1))
+            # a name cut by its box (ellipsis): the web's ink runs on past it
+            cut = ix + iw > x + bw + 1
+            # cut at its start («…» on the left, an RTL box over LTR words): the words' end
+            head = ix < x - 1
+            if head:
+                words = words[-12:]
+                e = dict(e, text=words)
             # a child element inside (a <bdi> time) leaves a hole in the web's own text
             holes = '.*?'.join(re.escape(clean(p)) for p in re.split(r'\s{2,}', e['text']) if clean(p))
             found = [r for t, r in texts if holes and re.search(holes, t)]
@@ -80,7 +152,15 @@ def geometry(els, app, w, h, header_only=False):
                 off.append((f'text:{words[:40]}', None, e['ink']))
                 continue
             # the app may draw a longer run that holds these words: then only its middle line is compared
-            best = min([max(abs(ix - a), abs(ix + iw - a - c), abs(iy + ih / 2 - b - d / 2)) for a, b, c, d in exact]
+            def edges(a, b, c, d):
+                if plus:
+                    return max(abs(ix - a), abs(iy + ih / 2 - b - d / 2))
+                if cut:
+                    return max(abs(ix - a), abs(iy + ih / 2 - b - d / 2))
+                if head:
+                    return max(abs(ix + iw - a - c), abs(iy + ih / 2 - b - d / 2))
+                return max(abs(ix - a), abs(ix + iw - a - c), abs(iy + ih / 2 - b - d / 2))
+            best = min([edges(a, b, c, d) for a, b, c, d in exact]
                        + [abs(iy + ih / 2 - b - d / 2) for t, (a, b, c, d) in texts if t != words and holes and re.search(holes, t)])
             if best > MAX_PX:
                 off.append((f'text:{words[:40]}', round(best, 1), e['ink']))
@@ -109,10 +189,18 @@ def main():
         spec = json.load(open(os.path.join(WEB, name + '.json'), encoding='utf-8'))
         w, h = spec['size']['width'], spec['size']['height']
         w, dpr = round(w), spec['size']['dpr']
-        off = geometry(spec['elements'], json.load(open(rp, encoding='utf-8')), w, h, header_only=bool(PAGE.match(state)))
+        off = geometry(spec['elements'], json.load(open(rp, encoding='utf-8')), w, h, header_only=bool(PAGE.match(state)), place=placer(state, spec['elements'], h))
         bad = [o for o in off if not excepted(state, o[0], o[1])]
         for what, px, box in bad:
             failures.append(f'{name}: {what} ' + ('missing' if px is None else f'{px}px off') + f' (web {[round(v) for v in box]})')
+        if INCOMING.match(state) and not DIALOG.match(state):
+            # the page under the strip, laid where the phone draws it
+            sh = round((BAR if BOTTOM.match(state) else TABS_BOTTOM - TABS_TOP) * dpr)
+            moved = web.copy()
+            moved.paste(web.crop((0, round(TABS_BOTTOM * dpr), web.width, web.height)), (0, round(TABS_BOTTOM * dpr) - sh))
+            web = moved
+            for img in (web, app):
+                img.paste((0, 0, 0), (0, round((h - BAR) * dpr), img.width, img.height))
         d = ImageChops.difference(web, app)
         r, g, b = d.split()
         mask = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > THRESHOLD else 0)

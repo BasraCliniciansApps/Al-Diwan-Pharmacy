@@ -162,6 +162,7 @@ Future<void> loadAppFonts() async {
     'TajawalLatin': ['TajawalLatin-400', 'TajawalLatin-500', 'TajawalLatin-700', 'TajawalLatin-800'],
     'ArefRuqaa': ['ArefRuqaa-700'],
     'ArefRuqaaLatin': ['ArefRuqaaLatin-700'],
+    'Symbols': ['Symbols-400', 'Symbols-700'],
   };
   for (final f in families.entries) {
     final loader = FontLoader(f.key);

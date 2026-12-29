@@ -35,8 +35,51 @@ module.exports = [
   { name: 'pu_list', web: ["showView('purch'); puTab('log')", "puOpen('pu000001')"] },
   { name: 'pu_supplier_pay', web: ["showView('purch'); puTab('debt')", "lgPayForm('pay', null)"] },
   { name: 'pu_list_pay', web: ["showView('purch'); puTab('log')", "puPay('pu000001')"] },
-  { name: 'pu_new', web: ["showView('purch'); puTab('new')"] },
-  { name: 'pu_new_line', web: ["showView('purch'); puTab('new')", 'puAddProduct(1)'] },
+  // the incoming section's «وارد جديد» (29/12/2026): the app has the section's
+  // tabs at the bottom (Saad's one change), so gate.py moves the web's page up
+  // by its strip of tabs. AT puts an element where the page's content begins.
+  ...(() => {
+    const go = "showView('purch'); puTab('new')";
+    const at = (sel, y = 168.19) => `window.scrollBy(0, document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top - ${y})`;
+    // the cards have a scroll of their own (52vh): SEL to its top
+    const inner = sel => `{ const b = $b('puItems'); b.scrollTop += document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top - b.getBoundingClientRect().top; }`;
+    const online = 'window.writesAllowed = () => true';
+    const two = ["ptPick(1); $b('ptQty').value = 12; $b('ptBonus').value = 2; $b('ptCost').value = 2000; $b('ptExp').value = '0329'; ptCommit()",
+      "ptPick(3); $b('ptQty').value = 5; ptCommit()"];
+    const head = "$b('puSupplier').value = 'Sample Store'; $b('puNo').value = 'B-77'; puChanged()";
+    const cards = "puSetView('cards')";
+    const bottom = 'window.scrollTo(0, 99999)';
+    return [
+      { name: 'in_new', web: [go] },
+      { name: 'in_new_bottom', web: [go, bottom] },
+      { name: 'in_search', web: [go, "const q = $b('puSearch'); q.value = 'sample'; puSearchInput()", at('#puPane-new .bill-add')] },
+      { name: 'in_search_none', web: [go, "const q = $b('puSearch'); q.value = 'zzz'; puSearchInput()", at('#puPane-new .bill-add')] },
+      { name: 'in_pt_res', web: [go, "$b('ptName').value = 'sample'; ptNameInput()", at('#puViewBar')] },
+      { name: 'in_pt_new', web: [go, "$b('ptName').value = 'Brand New 5mg'; ptNameInput(); ptNew()", at('#puViewBar')] },
+      { name: 'in_table', web: [go, ...two, at('#puCount')] },
+      { name: 'in_table_open', web: [go, ...two, 'ptToggle(0)', at('#puCount')] },
+      { name: 'in_table_bottom', web: [go, ...two, bottom] },
+      { name: 'in_ret', web: [go, ...two, 'ptRet(0)'] },
+      { name: 'in_del', web: [go, ...two, 'puRemoveItem(1)'] },
+      { name: 'in_cards', web: [go, ...two, cards, at('#puCount')] },
+      { name: 'in_cards_empty', web: [go, cards, at('#puViewBar')] },
+      { name: 'in_card_open', web: [go, ...two, cards, 'puToggle(0)', at('#puViewBar', 230), inner('#puItem-0')] },
+      { name: 'in_card_price', web: [go, ...two, cards, 'puToggle(0)', at('#puViewBar', 230), inner('#puItem-0 .pu-xb-add')] },
+      { name: 'in_card_retail', web: [go, cards, 'puAddProduct(2)', at('#puViewBar', 230), inner('#puItem-0 .pu-price')] },
+      { name: 'in_card_batch', web: [go, ...two, cards, 'puToggle(0)', 'puXbAdd(0)', at('#puViewBar', 230), inner('#puItem-0 .pu-xb')] },
+      { name: 'in_card_pct', web: [go, ...two, cards, 'puToggle(1)', "puPriceMode(1, 'percent'); puItemEdit(1, 'pmarkup', '25')", at('#puViewBar', 230), inner('#puItem-1 .pu-price')] },
+      { name: 'in_totals', web: [go, ...two, head, 'puTotToggle(true)', "$b('puReturn').value = 1000; $b('puPaid').value = 5000; puChanged()", bottom] },
+      { name: 'in_cash', web: [go, ...two, head, "$b('puCash').checked = true; puChanged()", 'puTotToggle(true)', bottom] },
+      { name: 'in_clear', web: [go, ...two, 'puNew()'] },
+      { name: 'in_save_nosup', web: [go, 'puSave()'] },
+      { name: 'in_save_nono', web: [go, "$b('puSupplier').value = 'Sample Store'; puChanged()", 'puSave()'] },
+      { name: 'in_save_none', web: [go, head, 'puSave()'] },
+      { name: 'in_save_nocost', web: [go, online, head, "ptPick(4); $b('ptQty').value = 2; $b('ptExp').value = '0128'; ptCommit()", "puItemEdit(0, 'cost', '')", 'puSave()'] },
+      { name: 'in_save_noexp', web: [go, online, head, ...two, 'puSave()'] },
+      { name: 'in_save_dup', web: [go, online, "$b('puSupplier').value = 'Sample Store'; $b('puNo').value = 'A-101'; puChanged()", two[0], 'puSave()'] },
+      { name: 'in_save_price', web: [go, online, head, two[0], "puSetView('cards'); puToggle(0); puItemEdit(0, 'pprice', '3500')", 'puSave()'] },
+    ];
+  })(),
   { name: 'unsynced', web: ["showView('bill'); billTab('sync')"] },
   // step C, batch 1: the invoices page's other tabs and dialogs, the header tools
   { name: 'bill_search', web: ["showView('bill')", "const q = document.getElementById('billListSearch'); q.value = 'retail'; renderIssuedList()"] },

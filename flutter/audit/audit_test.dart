@@ -84,6 +84,11 @@ void main() {
   }
 
   Future<void> purchases(WidgetTester t) => key(t, 'tile-purch');
+  ScrollPosition tester(WidgetTester t, String k) {
+    final f = find.descendant(of: find.byKey(Key(k)), matching: find.byType(Scrollable), matchRoot: true);
+    if (f.evaluate().isEmpty) throw StateError('no scroll: $k');
+    return t.state<ScrollableState>(f.first).position;
+  }
   Future<void> debts(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-suppliers');
@@ -91,6 +96,70 @@ void main() {
   Future<void> lists(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-lists');
+  }
+
+  /// Puts the element [k] at [y] on the screen, scrolling «وارد جديد».
+  Future<void> at(WidgetTester t, String k, double y) async {
+    // the web's pictures are taken with nothing focused: a focused field
+    // would scroll itself into view again
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(t, 2);
+    // from the top: a row that sticks under the header shows not where it lies
+    tester(t, 'pe-list').jumpTo(0);
+    await settle(t, 2);
+    final f = find.byKey(Key(k));
+    if (f.evaluate().isEmpty) throw StateError('not found: $k');
+    final page = tester(t, 'pe-list');
+    page.jumpTo((page.pixels + t.getTopLeft(f.first).dy - y).clamp(0, page.maxScrollExtent));
+    await settle(t, 2);
+  }
+
+  /// The cards' own scroll: [k] to its top.
+  Future<void> inner(WidgetTester t, String k) async {
+    final f = find.byKey(Key(k));
+    if (f.evaluate().isEmpty) throw StateError('not found: $k');
+    final list = tester(t, 'pe-items');
+    final top = t.getTopLeft(find.byKey(const Key('pe-items'))).dy;
+    list.jumpTo((list.pixels + t.getTopLeft(f.first).dy - top).clamp(0, list.maxScrollExtent));
+    await settle(t, 2);
+  }
+
+  Future<void> end(WidgetTester t) async {
+    final page = tester(t, 'pe-list');
+    page.jumpTo(page.maxScrollExtent);
+    await settle(t, 2);
+  }
+
+  Future<void> ptLine(WidgetTester t, String q, String id, {String qty = '', String bonus = '', String exp = ''}) async {
+    await type(t, 'pt-name', q);
+    await key(t, 'pt-found-$id');
+    if (qty.isNotEmpty) await type(t, 'pt-qty', qty);
+    if (bonus.isNotEmpty) await type(t, 'pt-bonus', bonus);
+    if (exp.isNotEmpty) await type(t, 'pt-exp', exp);
+    await key(t, 'pt-commit');
+  }
+
+  Future<void> twoLines(WidgetTester t) async {
+    await ptLine(t, 'FiSH', '1', qty: '12', bonus: '2', exp: '0329');
+    await ptLine(t, 'Dates', '3', qty: '5');
+  }
+
+  Future<void> two(WidgetTester t) async {
+    await purchases(t);
+    await twoLines(t);
+  }
+
+  Future<void> head(WidgetTester t) async {
+    await top(t);
+    await type(t, 'pe-supplier', 'Sample Store');
+    await type(t, 'pe-no', 'B-77');
+  }
+
+  Future<void> cardOpen(WidgetTester t, String id, {String? other}) async {
+    await two(t);
+    await key(t, 'pe-view-cards');
+    await key(t, 'card-bar-$id');
+    await at(t, 'pe-viewbar', 167);
   }
 
   late TestState current;
@@ -282,15 +351,156 @@ void main() {
       if (find.byKey(const Key('lp-list')).evaluate().isEmpty) await down(t);
       await key(t, 'lp-list');
     },
-    'pu_new': (t) async {
-      await lists(t);
-      await key(t, 'pu-new');
+    // «وارد جديد»: the same steps as parity/audit/states.js in_*
+    'in_new': purchases,
+    'in_new_bottom': (t) async {
+      await purchases(t);
+      await end(t);
     },
-    'pu_new_line': (t) async {
-      await lists(t);
-      await key(t, 'pu-new');
-      await type(t, 'pe-find', 'FiSH');
-      await key(t, 'found-1');
+    'in_search': (t) async {
+      await purchases(t);
+      await type(t, 'pe-find', 'sample');
+      await at(t, 'pe-addrow', 105.19);
+    },
+    'in_search_none': (t) async {
+      await purchases(t);
+      await type(t, 'pe-find', 'zzz');
+      await at(t, 'pe-addrow', 105.19);
+    },
+    'in_pt_res': (t) async {
+      await purchases(t);
+      await type(t, 'pt-name', 'sample');
+      await at(t, 'pe-viewbar', 105.19);
+    },
+    'in_pt_new': (t) async {
+      await purchases(t);
+      await type(t, 'pt-name', 'Brand New 5mg');
+      await key(t, 'pt-new');
+      await at(t, 'pe-viewbar', 105.19);
+    },
+    'in_table': (t) async {
+      await two(t);
+      await at(t, 'pe-count', 105.19);
+    },
+    'in_table_open': (t) async {
+      await two(t);
+      await key(t, 'ptr-1');
+      await at(t, 'pe-count', 105.19);
+    },
+    'in_table_bottom': (t) async {
+      await two(t);
+      await end(t);
+    },
+    'in_ret': (t) async {
+      await two(t);
+      await key(t, 'ret-1');
+    },
+    'in_del': (t) async {
+      await two(t);
+      await key(t, 'del-3');
+    },
+    'in_cards': (t) async {
+      await two(t);
+      await key(t, 'pe-view-cards');
+      await at(t, 'pe-count', 105.19);
+    },
+    'in_cards_empty': (t) async {
+      await purchases(t);
+      await key(t, 'pe-view-cards');
+      await at(t, 'pe-viewbar', 105.19);
+    },
+    'in_card_open': (t) async {
+      await cardOpen(t, '1');
+      await inner(t, 'card-1');
+    },
+    'in_card_price': (t) async {
+      await cardOpen(t, '1');
+      await inner(t, 'xb-add-1');
+    },
+    'in_card_retail': (t) async {
+      await purchases(t);
+      await key(t, 'pe-view-cards');
+      await type(t, 'pe-find', 'Retail');
+      await key(t, 'found-2');
+      await at(t, 'pe-viewbar', 167);
+      await inner(t, 'price-box-2');
+    },
+    'in_card_batch': (t) async {
+      await cardOpen(t, '1');
+      await key(t, 'xb-add-1');
+      await at(t, 'pe-viewbar', 167);
+      await inner(t, 'xb-1-0');
+    },
+    'in_card_pct': (t) async {
+      await cardOpen(t, '3', other: '1');
+      await key(t, 'mode-3');
+      await key(t, 'pick-percent');
+      await type(t, 'markup-3', '25');
+      await at(t, 'pe-viewbar', 167);
+      await inner(t, 'price-box-3');
+    },
+    'in_totals': (t) async {
+      await two(t);
+      await head(t);
+      await key(t, 'pe-totals-open');
+      await type(t, 'pe-return', '1000');
+      await type(t, 'pe-paid', '5000');
+      await end(t);
+    },
+    'in_cash': (t) async {
+      await two(t);
+      await head(t);
+      await key(t, 'pe-cash');
+      await key(t, 'pe-totals-open');
+      await end(t);
+    },
+    'in_clear': (t) async {
+      await two(t);
+      await key(t, 'pe-clear');
+    },
+    'in_save_nosup': (t) async {
+      await purchases(t);
+      await key(t, 'pe-save');
+    },
+    'in_save_nono': (t) async {
+      await purchases(t);
+      await type(t, 'pe-supplier', 'Sample Store');
+      await key(t, 'pe-save');
+    },
+    'in_save_none': (t) async {
+      await purchases(t);
+      await head(t);
+      await key(t, 'pe-save');
+    },
+    'in_save_nocost': (t) async {
+      await purchases(t);
+      await head(t);
+      await ptLine(t, 'Expired', '4', qty: '2', exp: '0128');
+      await key(t, 'ptr-4');
+      await type(t, 'ptc-4', '');
+      await key(t, 'pe-save');
+    },
+    'in_save_noexp': (t) async {
+      await purchases(t);
+      await head(t);
+      await twoLines(t);
+      await key(t, 'pe-save');
+    },
+    'in_save_dup': (t) async {
+      await purchases(t);
+      await type(t, 'pe-supplier', 'Sample Store');
+      await type(t, 'pe-no', 'A-101');
+      await ptLine(t, 'FiSH', '1', qty: '12', bonus: '2', exp: '0329');
+      await key(t, 'pe-save');
+    },
+    'in_save_price': (t) async {
+      await purchases(t);
+      await head(t);
+      await ptLine(t, 'FiSH', '1', qty: '12', bonus: '2', exp: '0329');
+      await key(t, 'pe-view-cards');
+      await key(t, 'card-bar-1');
+      await type(t, 'price-1', '3500');
+      await key(t, 'pe-save');
     },
     'unsynced': (t) => push(t, const UnsyncedScreen()),
   };
@@ -332,13 +542,29 @@ void main() {
         _ => ('', null),
       };
       if (of == null) continue;
-      final spans = [for (final w in RegExp(r'\S+').allMatches(plain)) ...of(TextSelection(baseOffset: w.start, extentOffset: w.end))];
+      final words = [for (final w in RegExp(r'\S+').allMatches(plain)) (w, of(TextSelection(baseOffset: w.start, extentOffset: w.end)))];
+      final spans = [for (final (_, b) in words) ...b];
       if (spans.isEmpty) continue;
       var run = spans.first.toRect();
       for (final b in spans.skip(1)) {
         run = run.expandToInclude(b.toRect());
       }
-      texts.add([plain, r(run.shift(o.localToGlobal(Offset.zero)))]);
+      final at = o.localToGlobal(Offset.zero);
+      texts.add([plain, r(run.shift(at))]);
+      // a paragraph of more lines: each line too, as the web has a box per line
+      final lines = <double, (int, int, Rect)>{};
+      for (final (w, b) in words) {
+        if (b.isEmpty) continue;
+        final rect = b.map((x) => x.toRect()).reduce((p, q) => p.expandToInclude(q));
+        final top = (rect.top * 2).roundToDouble() / 2;
+        final had = lines[top];
+        lines[top] = had == null ? (w.start, w.end, rect) : (had.$1, w.end, had.$3.expandToInclude(rect));
+      }
+      if (lines.length > 1) {
+        for (final (a, z, rect) in lines.values) {
+          texts.add([plain.substring(a, z), r(rect.shift(at))]);
+        }
+      }
     }
     return {'boxes': [for (final b in boxes) jsonDecode(b)], 'texts': texts};
   }

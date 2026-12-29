@@ -35,7 +35,14 @@ Future<String?> webSheet(BuildContext context, {required SheetKind kind, require
                   if (lead != null) ...[WebIc(lead, size: 18.23, color: fg), const SizedBox(width: 6)],
                   Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
                 ]);
-                if (lead == null) return row;
+                if (lead == null) {
+                  // a label too long for its half: on two lines, as the web's
+                  final wide = TextPainter(text: TextSpan(text: label, style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+                  final fits = wide.width + 32 <= box.maxWidth;
+                  wide.dispose();
+                  if (fits) return row;
+                  return Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(label, textAlign: TextAlign.center, maxLines: 2, style: style.copyWith(height: 19 / 15.2)));
+                }
                 final wide = TextPainter(text: TextSpan(text: label, style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
                 final need = wide.width + 18.23 + 6 + 32;   // the web's 16px of padding each side
                 wide.dispose();

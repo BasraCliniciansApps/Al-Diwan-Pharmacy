@@ -115,7 +115,11 @@ Chunk buildNewItem(Map intent) {
   if (name.isEmpty) throw StockBlocked('اكتب اسم المادة');
   if (department.isEmpty) throw StockBlocked('اختر القسم');
   if (category.isEmpty) throw StockBlocked('اختر التصنيف');
-  if (price <= 0) throw StockBlocked('اكتب سعر البيع');
+  // purchase2.js ptCommit: an item made from the purchase list's table is
+  // «incomplete»: its name and company, no price yet (its cost comes with the
+  // list, where the cost is kept as every list keeps it)
+  final incomplete = truthy(item['incomplete']);
+  if (price <= 0 && !incomplete) throw StockBlocked('اكتب سعر البيع');
   if (pricing != 'manual' && pricing != 'free') throw StockBlocked('هذا النوع من التسعير يُضاف من الموقع');
   final count = intOf(item['subCount']);
   final parts = count > 1 ? count : 0;
@@ -165,6 +169,7 @@ Chunk buildNewItem(Map intent) {
     'barcodes': codes,
     'img': '',
     'inStock': has,
+    if (incomplete) 'incomplete': true,
     'mt': intent['mt'],
     '_su': serverTs,
   };

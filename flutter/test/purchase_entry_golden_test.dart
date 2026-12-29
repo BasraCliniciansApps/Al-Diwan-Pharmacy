@@ -106,14 +106,20 @@ void main() {
       );
   Json line([Json more = const {}]) => {'pid': 1, 'qty': '2', 'cost': '1000', ...more};
 
-  test('refused: already there, overpaid, bonus only, archived, gone, a price nobody reviewed', () {
+  test('as the web: overpaid kept at the net, a list all bonus, an archived item brought back', () {
+    Json rec(List<Write> w) => (w.first['data'] as Map).cast<String, dynamic>();
+    expect(rec(build({'items': [line()], 'paid': '2001', 'returnAmt': ''}))['paid'], 2000);
+    final bonus = rec(build({'items': [line({'qty': '', 'bonus': '3'})]}));
+    expect((bonus['bonusOnly'], bonus['autoBonus'], bonus.containsKey('seq')), (true, true, false));
+    final back = build({}, more: {'pharmacy_products/1': {...docsOf(base)['pharmacy_products/1']!, 'arch': true}});
+    expect(back.where((w) => w['path'] == 'pharmacy_products/1').map((w) => (w['data'] as Map)['arch']), contains(false));
+  });
+
+  test('refused: already there, twice the same item, gone, a price nobody reviewed', () {
     expect(() => build({}, more: {'pharmacy_purchases/puugolden': {'id': 'puugolden'}}), throwsA(isA<EntryExists>()));
-    expect(() => build({'items': [line()], 'paid': '2001'}), throwsA(isA<EntryBlocked>()));
-    expect(() => build({'items': [line({'qty': '', 'bonus': '3'})]}), throwsA(isA<EntryBlocked>()));
     expect(() => build({'items': [line(), line()]}), throwsA(isA<EntryBlocked>()));
     expect(() => build({'items': [line({'pid': 9})]}), throwsA(isA<EntryBlocked>()));
     expect(() => build({}, more: {'pharmacy_stock/1': null}), throwsA(isA<EntryBlocked>()));
-    expect(() => build({}, more: {'pharmacy_products/1': {...docsOf(base)['pharmacy_products/1']!, 'arch': true}}), throwsA(isA<EntryBlocked>()));
     expect(() => build({'items': [line({'pprice': '9000'})]}, review: {}), throwsA(isA<EntryBlocked>()));
     expect(() => build({'no': ' '}), throwsA(isA<EntryBlocked>()));
   });
