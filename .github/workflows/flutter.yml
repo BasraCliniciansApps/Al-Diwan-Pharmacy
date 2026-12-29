@@ -249,6 +249,10 @@ jobs:
     needs: [unit, emulator, parity]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # a draft release per build: its file downloads from one fixed host, and a
+    # draft is seen only by those who can write to the repository
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -294,6 +298,16 @@ jobs:
           path: flutter/build/out/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Draft release with the APK
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.run_number }}
+        run: |
+          id=$(gh api repos/${{ github.repository }}/releases -f tag_name="flutter-build-$N" -f target_commitish="${{ github.sha }}" \
+            -f name="Diwan Next $N" -F draft=true -F prerelease=true -f body="flutter-app ${{ github.sha }}" --jq .id)
+          gh api -X POST "https://uploads.github.com/repos/${{ github.repository }}/releases/$id/assets?name=Diwan-Next-$N.apk" \
+            -H "Content-Type: application/vnd.android.package-archive" --input flutter/build/out/Diwan-Next-$N.apk --jq '.name+" "+(.size|tostring)'
       - name: Screenshots in the log (in case the artifact cannot be downloaded)
         if: always()
         run: |
