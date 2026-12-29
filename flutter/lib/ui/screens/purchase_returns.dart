@@ -1,5 +1,6 @@
-// «المردود للمذاخر» of the incoming «السجلات» tab: a copy of the web's
-// #puPane-ret (ledger.js lgRenderRet, lgRetChips, lgRetOpen, lgSetCn,
+// «المردود للمذاخر» and «المردود غير المقطوع» of the incoming «السجلات» tab:
+// a copy of the web's #puPane-ret and #puPane-unrec (ledger.js lgRenderRet(kind),
+// lgRetFiltered, lgRetChips, lgRetOpen, lgSetCn,
 // lgSetDeduct, lgEditRet, lgDelRet, lgToggleStmt; ledger4.js lgOptWrap).
 import 'dart:convert';
 
@@ -25,8 +26,11 @@ const _red = Color(0xFFB91C1C), _line = Color(0xFFCBD5E1), _slate = Color(0xFF47
 const _monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 class PurchaseReturns extends StatefulWidget {
-  const PurchaseReturns({super.key, required this.onBack});
+  const PurchaseReturns({super.key, required this.onBack, this.kind = 'ret'});
   final VoidCallback onBack;
+
+  /// 'ret': every return; 'unrec': those not taken off a statement.
+  final String kind;
 
   @override
   State<PurchaseReturns> createState() => _PurchaseReturnsState();
@@ -35,9 +39,12 @@ class PurchaseReturns extends StatefulWidget {
 class _PurchaseReturnsState extends State<PurchaseReturns> {
   bool _open = false, _busy = false;
   String _sup = '', _st = '', _month = '';
+  bool get _unrec => widget.kind == 'unrec';
+  String get _p => 'lg${widget.kind}';
   int _days = 30;
   final _q = TextEditingController();
   final _daysText = TextEditingController(text: '30');
+  final _year = TextEditingController();
 
   @override
   void initState() {
@@ -53,7 +60,8 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
       setState(() {
         if (n >= 1) _days = n;
         _daysText.text = '$_days';
-        if (o['lgret-sup'] is String) _sup = o['lgret-sup'];
+        if (o['$_p-sup'] is String) _sup = o['$_p-sup'];
+        if (o['lgunrec-y'] is String && _unrec) _year.text = o['lgunrec-y'];
         if (o['lgret-st'] is String && lgRetStates.any((x) => x.$1 == o['lgret-st'])) _st = o['lgret-st'];
         if (o['lgret-m'] is String && (o['lgret-m'] == '' || RegExp(r'^\d{4}-\d{2}$').hasMatch(o['lgret-m']))) _month = o['lgret-m'];
       });
@@ -64,6 +72,7 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
   void dispose() {
     _q.dispose();
     _daysText.dispose();
+    _year.dispose();
     super.dispose();
   }
 
@@ -74,10 +83,16 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
     try {
       o = (jsonDecode(await db.getDevice('lg_opts') ?? '{}') as Map).cast<String, dynamic>();
     } catch (_) {}
-    o
-      ..['lgret-sup'] = _sup
-      ..['lgret-st'] = _st
-      ..['lgret-m'] = _month;
+    if (_unrec) {
+      o
+        ..['lgunrec-sup'] = _sup
+        ..['lgunrec-y'] = _year.text;
+    } else {
+      o
+        ..['lgret-sup'] = _sup
+        ..['lgret-st'] = _st
+        ..['lgret-m'] = _month;
+    }
     await db.setDevice('lg_opts', jsonEncode(o));
   }
 
@@ -99,9 +114,12 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
   String _summary() => [
         if (_sup.isNotEmpty) _sup,
         if (_q.text.isNotEmpty) '«${_q.text}»',
+        if (_unrec && _year.text.isNotEmpty) _year.text,
+        if (!_unrec) ...[
         if (_st.isNotEmpty) lgRetStates.firstWhere((x) => x.$1 == _st).$2,
         if (_month.isNotEmpty) _month,
         if (_daysText.text.isNotEmpty) _daysText.text,
+        ],
       ].join(' • ');
 
   InputDecoration _deco(String hint) => InputDecoration(
@@ -134,6 +152,25 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         ),
       ),
       const SizedBox(height: 8),
+      if (_unrec)
+        pair(
+          regField(
+            'السنة (اختياري)',
+            SizedBox(
+              height: 48,
+              child: TextField(
+                key: const Key('ur-year'),
+                controller: _year,
+                keyboardType: TextInputType.number,
+                style: css(16, FontWeight.w400, _navy, 24),
+                decoration: _deco(''),
+                onChanged: (_) => _set(() {}),
+              ),
+            ),
+          ),
+          const SizedBox(),
+        ),
+      if (!_unrec) ...[
       pair(
         regField('الحالة', regSelect(lgRetStates.firstWhere((x) => x.$1 == _st).$2, key: const Key('rt-st'), onTap: () async {
           final v = await regChoose(context, lgRetStates, _st, 'rt-st');
@@ -166,12 +203,13 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         ),
         const SizedBox(),
       ),
+      ],
     ]);
   }
 
   /// «＋ تسجيل مردود», then «⬇️ Excel» and «🖨️ طباعة».
   Widget _actions() => regActions(context,
-      lead: Box(
+      lead: _unrec ? null : Box(
         key: const Key('rt-new'),
         height: 44,
         radius: 12,
@@ -180,6 +218,29 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         onTap: () => showReturnNew(context),
         child: Text('＋ تسجيل مردود', style: css(12.48, FontWeight.w800, Colors.white, 18.7)),
       ));
+
+  /// #lgunrec-sum: the total, what is still piling up, what has its month.
+  Widget _unrecSum(List<Json> arr) {
+    double sum(Iterable<Json> x) => x.fold(0.0, (s, e) => s + puNum(e['amount']));
+    final open = sum(arr.where((e) => !truthy(e['deductMonth']))), ded = sum(arr.where((e) => truthy(e['deductMonth'])));
+    return Container(
+      key: const Key('rt-sum'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(color: _navy, borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('مجموع المردود غير المقطوع', style: css(16, FontWeight.w400, Colors.white, 24)),
+        const SizedBox(height: 4),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('${fmtNum(sum(arr))} د.ع', style: css(22.4, FontWeight.w700, const Color(0xFFF4B73F), 33.6)),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 7),
+            child: Text('متراكم: ${fmtNum(open)} • مُحدَّد اقتطاعه: ${fmtNum(ded)}', style: css(13.33, FontWeight.w400, Colors.white.withValues(alpha: .8), 20)),
+          ),
+        ]),
+      ]),
+    );
+  }
 
   /// #lgret-sum.
   Widget _sum(List<Json> arr, DateTime now) {
@@ -289,7 +350,7 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
     final s = AppScope.of(context);
     final d = s.purchases.data;
     if (d == null) return const SizedBox.shrink();
-    final arr = retFiltered(d, 'ret', sup: _sup, q: _q.text, st: _st, month: _month);
+    final arr = retFiltered(d, widget.kind, sup: _sup, q: _q.text, st: _st, month: _month, year: _year.text.trim());
     // the web's page is never shorter than the screen and 6 px (#purchView min-height), so it scrolls 27 px at least:
     // a short register still scrolls that far
     return LayoutBuilder(builder: (c, box) => SingleChildScrollView(
@@ -299,15 +360,15 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         child: Padding(
       padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        regHead('المردود للمذاخر', 'متابعة فواتير المردود', widget.onBack),
+        _unrec ? regHead('المردود غير المقطوع', 'ما لم يُقتطع من الكشوف', widget.onBack) : regHead('المردود للمذاخر', 'متابعة فواتير المردود', widget.onBack),
         const SizedBox(height: 10),
         RegOpts(open: _open, summary: _summary(), onToggle: () => setState(() => _open = !_open), child: _filters(d)),
         const SizedBox(height: 10),
         _actions(),
         const SizedBox(height: 10),
-        _sum(arr, s.today),
+        _unrec ? _unrecSum(arr) : _sum(arr, s.today),
         if (arr.isEmpty)
-          Padding(padding: const EdgeInsets.all(30), child: Text('لا يوجد مردود مسجّل بعد.', textAlign: TextAlign.center, style: css(16, FontWeight.w700, _mute, 24)))
+          Padding(padding: const EdgeInsets.all(30), child: Text(_unrec ? 'لا يوجد مردود غير مقطوع.' : 'لا يوجد مردود مسجّل بعد.', textAlign: TextAlign.center, style: css(16, FontWeight.w700, _mute, 24)))
         else
           for (final e in arr) _card(s, e),
       ]),

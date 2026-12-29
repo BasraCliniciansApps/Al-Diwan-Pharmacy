@@ -2701,4 +2701,42 @@ void main() {
     await waitFor(tester, () => find.byKey(Key('rt-card-${ev['id']}')).evaluate().isNotEmpty);
     await close(tester, state);
   });
+
+  testWidgets('«المردود غير المقطوع»: only those, the piled-up and the planned sums, the year kept on the phone', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    Json ret(String id, String date, double amount, {String mode = 'unrec', String deduct = ''}) => {
+          'id': id, 'kind': 'ret', 'mode': mode, 'supplier': 'Sample Store', 'listId': '', 'listNo': '', 'amount': amount, 'reason': 'تالف', 'date': date,
+          'createdTs': '${date}T08:00:00.000Z', 'deductMonth': deduct, 'items': [], '_su': 3100000,
+        };
+    server.put('pharmacy_ledger', 'u1', ret('u1', '2026-12-05', 1200));
+    server.put('pharmacy_ledger', 'u2', ret('u2', '2025-11-02', 800, deduct: '2026-01'));
+    server.put('pharmacy_ledger', 'n1', ret('n1', '2026-12-06', 5000, mode: 'net'));
+    final state = await open(tester, owner, own: own, server: server, now: () => DateTime(2026, 12, 26, 12));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-unrec')));
+    await longSettle(tester);
+    expect(find.text('مجموع المردود غير المقطوع'), findsOneWidget);
+    expect(find.byKey(const Key('rt-card-u1')), findsOneWidget);
+    expect(find.byKey(const Key('rt-card-u2')), findsOneWidget);
+    expect(find.byKey(const Key('rt-card-n1')), findsNothing);
+    expect(find.byKey(const Key('rt-new')), findsNothing);
+    expect(find.textContaining('متراكم: 1,200 • مُحدَّد اقتطاعه: 800'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('reg-opts-head')));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('ur-year')), matching: find.byType(EditableText)), '2025');
+    await longSettle(tester);
+    expect(find.byKey(const Key('rt-card-u1')), findsNothing);
+    expect(find.byKey(const Key('rt-card-u2')), findsOneWidget);
+    final raw = await tester.runAsync<String?>(() => state.db.getDevice('lg_opts'));
+    final saved = jsonDecode(raw ?? '{}') as Map;
+    expect(saved['lgunrec-y'], '2025');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('ur-year')), matching: find.byType(EditableText)), '2024');
+    await longSettle(tester);
+    expect(find.text('لا يوجد مردود غير مقطوع.'), findsOneWidget);
+    await close(tester, state);
+  });
 }

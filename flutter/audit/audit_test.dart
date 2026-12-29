@@ -109,6 +109,11 @@ void main() {
     await key(t, 'hb-card-ret');
   }
 
+  Future<void> unrec(WidgetTester t) async {
+    await hub(t);
+    await key(t, 'hb-card-unrec');
+  }
+
   Future<void> retDo(WidgetTester t, String id, String what) async {
     await rets(t);
     await key(t, 'rt-open-$id');
@@ -442,6 +447,49 @@ void main() {
       await top(t);
     },
     // «المردود للمذاخر»: parity/audit/states.js rt_*
+    'rt_un_list': unrec,
+    'rt_un_opts': (t) async {
+      await unrec(t);
+      await key(t, 'reg-opts-head');
+      await top(t);
+    },
+    'rt_un_bottom': (t) async {
+      await unrec(t);
+      await end(t, 'rt-list');
+    },
+    'rt_un_year': (t) async {
+      await unrec(t);
+      await key(t, 'reg-opts-head');
+      await type(t, 'ur-year', '2026');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await top(t);
+    },
+    'rt_un_year_none': (t) async {
+      await unrec(t);
+      await key(t, 'reg-opts-head');
+      await type(t, 'ur-year', '2025');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await top(t);
+    },
+    'rt_un_none': (t) async {
+      await unrec(t);
+      await key(t, 'reg-opts-head');
+      await type(t, 'rt-q', 'zzz');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await top(t);
+    },
+    'rt_un_sup': (t) async {
+      await unrec(t);
+      await key(t, 'reg-opts-head');
+      await key(t, 'rt-sup');
+      await key(t, 'rt-sup-Sample Store');
+      await top(t);
+    },
+    'rt_un_open': (t) async {
+      await unrec(t);
+      await key(t, 'rt-open-r2');
+      await top(t);
+    },
     'rt_list': rets,
     'rt_opts': (t) async {
       await rets(t);

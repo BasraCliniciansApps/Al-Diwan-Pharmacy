@@ -36,7 +36,7 @@ EXCEPT = [
     ('^lg_open', r'^text:مبلغ الاسترجاع$', 3, 'Chrome draws these two words in Tajawal 800 3.3 px wider than Flutter, from the same right edge (every other label in the sheet matches)'),
     ('^rt_', r'^text:تسجيل مردود$', 5, 'the «＋» before the words is a wider glyph in Chrome\'s fallback font: the words sit a few px apart, the button the same'),
     ('^rt_edit', r'^text:×$', None, 'the full page\'s close is the Lucide x icon in the app (the app\'s other full pages too), a «×» letter on the web'),
-    ('^(lg|rt)_open', r'^text:×$', 2.5, 'the close «×» is drawn in Chrome\'s monospace font (24 px wide), here in Tajawal (20 px): the same middle, 2 px narrower each side'),
+    ('^(lg|rt)_(un_)?open', r'^text:×$', 2.5, 'the close «×» is drawn in Chrome\'s monospace font (24 px wide), here in Tajawal (20 px): the same middle, 2 px narrower each side'),
     ('^lg_open_more$', r'^text:(SAMPLE|لم يُحدَّث)$', None, 'at 400 px the web breaks the «لم يُحدَّث» tag itself over two lines after «SAMPLE»; the phone keeps the tag whole on the next line (Saad: no words split over lines)'),
     ('^bill_sync_item$', r'^text:بدون اسم$', 3, 'other data: the invoice number before the name has other digits, so another width'),
     ('^hb_month', r'^text:شهر • |^text:سنة كاملة • ', 10, 'the folded options\' summary is cut with «…» at its end: Chrome reports the whole run\'s width past its box, the phone only what is drawn'),
@@ -61,8 +61,8 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 # sheet alone, which covers the page the same on both.
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
 INCOMING = re.compile(r'^(in|lg|hb|rt)_')
-BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_bottom)$')
-DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|rt_(open.*|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
+BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_(un_)?bottom)$')
+DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
 # a full sheet over the page (the web's .lg-ov .lg-card): compared as it is, unmoved
 SHEET = re.compile(r'^rt_new(_list|_bottom|_qty|_bon|_search|_closed)?$')
 

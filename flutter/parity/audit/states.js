@@ -129,6 +129,22 @@ module.exports = [
       { name: 'rt_new_short', web: [ret, 'lgOpenReturn({})', "$b('lgrSup').value = 'Sample Store'; lgrSupChanged()", 'lgrAddProd(2)', "const q = document.querySelector('#lgrLines .lg-line input'); q.value = '5'; q.dispatchEvent(new Event('input', { bubbles: true }))", 'lgrSave()'] },
     ];
   })(),
+  // «السجلات» → «المردود غير المقطوع» (29/12/2026)
+  ...(() => {
+    const un = "showView('purch'); puTab('unrec')";
+    const opts = "document.querySelector('#puPane-unrec details.lg-opts').open = true";
+    const year = y => `$b('lgunrec-y').value = '${y}'; $b('lgunrec-y').dispatchEvent(new Event('input', { bubbles: true }))`;
+    return [
+      { name: 'rt_un_list', web: [un] },
+      { name: 'rt_un_opts', web: [un, opts] },
+      { name: 'rt_un_bottom', web: [un, 'window.scrollTo(0, 99999)'] },
+      { name: 'rt_un_year', web: [un, opts, year(2026)] },
+      { name: 'rt_un_year_none', web: [un, opts, year(2025)] },
+      { name: 'rt_un_none', web: [un, opts, "$b('lgunrec-q').value = 'zzz'; $b('lgunrec-q').dispatchEvent(new Event('input', { bubbles: true }))"] },
+      { name: 'rt_un_sup', web: [un, opts, "$b('lgunrec-sup').value = 'Sample Store'; $b('lgunrec-sup').dispatchEvent(new Event('change', { bubbles: true }))"] },
+      { name: 'rt_un_open', web: [un, "lgRetOpen('r2')"] },
+    ];
+  })(),
   // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of
   // tabs as «وارد جديد» is
   ...(() => {
