@@ -13,6 +13,7 @@ import '../web/dialogs.dart';
 import '../web/header.dart' show WebOrnament;
 import '../web/overlays.dart';
 import 'list_pay_form.dart' show showListPayOutcome;
+import 'purchase_return_new.dart' show showReturnNew;
 
 const _ink = Color(0xFF111111), _mute = Color(0xFF5B6B82), _line = Color(0xFFCBD5E1), _navy = Color(0xFF0F1C38);
 const _gold = Color(0xFFF9A825), _red = Color(0xFFB91C1C), _green = Color(0xFF16A34A);
@@ -454,10 +455,12 @@ class _PurchaseLogState extends State<PurchaseLog> {
         await _apply(s, r);
       case 'edit':
         await _edit(s, r);
+      case 'goods':
+        // lgOpenReturn({listId}): over this page
+        await showReturnNew(context, listId: id);
       default:
         await webAlert(context, switch (what) {
-          'print' || 'csv' => 'الطباعة وملف Excel لم يُبنيا بعد في التطبيق الجديد',
-          _ => '«إرجاع مواد» يُفتح من السجلات، ولم يُبنَ بعد في التطبيق الجديد',
+          _ => 'الطباعة وملف Excel لم يُبنيا بعد في التطبيق الجديد',
         }, info: true);
     }
   }

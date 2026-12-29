@@ -299,3 +299,76 @@ ListPlan planRetDeleteStock(String id, {required String upd, required int mt, re
         {'m': 'setMerge', 'path': 'pharmacy_ledger/$id', 'data': {'del': true, 'delAt': upd, 'delBy': actor.email.isEmpty ? 'غير معروف' : actor.email, 'upd': upd, '_u': upd}},
       ];
     };
+
+// ---------------------------------------------------------------------------
+// «تسجيل مردود» (ledger.js lgrSave_): the new return, its quantities out of
+// the stock when asked, the supplier added when new, in one go
+
+String retOutMoveKey(String evId) => 'lgret:$evId';
+
+/// One line of the return: [bq] the bonus given back too.
+typedef RetLine = ({int pid, String name, int qty, double cost, int bq});
+
+List<String> retCreateReads(String evId, List<RetLine> lines, {String? supplierId}) => [
+      'pharmacy_ledger/$evId',
+      'pharmacy/metadata',
+      'pharmacy_cost/_meta',
+      'pharmacy_stock/_setup',
+      'pharmacy_moves/${retOutMoveKey(evId)}',
+      'pharmacy_moves/${retOutMoveKey(evId)}#0',
+      if (supplierId != null) 'pharmacy_suppliers/$supplierId',
+      for (final pid in {for (final l in lines) l.pid}.where((p) => p > 0)) ...[
+        'pharmacy_products/$pid',
+        'pharmacy_stock/$pid',
+        'pharmacy_cost/$pid',
+      ],
+    ];
+
+/// [ev]: the event as the web builds it (without upd); [deduct]: «إنقاص
+/// الكميات من المخزن»; [supplierId]: a new supplier's id. The same event
+/// twice (two taps) is refused, the stock taken once.
+ListPlan planRetCreate(Json ev, List<RetLine> lines, {required bool deduct, String? supplierId, required String upd, required int mt, required Actor actor}) => (docs) {
+      final id = jsStr(ev['id']);
+      if (docs['pharmacy_ledger/$id'] != null) throw ListRefused('سُجّل هذا المردود من قبل.');
+      if (supplierId != null && docs['pharmacy_suppliers/$supplierId'] != null) throw ListRefused('تعذّر إضافة المذخر. أعد المحاولة.');
+      final split = docs['pharmacy_cost/_meta']?['on'] == true;
+      final setup = truthy(docs['pharmacy_stock/_setup']?['on']);
+      final by = actor.email.isEmpty ? 'غير معروف' : actor.email;
+      final out = <Write>[];
+      if (deduct && lines.isNotEmpty) {
+        _allRead(docs, lines.map((l) => l.pid));
+        final items = _items(docs, lines.map((l) => l.pid), split);
+        final touched = <int, _Item>{};
+        final before = <int, int>{};
+        for (final l in lines) {
+          final it = items[l.pid];
+          if (it == null || (setup && it.p['counted'] != true)) continue;
+          before.putIfAbsent(l.pid, () => intOf(it.p['qty']));
+          final q = intOf(it.p['qty']) - l.qty - l.bq;
+          it.p['qty'] = q < 0 ? 0 : q;
+          touched[l.pid] = it;
+        }
+        final key = retOutMoveKey(id);
+        if (!_moved(docs, key) && touched.isNotEmpty) {
+          out.addAll(_stockWrites(docs, touched, split, mt, key, 'lgret', {'id': id, 'no': str(ev['supplier'])}, actor, upd));
+          // logAction('qty', …) for each line, as the web's journal
+          for (final l in lines) {
+            final it = touched[l.pid];
+            if (it == null) continue;
+            out.add({
+              'm': 'set',
+              'path': 'pharmacy_log/lr_${id}_${l.pid}',
+              'data': {
+                'at': upd, 'by': by, 'action': 'qty', 'productId': l.pid, 'name': str(it.p['name']).length > 120 ? str(it.p['name']).substring(0, 120) : str(it.p['name']),
+                'changes': [{'f': 'الكمية (مردود إلى ${str(ev['supplier'])})', 'from': '${before[l.pid]}', 'to': '${it.p['qty']}'}],
+              },
+            });
+          }
+        }
+      }
+      return [
+        ...out,
+        {'m': 'set', 'path': 'pharmacy_ledger/$id', 'data': {...ev, 'upd': upd, '_u': upd}},
+        if (supplierId != null) {'m': 'set', 'path': 'pharmacy_suppliers/$supplierId', 'data': {'id': supplierId, 'name': str(ev['supplier']), 'phone': ''}},
+      ];
+    };

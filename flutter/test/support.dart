@@ -380,7 +380,7 @@ class FakeWriter implements CloudWriter {
     }
     final writes = plan(docs);
     if (listId.isEmpty) {
-      checkLedgerChange(by, writes);
+      checkLedgerChange(by, writes, docs);
     } else {
       checkListChange(by, listId, writes);
     }

@@ -27,7 +27,7 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_(?!new))')
+GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
@@ -42,6 +42,7 @@ EXCEPT = [
     ('^hb_month', r'^text:شهر • |^text:سنة كاملة • ', 10, 'the folded options\' summary is cut with «…» at its end: Chrome reports the whole run\'s width past its box, the phone only what is drawn'),
     ('^hb_month_year', r'^text:', 3, 'a year table narrower than the page: Chrome shares the room left between its columns by its own rule (the month\'s column a little wider); the app by what each column would like, so a few columns sit up to 3 px apart'),
     ('^hb_month', r'^text:مردود غير مقطوع يخص هذا الشهر', None, 'the web\'s words around the bold amount are one text of two pieces; the phone draws the same line in three runs'),
+    ('^rt_new_over$', r'^text:الكمية أكبر من المتاح للإرجاع في «', 5, 'a title of Arabic then «Sample Retail 500mg» in two lines: the same words break at the same place, but Chrome measures the first line\'s run of mixed directions up to 4.3 px narrower than it draws'),
 ]
 # region -> most % of pixels over THRESHOLD; (state, region) wins
 LIMITS = {}
@@ -61,7 +62,9 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
 INCOMING = re.compile(r'^(in|lg|hb|rt)_')
 BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_bottom)$')
-DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|rt_(open.*|cn.*|deduct|edit.*|del.*|new.*))$')
+DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|rt_(open.*|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
+# a full sheet over the page (the web's .lg-ov .lg-card): compared as it is, unmoved
+SHEET = re.compile(r'^rt_new(_list|_bottom|_qty|_bon|_search|_closed)?$')
 
 
 def clean(s):
@@ -75,6 +78,12 @@ def excepted(state, what, px):
 
 def placer(state, els, h):
     """How a web box lands on the phone: None when it is not compared."""
+    if SHEET.match(state):
+        card = next((e['box'] for e in els if e.get('cls', '').split(' ')[0] == 'lg-card'), None)
+        if not card:
+            return lambda b: None
+        cx, cy, cw, ch = card
+        return lambda b: b if b[1] >= cy - 1 and b[1] + b[3] <= cy + ch + 1 else None
     if DIALOG.match(state):
         pop = next((e['box'] for e in els if 'swal2-popup' in e.get('cls', '')), None)
         if not pop:
@@ -204,7 +213,7 @@ def main():
         bad = [o for o in off if not excepted(state, o[0], o[1])]
         for what, px, box in bad:
             failures.append(f'{name}: {what} ' + ('missing' if px is None else f'{px}px off') + f' (web {[round(v) for v in box]})')
-        if INCOMING.match(state) and not DIALOG.match(state):
+        if INCOMING.match(state) and not DIALOG.match(state) and not SHEET.match(state):
             # the page under the strip, laid where the phone draws it
             sh = round((BAR if BOTTOM.match(state) else TABS_BOTTOM - TABS_TOP) * dpr)
             moved = web.copy()

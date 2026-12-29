@@ -647,13 +647,14 @@ class AppState extends ChangeNotifier {
   }
 
   /// data.js getFiltered: non-archived, by score while searching, else by sort.
-  List<Json> search(String query, {StockFilter filter = StockFilter.all, String sort = ''}) {
+  /// [archived]: the archived items too (the web's searches over every product, as lgrSearchInput).
+  List<Json> search(String query, {StockFilter filter = StockFilter.all, String sort = '', bool archived = false}) {
     final qNorm = normSearch(query);
     final qTokens = qNorm.isEmpty ? const <String>[] : qNorm.split(' ');
     final t = today;
     final scored = <(Json, int)>[];
     for (final p in products) {
-      if (truthy(p['arch'])) continue;
+      if (!archived && truthy(p['arch'])) continue;
       if (filter == StockFilter.out && isInStock(p)) continue;
       if (filter == StockFilter.low && !isLowStock(p, lowThreshold)) continue;
       if (filter == StockFilter.expiring && alertKinds(p, alertMonths, lowThreshold, t)['m6'] != true) continue;

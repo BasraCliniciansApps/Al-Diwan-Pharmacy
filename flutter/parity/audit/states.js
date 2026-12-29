@@ -119,6 +119,14 @@ module.exports = [
       { name: 'rt_new', web: [ret, 'lgOpenReturn({})'] },
       { name: 'rt_new_list', web: [ret, "lgOpenReturn({ listId: 'pu000001' })"] },
       { name: 'rt_new_nosup', web: [ret, 'lgOpenReturn({})', 'lgrSave()'] },
+      { name: 'rt_new_bottom', web: [ret, "lgOpenReturn({ listId: 'pu000001' })", "document.querySelector('#lgRet .lg-body').scrollTop = 99999"] },
+      { name: 'rt_new_qty', web: [ret, "lgOpenReturn({ listId: 'pu000001' })", "const q = document.querySelector('#lgrLines .lg-line input'); q.value = '2'; q.dispatchEvent(new Event('input', { bubbles: true }))"] },
+      { name: 'rt_new_bon', web: [ret, "lgOpenReturn({ listId: 'pu000001' })", 'lgrBonTog(0, true)'] },
+      { name: 'rt_new_search', web: [ret, 'lgOpenReturn({})', "$b('lgrSearch').value = 'Sample'; lgrSearchInput()"] },
+      { name: 'rt_new_closed', web: [ret, "lgOpenReturn({ listId: 'pu000003' })", "document.querySelector('#lgRet .lg-body').scrollTop = 99999"] },
+      { name: 'rt_new_noamt', web: [ret, 'lgOpenReturn({})', "$b('lgrSup').value = 'Sample Store'; lgrSupChanged()", 'lgrSave()'] },
+      { name: 'rt_new_over', web: [ret, "lgOpenReturn({ listId: 'pu000002' })", "const q = document.querySelector('#lgrLines .lg-line input'); q.value = '9'; q.dispatchEvent(new Event('input', { bubbles: true }))", 'lgrSave()'] },
+      { name: 'rt_new_short', web: [ret, 'lgOpenReturn({})', "$b('lgrSup').value = 'Sample Store'; lgrSupChanged()", 'lgrAddProd(2)', "const q = document.querySelector('#lgrLines .lg-line input'); q.value = '5'; q.dispatchEvent(new Event('input', { bubbles: true }))", 'lgrSave()'] },
     ];
   })(),
   // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of

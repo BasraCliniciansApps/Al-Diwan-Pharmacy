@@ -124,7 +124,7 @@ class WebTable extends StatelessWidget {
             }
           }
         }
-        final sumMin = mins.fold(0.0, (a, b) => a + b), sumMax = maxs.fold(0.0, (a, b) => a + b);
+        final sumMin = mins.fold(0.0, (a, b) => a + b);
         final List<double> w;
         if (sumMin >= avail - 1) {
           w = mins;

@@ -244,7 +244,7 @@ class FirestoreWriter implements CloudWriter {
           writes = plan(docs);
           // no list: «سجل الطلبيات»'s marks, order and closed months
           if (listId.isEmpty) {
-            checkLedgerChange(by, writes);
+            checkLedgerChange(by, writes, docs);
           } else {
             checkListChange(by, listId, writes);
           }

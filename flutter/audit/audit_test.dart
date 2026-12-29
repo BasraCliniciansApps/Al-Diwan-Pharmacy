@@ -115,6 +115,24 @@ void main() {
     await key(t, 'rt-do-$what');
   }
 
+  Future<void> rnTop(WidgetTester t) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    tester(t, 'rn-body').jumpTo(0);
+    await settle(t, 2);
+  }
+
+  /// «＋ تسجيل مردود»: [sup] typed, [list] picked, the body back at its top.
+  Future<void> retNew(WidgetTester t, {String sup = '', String list = ''}) async {
+    await rets(t);
+    await key(t, 'rt-new');
+    if (sup.isNotEmpty) await type(t, 'rn-sup', sup);
+    if (list.isNotEmpty) {
+      await key(t, 'rn-list');
+      await key(t, 'rn-list-$list');
+    }
+    await rnTop(t);
+  }
+
   Future<void> lists(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-lists');
@@ -476,6 +494,53 @@ void main() {
     'rt_edit_items': (t) => retDo(t, 'r3', 'edit'),
     'rt_del': (t) => retDo(t, 'r3', 'delete'),
     'rt_del_plain': (t) => retDo(t, 'r1', 'delete'),
+    'rt_new': (t) => retNew(t),
+    'rt_new_list': (t) => retNew(t, sup: 'Sample Store', list: 'pu000001'),
+    'rt_new_nosup': (t) async {
+      await retNew(t);
+      await key(t, 'rn-save');
+    },
+    'rt_new_bottom': (t) async {
+      await retNew(t, sup: 'Sample Store', list: 'pu000001');
+      await end(t, 'rn-body');
+    },
+    'rt_new_qty': (t) async {
+      await retNew(t, sup: 'Sample Store', list: 'pu000001');
+      await type(t, 'rn-qty-0', '2');
+      await rnTop(t);
+    },
+    'rt_new_bon': (t) async {
+      await retNew(t, sup: 'Sample Store', list: 'pu000001');
+      await key(t, 'rn-bon-0');
+      await rnTop(t);
+    },
+    'rt_new_search': (t) async {
+      await retNew(t);
+      await type(t, 'rn-search', 'Sample');
+      await rnTop(t);
+    },
+    'rt_new_closed': (t) async {
+      await retNew(t, sup: 'مذخر تجريبي', list: 'pu000003');
+      await end(t, 'rn-body');
+    },
+    'rt_new_noamt': (t) async {
+      await retNew(t, sup: 'Sample Store');
+      await key(t, 'rn-save');
+    },
+    'rt_new_over': (t) async {
+      await retNew(t, sup: 'Sample Store', list: 'pu000002');
+      await type(t, 'rn-qty-0', '9');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await key(t, 'rn-save');
+    },
+    'rt_new_short': (t) async {
+      await retNew(t, sup: 'Sample Store');
+      await type(t, 'rn-search', 'Sample Retail');
+      await key(t, 'rn-found-2');
+      await type(t, 'rn-qty-0', '5');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await key(t, 'rn-save');
+    },
     // the incoming «الفواتير» tab: parity/audit/states.js lg_*
     'lg_list': lists,
     'lg_list_bottom': (t) async {

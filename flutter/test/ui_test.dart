@@ -2650,4 +2650,55 @@ void main() {
     await waitFor(tester, () => find.byKey(const Key('rt-card-rg9')).evaluate().isEmpty);
     await close(tester, state);
   });
+
+  testWidgets('«＋ تسجيل مردود»: a new supplier, an item from the stock taken out (asked first when short), the journal and the supplier written', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-ret')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('rt-new')));
+    await longSettle(tester);
+    // nothing typed: the supplier is asked for, nothing written
+    await tap(tester, find.byKey(const Key('rn-save')));
+    expect(find.text('اكتب اسم المذخر'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('rn-sup')), matching: find.byType(EditableText)), 'مذخر الاختبار');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('rn-search')), matching: find.byType(EditableText)), 'Augmentin');
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('rn-found-99')));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('rn-qty-0')), matching: find.byType(EditableText)), '3');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('rn-cost-0')), matching: find.byType(EditableText)), '2500');
+    await longSettle(tester);
+    final ledgerBefore = server.col('pharmacy_ledger').length;
+    await tap(tester, find.byKey(const Key('rn-save')));
+    // 3 back, 2 in the stock: asked first, then the stock goes to 0
+    expect(find.text('الكمية أكبر من الموجود في المخزن'), findsOneWidget);
+    await tap(tester, find.text('متابعة'));
+    await longSettle(tester);
+    final added = server.col('pharmacy_ledger').values.where((e) => e['supplier'] == 'مذخر الاختبار').toList();
+    expect(server.col('pharmacy_ledger').length, ledgerBefore + 1);
+    final ev = added.single;
+    expect([ev['kind'], ev['amount'], ev['stockOut'], ev['mode'], ev['listId'], ev['deductMonth'], ev['upd'], ev['_u']], ['ret', 7500, true, 'net', '', '', ev['upd'], ev['upd']]);
+    expect(ev['items'], [{'pid': 99, 'name': ev['items'][0]['name'], 'qty': 3, 'cost': 2500, 'bq': 0}]);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), 0);
+    expect(server.col('pharmacy_moves').keys, contains('lgret:${ev['id']}'));
+    expect(server.col('pharmacy_suppliers').values.where((x) => x['name'] == 'مذخر الاختبار'), hasLength(1));
+    final log = server.col('pharmacy_log')['lr_${ev['id']}_99']!;
+    expect([log['action'], log['changes']], ['qty', [{'f': 'الكمية (مردود إلى مذخر الاختبار)', 'from': '2', 'to': '0'}]]);
+    await waitFor(tester, () => find.byKey(Key('rt-card-${ev['id']}')).evaluate().isNotEmpty);
+    await close(tester, state);
+  });
 }

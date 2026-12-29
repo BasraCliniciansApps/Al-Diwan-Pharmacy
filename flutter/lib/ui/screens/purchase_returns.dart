@@ -18,6 +18,7 @@ import '../web/table.dart';
 import '../web/tools.dart' show headerTools;
 import 'purchase_log.dart' show dmy;
 import 'purchase_month.dart';
+import 'purchase_return_new.dart';
 
 const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _field = Color(0xFF718096), _ink = Color(0xFF111111);
 const _red = Color(0xFFB91C1C), _line = Color(0xFFCBD5E1), _slate = Color(0xFF475569);
@@ -176,7 +177,7 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         radius: 12,
         color: _navy,
         border: _navy,
-        onTap: () => webAlert(context, '«تسجيل مردود» يُبنى في الخطوة القادمة', info: true),
+        onTap: () => showReturnNew(context),
         child: Text('＋ تسجيل مردود', style: css(12.48, FontWeight.w800, Colors.white, 18.7)),
       ));
 

@@ -2,6 +2,7 @@
 // return amount, deletion and one list's payment. The manager only, with the
 // write switch on, online only; decided on the server's copy (core/list_edits.dart).
 import 'dart:async';
+import 'dart:math';
 
 import '../core/js.dart';
 import '../core/list_edits.dart';
@@ -79,6 +80,27 @@ extension ListEdits on AppState {
     await outbox.rereadPaths({for (final pid in pids) ...['pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid']});
     return out;
   }
+
+  /// lgrSave: the new return, with its stock out when [deduct], and the
+  /// supplier added when new; the items read again after.
+  Future<String?> retCreate(Json ev, List<RetLine> lines, {required bool deduct}) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    final pids = {for (final l in lines) l.pid}..remove(0);
+    if (deduct && pids.any(outbox.hasOpForItem)) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
+    final d = purchases.data;
+    // the suppliers' own records only, as puSuppliers
+    final known = d != null && d.suppliers.any((x) => puKey(x['name']) == puKey(ev['supplier']));
+    final now = outbox.serverNow;
+    // puUpsertSupplier: 's' + Date.now() + 0..98
+    final supplierId = known ? null : 's${now.millisecondsSinceEpoch}${Random().nextInt(99)}';
+    final out = await ledgerChange(retCreateReads(jsStr(ev['id']), lines, supplierId: supplierId), planRetCreate(ev, lines, deduct: deduct, supplierId: supplierId, upd: _at(), mt: now.millisecondsSinceEpoch, actor: actor()));
+    if (deduct) await outbox.rereadPaths({for (final pid in pids) ...['pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid']});
+    return out;
+  }
+
+  /// lgId: 'lg' + Date.now() + 0..998, fixed for one window (two taps write it once).
+  String newLgId() => 'lg${outbox.serverNow.millisecondsSinceEpoch}${Random().nextInt(999)}';
 
   /// Who deletes, as the web's actorName(): the account's email.
   String get actorEmail => actor().email.isEmpty ? 'غير معروف' : actor().email;

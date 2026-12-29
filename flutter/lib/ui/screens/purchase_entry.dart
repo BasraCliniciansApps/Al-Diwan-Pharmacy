@@ -30,6 +30,7 @@ import '../../core/barcode.dart' show parseGS1, cleanBarcode;
 import 'calc.dart' show syndBookText;
 import '../stock_changes.dart';
 import '../web/tools.dart' show headerTools;
+import 'purchase_return_new.dart' show showReturnNew;
 
 /// Digits as typed (Arabic too) for the web's parsers.
 String _digits(String text) => String.fromCharCodes([
@@ -422,6 +423,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   }
 
   Future<void> _trySave() async {
+    // the page may leave once saved: the return form opens over the app
     final s = AppScope.read(context);
     final draft = _draft();
     // puSave0: the lines with a count or a bonus
@@ -465,6 +467,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final d = s.purchases.data;
     if (d == null || s.purchases.offline || s.purchases.failed) return webAlert(context, 'تعذّر الاتصال', text: 'يحتاج حفظ الوارد إلى الإنترنت.');
     final id = purchaseId(draft);
+    final root = Navigator.of(context, rootNavigator: true);
     final editing = _editId == null ? null : d.list(id);
     if (_editId != null && (editing == null || truthy(editing['cancelled']))) {
       await s.purchases.writeDraft(null);
@@ -580,9 +583,12 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     } else {
       Navigator.pop(context);
     }
-    if (returns.isNotEmpty && mounted) {
-      // ptOpenReturnFor: the return form is in «السجلات», not built yet
-      await webAlert(context, 'سجّل المردود', text: [for (final it in returns) '${str(s.product('${it['pid']}')?['name'])}: ${it['ret']}'].join('\n'));
+    if (returns.isNotEmpty && root.mounted) {
+      // ptOpenReturnFor: the return form with the list's lines, the counts marked «مردود»
+      final pre = <int, int>{for (final it in returns) intOf(it['pid']): puNum(it['ret']).toInt()};
+      final shown = showReturnNew(root.context, listId: id, pre: pre);
+      webToast(root.context, 'راجع المردود واضغط حفظ', kind: SheetKind.info, ms: 3500);
+      await shown;
     }
   }
 
@@ -949,49 +955,10 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     _changed();
   }
 
-  /// dispNameHtml: the name, the pack and the company, «|» between them.
-  InlineSpan _name(AppState s, Json p, TextStyle style) {
-    final full = s.forms.dispName(p), name = str(p['name']).trim(), brand = str(p['brand']).trim();
-    var mid = full;
-    if (name.isNotEmpty && mid.startsWith(name)) mid = mid.substring(name.length).replaceFirst(RegExp(r'^ \| '), '');
-    if (brand.isNotEmpty && mid.endsWith(brand)) mid = mid.substring(0, mid.length - brand.length).replaceFirst(RegExp(r' \| $'), '');
-    final parts = [name, mid, brand].where((x) => x.isNotEmpty).toList();
-    final sep = style.copyWith(color: wMute, fontWeight: FontWeight.w700, wordSpacing: 2);
-    return TextSpan(style: style, children: [
-      for (var i = 0; i < parts.length; i++) ...[if (i > 0) TextSpan(text: ' | ', style: sep), TextSpan(text: parts[i])],
-    ]);
-  }
+  InlineSpan _name(AppState s, Json p, TextStyle style) => dispNameSpan(s, p, style);
 
-  /// .pk-row: the item's picture (or the pill), its name and what is in stock.
-  Widget _pick(AppState s, Json p, String key, VoidCallback onTap) {
-    final img = str(p['img']);
-    final sub = 'بالمخزن ${stockLabel(p)}${floatOf(p['costPrice']) > 0 ? ' · آخر شراء ${fmtNum(p['costPrice'])}' : ''}';
-    return InkWell(
-      key: Key(key),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEF2F6)))),
-        child: Row(children: [
-          Container(
-            width: 46,
-            height: 46,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: const Color(0xFFEEF2F8), borderRadius: BorderRadius.circular(10), border: Border.all(color: wLine)),
-            child: img.startsWith('http') ? Image.network(img, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()) : const Center(child: WebIc('lu_pill', size: 20.8, color: wText)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text.rich(_name(s, p, css(14.4, FontWeight.w900, wText, 17)), textDirection: TextDirection.ltr, textAlign: TextAlign.right),
-              const SizedBox(height: 1),
-              Text(sub, style: css(12, FontWeight.w800, _amber, 14)),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
+  Widget _pick(AppState s, Json p, String key, VoidCallback onTap) =>
+      pickRow(s, p, key, 'بالمخزن ${stockLabel(p)}${floatOf(p['costPrice']) > 0 ? ' · آخر شراء ${fmtNum(p['costPrice'])}' : ''}', onTap);
 
   /// .bill-results under a field: over the page, below the field.
   Widget _results(List<Widget> rows) => Container(
@@ -1960,6 +1927,68 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
 }
 
 /// The search row stays under the header once the page goes past it.
+/// dispNameHtml: the name, the pack and the company, «|» between them.
+InlineSpan dispNameSpan(AppState s, Json p, TextStyle style) {
+    final full = s.forms.dispName(p), name = str(p['name']).trim(), brand = str(p['brand']).trim();
+    var mid = full;
+    if (name.isNotEmpty && mid.startsWith(name)) mid = mid.substring(name.length).replaceFirst(RegExp(r'^ \| '), '');
+    if (brand.isNotEmpty && mid.endsWith(brand)) mid = mid.substring(0, mid.length - brand.length).replaceFirst(RegExp(r' \| $'), '');
+    final parts = [name, mid, brand].where((x) => x.isNotEmpty).toList();
+    // " <span class=dn-sep>|</span> ": a space, the bar with 2 px each side (margin: 0 2px), a space
+    final gap = style.copyWith(letterSpacing: 2);
+    final sep = style.copyWith(color: wMute, fontWeight: FontWeight.w700);
+    return TextSpan(style: style, children: [
+      for (var i = 0; i < parts.length; i++) ...[
+        if (i > 0) ...[TextSpan(text: ' ', style: gap), TextSpan(text: '|', style: sep.copyWith(letterSpacing: 2)), const TextSpan(text: ' ')],
+        TextSpan(text: parts[i]),
+      ],
+    ]);
+  }
+
+/// .pk-row (productPickHtml): the item's picture (or the pill), its name and [sub].
+Widget pickRow(AppState s, Json p, String key, String sub, VoidCallback onTap) {
+    final img = str(p['img']);
+    return InkWell(
+      key: Key(key),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEF2F6)))),
+        child: Row(children: [
+          Container(
+            width: 46,
+            height: 46,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: const Color(0xFFEEF2F8), borderRadius: BorderRadius.circular(10), border: Border.all(color: wLine)),
+            child: img.startsWith('http') ? Image.network(img, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()) : const Center(child: WebIc('lu_pill', size: 20.8, color: wText)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text.rich(dispNameSpan(s, p, css(14.4, FontWeight.w900, wText, 17)), textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+              // <i class="pk-arch">مؤرشفة</i>
+              if (truthy(p['arch'])) ...[
+                const SizedBox(height: 1),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    margin: const EdgeInsetsDirectional.only(start: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                    decoration: BoxDecoration(color: wAmberSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text('مؤرشفة', style: css(12, FontWeight.w800, const Color(0xFF92400E), 18)),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 1),
+              Text(sub, style: css(12, FontWeight.w800, const Color(0xFFB45309), 14)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+
 class _Sticky extends SliverPersistentHeaderDelegate {
   _Sticky(this.height, this.child);
   final double height;
@@ -2000,15 +2029,18 @@ class _DashedBox extends CustomPainter {
 
 /// The web's 1px dashed rule.
 class DottedLine extends StatelessWidget {
-  const DottedLine({super.key});
+  const DottedLine({super.key, this.color = wSoftLine});
+  final Color color;
   @override
-  Widget build(BuildContext context) => SizedBox(height: 1, width: double.infinity, child: CustomPaint(painter: _Dash()));
+  Widget build(BuildContext context) => SizedBox(height: 1, width: double.infinity, child: CustomPaint(painter: _Dash(color)));
 }
 
 class _Dash extends CustomPainter {
+  _Dash(this.color);
+  final Color color;
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = wSoftLine;
+    final p = Paint()..color = color;
     for (var x = 0.0; x < size.width; x += 6) {
       canvas.drawRect(Rect.fromLTWH(x, 0, 3, 1), p);
     }

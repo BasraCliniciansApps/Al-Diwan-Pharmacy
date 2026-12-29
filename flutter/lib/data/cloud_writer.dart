@@ -1,4 +1,6 @@
 // The write side of the cloud, and what it is allowed to touch.
+import 'dart:convert';
+
 import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/list_edits.dart';
@@ -146,7 +148,9 @@ void checkPurchaseWrites(Role by, List<String> reads, List<Map<String, dynamic>>
 /// updated with its own fields, or deleted; a copy in the trash.
 /// The writes of «سجل الطلبيات» (core/ledger.dart): a list's statement mark
 /// or order, a ledger event's, or a month closed or opened.
-void checkLedgerChange(Role by, List<Map<String, dynamic>> writes) {
+/// [docs]: what the change read (null in the checks that have no reads); a new
+/// return and a new supplier must be read as absent.
+void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Map<String, dynamic>?>? docs]) {
   Never no(String what) => throw ArgumentError('write refused: ledger change $what');
   if (!by.owner || by.uid != ownerUid) no('by another account');
   if (writes.isEmpty) no('with nothing');
@@ -156,11 +160,48 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes) {
     for (final w in writes)
       if ('${w['path']}'.startsWith('pharmacy_ledger/') && w['m'] == 'setMerge' && (w['data'] as Map)['del'] == true) '${w['path']}'.substring('pharmacy_ledger/'.length)
   ];
-  final delRet = dels.length == 1 ? dels.single : null;
+  final delRet0 = dels.length == 1 ? dels.single : null;
+  // a new return (core/list_stock.dart planRetCreate): one, whole, a ret
+  final news = [
+    for (final w in writes)
+      if ('${w['path']}'.startsWith('pharmacy_ledger/') && w['m'] == 'set' && (w['data'] as Map)['kind'] == 'ret') '${w['path']}'.substring('pharmacy_ledger/'.length)
+  ];
+  final newRet = news.length == 1 ? news.single : null;
+  if (news.length > 1 || (newRet != null && delRet0 != null)) no('two returns at once');
+  final delRet = delRet0 ?? newRet;
+  final moveKind = delRet0 != null ? 'lgdel' : 'lgret';
   // the stock changes only with that return's move, which keeps it from changing twice
   final stockWrites = writes.where((w) => RegExp(r'^pharmacy_(products|stock|cost)/').hasMatch('${w['path']}')).length;
   final moved = writes.where((w) => '${w['path']}'.startsWith('pharmacy_moves/')).length;
   if (stockWrites > 0 && (delRet == null || moved == 0)) no('the stock without its move');
+  if (writes.where((w) => '${w['path']}'.startsWith('pharmacy_suppliers/')).length > 1) no('two suppliers at once');
+  // a new return: written alone with what goes with it, where nothing is yet,
+  // its stock only for its own items and only when it takes them out
+  Map<String, dynamic>? newEv;
+  if (newRet != null) {
+    newEv = (writes.firstWhere((w) => w['path'] == 'pharmacy_ledger/$newRet')['data'] as Map).cast<String, dynamic>();
+    bool absent(String path) => docs != null && docs.containsKey(path) && docs[path] == null;
+    if (!absent('pharmacy_ledger/$newRet')) no('a return over another event');
+    for (final w in writes) {
+      final path = '${w['path']}';
+      if (path.startsWith('pharmacy_ledger/') && path != 'pharmacy_ledger/$newRet') no('other events with a new return');
+      if (path.startsWith('pharmacy_purchases/')) no('lists with a new return');
+      if (path.startsWith('pharmacy_suppliers/') && (!absent(path) || (w['data'] as Map)['name'] != newEv['supplier'])) no('a supplier over another');
+    }
+    final pids = {for (final it in newEv['items'] is List ? newEv['items'] as List : const []) if (it is Map) '${it['pid']}'};
+    if (stockWrites > 0 && newEv['stockOut'] != true) no('the stock with a return that keeps it');
+    for (final w in writes) {
+      final m = RegExp(r'^pharmacy_(products|stock|cost)/(.+)$').firstMatch('${w['path']}');
+      if (m != null && !pids.contains(m.group(2))) no('the stock of an item not returned');
+      // nothing of the price: quantities only (a split cost document goes back as it was read)
+      final data = (w['data'] as Map).cast<String, dynamic>();
+      if (m != null && m.group(1) == 'stock' && data.keys.any(const {'costPrice', 'markupPct', 'lastPurchase'}.contains)) no('a cost with a new return');
+      if (m != null && m.group(1) == 'cost') {
+        final was = docs?['${w['path']}'] ?? const <String, dynamic>{};
+        if (data.entries.any((e) => e.key != 'id' && e.key != '_su' && jsonEncode(e.value) != jsonEncode(was[e.key]))) no('a cost with a new return');
+      }
+    }
+  }
   for (final w in writes) {
     final path = w['path'] as String, m = w['m'];
     final data = (w['data'] as Map).cast<String, dynamic>();
@@ -174,6 +215,18 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes) {
           (!data.containsKey('stmt') || data['stmt'] is bool) &&
           data['_u'] is String &&
           data.entries.every((e) => !ord.hasMatch(e.key) || e.value is int),
+      // the new return itself: its fields, nothing else
+      'pharmacy_ledger' when m == 'set' && data['kind'] == 'ret' =>
+          RegExp(r'^lg\d{10,20}$').hasMatch(id) &&
+          data['id'] == id &&
+          data.keys.every(_retFields.contains) &&
+          _retFields.every((k) => k == '_su' || data.containsKey(k)) &&
+          data['amount'] is num &&
+          (data['mode'] == 'net' || data['mode'] == 'unrec') &&
+          data['items'] is List &&
+          data['stmt'] is bool &&
+          data['stockOut'] is bool &&
+          data['_u'] == data['upd'],
       // a whole close event: every field it needs, nothing else
       'pharmacy_ledger' when id.startsWith('close-') => m == 'set' &&
           RegExp(r'^\d{4}-\d{2}$').hasMatch('${data['month']}') &&
@@ -203,13 +256,18 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes) {
       'pharmacy_products' => delRet != null && m == 'update' && RegExp(r'^\d+$').hasMatch(id) && data.keys.every(const {'inStock', 'dlim', 'noExp', 'mt', 'metaUpdatedAt', '_su'}.contains),
       'pharmacy_stock' => delRet != null && m == 'setMerge' && RegExp(r'^\d+$').hasMatch(id) && '${data['id']}' == id && data.keys.every(_purchaseStockFields.contains),
       'pharmacy_cost' => delRet != null && m == 'setMerge' && RegExp(r'^\d+$').hasMatch(id) && '${data['id']}' == id && data.keys.every(_purchaseCostFields.contains),
-      'pharmacy_moves' => delRet != null && m == 'set' && data['kind'] == 'lgdel' && data['key'] == 'lgdel:$delRet' && data['inv'] == delRet && id.split('#')[0] == data['key'],
+      'pharmacy_moves' => delRet != null && m == 'set' && data['kind'] == moveKind && data['key'] == '$moveKind:$delRet' && data['inv'] == delRet && id.split('#')[0] == data['key'],
+      // a new supplier with it (puUpsertSupplier)
+      'pharmacy_suppliers' => newRet != null && m == 'set' && RegExp(r'^s\d{10,20}$').hasMatch(id) && data['id'] == id && data['name'] is String && data.keys.every(const {'id', 'name', 'phone', '_su'}.contains),
+      // logAction('qty') of its items
+      'pharmacy_log' => newRet != null && m == 'set' && id.startsWith('lr_${newRet}_') && data['action'] == 'qty' && data.keys.every(const {'at', 'by', 'action', 'productId', 'name', 'changes'}.contains),
       _ => false,
     };
     if (!ok) no(path);
   }
 }
 
+const _retFields = {'id', 'kind', 'date', 'supplier', 'listId', 'listNo', 'items', 'amount', 'reason', 'note', 'mode', 'cnNo', 'cnDate', 'stmt', 'stockOut', 'deductMonth', 'createdTs', 'upd', '_u', '_su'};
 const _retText = {'cnNo', 'cnDate', 'deductMonth', 'date', 'reason', 'note', 'delAt', 'delBy'};
 
 void checkListChange(Role by, String listId, List<Map<String, dynamic>> writes) {
