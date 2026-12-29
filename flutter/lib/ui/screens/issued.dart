@@ -1049,18 +1049,35 @@ Future<void> _framed(BuildContext context, {required String icon, required Widge
 
 TextStyle get _popTitle => css(16, FontWeight.w800, Colors.white, 22);
 
-/// The eye: the receipt in a framed pop-up, the long one scrolling inside it.
-Future<void> showInvoicePopup(BuildContext context, String id) => _framed(
-      context,
-      icon: 'lu_receipt_text',
-      title: (c) {
-        final inv = AppScope.of(c).invoiceView.where((i) => i['id'] == id).firstOrNull;
-        return Text('فاتورة ${str(inv?['no'])}', maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl, style: _popTitle);
-      },
-      body: (c) {
-        final inv = AppScope.of(c).invoiceView.where((i) => i['id'] == id).firstOrNull;
-        if (inv == null) return Padding(padding: const EdgeInsets.all(24), child: Text('لم تعد الفاتورة موجودة', textAlign: TextAlign.center, style: css(14, FontWeight.w700, wMute, 21)));
-        return InvoicePreview(inv, framed: true, key: ValueKey('preview-$id'));
+/// The eye: the receipt as paper in a white card (Saad's sample of
+/// 2026-12-29), the long one scrolling inside it.
+Future<void> showInvoicePopup(BuildContext context, String id) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: const Color(0x80000000),
+      transitionDuration: const Duration(milliseconds: 180),
+      transitionBuilder: (c, a, _, child) => ScaleTransition(scale: Tween(begin: .96, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: child)),
+      pageBuilder: (c, _, _) {
+        final size = MediaQuery.sizeOf(c);
+        final pad = MediaQuery.paddingOf(c);
+        return Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              key: const Key('bill-popup'),
+              width: size.width - 32 > 520 ? 520 : size.width - 32,
+              constraints: BoxConstraints(maxHeight: size.height - pad.top - pad.bottom - 48),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: [cssShadow(const Color(0x520A1428), 0, 22, 60)]),
+              child: Builder(builder: (c) {
+                final inv = AppScope.of(c).invoiceView.where((i) => i['id'] == id).firstOrNull;
+                if (inv == null) return Padding(padding: const EdgeInsets.all(24), child: Text('لم تعد الفاتورة موجودة', textAlign: TextAlign.center, style: css(14, FontWeight.w700, wMute, 21)));
+                return InvoicePreview(inv, framed: true, key: ValueKey('preview-$id'));
+              }),
+            ),
+          ),
+        );
       },
     );
 

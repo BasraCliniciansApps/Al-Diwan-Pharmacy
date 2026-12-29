@@ -12,6 +12,7 @@ import 'package:diwan_next/ui/selling.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
+import 'package:diwan_next/ui/print/job.dart' show PrintSettings;
 import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
@@ -249,6 +250,13 @@ void main() {
       await down(t);
       await key(t, 'card-view-e3');
       await drawn(t);
+    },
+    // the receipt pop-up of Saad's sample (29/12/2026): the app's own, no web state
+    'pv_thermal': invoice,
+    'pv_a4': (t) async {
+      final s = current;
+      await t.runAsync(() async => s.savePrintSettings(const PrintSettings(a4: true)));
+      await invoice(t);
     },
     'bill_print_ask': (t) async {
       await invoice(t);

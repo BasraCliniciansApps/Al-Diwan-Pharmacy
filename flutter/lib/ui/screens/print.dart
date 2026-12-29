@@ -4,6 +4,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/js.dart';
 import '../../core/print/document.dart' show ltr;
@@ -251,6 +252,9 @@ class _InvoicePreviewState extends State<InvoicePreview> {
   String? _error;
   String _shown = '';
 
+  /// The phone prints on thermal paper (known before the receipt is ready).
+  bool? _thermal;
+
   String get _version => [for (final k in ['id', 'editedAt', 'cancelled', 'paid', 'total', 'customer', 'notes']) str(widget.inv[k])].join('|');
 
   @override
@@ -277,8 +281,10 @@ class _InvoicePreviewState extends State<InvoicePreview> {
     final wanted = _shown;
     try {
       await s.busy(() async {
-        final r = await _invoice(s, widget.inv)(await s.printSettings());
-        final pages = [for (final p in r.preview) await p.image()];
+        final settings = await s.printSettings();
+        if (mounted && _thermal == null) setState(() => _thermal = !settings.a4);
+        final r = await _invoice(s, widget.inv)(settings);
+        final pages = [for (final p in (widget.framed && r.dots != null ? [r.dots!] : r.preview)) await p.image()];
         if (!mounted || wanted != _shown) return;
         setState(() {
           _drop();
@@ -358,6 +364,7 @@ class _InvoicePreviewState extends State<InvoicePreview> {
             ]),
           ),
         );
+    if (widget.framed) return _framedView(context, pages, cancelled);
     final framed = widget.framed;
     return Column(mainAxisSize: framed ? MainAxisSize.min : MainAxisSize.max, children: [
       Flexible(
@@ -382,6 +389,124 @@ class _InvoicePreviewState extends State<InvoicePreview> {
           if (cancelled) button(const Key('print-save'), 'lu_file_text', 'حفظ PDF', false, () => _export(PrintAction.save)) else button(const Key('print'), 'lu_printer', 'طباعة', true, _ask),
           const SizedBox(width: 8),
           button(const Key('print-share'), 'lu_message_circle', 'مشاركة واتساب', false, () => _export(PrintAction.share)),
+        ]),
+      ),
+    ]);
+  }
+
+  /// The invoices page's pop-up (Saad's sample of 2026-12-29): a white card,
+  /// the title with the number and a state badge, the receipt as paper on a
+  /// grey field, and «طباعة الفاتورة» beside «مشاركة واتساب».
+  Widget _framedView(BuildContext context, List<ui.Image>? pages, bool cancelled) {
+    final ready = pages != null;
+    final thermal = _rendered != null ? _rendered!.paperMm != null : (_thermal ?? true);
+    final no = str(widget.inv['no']);
+    final (badgeText, badgeInk, badgeBg, badgeIcon) = _error != null
+        ? ('تعذّر التجهيز', wRed, const Color(0xFFFEF2F2), 'lu_circle_x')
+        : !ready
+            ? ('جاري التجهيز', const Color(0xFF64748B), const Color(0xFFF1F5F9), 'lu_refresh_cw')
+            : cancelled
+                ? ('فاتورة ملغاة', wRed, const Color(0xFFFEF2F2), 'lu_circle_x')
+                : ('جاهز للطباعة', const Color(0xFF15803D), const Color(0xFFE9F9EF), 'lu_check');
+    Widget button(Key key, Widget icon, String label, bool main, VoidCallback onTap) => Expanded(
+          child: Box(
+            key: key,
+            height: 46,
+            color: main ? wNavy : Colors.white,
+            border: main ? wNavy : const Color(0xFFCBD5E1),
+            radius: 10,
+            onTap: ready ? onTap : null,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              icon,
+              const SizedBox(width: 8),
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: css(15, FontWeight.w700, main ? Colors.white : wNavy, 20)))),
+            ]),
+          ),
+        );
+    final body = _error != null
+        ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: css(14, FontWeight.w700, wRed, 21)))
+        : !ready
+            ? const SizedBox(height: 260)
+            : LayoutBuilder(builder: (c, box) {
+                final w = box.maxWidth;
+                if (thermal) {
+                  // thermal: the paper at full width, long lists scroll down
+                  return SingleChildScrollView(
+                    key: const Key('preview-scroll'),
+                    padding: const EdgeInsets.fromLTRB(12, 16, 12, 24),
+                    child: Column(children: [for (final (i, p) in pages.indexed) _Paper(key: Key('page-$i'), image: p, padding: const EdgeInsets.fromLTRB(16, 22, 16, 22))]),
+                  );
+                }
+                // A4: the sheet fits the width; pinch to enlarge, then it moves both ways
+                final sheetW = w - 24;
+                final heights = [for (final p in pages) sheetW * p.height / p.width + 12];
+                final total = heights.fold<double>(24, (a, b) => a + b);
+                return SizedBox(
+                  height: total < box.maxHeight ? total : box.maxHeight,
+                  child: InteractiveViewer(
+                    key: const Key('preview-scroll'),
+                    constrained: false,
+                    minScale: 1,
+                    maxScale: 4,
+                    child: SizedBox(
+                      width: w,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                        child: Column(children: [
+                          for (final (i, p) in pages.indexed)
+                            Padding(padding: const EdgeInsets.only(bottom: 12), child: _Paper(key: Key('page-$i'), image: p, a4: true)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                );
+              });
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(18, 16, 10, 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // one line at every width: on a narrow phone the line shrinks a little
+              FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(thermal ? 'معاينة الطباعة الحرارية' : 'معاينة الطباعة', key: const Key('preview-title'), style: css(18, FontWeight.w800, wNavy, 26)),
+                if (no.isNotEmpty) const SizedBox(width: 10),
+                if (no.isNotEmpty)
+                  Container(
+                    key: const Key('preview-no'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(8)),
+                    child: Text(no, textDirection: TextDirection.ltr, style: css(14.5, FontWeight.w700, const Color(0xFF0F172A), 21)),
+                  ),
+              ])),
+              const SizedBox(height: 10),
+              Container(
+                key: const Key('preview-badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(8)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(badgeText, style: css(14, FontWeight.w500, badgeInk, 20)),
+                  const SizedBox(width: 6),
+                  WebIc(badgeIcon, size: 16, color: badgeInk),
+                ]),
+              ),
+            ]),
+          ),
+          Box(key: const Key('preview-close'), width: 40, height: 40, radius: 10, label: 'إغلاق', onTap: () => Navigator.pop(context), child: const WebIc('lu_x', size: 26, color: Color(0xFF64748B))),
+        ]),
+      ),
+      Container(height: 1, color: const Color(0xFFE2E8F0)),
+      Flexible(child: Container(margin: const EdgeInsets.symmetric(horizontal: 16), color: const Color(0xFFF1F3F6), child: body)),
+      Container(height: 1, color: const Color(0xFFE2E8F0)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Row(children: [
+          if (cancelled)
+            button(const Key('print-save'), const WebIc('lu_file_text', size: 22, color: Colors.white), 'حفظ PDF', true, () => _export(PrintAction.save))
+          else
+            button(const Key('print'), const WebIc('lu_printer', size: 22, color: Colors.white), 'طباعة الفاتورة', true, _ask),
+          const SizedBox(width: 12),
+          button(const Key('print-share'), SvgPicture.string(_waSvg, width: 24, height: 24), 'مشاركة واتساب', false, () => _export(PrintAction.share)),
         ]),
       ),
     ]);
@@ -589,4 +714,63 @@ class _PrintSettingsState extends State<PrintSettingsScreen> {
       ]),
     );
   }
+}
+
+/// The WhatsApp mark the web's share buttons use (data.js SHARE_WA_SVG), in its green.
+const _waSvg = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="#16A34A"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>';
+
+/// A sheet of paper: white, a soft shadow, and for a receipt the torn
+/// teeth of a roll at its top and bottom.
+class _Paper extends StatelessWidget {
+  const _Paper({super.key, required this.image, this.padding = EdgeInsets.zero, this.a4 = false});
+  final ui.Image image;
+  final EdgeInsets padding;
+  final bool a4;
+
+  @override
+  Widget build(BuildContext context) {
+    final picture = AspectRatio(aspectRatio: image.width / image.height, child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium));
+    if (a4) {
+      return DecoratedBox(
+        decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: const Color(0x260F172A), blurRadius: 10, offset: const Offset(0, 2))]),
+        child: picture,
+      );
+    }
+    return CustomPaint(
+      painter: const _TornShadow(),
+      child: ClipPath(clipper: const _Torn(), child: ColoredBox(color: Colors.white, child: Padding(padding: padding, child: picture))),
+    );
+  }
+}
+
+Path _tornPath(Size size) {
+  const tooth = 6.0, depth = 3.0;
+  final n = (size.width / tooth).floor().clamp(1, 10000), step = size.width / n;
+  final p = Path()..moveTo(0, depth);
+  for (var i = 0; i < n; i++) {
+    p.lineTo(i * step + step / 2, 0);
+    p.lineTo((i + 1) * step, depth);
+  }
+  p.lineTo(size.width, size.height - depth);
+  for (var i = n; i > 0; i--) {
+    p.lineTo(i * step - step / 2, size.height);
+    p.lineTo((i - 1) * step, size.height - depth);
+  }
+  return p..close();
+}
+
+class _Torn extends CustomClipper<Path> {
+  const _Torn();
+  @override
+  Path getClip(Size size) => _tornPath(size);
+  @override
+  bool shouldReclip(_Torn old) => false;
+}
+
+class _TornShadow extends CustomPainter {
+  const _TornShadow();
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawShadow(_tornPath(size), const Color(0x660F172A), 4, false);
+  @override
+  bool shouldRepaint(_TornShadow old) => false;
 }
