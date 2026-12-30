@@ -2773,6 +2773,50 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('«المذاخر»: a supplier added, renamed with its list, then closed, never deleted', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.col('pharmacy_purchases')['pu1700000000001'] = {'id': 'pu1700000000001', 'supplier': 'مذخر قديم', 'no': '1', 'date': '2026-12-20', 'items': <Object>[]};
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-sup')));
+    await longSettle(tester);
+    Finder field(String key) => find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText));
+    List<Map<String, dynamic>> records(String name) => [for (final r in server.col('pharmacy_suppliers').values) if (r['name'] == name) r];
+    await tap(tester, find.byKey(const Key('sp-add')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('sp-f-save')));
+    expect(find.text('اكتب اسم المذخر'), findsOneWidget);
+    await tester.enterText(field('sp-f-name'), 'مذخر جديد');
+    await tester.enterText(field('sp-f-phone'), '0770');
+    await tap(tester, find.byKey(const Key('sp-f-save')));
+    await longSettle(tester);
+    expect((records('مذخر جديد').single['phone'], records('مذخر جديد').single['closed']), ('0770', false));
+    // a name only its list has: the new one goes to the record and the list
+    await tester.scrollUntilVisible(find.byKey(const Key('sp-edit-مذخر قديم')), 100, scrollable: find.descendant(of: find.byKey(const Key('sp-list')), matching: find.byType(Scrollable)).first);
+    await tap(tester, find.byKey(const Key('sp-edit-مذخر قديم')));
+    await longSettle(tester);
+    await tester.enterText(field('sp-f-name'), 'مذخر بعد التغيير');
+    await tap(tester, find.byKey(const Key('sp-f-save')));
+    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')['pu1700000000001']!['supplier'], 'مذخر بعد التغيير');
+    expect(records('مذخر بعد التغيير'), hasLength(1));
+    await waitFor(tester, () => find.byKey(const Key('sp-edit-مذخر بعد التغيير')).evaluate().isNotEmpty);
+    await tester.scrollUntilVisible(find.byKey(const Key('sp-edit-مذخر بعد التغيير')), 100, scrollable: find.descendant(of: find.byKey(const Key('sp-list')), matching: find.byType(Scrollable)).first);
+    await tap(tester, find.byKey(const Key('sp-edit-مذخر بعد التغيير')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('sp-f-delete')));
+    await longSettle(tester);
+    await tap(tester, find.text('إغلاق المذخر'));
+    await longSettle(tester);
+    expect(records('مذخر بعد التغيير').single['closed'], true);
+    await close(tester, state);
+  });
+
   testWidgets('«التسديد والحسابات»: a receipt added, a payment with its discount and a new supplier, marked, then deleted after a question', (tester) async {
     final own = await tester.runAsync(() => tempDb(noIsolate: true));
     final server = FakeRemote();

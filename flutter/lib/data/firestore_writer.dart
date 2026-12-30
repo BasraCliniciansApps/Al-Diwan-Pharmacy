@@ -243,7 +243,9 @@ class FirestoreWriter implements CloudWriter {
         try {
           writes = plan(docs);
           // no list: «سجل الطلبيات»'s marks, order and closed months
-          if (listId == bonusChange) {
+          if (listId == supplierChange) {
+            checkSupplierChange(by, writes, docs);
+          } else if (listId == bonusChange) {
             checkBonusChange(by, writes, docs);
           } else if (listId == unifyChange) {
             checkUnifyChange(by, writes, docs);
@@ -260,7 +262,7 @@ class FirestoreWriter implements CloudWriter {
           return;
         }
         // the ledger's events (and the bonus register's) carry the server's time
-        final stamp = listId.isEmpty || listId == bonusChange || listId == unifyChange || listId == xferChange;
+        final stamp = listId.isEmpty || listId == supplierChange || listId == bonusChange || listId == unifyChange || listId == xferChange;
         for (final w in writes) {
           final ref = _db.doc(w['path'] as String);
           final data = _value(w['data']) as Map<String, dynamic>;

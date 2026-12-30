@@ -14,8 +14,9 @@ import '../core/ledger_xfer.dart';
 import '../core/list_edits.dart';
 import '../core/list_stock.dart';
 import '../core/purchases.dart';
+import '../core/suppliers.dart';
 import '../core/list_pay.dart';
-import '../data/cloud_writer.dart' show bonusChange, unifyChange, xferChange;
+import '../data/cloud_writer.dart' show bonusChange, supplierChange, unifyChange, xferChange;
 import '../data/list_pay.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -41,6 +42,27 @@ extension ListEdits on AppState {
       await cloud.commitListChange(role!, id, [listPath(id), ...more], plan).timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
     } on ListRefused catch (e) {
       return e.message;
+    } on RemoteError catch (e) {
+      return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+    } catch (_) {
+      return 'تعذّر الحفظ';
+    }
+    unawaited(purchases.refresh(soon: true));
+    return null;
+  }
+
+  /// puEditSupplier's save, and its close: [s] with an empty id gets one; a
+  /// name other than [old] is carried to [listIds].
+  Future<String?> supplierSave(Supplier s, {String old = '', List<String> listIds = const []}) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    final id = s.id.isNotEmpty ? s.id : 's${outbox.serverNow.millisecondsSinceEpoch}${Random().nextInt(99)}';
+    final renamed = old.isNotEmpty && puKey(old) != puKey(s.name);
+    final ids = renamed ? listIds : const <String>[];
+    try {
+      await cloud
+          .commitListChange(role!, supplierChange, ['pharmacy_suppliers/$id', for (final l in ids) listPath(l)], planSupplierSave((id: id, name: s.name, phone: s.phone, closed: s.closed), old: old, listIds: ids, at: _at()))
+          .timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
     } on RemoteError catch (e) {
       return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
     } catch (_) {

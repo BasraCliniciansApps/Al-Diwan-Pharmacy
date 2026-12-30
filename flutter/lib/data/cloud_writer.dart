@@ -8,6 +8,7 @@ import '../core/list_edits.dart';
 import '../core/list_pay.dart';
 import '../core/missed.dart';
 import '../core/new_item.dart' show partSizeCalc;
+import '../core/purchases.dart' show puKey;
 import '../core/pricing.dart' show subPriceCalc;
 import '../core/stock.dart' show getProductExpiryDates, subCountOf;
 import '../core/roles.dart';
@@ -411,6 +412,37 @@ bool _payOk(Map<String, dynamic> d, {required bool whole}) {
   }
   if (has('stmt') && d['stmt'] is! bool) return false;
   return true;
+}
+
+/// The id that sends a change to [checkSupplierChange] (no list has it).
+const supplierChange = 'supplier';
+
+/// «المذاخر»: one supplier's record (name, phone, closed; anything else as the
+/// server has it) and, with a new name, the name alone on that supplier's lists.
+void checkSupplierChange(Role by, List<Map<String, dynamic>> writes, Map<String, Map<String, dynamic>?> docs) {
+  Never no(String what) => throw ArgumentError('write refused: supplier change $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  if (writes.isEmpty) no('with nothing');
+  final first = writes.first;
+  final path = '${first['path']}';
+  final m = RegExp(r'^pharmacy_suppliers/(s\d{10,20})$').firstMatch(path);
+  if (m == null || first['m'] != 'set' || !docs.containsKey(path)) no(path);
+  final data = (first['data'] as Map).cast<String, dynamic>(), was = docs[path];
+  const own = {'id', 'name', 'phone', 'closed'};
+  final name = data['name'];
+  if (data['id'] != m.group(1) || name is! String || name.trim().isEmpty || data['phone'] is! String || data['closed'] is! bool) no('record');
+  if ({...data.keys, ...?was?.keys}.any((k) => !own.contains(k) && (!data.containsKey(k) || was == null || !was.containsKey(k) || jsonEncode(data[k]) != jsonEncode(was[k])))) no('another field');
+  final names = <String>{if (was != null) puKey(was['name'])};
+  final seen = {path};
+  for (final w in writes.skip(1)) {
+    final p = '${w['path']}';
+    final d = (w['data'] as Map).cast<String, dynamic>();
+    final parts = p.split('/');
+    if (w['m'] != 'update' || parts.length != 2 || parts[0] != 'pharmacy_purchases' || !isListId(parts[1]) || !seen.add(p)) no(p);
+    if (d.length != 2 || d['supplier'] != name || d['_u'] is! String || docs[p] == null) no(p);
+    names.add(puKey(docs[p]!['supplier']));
+  }
+  if (names.length > 1) no('another supplier\'s list');
 }
 
 /// The id that sends a change to [checkBonusChange] (no list has it).

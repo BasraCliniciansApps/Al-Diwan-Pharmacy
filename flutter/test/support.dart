@@ -379,7 +379,9 @@ class FakeWriter implements CloudWriter {
       docs[path] = d == null ? null : (Map<String, dynamic>.of(d)..remove('_su'));
     }
     final writes = plan(docs);
-    if (listId == bonusChange) {
+    if (listId == supplierChange) {
+      checkSupplierChange(by, writes, docs);
+    } else if (listId == bonusChange) {
       checkBonusChange(by, writes, docs);
     } else if (listId == unifyChange) {
       checkUnifyChange(by, writes, docs);

@@ -1,16 +1,22 @@
 // «المذاخر» (admin.html #puPane-sup): the suppliers' cards and one item's
-// purchase prices. Reading only; adding, editing and «تحديث المواد» come next.
+// purchase prices. Adding and editing through purchase_sup_form.dart;
+// «تحديث المواد» comes next.
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
 import '../../core/ledger.dart' show arCompare;
 import '../../core/purchases.dart';
+import '../../core/suppliers.dart';
 import '../app_state.dart';
+import '../list_edits.dart';
 import '../web/css.dart';
 import '../web/dialogs.dart';
+import '../web/overlays.dart';
+import '../web/tools.dart' show headerTools;
 import 'purchase_entry.dart' show pickRow;
 import 'purchase_log.dart' show dmy;
 import 'purchase_return_new.dart' show bidiDir;
+import 'purchase_sup_form.dart';
 
 const _navy = wNavy, _mute = wMute, _line = wSoftLine, _ink = Color(0xFF111111);
 
@@ -28,6 +34,46 @@ class _PurchaseSuppliersState extends State<PurchaseSuppliers> {
   void dispose() {
     _find.dispose();
     super.dispose();
+  }
+
+  /// puEditSupplier; '' for a new one.
+  Future<void> _edit(String name) async {
+    final s = AppScope.of(context);
+    final d = s.purchases.data!;
+    final blocked = s.listEditBlocked;
+    if (blocked != null) {
+      webAlert(context, blocked);
+      return;
+    }
+    final rec = supplierRecord(d, name);
+    final old = name.isEmpty ? '' : rec.name;
+    final asked = await Navigator.push<String>(
+      context,
+      PageRouteBuilder<String>(
+        pageBuilder: (c, _, _) => SupplierForm(
+          record: rec,
+          isNew: name.isEmpty,
+          refuse: (n) => supplierNameRefused(d, old, n),
+          save: (x) => s.busy(() => s.supplierSave(x, old: old, listIds: supplierListIds(d, old))),
+          actions: headerTools(c),
+        ),
+      ),
+    );
+    if (asked == 'delete' && mounted) await _close(s, rec, supplierUses(d, old));
+  }
+
+  /// puDeleteSupplier: from here it only closes, the record as saved.
+  Future<void> _close(AppState s, Supplier r, int uses) async {
+    final why = uses > 0 ? 'له $uses سجل (وارد/مردود/تسديد)، لذلك لا يُحذف حتى لا يضيع تاريخه وحساباته.' : 'لا توجد له أي سجلات، ولا يُحذف من التطبيق.';
+    final said = await webSheet(context,
+        kind: SheetKind.question,
+        title: 'إغلاق المذخر «${r.name}»؟',
+        body: Text('$why\nسيُغلق: يختفي من اقتراحات الوارد الجديد ويبقى في السجلات.', style: css(14, FontWeight.w400, wSub, 24)),
+        confirm: 'إغلاق المذخر',
+        cancel: 'إلغاء');
+    if (said != 'ok' || !mounted) return;
+    final failed = await s.busy(() => s.supplierSave((id: r.id, name: r.name, phone: r.phone, closed: true)));
+    if (failed != null && mounted) await webAlert(context, failed);
   }
 
   void _notYet() => webAlert(context, 'لم تُبنَ بعد في التطبيق الجديد.', info: true);
@@ -62,7 +108,7 @@ class _PurchaseSuppliersState extends State<PurchaseSuppliers> {
             ]),
           ),
           const SizedBox(width: 8),
-          _button('sp-edit-${puKey(c.name)}', _label('تعديل'), _notYet, width: 67.83),
+          _button('sp-edit-${puKey(c.name)}', _label('تعديل'), () => _edit(c.name), width: 67.83),
         ]),
       ),
     );
@@ -146,7 +192,7 @@ class _PurchaseSuppliersState extends State<PurchaseSuppliers> {
       key: const Key('sp-list'),
       padding: EdgeInsets.fromLTRB(10, 10, 10, 55.9 + MediaQuery.paddingOf(context).bottom),
       children: [
-        _button('sp-add', Row(mainAxisAlignment: MainAxisAlignment.center, children: [const WebIc('lu_plus', size: 14, color: _navy), const SizedBox(width: 6), _label('إضافة مذخر')]), _notYet),
+        _button('sp-add', Row(mainAxisAlignment: MainAxisAlignment.center, children: [const WebIc('lu_plus', size: 14, color: _navy), const SizedBox(width: 6), _label('إضافة مذخر')]), () => _edit('')),
         const SizedBox(height: 10),
         _button('sp-backfill', Row(mainAxisAlignment: MainAxisAlignment.center, children: [const WebIc('lu_refresh_cw', size: 16.3), const SizedBox(width: 6), _label('تحديث المواد من سجل الوارد')]), _notYet),
         const SizedBox(height: 10),

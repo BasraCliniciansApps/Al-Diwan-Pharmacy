@@ -585,6 +585,24 @@ void main() {
       await purchases(t);
       await key(t, 'pu-tab-sup');
     },
+    'sp_add': (t) async {
+      await suppliers(t);
+      await key(t, 'sp-add');
+    },
+    'sp_add_none': (t) async {
+      await suppliers(t);
+      await key(t, 'sp-add');
+      await key(t, 'sp-f-save');
+    },
+    'sp_edit': (t) async {
+      await suppliers(t);
+      await key(t, 'sp-edit-مذخر تجريبي');
+    },
+    'sp_close': (t) async {
+      await suppliers(t);
+      await key(t, 'sp-edit-مذخر تجريبي');
+      await key(t, 'sp-f-delete');
+    },
     // no «pu_supplier_pay»: that form is «التسديد والحسابات»'s (py_form_*)
     // the incoming «السجلات» tab: parity/audit/states.js hb_*
     'hb_hub': hub,
