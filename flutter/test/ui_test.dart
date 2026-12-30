@@ -2325,9 +2325,10 @@ void main() {
     await longSettle(tester);
     await shot(tester, 'incoming_cards_top');
 
-    // the tabs not built yet say so
+    // the last tab: «حركات المواد»
     await tap(tester, find.byKey(const Key('pu-tab-pull')));
-    expect(find.text('«مسحوبات المواد» لم تُبنَ بعد في التطبيق الجديد.'), findsOneWidget);
+    await longSettle(tester);
+    expect(find.byKey(const Key('pl-find')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
@@ -2804,6 +2805,31 @@ void main() {
     expect(quantities(), had);
     expect((server.col('pharmacy_stock')['99']!['costPrice'], server.col('pharmacy_stock')['99']!['qty']), (1234, 4));
     await close(tester, state);
+  });
+
+  testWidgets('«حركات المواد»: an item found by its name or its barcode opens its report', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.col('pharmacy_purchases')['pu1700000000001'] = {
+      'id': 'pu1700000000001', 'supplier': 'Alpha', 'no': 'A-7', 'date': '2025-03-02',
+      'items': [{'pid': 100, 'qty': 6, 'cost': 100}]
+    };
+    await open(tester, owner, own: own, server: server, writer: FakeWriter(server), now: () => DateTime(2026, 12, 26, 12));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    expect(find.text('حركات المواد'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('pu-tab-pull')));
+    await longSettle(tester);
+    await tester.enterText(find.byKey(const Key('pl-find')), '6291041500213');
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('pl-found-100')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('pl-report')), findsOneWidget);
+    expect(find.text('A-7'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('pl-done')));
+    await longSettle(tester);
+    expect(find.text('SAMPLE BRAND'), findsOneWidget);
   });
 
   testWidgets('«المذاخر»: a supplier added, renamed with its list, then closed, never deleted', (tester) async {

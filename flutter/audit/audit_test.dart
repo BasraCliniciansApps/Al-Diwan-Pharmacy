@@ -99,6 +99,11 @@ void main() {
     await key(t, 'pu-tab-sup');
   }
 
+  Future<void> pulls(WidgetTester t) async {
+    await purchases(t);
+    await key(t, 'pu-tab-pull');
+  }
+
   Future<void> hub(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-hub');
@@ -606,6 +611,30 @@ void main() {
     'sp_backfill': (t) async {
       await suppliers(t);
       await key(t, 'sp-backfill');
+    },
+    'pl_empty': pulls,
+    'pl_brand': (t) async {
+      await pulls(t);
+      await key(t, 'pl-brand');
+      await key(t, 'pl-brand-FiSH');
+    },
+    'pl_items': (t) async {
+      await pulls(t);
+      await key(t, 'pl-brand');
+      await key(t, 'pl-brand-FiSH');
+      await key(t, 'pl-items');
+    },
+    // the app's own: no web picture to compare with
+    'pl_search': (t) async {
+      await pulls(t);
+      await t.enterText(find.byKey(const Key('pl-find')), 'fish');
+      await t.pump(const Duration(milliseconds: 300));
+    },
+    'pl_report': (t) async {
+      await pulls(t);
+      await key(t, 'pl-brand');
+      await key(t, 'pl-brand-FiSH');
+      await key(t, 'pl-show');
     },
     // no «pu_supplier_pay»: that form is «التسديد والحسابات»'s (py_form_*)
     // the incoming «السجلات» tab: parity/audit/states.js hb_*

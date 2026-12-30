@@ -19,6 +19,7 @@ import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'list_pay_form.dart';
+import 'purchase_pull.dart';
 import 'purchase_sup.dart';
 import 'purchase_entry.dart';
 import 'purchase_hub.dart';
@@ -124,7 +125,7 @@ const _puTabs = [
   (PuTab.hub, 'pu-tab-hub', 'lu_archive', 'السجلات'),
   (PuTab.debt, 'pu-tab-suppliers', 'bar_due', 'المستحقات'),
   (PuTab.sup, 'pu-tab-sup', 'bar_store', 'المذاخر'),
-  (PuTab.pull, 'pu-tab-pull', 'bar_pull', 'مسحوبات المواد'),
+  (PuTab.pull, 'pu-tab-pull', 'bar_pull', 'حركات المواد'),
 ];
 
 class PurchasesScreen extends StatefulWidget {
@@ -434,7 +435,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     if (tab == PuTab.sup && d != null) {
       return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchaseSuppliers())]));
     }
-    if (tab == PuTab.pull) {
+    if (tab == PuTab.pull && d != null) {
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchasePulls())]));
+    }
+    if (tab == PuTab.pull && d == null && !p.loading) {
       final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;
       return Scaffold(bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: _message('«$name» لم تُبنَ بعد في التطبيق الجديد.'))]));
     }

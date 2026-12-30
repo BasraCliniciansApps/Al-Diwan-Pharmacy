@@ -27,10 +27,12 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_)')
+GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_|pl_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
+    ('^pl_', r'^(control:button$|text:FiSH baby)', 6, 'the report\'s narrow close button, and a long name cut at its end: within 6 px'),
+    ('^pl_report$', r'مسحوبات', None, 'the app names this tab and its report «حركات المواد», the owner\'s wish'),
     ('.', r'^text:الفواتير$', 3, 'the page title in Aref Ruqaa: Flutter draws the word 2.5 px wider than Chrome, from the same left edge'),
     ('^bill_sync_item$', r'^text:(INV-1ABC-0001|السبب)', None, 'other data: the app lists only sales made on this phone, so the state is a fresh refused sale with its own number and reason'),
     ('^(lg|dt)_open', r'^text:مبلغ الاسترجاع$', 3, 'Chrome draws these two words in Tajawal 800 3.3 px wider than Flutter, from the same right edge (every other label in the sheet matches)'),
@@ -71,7 +73,7 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 # sticky search row still sits under the header. «dialog» states compare the
 # sheet alone, which covers the page the same on both.
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
-INCOMING = re.compile(r'^(in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm|dt|sp)_')
+INCOMING = re.compile(r'^(in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm|dt|sp|pl)_')
 BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_(un_)?bottom|py_bal_bottom|bn_(all_)?bottom|gf_(new_|edit_)?bottom|bl_all_bottom|un_(all|sel)_bottom|xf_all_bottom|ex_all_bottom|sm_(bottom|mid|fin_bottom))$')
 DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|py_(open_.*|form_.*|del)|bn_(line.*|req_.*|imp_del)|gf_(save_.*|to_normal|start_ask|edit_del|edit_cancel)|bl_(link.*|change|unlink|del)|un_apply.*|xf_(open.*|del.*|pharm.*|pay.*|new_none)|ex_(open|del.*|new_none)|sm_fin_commit|dt_(pay.*|open)|sp_(add.*|edit|close|backfill)|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
 # a full sheet over the page (the web's .lg-ov .lg-card): compared as it is, unmoved
@@ -102,9 +104,12 @@ def placer(state, els, h):
             return lambda b: None
         px, py, pw, ph = pop
         return lambda b: b if b[0] >= px - 1 and b[1] >= py - 1 and b[0] + b[2] <= px + pw + 1 and b[1] + b[3] <= py + ph + 1 else None
-    if not INCOMING.match(state):
+    if state == 'pl_report' or not INCOMING.match(state):
         return lambda b: b
     up = TABS_BOTTOM - TABS_TOP
+    if state.startswith('pl_'):
+        # the app's own search row (58 px) stands over the web's page
+        return lambda b: b if b[1] + b[3] <= TABS_TOP + 1 else (None if b[1] < TABS_BOTTOM - 1 else [b[0], b[1] - up + 58, b[2], b[3]])
     # a page scrolled as far as it goes (its end in view) lies on the bar
     view = next((e['box'] for e in els if e['el'] == 'div#purchView'), None)
     at_end = view is not None and view[1] + view[3] < h - 1

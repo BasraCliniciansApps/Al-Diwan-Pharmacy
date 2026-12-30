@@ -279,6 +279,10 @@ module.exports = [
     const go = "showView('purch'); puTab('sup')";
     const card = "document.querySelector('#puSupList2 .bill-card .bill-tb-btn').click()";
     return [
+      { name: 'pl_empty', web: ["showView('purch'); puTab('pull')"] },
+      { name: 'pl_brand', web: ["showView('purch'); puTab('pull')", "const s = document.getElementById('pullBrand'); s.selectedIndex = 1; pullBrandChange()"] },
+      { name: 'pl_items', web: ["showView('purch'); puTab('pull')", "const s = document.getElementById('pullBrand'); s.selectedIndex = 1; pullBrandChange()", 'pullToggleList()'] },
+      { name: 'pl_report', web: ["showView('purch'); puTab('pull')", "const s = document.getElementById('pullBrand'); s.selectedIndex = 1; pullBrandChange()", 'pullShow()'] },
       { name: 'sp_list', web: [go] },
       // no «sp_bottom»: the page fits on the phone's screen, nothing to scroll
       { name: 'sp_add', web: [go, "puEditSupplier('')"] },
