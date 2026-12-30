@@ -595,6 +595,8 @@ class _PayFormPageState extends State<_PayFormPage> {
           controller: c,
           focusNode: focus,
           textDirection: ltr ? TextDirection.ltr : (bidi ? bidiDir(c.text) : null),
+          // .swal2-input keeps its text at the right, a left-to-right one too
+          textAlign: ltr ? TextAlign.right : TextAlign.start,
           keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
           style: css(16, FontWeight.w400, _navy, 24),
           decoration: InputDecoration(
@@ -622,10 +624,12 @@ class _PayFormPageState extends State<_PayFormPage> {
         final v = await showDatePicker(context: context, initialDate: d ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
         if (v != null) setState(() => _date = _iso(v));
       },
-      child: Row(textDirection: TextDirection.ltr, children: [
-        Text(d == null ? 'mm/dd/yyyy' : '${lgPad(d.month)}/${lgPad(d.day)}/${d.year}', textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, _navy, 24)),
-        const Spacer(),
+      // an input type=date in a right-to-left page: the value at the right,
+      // its picker after it at the very end
+      child: Row(children: [
         const WebIc('lu_calendar_days', size: 16, color: Colors.black),
+        const SizedBox(width: 6),
+        Text(d == null ? 'mm/dd/yyyy' : '${lgPad(d.month)}/${lgPad(d.day)}/${d.year}', textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, _navy, 24)),
       ]),
     );
   }

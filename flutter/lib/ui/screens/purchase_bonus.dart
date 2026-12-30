@@ -516,6 +516,8 @@ Widget _input(TextEditingController c, String key, {bool ltr = false, bool numbe
         focusNode: focus,
         enabled: enabled,
         textDirection: ltr ? TextDirection.ltr : (bidi ? bidiDir(c.text) : null),
+          // .swal2-input keeps its text at the right, a left-to-right one too
+          textAlign: ltr ? TextAlign.right : TextAlign.start,
         keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
         style: css(16, FontWeight.w400, _navy, 24),
         decoration: InputDecoration(
@@ -693,10 +695,12 @@ class _BreqPageState extends State<_BreqPage> {
         border: _line,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         onTap: onTap,
-        child: Row(textDirection: TextDirection.ltr, children: [
-          Text(text, textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, _navy, 24)),
-          const Spacer(),
+        // an input type=date/month in a right-to-left page: the value at the
+        // right, its picker after it at the very end
+        child: Row(children: [
           WebIc(icon, size: 16, color: Colors.black),
+          const SizedBox(width: 6),
+          Text(text, textDirection: TextDirection.ltr, style: css(16, FontWeight.w400, _navy, 24)),
         ]),
       );
 
