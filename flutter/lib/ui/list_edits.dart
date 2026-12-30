@@ -52,18 +52,31 @@ extension ListEdits on AppState {
     return null;
   }
 
+  /// The lists, suppliers and ledger read whole again: what «المذاخر» writes is
+  /// decided on these, never on an older copy. False when the read failed.
+  Future<bool> freshPurchases() async {
+    await purchases.refresh(full: true);
+    final p = purchases;
+    return p.data != null && !p.offline && !p.failed && !p.denied && !p.loading;
+  }
+
+  /// A new supplier's id, made once a form so a second «حفظ» writes the same one.
+  String newSupplierId() => 's${outbox.serverNow.millisecondsSinceEpoch}${Random().nextInt(99)}';
+
   /// puEditSupplier's save, and its close: [s] with an empty id gets one; a
   /// name other than [old] is carried to [listIds].
   Future<String?> supplierSave(Supplier s, {String old = '', List<String> listIds = const []}) async {
     final why = listEditBlocked;
     if (why != null) return why;
-    final id = s.id.isNotEmpty ? s.id : 's${outbox.serverNow.millisecondsSinceEpoch}${Random().nextInt(99)}';
+    final id = s.id.isNotEmpty ? s.id : newSupplierId();
     final renamed = old.isNotEmpty && puKey(old) != puKey(s.name);
     final ids = renamed ? listIds : const <String>[];
     try {
       await cloud
           .commitListChange(role!, supplierChange, ['pharmacy_suppliers/$id', for (final l in ids) listPath(l)], planSupplierSave((id: id, name: s.name, phone: s.phone, closed: s.closed), old: old, listIds: ids, at: _at()))
           .timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
+    } on ListRefused catch (e) {
+      return e.message;
     } on RemoteError catch (e) {
       return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
     } catch (_) {
@@ -78,6 +91,7 @@ extension ListEdits on AppState {
   Future<String?> backfillSave(List<Backfill> plan, {void Function(int)? done}) async {
     final why = listEditBlocked;
     if (why != null) return why;
+    if (plan.any((b) => outbox.hasOpForItem(b.pid))) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
     final mt = outbox.serverNow.millisecondsSinceEpoch;
     var n = 0;
     try {

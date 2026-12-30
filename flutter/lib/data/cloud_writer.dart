@@ -417,8 +417,9 @@ bool _payOk(Map<String, dynamic> d, {required bool whole}) {
 /// The id that sends a change to [checkBackfillChange] (no list has it).
 const backfillChange = 'backfill';
 
-/// «تحديث المواد»: items' last purchase, cost and expiry dates. No quantity,
-/// no price, no document made or removed.
+/// «تحديث المواد»: items' last purchase, cost and expiry dates. No stock
+/// count, no pack price, no document made or removed; the batches («bt») and
+/// the unit price follow the web's rules (puProductWrites).
 void checkBackfillChange(Role by, List<Map<String, dynamic>> writes, Map<String, Map<String, dynamic>?> docs) {
   Never no(String what) => throw ArgumentError('write refused: backfill $what');
   if (!by.owner || by.uid != ownerUid) no('by another account');
@@ -435,6 +436,9 @@ void checkBackfillChange(Role by, List<Map<String, dynamic>> writes, Map<String,
       _ => split && w['m'] == 'setMerge' && '${data['id']}' == m.group(2) && only(_purchaseCostFields),
     };
     if (!ok) no(path);
+    // a cost is a real figure, or the one already there
+    final cost = data['costPrice'];
+    if (data.containsKey('costPrice') && !((cost is num && cost > 0) || jsonEncode(cost) == jsonEncode(docs[path]?['costPrice']))) no('cost $path');
   }
 }
 

@@ -40,6 +40,15 @@ void main() {
     refused([ok[0], list('pharmacy_products/1', {'supplier': 'Gamma', '_u': 't'})]);
   });
 
+  test('refused when the record was renamed elsewhere; its own record is not «taken»', () {
+    final d = docs();
+    d[path] = {...d[path]!, 'name': 'Delta'};
+    expect(() => rename(d), throwsA(anything));
+    final own = PurData(suppliers: [{'id': id, 'name': 'Alpha'}], purchases: const [], ledger: const []);
+    expect(supplierNameRefused(own, '', 'Alpha', id: id), isNull);
+    expect(supplierNameRefused(own, '', 'Alpha'), isNotNull);
+  });
+
   test('a new name: empty, taken, or with payments under the old one', () {
     final d = PurData(suppliers: [
       {'id': id, 'name': 'Alpha'}

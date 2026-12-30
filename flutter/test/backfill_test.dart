@@ -53,6 +53,7 @@ void main() {
     no(w('pharmacy_stock/7', {'id': 7}, 'delete'));
     no(w('pharmacy_stock/8', {'id': 8, 'costPrice': 1}));
     no(w('pharmacy_cost/7', {'id': 7, 'costPrice': 1}));
+    no(w('pharmacy_stock/7', {'id': 7, 'costPrice': 0}));
     no(w('pharmacy_purchases/pu1', {'supplier': 'x'}, 'update'));
     no(w('pharmacy_stock/7', {'id': 7, 'costPrice': 1}), const Role(uid: 'x', owner: true));
   });

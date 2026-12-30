@@ -2,6 +2,7 @@
 // name carried to its past lists, and closing (puDeleteSupplier). Nothing is
 // ever deleted from here: the web deletes a supplier with no records; this closes it.
 import 'js.dart';
+import 'list_edits.dart' show ListRefused;
 import 'purchases.dart';
 
 typedef Supplier = ({String id, String name, String phone, bool closed});
@@ -23,11 +24,11 @@ int supplierUses(PurData d, String name) {
 List<String> supplierListIds(PurData d, String name) => [for (final r in d.purchases) if (puKey(r['supplier']) == puKey(name)) jsStr(r['id'])];
 
 /// Why [name] cannot be saved over [old] ('' for a new supplier), or null.
-String? supplierNameRefused(PurData d, String old, String name) {
+String? supplierNameRefused(PurData d, String old, String name, {String id = ''}) {
   final k = puKey(name), was = puKey(old);
   if (k.isEmpty) return 'اكتب اسم المذخر';
   if (k == was) return null;
-  final taken = d.suppliers.any((s) => puKey(s['name']) == k) || d.purchases.any((r) => puKey(r['supplier']) == k) || d.ledger.any((e) => !truthy(e['del']) && puKey(e['supplier']) == k);
+  final taken = d.suppliers.any((s) => puKey(s['name']) == k && jsStr(s['id']) != id) || d.purchases.any((r) => puKey(r['supplier']) == k) || d.ledger.any((e) => !truthy(e['del']) && puKey(e['supplier']) == k);
   if (taken) return 'هذا الاسم موجود لمذخر آخر.';
   // the web renames the lists only: returns and payments would stay under the old name
   if (was.isNotEmpty && d.ledger.any((e) => !truthy(e['del']) && puKey(e['supplier']) == was)) {
@@ -40,6 +41,8 @@ String? supplierNameRefused(PurData d, String old, String name) {
 /// else it holds is kept), then the new name on each of [listIds] still under [old].
 List<Map<String, dynamic>> Function(Map<String, Json?>) planSupplierSave(Supplier s, {String old = '', List<String> listIds = const [], required String at}) => (docs) {
       final path = 'pharmacy_suppliers/${s.id}';
+      // renamed on another device since the form was opened
+      if (old.isNotEmpty && docs[path] != null && puKey(docs[path]!['name']) != puKey(old)) throw ListRefused('تغيّر المذخر من جهاز آخر. أعد فتحه.');
       return [
         {
           'm': 'set',
