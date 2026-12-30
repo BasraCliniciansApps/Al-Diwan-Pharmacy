@@ -207,6 +207,32 @@ module.exports = [
       { name: 'bn_imp_del', web: [go, 'lgBreqDelImported()'] },
     ];
   })(),
+  // «سجل ربط البونص» (30/12/2026): the imported bonus and the lists it came with
+  ...(() => {
+    const go = "showView('purch'); puTab('blink')";
+    const opts = "document.querySelector('#puPane-blink details.lg-opts').open = true";
+    const sel = (id, v) => `$b('${id}').value = '${v}'; $b('${id}').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    return [
+      { name: 'bl_list', web: [go] },
+      { name: 'bl_opts', web: [go, opts] },
+      { name: 'bl_linked', web: [go, opts, sel('blSt', 'linked')] },
+      { name: 'bl_all', web: [go, sel('blSt', 'all')] },
+      { name: 'bl_all_bottom', web: [go, sel('blSt', 'all'), 'window.scrollTo(0, 99999)'] },
+      { name: 'bl_sup', web: [go, opts, sel('blSt', 'all'), sel('blSup', 'Sample Store')] },
+      { name: 'bl_search', web: [go, opts, val('blQ', 'old')] },
+      { name: 'bl_none', web: [go, opts, val('blQ', 'zzz')] },
+      { name: 'bl_link', web: [go, "blLink('m2')"] },
+      // (no state for the list's search: on the web «.dw-text label { display:
+      // flex !important }» keeps every list shown, whatever is typed; the app filters)
+      { name: 'bl_link_none', web: [go, "blLink('m2')", 'Swal.clickConfirm()', '0'] },
+      { name: 'bl_link_rep', web: [go, "blLink('m2')", 'blMode(2)'] },
+      { name: 'bl_link_rep_none', web: [go, "blLink('m2')", 'blMode(2)', 'Swal.clickConfirm()', '0'] },
+      { name: 'bl_change', web: [go, sel('blSt', 'all'), "blLink('m3')"] },
+      { name: 'bl_unlink', web: [go, sel('blSt', 'all'), "blUnlink('m3')"] },
+      { name: 'bl_del', web: [go, "blDel('m2')"] },
+    ];
+  })(),
   // «قائمة بونص (إدخال كامل)» (30/12/2026): «وارد جديد» as a gift list (puGiftNew);
   // the cards (the quick table is hidden for a gift on the web)
   ...(() => {

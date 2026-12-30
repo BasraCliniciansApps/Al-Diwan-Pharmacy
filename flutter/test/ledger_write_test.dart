@@ -1,7 +1,9 @@
 // What «سجل الطلبيات» writes, against the web's lgToggleStmt, lgSeqMove and
 // lgToggleClose (ledger.js, ledger5.js), and the guard that lets only that through.
 import 'package:diwan_next/core/ledger.dart';
+import 'package:diwan_next/core/ledger_blink.dart';
 import 'package:diwan_next/core/ledger_bonus.dart';
+import 'package:diwan_next/core/purchases.dart';
 import 'package:diwan_next/core/ledger_pay.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/list_edits.dart';
@@ -392,5 +394,60 @@ void main() {
     final normal = {rp: <String, dynamic>{'id': 'pu1', 'no': 'A-1', 'items': [{'pid': 3, 'bonus': 3, 'qty': 2}, {'pid': 4, 'bonus': 1, 'qty': 1}]}};
     expect(() => checkBonusChange(owner, [{'m': 'update', 'path': rp, 'data': {'items': [{'pid': 4, 'bonus': 1, 'qty': 1}], '_u': at}}], normal), throwsArgumentError);
 
+  });
+  test('«سجل ربط البونص»: rows by state, supplier and name; the lists offered; linked, a representative, unlinked, deleted; the guard', () {
+    Json ev(String id, Json x) => {'id': id, 'kind': 'bimp', 'imp': true, 'qty': 1, 'sale': 0, 'supplier': '', 'rep': '', 'linkRid': '', 'linkNo': '', 'date': '', ...x};
+    final d = PurData(purchases: [
+      {'id': 'pu000001', 'supplier': 'Sample Store', 'no': 'A-101', 'date': '2026-12-20', 'createdTs': 'b', 'items': [{'qty': 2, 'cost': 1000}]},
+      {'id': 'pu000002', 'supplier': 'Sample Store', 'no': 'A-102', 'date': '2026-12-02', 'createdTs': 'a', 'items': const []},
+      {'id': 'pu000003', 'supplier': 'Other', 'no': 'A-103', 'date': '2026-12-18', 'createdTs': 'c', 'items': const []},
+      {'id': 'pu000004', 'supplier': 'Sample Store', 'no': 'A-104', 'date': '2026-12-19', 'cancelled': true, 'items': const []},
+      {'id': 'pu000005', 'supplier': 'Sample Store', 'no': 'BONUS-1', 'bonusOnly': true, 'date': '2026-12-18', 'items': const []},
+    ], suppliers: const [], ledger: [
+      ev('m1', {'name': 'Zed', 'supplier': 'Sample Store', 'date': '2026-12-18'}),
+      ev('m2', {'name': 'Alpha', 'supplier': 'Other', 'rep': 'سامر', 'date': '2026-12-03'}),
+      ev('m3', {'name': 'Old', 'linkRid': 'pu000001', 'linkNo': 'A-101'}),
+      ev('m4', {'name': 'Gone', 'del': true}),
+      {'id': 'q1', 'kind': 'breq', 'name': 'Gift', 'rep': 'أحمد'},
+    ]);
+    List<String> ids(List<Json> r) => [for (final e in r) jsStr(e['id'])];
+    expect(ids(blinkRows(d)), ['m1']);
+    expect(ids(blinkRows(d, st: 'linked')), ['m3', 'm2']);
+    expect(ids(blinkRows(d, st: 'all')), ['m3', 'm2', 'm1']);
+    expect(ids(blinkRows(d, st: 'all', sup: 'sample store')), ['m1']);
+    expect(ids(blinkRows(d, st: 'all', q: 'AL')), ['m2']);
+    expect(blinkCount(d), (unlinked: 1, all: 3));
+    // the same supplier first, then the nearest date; not cancelled, not of bonus only
+    final m1 = d.ledger.first;
+    expect([for (final c in blinkCands(d, m1)) '${c.r['no']}${c.same ? '✓' : ''}'], ['A-101✓', 'A-102✓', 'A-103']);
+    expect(blinkReps(d), ['سامر', 'أحمد']);
+    final docs = {ledgerPath('m1'): m1};
+    final link = planBlinkList('m1', d.purchases.first, at)(docs);
+    expect(link.single['data'], {'rep': '', 'linkRid': 'pu000001', 'linkNo': 'A-101', 'linkSup': 'Sample Store', 'upd': at, '_u': at});
+    final rep = planBlinkRep('m1', 'علي', at)(docs);
+    expect(rep.single['data'], {'rep': 'علي', 'linkRid': '', 'linkNo': '', 'linkSup': '', 'upd': at, '_u': at});
+    final un = planBlinkUnlink('m1', at)(docs);
+    final del = planBlinkDelete('m1', upd: at, by: 'owner@demo.invalid')(docs);
+    expect(del.single['data'], {'del': true, 'delAt': at, 'delBy': 'owner@demo.invalid', 'upd': at, '_u': at});
+    for (final w in [link, rep, un, del]) {
+      checkLedgerChange(owner, w, docs);
+    }
+    // only an imported bonus still there, and only these fields
+    expect(() => planBlinkRep('q1', 'x', at)({ledgerPath('q1'): d.ledger.last}), throwsStateError);
+    expect(() => planBlinkRep('m4', 'x', at)({ledgerPath('m4'): d.ledger[3]}), throwsStateError);
+    Map<String, dynamic> w(Json data) => {'m': 'setMerge', 'path': ledgerPath('m1'), 'data': {...data, 'upd': at, '_u': at}};
+    for (final bad in [
+      {'qty': 9},
+      {'rep': 5},
+      {'linkRid': 'x/y'},
+      {'del': true},
+      {'sale': 100},
+      {'rep': 'a', 'linkRid': 'pu000001'},
+      {'del': true, 'delAt': at, 'delBy': 'x', 'rep': ''},
+      {'del': true, 'delAt': '', 'delBy': 'x'},
+    ]) {
+      expect(() => checkLedgerChange(owner, [w(bad)], docs), throwsArgumentError, reason: '$bad');
+    }
+    expect(() => checkLedgerChange(owner, [w({'rep': 'a'})], {ledgerPath('m1'): {...m1, 'del': true}}), throwsArgumentError);
   });
 }

@@ -279,6 +279,20 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, 
           ['date', 'createdTs', 'upd', '_u'].every((k) => data[k] is String && (data[k] as String).isNotEmpty) &&
           (data['del'] == true) == (data['delAt'] is String && data['delBy'] is String) &&
           data.keys.every({'id', 'kind', 'month', 'date', 'del', 'createdTs', 'upd', '_u', 'delAt', 'delBy'}.contains),
+      // an imported bonus linked to a list or a representative, unlinked, or
+      // deleted (blink.js blLink, blUnlink, blDel), as read
+      'pharmacy_ledger' when m == 'setMerge' && docs?[path]?['kind'] == 'bimp' =>
+          !truthy(docs![path]!['del']) &&
+          data.keys.every(const {'rep', 'linkRid', 'linkNo', 'linkSup', 'del', 'delAt', 'delBy', 'upd', '_u'}.contains) &&
+          ['rep', 'linkRid', 'linkSup'].every((k) => !data.containsKey(k) || data[k] is String) &&
+          (!data.containsKey('linkNo') || data['linkNo'] is String || data['linkNo'] is num) &&
+          // a list or a representative, not both; deleted alone
+          !(truthy(data['rep']) && truthy(data['linkRid'])) &&
+          (!data.containsKey('del') || !data.keys.any(const {'rep', 'linkRid', 'linkNo', 'linkSup'}.contains)) &&
+          (!data.containsKey('linkRid') || RegExp(r'^([A-Za-z0-9][A-Za-z0-9_-]*)?$').hasMatch('${data['linkRid']}')) &&
+          (!data.containsKey('del') || (data['del'] == true && truthy(data['delAt']) && data['delAt'] is String && truthy(data['delBy']) && data['delBy'] is String)) &&
+          data['upd'] is String &&
+          data['_u'] == data['upd'],
       // a mark or a place on an event already there; a return's credit note,
       // its month, its edit (ledger.js lgSetCn, lgSetDeduct, lgEditRet) or its deletion
       'pharmacy_ledger' => m == 'setMerge' &&

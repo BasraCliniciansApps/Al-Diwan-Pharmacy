@@ -47,10 +47,14 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'q1', kind: 'breq', name: 'Sample Retail 500mg', company: 'Sample Co', qty: 2, sale: 12000, expiry: '2028-06', supplier: 'مذخر تجريبي', listNo: 'A-106', date: '2026-12-14', rep: 'أحمد', received: '', stockAdd: false, pid: 2, createdTs: at('2026-12-14'), _su: 12 },
   { id: 'q2', kind: 'breq', imp: true, name: 'Old Imported Item', company: '', qty: 5, sale: 0, expiry: '', supplier: '', listNo: '', date: '', rep: 'علي', received: '', createdTs: at('2026-10-01'), _su: 13 },
   { id: 'm1', kind: 'bimp', imp: true, name: 'Sample Expired Cream', qty: 1, sale: 1500, supplier: '', rep: 'سامر', linkNo: '', date: '2026-12-03', createdTs: at('2026-12-03'), _su: 14 },
+  // «سجل ربط البونص» (30/12): imported bonus not linked, one linked to list A-101, one with no date
+  { id: 'm2', kind: 'bimp', imp: true, name: 'Sample Retail 500mg', qty: 2, sale: 9000, expiry: '2028-03', supplier: 'Sample Store', rep: '', linkRid: '', linkNo: '', date: '2026-12-18', createdTs: at('2026-12-18'), _su: 15 },
+  { id: 'm3', kind: 'bimp', imp: true, name: 'FiSH baby Clean wipes Perfume Free', qty: 1, sale: 0, supplier: 'Sample Store', rep: '', linkRid: 'pu000001', linkNo: 'A-101', linkSup: 'Sample Store', date: '2026-12-21', createdTs: at('2026-12-21'), _su: 16 },
+  { id: 'm4', kind: 'bimp', imp: true, name: 'Old Imported Bonus', qty: 6, sale: 0, supplier: 'مذخر تجريبي', rep: '', linkRid: '', linkNo: '', date: '', createdTs: at('2026-10-02'), _su: 17 },
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
 const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

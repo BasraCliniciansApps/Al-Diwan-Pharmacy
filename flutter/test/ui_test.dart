@@ -2555,9 +2555,9 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
     expect(find.text('السجلات (2)'), findsOneWidget);
     // a register not built yet says so
-    await tap(tester, find.byKey(const Key('hb-card-blink')));
+    await tap(tester, find.byKey(const Key('hb-card-unify')));
     await settle(tester);
-    expect(find.text('«سجل ربط البونص» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
+    expect(find.text('«سجل توحيد الوارد» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
     await tap(tester, find.text('حسناً'));
     await settle(tester);
     await tap(tester, find.byKey(const Key('hb-card-month')));
@@ -2988,6 +2988,75 @@ void main() {
     expect(server.col('pharmacy_purchases')[id]!['cancelled'], true);
     expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before);
     expect(find.byKey(const Key('bn-list')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+  testWidgets('«سجل ربط البونص»: an imported bonus linked to a list, then to a representative, unlinked after a question, deleted after a question', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.put('pharmacy_purchases', 'puabcdef1', {'id': 'puabcdef1', 'supplier': 'Sample Store', 'no': 'A-9', 'date': '2026-12-20', 'items': [{'pid': 1, 'qty': 2, 'cost': 1000}], '_su': 2400000});
+    server.put('pharmacy_ledger', 'm7', {'id': 'm7', 'kind': 'bimp', 'imp': true, 'name': 'Imported Item', 'qty': 3, 'sale': 4500, 'supplier': 'Sample Store', 'rep': '', 'linkRid': '', 'linkNo': '', 'date': '2026-12-19', '_su': 2500001});
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Json ev() => server.col('pharmacy_ledger')['m7']!;
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-blink')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('bl-card-m7')), findsOneWidget);
+    expect(find.text('غير مربوط'), findsWidgets);
+    // linked: nothing picked is refused, then the list of the same supplier
+    await tap(tester, find.byKey(const Key('bl-link-m7')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('bl-save')));
+    expect(find.text('اختر قائمة'), findsOneWidget);
+    // the search keeps the lists whose number or supplier has the words
+    await tester.enterText(find.byKey(const Key('bl-find')), 'a-9');
+    await settle(tester);
+    expect(find.byKey(const Key('bl-opt-p1')), findsNothing);
+    await tap(tester, find.byKey(const Key('bl-opt-puabcdef1')));
+    await tap(tester, find.byKey(const Key('bl-save')));
+    await waitFor(tester, () => ev()['linkRid'] == 'puabcdef1');
+    await longSettle(tester);
+    expect((ev()['linkNo'], ev()['linkSup'], ev()['rep']), ('A-9', 'Sample Store', ''));
+    // «غير مربوط» shows no linked one
+    expect(find.byKey(const Key('bl-card-m7')), findsNothing);
+    await tap(tester, find.byKey(const Key('reg-opts-head')));
+    await tap(tester, find.byKey(const Key('bl-st')));
+    await tap(tester, find.byKey(const Key('bl-st-all')));
+    await longSettle(tester);
+    expect(find.text('قائمة A-9'), findsOneWidget);
+    // a representative's gift instead: no name is refused
+    await tap(tester, find.byKey(const Key('bl-link-m7')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('bl-m2')));
+    await tap(tester, find.byKey(const Key('bl-save')));
+    expect(find.text('اكتب اسم المندوب'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('bl-rep')), 'سامر');
+    await tap(tester, find.byKey(const Key('bl-save')));
+    await waitFor(tester, () => ev()['rep'] == 'سامر');
+    await longSettle(tester);
+    expect(ev()['linkRid'], '');
+    expect(find.text('هدية مندوب: سامر'), findsOneWidget);
+    // unlinked after a question
+    await tap(tester, find.byKey(const Key('bl-unlink-m7')));
+    expect(find.text('إلغاء ربط هذا البونص؟'), findsOneWidget);
+    await tap(tester, find.text('إلغاء الربط').last);
+    await waitFor(tester, () => ev()['rep'] == '');
+    await longSettle(tester);
+    // deleted after a question
+    await tap(tester, find.byKey(const Key('bl-del-m7')));
+    expect(find.text('حذف هذا البونص؟'), findsOneWidget);
+    await tap(tester, find.text('حذف').last);
+    await waitFor(tester, () => ev()['del'] == true);
+    await longSettle(tester);
+    expect(ev()['delBy'], isNotEmpty);
+    expect(find.byKey(const Key('bl-card-m7')), findsNothing);
     expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());

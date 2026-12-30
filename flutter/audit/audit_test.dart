@@ -127,6 +127,27 @@ void main() {
     await top(t);
   }
 
+  Future<void> blink(WidgetTester t) async {
+    await hub(t);
+    await key(t, 'hb-card-blink');
+    await top(t);
+  }
+
+  Future<void> blinkOpts(WidgetTester t) async {
+    await blink(t);
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
+  /// «الحالة» set to [st], the options folded again.
+  Future<void> blinkSt(WidgetTester t, String st, {bool fold = true}) async {
+    await blinkOpts(t);
+    await key(t, 'bl-st');
+    await key(t, 'bl-st-$st');
+    if (fold) await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
   /// «قائمة بونص (إدخال كامل)» from «البونص».
   Future<void> gift(WidgetTester t) async {
     await bonus(t);
@@ -670,6 +691,63 @@ void main() {
     'bn_imp_del': (t) async {
       await bonus(t);
       await key(t, 'bn-imp-del');
+    },
+    // «سجل ربط البونص»: parity/audit/states.js bl_*
+    'bl_list': blink,
+    'bl_opts': blinkOpts,
+    'bl_linked': (t) => blinkSt(t, 'linked', fold: false),
+    'bl_all': (t) => blinkSt(t, 'all'),
+    'bl_all_bottom': (t) async {
+      await blinkSt(t, 'all');
+      await end(t, 'bl-list');
+    },
+    'bl_sup': (t) async {
+      await blinkSt(t, 'all', fold: false);
+      await key(t, 'bl-sup');
+      await key(t, 'bl-sup-Sample Store');
+      await top(t);
+    },
+    'bl_search': (t) async {
+      await blinkOpts(t);
+      await type(t, 'bl-q', 'old');
+      await top(t);
+    },
+    'bl_none': (t) async {
+      await blinkOpts(t);
+      await type(t, 'bl-q', 'zzz');
+      await top(t);
+    },
+    'bl_link': (t) async {
+      await blink(t);
+      await key(t, 'bl-link-m2');
+    },
+    'bl_link_none': (t) async {
+      await blink(t);
+      await key(t, 'bl-link-m2');
+      await key(t, 'bl-save');
+    },
+    'bl_link_rep': (t) async {
+      await blink(t);
+      await key(t, 'bl-link-m2');
+      await key(t, 'bl-m2');
+    },
+    'bl_link_rep_none': (t) async {
+      await blink(t);
+      await key(t, 'bl-link-m2');
+      await key(t, 'bl-m2');
+      await key(t, 'bl-save');
+    },
+    'bl_change': (t) async {
+      await blinkSt(t, 'all');
+      await key(t, 'bl-link-m3');
+    },
+    'bl_unlink': (t) async {
+      await blinkSt(t, 'all');
+      await key(t, 'bl-unlink-m3');
+    },
+    'bl_del': (t) async {
+      await blink(t);
+      await key(t, 'bl-del-m2');
     },
     // «قائمة بونص (إدخال كامل)»: parity/audit/states.js gf_*
     'gf_new': gift,

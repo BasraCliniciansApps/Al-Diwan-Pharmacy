@@ -673,6 +673,53 @@
    "_su": 14
   },
   {
+   "id": "m2",
+   "kind": "bimp",
+   "imp": true,
+   "name": "Sample Retail 500mg",
+   "qty": 2,
+   "sale": 9000,
+   "expiry": "2028-03",
+   "supplier": "Sample Store",
+   "rep": "",
+   "linkRid": "",
+   "linkNo": "",
+   "date": "2026-12-18",
+   "createdTs": "2026-12-18T09:00:00.000Z",
+   "_su": 15
+  },
+  {
+   "id": "m3",
+   "kind": "bimp",
+   "imp": true,
+   "name": "FiSH baby Clean wipes Perfume Free",
+   "qty": 1,
+   "sale": 0,
+   "supplier": "Sample Store",
+   "rep": "",
+   "linkRid": "pu000001",
+   "linkNo": "A-101",
+   "linkSup": "Sample Store",
+   "date": "2026-12-21",
+   "createdTs": "2026-12-21T09:00:00.000Z",
+   "_su": 16
+  },
+  {
+   "id": "m4",
+   "kind": "bimp",
+   "imp": true,
+   "name": "Old Imported Bonus",
+   "qty": 6,
+   "sale": 0,
+   "supplier": "مذخر تجريبي",
+   "rep": "",
+   "linkRid": "",
+   "linkNo": "",
+   "date": "",
+   "createdTs": "2026-10-02T09:00:00.000Z",
+   "_su": 17
+  },
+  {
    "id": "y3",
    "kind": "pay",
    "supplier": "Sample Store",
@@ -709,5 +756,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_)"
 }
