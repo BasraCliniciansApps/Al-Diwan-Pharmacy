@@ -338,7 +338,14 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, 
 
 bool _finOk(Map<String, dynamic> d, Map<String, dynamic>? was) {
   if (!d.keys.every(const {'id', 'kind', 'margin', 'byYear', 'upd', '_u'}.contains)) return false;
-  if (d['id'] != 'finset' || d['kind'] != 'finset' || d['margin'] is! num || !(d['margin'] as num).isFinite || d['upd'] is! String || d['_u'] != d['upd']) return false;
+  if (d['id'] != 'finset' || d['kind'] != 'finset' || d['upd'] is! String || d['_u'] != d['upd']) return false;
+  // the old margin for all years: kept as it was read; a new document's a number (its 30)
+  final live = was != null && !truthy(was['del']);
+  if (live) {
+    if (was.containsKey('margin') != d.containsKey('margin') || (d.containsKey('margin') && !_sameJson(was['margin'], d['margin']))) return false;
+  } else if (d.containsKey('margin') && !(d['margin'] is num && (d['margin'] as num).isFinite)) {
+    return false;
+  }
   final by = d['byYear'], old = was != null && !truthy(was['del']) && was['byYear'] is Map ? was['byYear'] as Map : const {};
   if (by is! Map) return false;
   for (final e in by.entries) {
@@ -350,6 +357,7 @@ bool _finOk(Map<String, dynamic> d, Map<String, dynamic>? was) {
       if (o.containsKey(f.key) && _sameJson(o[f.key], f.value)) continue;
       final ok = switch ('${f.key}') {
         'opening' || 'closing' => (f.value is num && (f.value as num).isFinite) || f.value == '',
+        'margin' => f.value is num && (f.value as num).isFinite,
         'incDisc' || 'incUnrec' || 'incXfer' => f.value is bool,
         _ => false,
       };

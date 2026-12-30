@@ -787,7 +787,8 @@ void main() {
     expect(first.single['data']['margin'], 30);
     checkLedgerChange(owner, first, {'pharmacy_ledger/finset': null});
     final m = planFinField(2026, 'margin', 12.5, now: at)(docs);
-    expect(m.single['data']['margin'], 12.5);
+    expect(m.single['data']['margin'], 25, reason: 'the old margin for all years stays');
+    expect(m.single['data']['byYear']['2026']['margin'], 12.5);
     checkLedgerChange(owner, m, docs);
     // an odd value already there may stay as it was
     final odd = {...fin, 'byYear': {'2024': {'opening': 'x'}}};
@@ -813,5 +814,51 @@ void main() {
     }
     expect(() => checkLedgerChange(owner, [...w, {'m': 'setMerge', 'path': 'pharmacy_ledger/r1', 'data': {'stmt': true, 'upd': at, '_u': at}}], docs), throwsArgumentError);
     expect(() => checkLedgerChange(owner, [{'m': 'setMerge', 'path': 'pharmacy_ledger/finset', 'data': {'margin': 5, 'upd': at, '_u': at}}], docs), throwsArgumentError);
+  });
+
+  test('«الملخص المالي» v1280 (tools/test-fin-commit.js): the margin per year: its own, the nearest earlier year, the old one for all years, 30, a saved 0', () {
+    // the web test's own case: [35, 40, 40, 25, 30, 0]
+    final f = {'margin': 25, 'byYear': {'2025': {'margin': 40}, '2027': {'margin': 35}}};
+    expect([for (final y in [2027, 2026, 2025, 2024]) marginOf(f, y).v], [35, 40, 40, 25]);
+    expect(marginOf({'byYear': {}}, 2026).v, 30);
+    expect(marginOf({'margin': 0, 'byYear': {}}, 2026).v, 0);
+    // where it comes from: the year itself, an earlier year, none (0)
+    expect([for (final y in [2027, 2026, 2024]) marginOf(f, y).from], [2027, 2025, 0]);
+    // a saved 0 for the year is its own; an empty one is not; 30 years back at most
+    expect(marginOf({'margin': 25, 'byYear': {'2026': {'margin': 0}}}, 2026), (v: 0.0, from: 2026));
+    expect(marginOf({'margin': 25, 'byYear': {'2026': {'margin': ''}, '2020': {'margin': 15}}}, 2026), (v: 15.0, from: 2020));
+    expect(marginOf({'margin': 25, 'byYear': {'1995': {'margin': 15}}}, 2026).v, 25);
+    expect(marginOf({'margin': -1, 'byYear': {}}, 2026).v, 30);
+    // the old settings (one margin for all years) give the same numbers after the update
+    final old = {'id': 'finset', 'kind': 'finset', 'margin': 20, 'byYear': {'2025': {'closing': 50000}}};
+    final d = PurData(purchases: const [], suppliers: const [], ledger: [{'id': 'c1', 'kind': 'recv', 'amount': 1000, 'date': '2026-03-01'}]);
+    final x = sumData(d, 2026, const [], now: DateTime(2026, 12, 26));
+    final c = sumCalc(2026, x, old, 60000);
+    expect((c.m, c.openCost, c.closeCost), (.2, 50000 / 1.2, 50000.0));
+    // the margin field saves for the year alone; the old one stays
+    const at = '2026-12-26T09:00:00.000Z';
+    final docs = <String, Json?>{'pharmacy_ledger/finset': old};
+    final w = planFinField(2026, 'margin', 35, now: at)(docs);
+    expect(w.single['data'], {'id': 'finset', 'kind': 'finset', 'margin': 20, 'byYear': {'2025': {'closing': 50000}, '2026': {'margin': 35}}, 'upd': at, '_u': at});
+    checkLedgerChange(owner, w, docs);
+    expect(marginOf(w.single['data'] as Json, 2025).v, 20, reason: 'an earlier year keeps the old margin');
+    expect(marginOf(w.single['data'] as Json, 2027).v, 35, reason: 'a later year takes the nearest earlier one');
+    // the guard: the old margin is never changed, a year's margin a number
+    final good = (w.single['data'] as Map).cast<String, dynamic>();
+    for (final bad in [
+      {...good, 'margin': 21},
+      {for (final e in good.entries) if (e.key != 'margin') e.key: e.value},
+      {...good, 'byYear': {'2025': {'closing': 50000}, '2026': {'margin': '35'}}},
+      {...good, 'byYear': {'2025': {'closing': 50000}, '2026': {'margin': double.nan}}},
+    ]) {
+      expect(() => checkLedgerChange(owner, [{'m': 'set', 'path': 'pharmacy_ledger/finset', 'data': bad}], docs), throwsArgumentError, reason: '$bad');
+    }
+    // stock value with its loose parts (tools/test-stock-value-loose.js): 20000
+    expect(stockSaleValue([
+      {'qty': 3, 'price': 1000},
+      {'qty': 2, 'loose': 5, 'subCount': 10, 'price': 5000, 'subPrice': 600},
+      {'qty': 1, 'loose': 4, 'subCount': 4, 'price': 2000},
+      {'qty': -2, 'loose': 3, 'subCount': 0, 'price': 500},
+    ]), 20000);
   });
 }

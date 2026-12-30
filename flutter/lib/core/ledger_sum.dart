@@ -6,31 +6,46 @@ import 'js.dart';
 import 'ledger.dart';
 import 'ledger_bonus.dart' show returnedBonus;
 import 'purchases.dart';
+import 'stock.dart' show subCountOf;
 
 /// lgFin: the settings kept in the ledger (finset), or their defaults.
 Json finOf(PurData d) => d.ledger.where((e) => jsStr(e['id']) == 'finset' && !truthy(e['del'])).firstOrNull ?? {'id': 'finset', 'kind': 'finset', 'margin': 30, 'byYear': <String, dynamic>{}};
 
-/// lgFinSaveField: [k] 'margin' for every year, else [year]'s own setting.
+/// lgFinSaveField: [k] saved for [year] alone (the margin too, since v1280).
 Json finWith(Json fin, int year, String k, Object? v) {
   final f = (jsonCopy(fin) as Map).cast<String, dynamic>();
   final by = f['byYear'] is Map ? (f['byYear'] as Map).cast<String, dynamic>() : <String, dynamic>{};
   f['byYear'] = by;
-  if (k == 'margin') {
-    f['margin'] = v;
-  } else {
-    final y = by['$year'] is Map ? (by['$year'] as Map).cast<String, dynamic>() : <String, dynamic>{};
-    y[k] = v;
-    by['$year'] = y;
-  }
+  final y = by['$year'] is Map ? (by['$year'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+  y[k] = v;
+  by['$year'] = y;
   return f;
+}
+
+/// lgMarginOf: the year's margin (%) and the year it comes from: its own, else
+/// the nearest earlier year's (30 back), else the old one for all years
+/// (finset.margin) or 30, from 0.
+({double v, int from}) marginOf(Json fin, int year) {
+  final by = fin['byYear'] is Map ? fin['byYear'] as Map : const {};
+  for (var yr = year; yr >= year - 30; yr--) {
+    final e = by['$yr'];
+    // `v !== undefined && v !== ''`: a null kept there is Number(null), 0
+    if (e is Map && e.containsKey('margin') && e['margin'] != '' && numberOf(e['margin']) >= 0) return (v: numberOf(e['margin']), from: yr);
+  }
+  // `f.margin >= 0`: undefined is false, null counts as 0
+  final g = numberAt(fin, 'margin');
+  return (v: g >= 0 ? g : 30, from: 0);
 }
 
 Object? jsonCopy(Object? v) => v is Map ? {for (final e in v.entries) '${e.key}': jsonCopy(e.value)} : v is List ? [for (final x in v) jsonCopy(x)] : v;
 
-/// lgStockSaleValue: the stock at its sale price.
+/// lgStockSaleValue: the stock at its sale price, packs and the loose parts
+/// (the part's price, else the pack's over its parts).
 double stockSaleValue(Iterable<Json> products) => products.fold(0.0, (s, p) {
-      final q = intOf(p['qty']);
-      return s + (q > 0 ? q : 0) * floatOf(p['price']);
+      final q = intOf(p['qty']), pr = floatOf(p['price']), sc = subCountOf(p);
+      final lp = sc > 1 ? (floatOf(p['subPrice']) != 0 ? floatOf(p['subPrice']) : pr / sc) : 0.0;
+      final l = intOf(p['loose']);
+      return s + (q > 0 ? q : 0) * pr + (sc > 1 ? (l > 0 ? l : 0) * lp : 0);
     });
 
 /// LG_SUMV: what the table and the print show (kept on this phone).
@@ -133,7 +148,7 @@ SumCalc sumCalc(int year, SumData d, Json fin, double autoClosing) {
   final by = fin['byYear'] is Map ? fin['byYear'] as Map : const {};
   final y = by['$year'] is Map ? (by['$year'] as Map).cast<String, dynamic>() : <String, dynamic>{};
   final prev = by['${year - 1}'] is Map ? by['${year - 1}'] as Map : const {};
-  final mg = fin['margin'] is num && (fin['margin'] as num) >= 0 ? (fin['margin'] as num) / 100 : .3;
+  final mg = marginOf(fin, year).v / 100;
   bool set(Object? v) => v != null && v != '';
   final opening = set(y['opening']) ? floatOf(y['opening']).toDouble() : (set(prev['closing']) ? floatOf(prev['closing']).toDouble() : 0.0);
   final closing = set(y['closing']) ? floatOf(y['closing']).toDouble() : autoClosing;
@@ -146,7 +161,7 @@ SumCalc sumCalc(int year, SumData d, Json fin, double autoClosing) {
   if (truthy(y['incDisc'])) profit += disc;
   return (
     y: y,
-    m: mg.toDouble(),
+    m: mg,
     opening: opening,
     closing: closing,
     autoClosing: autoClosing,
@@ -173,7 +188,8 @@ List<Map<String, dynamic>> Function(Map<String, Json?>) planFinField(int year, S
         {
           'm': 'set',
           'path': ledgerPath('finset'),
-          'data': {'id': 'finset', 'kind': 'finset', 'margin': f['margin'] is num ? f['margin'] : 30, 'byYear': f['byYear'], 'upd': now, '_u': now},
+          // the old margin for all years kept as it is: a year without its own still goes by it
+          'data': {'id': 'finset', 'kind': 'finset', if (f.containsKey('margin')) 'margin': f['margin'], 'byYear': f['byYear'], 'upd': now, '_u': now},
         },
       ];
     };

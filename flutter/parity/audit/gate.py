@@ -69,8 +69,8 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 # sheet alone, which covers the page the same on both.
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
 INCOMING = re.compile(r'^(in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm)_')
-BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_(un_)?bottom|py_bal_bottom|bn_(all_)?bottom|gf_(new_|edit_)?bottom|bl_all_bottom|un_(all|sel)_bottom|xf_all_bottom|ex_all_bottom|sm_(bottom|mid))$')
-DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|py_(open_.*|form_.*|del)|bn_(line.*|req_.*|imp_del)|gf_(save_.*|to_normal|start_ask|edit_del|edit_cancel)|bl_(link.*|change|unlink|del)|un_apply.*|xf_(open.*|del.*|pharm.*|pay.*|new_none)|ex_(open|del.*|new_none)|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
+BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_(un_)?bottom|py_bal_bottom|bn_(all_)?bottom|gf_(new_|edit_)?bottom|bl_all_bottom|un_(all|sel)_bottom|xf_all_bottom|ex_all_bottom|sm_(bottom|mid|fin_bottom))$')
+DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|py_(open_.*|form_.*|del)|bn_(line.*|req_.*|imp_del)|gf_(save_.*|to_normal|start_ask|edit_del|edit_cancel)|bl_(link.*|change|unlink|del)|un_apply.*|xf_(open.*|del.*|pharm.*|pay.*|new_none)|ex_(open|del.*|new_none)|sm_fin_commit|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
 # a full sheet over the page (the web's .lg-ov .lg-card): compared as it is, unmoved
 SHEET = re.compile(r'^(rt_new(_list|_bottom|_qty|_bon|_search|_closed)?|xf_new(_line|_line_bottom|_search)?|ex_new(_exp|_line|_line_bottom|_search)?|ex_edit(_bottom)?)$')
 

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../core/js.dart';
 import '../../core/ledger.dart';
 import '../../core/ledger_sum.dart';
+import '../../core/purchases.dart' show PurData;
 import '../app_state.dart';
 import '../list_edits.dart';
 import '../web/css.dart';
@@ -24,6 +25,9 @@ const _green = Color(0xFF047857), _red = Color(0xFFB91C1C), _gray = Color(0xFF64
 Color _col(num n) => n > 0 ? _green : n < 0 ? _red : _gray;
 String _arrow(num n) => n > 0 ? 'lu_chevron_up' : n < 0 ? 'lu_chevron_down' : 'lu_square';
 
+/// The year chosen, while the app runs (the web's select keeps its value until the page loads again).
+final _lastYear = Expando<int>('sum year');
+
 /// What lgSumLoad already brought (window.__exInvFrom, __exInvAt).
 String? _invFrom;
 int _invAt = 0;
@@ -38,13 +42,19 @@ class PurchaseSum extends StatefulWidget {
 
 class _PurchaseSumState extends State<PurchaseSum> {
   bool _open = false, _ready = false;
-  final _year = TextEditingController();
+  int _year = 0;
   final _margin = TextEditingController(), _opening = TextEditingController(), _closing = TextEditingController();
   final _fMargin = FocusNode(), _fOpening = FocusNode(), _fClosing = FocusNode();
 
   /// The settings card as last drawn (lgsSet): its year and its placeholders.
   int _setYear = 0;
   String _hintOpen = '0', _hintClose = '';
+
+  /// The notes under its fields (v1279, v1280): the margin's year, where the
+  /// opening comes from, the warnings, and whether «اعتماد الجرد الأخير الحالي» shows.
+  String _mgNote = '', _openSrc = '';
+  List<String> _warns = const [];
+  bool _commitBtn = false;
   final _was = <FocusNode, String>{};
 
   /// The settings as saved here, until the server's copy has them.
@@ -79,8 +89,11 @@ class _PurchaseSumState extends State<PurchaseSum> {
         v = (jsonDecode(await s.db.getDevice('diwanSumView') ?? '{}') as Map).cast<String, dynamic>();
       } catch (_) {}
       if (!mounted) return;
-      // lgOptRestore, then lgInitSum: this year when none is kept
-      _year.text = o['lgsYear'] is String && (o['lgsYear'] as String).isNotEmpty ? o['lgsYear'] : '${s.today.year}';
+      // lgFillYears, then lgOptRestore: the year chosen before (kept on this
+      // phone), while it is in the list; else this year
+      final kept = _lastYear[s] ?? parseIntJs(o['lgsYear']);
+      final pd = s.purchases.data;
+      _year = kept != null && pd != null && _years(s.today.year, finOf(pd), pd).contains(kept) ? kept : s.today.year;
       setState(() {
         _view = v;
         _ready = true;
@@ -111,7 +124,7 @@ class _PurchaseSumState extends State<PurchaseSum> {
 
   @override
   void dispose() {
-    for (final c in [_year, _margin, _opening, _closing]) {
+    for (final c in [_margin, _opening, _closing]) {
       c.dispose();
     }
     for (final f in [_fMargin, _fOpening, _fClosing]) {
@@ -120,7 +133,24 @@ class _PurchaseSumState extends State<PurchaseSum> {
     super.dispose();
   }
 
-  int _yearOf(AppState s) => parseIntJs(_year.text) ?? s.today.year;
+  /// lgFillYears: next year down to the oldest year with data, at least three back.
+  static List<int> _years(int nowY, Json fin, PurData d) {
+    var min = nowY - 3;
+    void seen(Object? v) {
+      final t = str(v);
+      final y = parseIntJs(t.length > 4 ? t.substring(0, 4) : t) ?? 0;
+      if (y >= 2000 && y <= nowY + 1 && y < min) min = y;
+    }
+
+    if (fin['byYear'] is Map) (fin['byYear'] as Map).keys.forEach(seen);
+    for (final e in d.ledger) {
+      seen(e['date']);
+    }
+    for (final r in d.purchases) {
+      seen(r['date']);
+    }
+    return [for (var y = nowY + 1; y >= min; y--) y];
+  }
 
   bool _on(String k) => _view[k] != false;
 
@@ -129,12 +159,28 @@ class _PurchaseSumState extends State<PurchaseSum> {
     _setYear = year;
     final y = c.y;
     String v(Object? x) => x == null || x == '' ? '' : jsStr(x);
-    _margin.text = v(fin['margin']);
+    final mg = marginOf(fin, year);
+    _margin.text = _jsNum(mg.v);
     _opening.text = v(y['opening']);
     _closing.text = v(y['closing']);
     _hintOpen = c.opening != 0 ? '${jsRound(c.opening)}' : '0';
     _hintClose = 'تلقائي: ${fmtNum(jsRound(c.autoClosing))}';
+    final by = fin['byYear'] is Map ? fin['byYear'] as Map : const {};
+    final pv = by['${year - 1}'] is Map ? by['${year - 1}'] as Map : const {};
+    bool has(Object? x) => x != null && x != '';
+    final nowY = s.today.year, busy = c.r > 0 || c.p > 0;
+    _openSrc = has(y['opening']) ? 'الرصيد السابق: مدخل يدوياً.' : has(pv['closing']) ? 'الرصيد السابق: مأخوذ من الجرد الأخير المحفوظ لسنة ${year - 1}.' : '';
+    _warns = [
+      if (!has(y['opening']) && !has(pv['closing']) && busy) 'الرصيد السابق غير محفوظ: يُحسب صفراً، فيظهر الربح أعلى من حقيقته. أدخل الرصيد السابق أو احفظ الجرد الأخير لسنة ${year - 1}.',
+      if (!has(y['closing']) && busy && year < nowY) 'انتهت هذه السنة والجرد الأخير غير محفوظ: القيمة التلقائية تتغير مع حركة المخزن فتتغير نتيجة السنة. احفظ الجرد الأخير.',
+      if (!has(y['closing']) && busy && year == nowY && s.today.month == 12 && s.today.day >= 25) 'اقتربت نهاية السنة: احفظ الجرد الأخير في آخر يوم منها حتى يبقى رصيداً سابقاً للسنة القادمة.',
+    ];
+    _mgNote = mg.from == year ? '' : '${mg.from != 0 ? 'هامش الربح مأخوذ من سنة ${mg.from}.' : 'هامش الربح هو القيمة الافتراضية أو الهامش المحفوظ سابقاً.'} عدّله ليُحفظ لهذه السنة وحدها.';
+    _commitBtn = !has(y['closing']);
   }
+
+  /// A number as JavaScript writes it: 30, 12.5.
+  static String _jsNum(double v) => v == v.truncateToDouble() && v.abs() < 1e15 ? '${v.toInt()}' : '$v';
 
   /// lgSumLoad: the year's invoices, once in half an hour.
   void _load(AppState s, int year) {
@@ -157,7 +203,31 @@ class _PurchaseSumState extends State<PurchaseSum> {
     });
   }
 
-  String get _summary => [_year.text, _margin.text, _opening.text, _closing.text].where((t) => t.isNotEmpty).join(' • ');
+  String get _summary => ['$_year', _margin.text, _opening.text, _closing.text].where((t) => t.isNotEmpty).join(' • ');
+
+  /// lgFinCommitClose: the stock's value now kept as the year's stocktake.
+  Future<void> _commit(int year) async {
+    final s = AppScope.read(context);
+    final v = jsRound(stockSaleValue(s.products));
+    if (!(v > 0)) {
+      await webAlert(context, 'لا توجد قيمة للحفظ', text: 'قيمة المخزن الحالية صفر.', info: true);
+      return;
+    }
+    // askSure: the warning sheet, its red button
+    final ok = await webSheet(context, kind: SheetKind.danger, title: 'اعتماد الجرد الأخير لسنة $year', text: 'سيُحفظ المبلغ ${fmtNum(v)} د.ع كجرد أخير لهذه السنة، ولن يتغير مع حركة المخزن. يمكنك تعديله لاحقاً.', confirm: 'اعتماد', cancel: 'رجوع');
+    if (ok != 'ok' || !mounted) return;
+    setState(() => _local = finWith(_local ?? finOf(s.purchases.data!), year, 'closing', v));
+    final why = await s.busy(() => s.finSave(year, 'closing', v));
+    if (!mounted) return;
+    if (why != null) {
+      setState(() => _local = null);
+      await webAlert(context, why);
+      return;
+    }
+    // lgRenderSum(false): the settings drawn again
+    setState(() => _setYear = 0);
+    webToast(context, 'تم الحفظ', kind: SheetKind.info, ms: 1800);
+  }
 
   // ---- the writes ----
 
@@ -251,9 +321,10 @@ class _PurchaseSumState extends State<PurchaseSum> {
         ),
       );
 
-  Widget _note(String t, {double size = 40 / 3}) => Padding(
+  Widget _note(String t, {double size = 40 / 3, String? key, bool warn = false}) => Padding(
+        key: key == null ? null : Key(key),
         padding: const EdgeInsets.only(top: 8),
-        child: Text(t, style: css(size, FontWeight.w400, _mute, size * 1.7)),
+        child: _Lines(t, css(size, warn ? FontWeight.w800 : FontWeight.w400, _mute, size * 1.7)),
       );
 
   Widget _head(String t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: SizedBox(height: 24, child: Text(t, style: css(16, FontWeight.w800, _ink, 24))));
@@ -269,6 +340,28 @@ class _PurchaseSumState extends State<PurchaseSum> {
         pair(_grid('هامش الربح %', _input(_margin, _fMargin, 'sm-margin', '30')), _grid('الرصيد السابق (بيع)', _input(_opening, _fOpening, 'sm-open', _hintOpen))),
         const SizedBox(height: 8),
         pair(_grid('الجرد الأخير (بيع)', _input(_closing, _fClosing, 'sm-close', _hintClose)), const SizedBox()),
+        if (_mgNote.isNotEmpty) _note(_mgNote, key: 'sm-mgnote'),
+        if (_openSrc.isNotEmpty) _note(_openSrc, key: 'sm-opensrc'),
+        for (final (i, w) in _warns.indexed) _note(w, key: 'sm-warn-$i', warn: true),
+        if (_commitBtn)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: IntrinsicWidth(
+                  child: Box(
+                key: const Key('sm-commit'),
+                height: 48,
+                radius: 12,
+                color: Colors.white,
+                border: const Color(0xFFCBD5E1),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                onTap: () => _commit(year),
+                // .lg-warn's red gives way to .lg-note's grey on the web; the button is .bill-tb-btn's 13.6 px
+                child: Text('اعتماد الجرد الأخير الحالي', style: css(13.6, FontWeight.w800, _navy, 20.4)),
+              ),)
+            ),
+          ),
         chk('incDisc', 'احتساب خصومات التسديد كربح'),
         chk('incUnrec', 'طرح المردود غير المقطوع من كلفة المباع'),
         chk('incXfer', 'طرح المواد المرسلة للصيدليات الأخرى (الصافي) من كلفة المباع'),
@@ -286,29 +379,19 @@ class _PurchaseSumState extends State<PurchaseSum> {
           Expanded(
             child: regField(
               'السنة',
-              SizedBox(
-                height: 48,
-                child: TextField(
-                  key: const Key('sm-year'),
-                  controller: _year,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[-+0-9]'))],
-                  style: css(16, FontWeight.w400, _navy, 24),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    filled: true,
-                    fillColor: Colors.white,
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _field)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _navy)),
-                  ),
-                  // oninput: lgRenderSum(), the settings drawn again
-                  onChanged: (_) {
-                    setState(() => _setYear = 0);
-                    lgOptPut(s.db, {'lgsYear': _year.text});
-                  },
-                ),
-              ),
+              regSelect('$year', key: const Key('sm-year'), onTap: () async {
+                final list = _years(s.today.year, fin, s.purchases.data!);
+                final v = await regChoose(context, [for (final y in list) (y, '$y')], year, 'sm-year');
+                // onchange: lgRenderSum(), the settings drawn again
+                if (v != null && v != _year) {
+                  setState(() {
+                    _year = v;
+                    _lastYear[s] = v;
+                    lgOptPut(s.db, {'lgsYear': '$v'});
+                    _setYear = 0;
+                  });
+                }
+              }),
             ),
           ),
           const SizedBox(width: 8),
@@ -434,7 +517,9 @@ class _PurchaseSumState extends State<PurchaseSum> {
     final s = AppScope.of(context);
     final pd = s.purchases.data;
     if (pd == null || !_ready) return const SizedBox.shrink();
-    final year = _yearOf(s);
+    // a year no longer in the list goes back to this one (lgFillYears)
+    if (!_years(s.today.year, finOf(pd), pd).contains(_year)) _year = s.today.year;
+    final year = _year;
     final d = sumData(pd, year, s.invoices.list, now: s.today);
     final server = finOf(pd);
     // the server's copy has caught up with what was saved here
@@ -472,4 +557,21 @@ class _PurchaseSumState extends State<PurchaseSum> {
       ),
     );
   }
+}
+
+/// Text as tall as its lines (line-height 1.7 is 22.67 px): Flutter rounds a
+/// paragraph's height up to the whole pixel, and the notes under one another
+/// would drift a pixel each.
+class _Lines extends StatelessWidget {
+  const _Lines(this.text, this.style);
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (c, box) {
+        final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.rtl, textScaler: MediaQuery.textScalerOf(c))..layout(maxWidth: box.maxWidth);
+        final n = tp.computeLineMetrics().length;
+        tp.dispose();
+        return SizedBox(height: n * style.fontSize! * style.height!, child: OverflowBox(alignment: Alignment.topCenter, maxHeight: double.infinity, child: Text(text, style: style)));
+      });
 }

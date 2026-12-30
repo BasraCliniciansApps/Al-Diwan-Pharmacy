@@ -268,14 +268,20 @@ module.exports = [
   ...(() => {
     const go = "showView('purch'); puTab('sum')";
     const opts = "document.querySelector('#puPane-sum details.lg-opts').open = true";
-    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    const pick = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('change', { bubbles: true }))`;
     return [
       { name: 'sm_list', web: [go] },
       { name: 'sm_mid', web: [go, 'window.scrollTo(0, 900)'] },
       { name: 'sm_bottom', web: [go, 'window.scrollTo(0, 99999)'] },
       { name: 'sm_opts', web: [go, opts] },
       { name: 'sm_opts_bottom', web: [go, opts, "document.querySelector('#lgsSet').scrollIntoView({ block: 'end' })"] },
-      { name: 'sm_year', web: [go, opts, val('lgsYear', '2025')] },
+      { name: 'sm_year', web: [go, opts, pick('lgsYear', '2025')] },
+      // the year's own settings (v1279, v1280: finLedger): the margin taken from 2025, the
+      // opening from 2025's stocktake; 2025 itself; the stocktake kept from the stock now
+      { name: 'sm_fin_opts', web: [go, opts] },
+      { name: 'sm_fin_bottom', web: [go, 'window.scrollTo(0, 99999)'] },
+      { name: 'sm_fin_year', web: [go, opts, pick('lgsYear', '2025')] },
+      { name: 'sm_fin_commit', web: [go, opts, "document.querySelector('#lgsSet .lg-commit button').click()"] },
       { name: 'sm_view_off', web: [go, "lgSumViewSet('unrec', false)", "lgSumViewSet('bonus', false)", "lgSumViewSet('act', false)"] },
     ];
   })(),

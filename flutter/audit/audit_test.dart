@@ -821,8 +821,24 @@ void main() {
     },
     'sm_year': (t) async {
       await sumOpts(t);
-      await type(t, 'sm-year', '2025');
+      await key(t, 'sm-year');
+      await key(t, 'sm-year-2025');
       await top(t);
+    },
+    'sm_fin_opts': sumOpts,
+    'sm_fin_bottom': (t) async {
+      await sum(t);
+      await end(t, 'sm-list');
+    },
+    'sm_fin_year': (t) async {
+      await sumOpts(t);
+      await key(t, 'sm-year');
+      await key(t, 'sm-year-2025');
+      await top(t);
+    },
+    'sm_fin_commit': (t) async {
+      await sumOpts(t);
+      await key(t, 'sm-commit');
     },
     'sm_view_off': (t) async {
       await sumOpts(t);
@@ -1701,7 +1717,7 @@ void main() {
           ('pharmacy_invoices', fx['invoices']),
           ('pharmacy_purchases', [...fx['purchases'] as List, if (state.startsWith('un_')) ...fx['unifyLists'] as List]),
           ('pharmacy_suppliers', fx['suppliers']),
-          ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List, if (state.startsWith('ex_') || state.startsWith('sm_')) ...fx['expLedger'] as List, if (state.startsWith('sm_')) ...fx['xferLedger'] as List]),
+          ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List, if (state.startsWith('ex_') || state.startsWith('sm_')) ...fx['expLedger'] as List, if (state.startsWith('sm_')) ...fx['xferLedger'] as List, if (state.startsWith('sm_fin_')) ...fx['finLedger'] as List]),
         ]) {
           for (final e in byId(docs as Object).entries) {
             server.put(c, e.key, Map.of(e.value));

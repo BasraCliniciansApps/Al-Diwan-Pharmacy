@@ -3279,14 +3279,14 @@ void main() {
     await tester.enterText(find.byKey(const Key('sm-margin')), '25');
     FocusManager.instance.primaryFocus?.unfocus();
     await longSettle(tester);
-    expect(fin()!['margin'], 25);
+    expect(fin()!['margin'], 30, reason: 'the margin is the year\'s own now');
+    expect(fin()!['byYear'], {'2026': {'incDisc': true, 'margin': 25}});
     await tester.tap(find.byKey(const Key('sm-close')));
     await tester.enterText(find.byKey(const Key('sm-close')), '١٠٠٠');
     FocusManager.instance.primaryFocus?.unfocus();
     await longSettle(tester);
-    expect(fin()!['byYear'], {'2026': {'incDisc': true, 'closing': 1000}}, reason: 'Arabic digits read as the keyboard gives them');
+    expect(fin()!['byYear'], {'2026': {'incDisc': true, 'margin': 25, 'closing': 1000}}, reason: 'Arabic digits read as the keyboard gives them');
     expect(find.text('1000'), findsOneWidget, reason: 'the box shows what is kept');
-    expect(fin()!['margin'], 25);
     expect(find.text('− مبلغ الجرد الأخير ÷ (1 + 25%) = بالكلفة'), findsOneWidget);
     expect(find.text('800'), findsOneWidget, reason: '1000 ÷ 1.25');
     // what the sheet shows stays on this phone
@@ -3298,5 +3298,23 @@ void main() {
     expect(find.byKey(const Key('sm-verdict')), findsNothing);
     expect(writer.calls, calls);
     await tester.runAsync(() async => expect(jsonDecode((await own!.getDevice('diwanSumView'))!), {'res': false}));
+    // another year from the list: the margin it goes by, its stocktake kept from the stock now
+    await tester.ensureVisible(find.byKey(const Key('sm-year')));
+    await tap(tester, find.byKey(const Key('sm-year')));
+    await tap(tester, find.byKey(const Key('sm-year-2025')));
+    await settle(tester);
+    expect(find.text('إعدادات حساب الربح لسنة 2025'), findsOneWidget);
+    expect(find.text('هامش الربح هو القيمة الافتراضية أو الهامش المحفوظ سابقاً. عدّله ليُحفظ لهذه السنة وحدها.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('sm-commit')));
+    await tap(tester, find.byKey(const Key('sm-commit')));
+    await settle(tester);
+    expect(find.text('اعتماد الجرد الأخير لسنة 2025'), findsOneWidget);
+    await tap(tester, find.text('اعتماد'));
+    await longSettle(tester);
+    final kept = (fin()!['byYear'] as Map)['2025'] as Map;
+    expect(kept['closing'], isA<int>());
+    expect(kept['closing'] as int, greaterThan(0));
+    expect(find.byKey(const Key('sm-commit')), findsNothing);
+    expect((fin()!['byYear'] as Map)['2026'], {'incDisc': true, 'margin': 25, 'closing': 1000}, reason: 'the other year as it was');
   });
 }

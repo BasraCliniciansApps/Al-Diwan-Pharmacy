@@ -963,6 +963,21 @@
    "_su": 52
   }
  ],
+ "finLedger": [
+  {
+   "id": "finset",
+   "kind": "finset",
+   "margin": 30,
+   "byYear": {
+    "2025": {
+     "margin": 40,
+     "closing": 90000
+    }
+   },
+   "upd": "2026-01-02T09:00:00.000Z",
+   "_su": 60
+  }
+ ],
  "sizes": [
   {
    "id": "w360",
