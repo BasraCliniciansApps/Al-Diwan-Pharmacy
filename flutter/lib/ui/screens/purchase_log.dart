@@ -719,7 +719,7 @@ class _ListSheet extends StatelessWidget {
           _cell(Text(fmtNum(puNum(it['qty']) * puNum(it['cost'])), maxLines: 1, style: body)),
         ]),
     ];
-    Widget total(String label, num v, String k) => Text.rich(key: Key('lg-sum-$k'), TextSpan(children: [TextSpan(text: '$label: '), TextSpan(text: fmtNum(v), style: const TextStyle(fontWeight: FontWeight.w900))]), style: css(13.6, FontWeight.w700, _ink, 23.8));
+    Widget total(String label, num v, String k) => Text.rich(key: Key('lg-sum-$k'), TextSpan(children: [TextSpan(text: '$label: '), TextSpan(text: fmtNum(v), style: const TextStyle(fontWeight: FontWeight.w900))]), style: css(13.6, FontWeight.w700, const Color(0xFF5B6578), 23.8));
     final pays = puPayments(r);
     final linked = d.linkedReturns(r);
     final small = css(12.8, FontWeight.w400, const Color(0xFF475569), 22.4);
