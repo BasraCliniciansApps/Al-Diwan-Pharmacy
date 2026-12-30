@@ -249,7 +249,7 @@
 
         <!-- ===== الملخص المالي ===== -->
         <section class="pu-pane" id="puPane-sum">
-            <div class="lg-filters no-print"><label class="pu-mfield"><span>السنة</span><input type="number" id="lgsYear" min="2000" max="2100" oninput="lgRenderSum()"></label></div>
+            <div class="lg-filters no-print"><label class="pu-mfield"><span>السنة</span><select id="lgsYear" onchange="lgRenderSum()"></select></label></div>
             <div class="bill-actions no-print"><button type="button" class="bill-tb-btn" onclick="lgSumCsv()">⬇️ Excel</button><button type="button" class="bill-tb-btn" onclick="puPrint('puPane-sum')">🖨️ طباعة</button></div>
             <div class="pu-card no-print" id="lgsSet"></div>
             <div class="bill-sheet" id="lgsBody"></div>

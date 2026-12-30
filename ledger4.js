@@ -86,12 +86,43 @@ function lgTabBadge() {
 function lgFin() { const e = lgAll.find(x => x.id === 'finset' && !x.del); return e || { id: 'finset', kind: 'finset', margin: 30, byYear: {} }; }
 async function lgFinSaveField(year, k, v) {
     const f = JSON.parse(JSON.stringify(lgFin())); f.byYear = f.byYear || {};
-    if (k === 'margin') f.margin = v; else { f.byYear[year] = f.byYear[year] || {}; f.byYear[year][k] = v; }
+    f.byYear[year] = f.byYear[year] || {}; f.byYear[year][k] = v;   // الهامش أيضاً لكل سنة وحدها
     await lgSave(f); lgRenderSum(true);
 }
-function lgStockSaleValue() { return products.reduce((s, p) => s + Math.max(parseInt(p.qty) || 0, 0) * (parseFloat(p.price) || 0), 0); }
-function lgStockCostValue() { return products.reduce((s, p) => s + Math.max(parseInt(p.qty) || 0, 0) * (parseFloat(p.costPrice) || 0), 0); }
-function lgInitSum() { if (!$b('lgsYear').value) $b('lgsYear').value = new Date().getFullYear(); lgRenderSum(); }
+async function lgFinCommitClose(year) {   // يثبّت قيمة المخزن الحالية (بسعر البيع) كجرد أخير للسنة، فتصير رصيداً سابقاً للسنة التالية
+    const v = Math.round(lgStockSaleValue());
+    if (!(v > 0)) { Swal.fire({ icon: 'info', title: 'لا توجد قيمة للحفظ', text: 'قيمة المخزن الحالية صفر.' }); return; }
+    if (!await askSure('اعتماد الجرد الأخير لسنة ' + year, 'سيُحفظ المبلغ ' + fmtNum(v) + ' د.ع كجرد أخير لهذه السنة، ولن يتغير مع حركة المخزن. يمكنك تعديله لاحقاً.', 'اعتماد')) return;
+    const h = Prog.start('حفظ الجرد الأخير', { text: 'جارٍ الحفظ...' });
+    try { await lgFinSaveField(year, 'closing', v); lgRenderSum(false); h.ok('تم الحفظ'); } catch (e) { h.fail('تعذر حفظ الجرد الأخير', e.message || ''); }
+}
+function lgStockSaleValue() {   // قيمة المخزن بسعر البيع: العلب + الأجزاء السائبة (سعر الجزء، وإلا سعر العلبة ÷ عدد الأجزاء)
+    return products.reduce((s, p) => {
+        const pr = parseFloat(p.price) || 0, sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0, lp = sc > 1 ? (parseFloat(p.subPrice) || pr / sc) : 0;
+        return s + Math.max(parseInt(p.qty) || 0, 0) * pr + (sc > 1 ? Math.max(parseInt(p.loose) || 0, 0) * lp : 0);
+    }, 0);
+}
+function lgStockCostValue() {   // قيمة المخزن بالكلفة: العلب + الأجزاء السائبة (كلفة العلبة ÷ عدد الأجزاء)
+    return products.reduce((s, p) => {
+        const c = parseFloat(p.costPrice) || 0, sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0;
+        return s + Math.max(parseInt(p.qty) || 0, 0) * c + (sc > 1 ? Math.max(parseInt(p.loose) || 0, 0) * c / sc : 0);
+    }, 0);
+}
+function lgMarginOf(f, year) {   // هامش الربح (%) للسنة: هامشها المحفوظ، وإلا أقرب سنة سابقة لها هامش، وإلا الهامش القديم العام، وإلا 30. يعيد القيمة ومصدرها
+    const by = (f && f.byYear) || {};
+    for (let yr = year; yr >= year - 30; yr--) { const v = by[yr] && by[yr].margin; if (v !== undefined && v !== '' && Number(v) >= 0) return { v: Number(v), from: yr }; }
+    return { v: f && f.margin >= 0 ? Number(f.margin) : 30, from: 0 };
+}
+function lgFillYears() {   // قائمة السنوات: من السنة القادمة نزولاً إلى أقدم سنة فيها بيانات (وبما لا يقل عن ثلاث سنوات سابقة)
+    const el = $b('lgsYear'); if (!el || el.tagName !== 'SELECT') return;
+    const nowY = new Date().getFullYear(); let min = nowY - 3; const seen = d => { const y = parseInt(String(d || '').slice(0, 4)); if (y >= 2000 && y <= nowY + 1 && y < min) min = y; };
+    try { Object.keys((lgFin().byYear) || {}).forEach(seen); (typeof lgAll !== 'undefined' ? lgAll : []).forEach(e => seen(e.date)); (typeof puAll !== 'undefined' ? puAll : []).forEach(r => seen(r.date)); } catch (e) { /* تجاهل */ }
+    const cur = el.value || String(nowY); let h = '';
+    for (let y = nowY + 1; y >= min; y--) h += `<option value="${y}">${y}</option>`;
+    if (el.innerHTML !== h) el.innerHTML = h;
+    el.value = [...el.options].some(o => o.value === cur) ? cur : String(nowY);
+}
+function lgInitSum() { lgFillYears(); lgRenderSum(); }
 
 function lgSalesByMonth(year) {   // الطريقة الفعلية: فواتير البيع الصادرة (سعر الشراء المحفوظ وقت الإصدار)
     const by = new Map(); let miss = 0, cnt = 0;
@@ -125,7 +156,7 @@ function lgSumData(year) {
     return { months, T, sales };
 }
 function lgSumCalc(year, D) {
-    const f = lgFin(), y = (f.byYear && f.byYear[year]) || {}, m = (f.margin >= 0 ? f.margin : 30) / 100;
+    const f = lgFin(), y = (f.byYear && f.byYear[year]) || {}, m = lgMarginOf(f, year).v / 100;
     const prev = (f.byYear && f.byYear[year - 1]) || {};
     const opening = y.opening !== undefined && y.opening !== '' ? Number(y.opening) : (prev.closing !== undefined && prev.closing !== '' ? Number(prev.closing) : 0);
     const autoClosing = lgStockSaleValue(), closing = y.closing !== undefined && y.closing !== '' ? Number(y.closing) : autoClosing;
@@ -160,7 +191,17 @@ function lgRenderSum(keepInputs) {
     const arrow = n => n > 0 ? '▲' : n < 0 ? '▼' : '■', col = n => n > 0 ? '#047857' : n < 0 ? '#b91c1c' : '#64748b';
     const inp = (id, label, val, ph, onch) => `<label class="pu-mfield"><span>${label}</span><input type="number" id="${id}" inputmode="decimal" value="${val === undefined || val === '' ? '' : val}" placeholder="${ph || ''}" onchange="${onch}"></label>`;
     const chk = (k, label) => `<label class="pu-chk"><input type="checkbox" ${y[k] ? 'checked' : ''} onchange="lgFinSaveField(${year},'${k}',this.checked)"><span>${label}</span></label>`;
-    if (!keepInputs || !$b('lgsSet').innerHTML) $b('lgsSet').innerHTML = `<div class="lg-sethead">إعدادات حساب الربح لسنة ${year}</div><div class="lg-grid">${inp('lgsMargin', 'هامش الربح %', f.margin, '30', `lgFinSaveField(${year},'margin',parseFloat(this.value)||0)`)}${inp('lgsOpen', 'الرصيد السابق (بيع)', y.opening, C.opening ? String(Math.round(C.opening)) : '0', `lgFinSaveField(${year},'opening',this.value===''?'':parseFloat(this.value))`)}${inp('lgsClose', 'الجرد الأخير (بيع)', y.closing, 'تلقائي: ' + fmtNum(Math.round(C.autoClosing)), `lgFinSaveField(${year},'closing',this.value===''?'':parseFloat(this.value))`)}</div>${chk('incDisc', 'احتساب خصومات التسديد كربح')}${chk('incUnrec', 'طرح المردود غير المقطوع من كلفة المباع')}${chk('incXfer', 'طرح المواد المرسلة للصيدليات الأخرى (الصافي) من كلفة المباع')}<small class="lg-note">اترك «مبلغ الجرد الأخير» فارغاً ليُحسب تلقائياً من المخزن الحالي (الكمية × سعر البيع). الرصيد السابق يؤخذ تلقائياً من جرد السنة السابقة إن كان محفوظاً.</small><div class="lg-sethead">ما يظهر في الجدول والطباعة</div><small class="lg-note">أعمدة الشهر والطلبيات الصافية والمقبوض تظهر دائماً.</small>${LG_SUMV.map(([k, l]) => `<label class="pu-chk"><input type="checkbox" ${lgSumView(k) ? 'checked' : ''} onchange="lgSumViewSet('${k}',this.checked)"><span>${l}</span></label>`).join('')}`;
+    const pv = (f.byYear && f.byYear[year - 1]) || {}, hasMan = v => v !== undefined && v !== '', nowY = new Date().getFullYear(), nowD = new Date(), busy = C.R > 0 || C.P > 0;
+    const openSrc = hasMan(y.opening) ? 'الرصيد السابق: مدخل يدوياً.' : hasMan(pv.closing) ? 'الرصيد السابق: مأخوذ من الجرد الأخير المحفوظ لسنة ' + (year - 1) + '.' : '';
+    const warns = [];
+    if (!hasMan(y.opening) && !hasMan(pv.closing) && busy) warns.push('الرصيد السابق غير محفوظ: يُحسب صفراً، فيظهر الربح أعلى من حقيقته. أدخل الرصيد السابق أو احفظ الجرد الأخير لسنة ' + (year - 1) + '.');
+    if (!hasMan(y.closing) && busy) {
+        if (year < nowY) warns.push('انتهت هذه السنة والجرد الأخير غير محفوظ: القيمة التلقائية تتغير مع حركة المخزن فتتغير نتيجة السنة. احفظ الجرد الأخير.');
+        else if (year === nowY && nowD.getMonth() === 11 && nowD.getDate() >= 25) warns.push('اقتربت نهاية السنة: احفظ الجرد الأخير في آخر يوم منها حتى يبقى رصيداً سابقاً للسنة القادمة.');
+    }
+    const mg = lgMarginOf(f, year), mgNote = mg.from === year ? '' : (mg.from ? 'هامش الربح مأخوذ من سنة ' + mg.from + '.' : 'هامش الربح هو القيمة الافتراضية أو الهامش المحفوظ سابقاً.') + ' عدّله ليُحفظ لهذه السنة وحدها.';
+    const infoHtml = (mgNote ? `<small class="lg-note">${mgNote}</small>` : '') + (openSrc ? `<small class="lg-note">${openSrc}</small>` : '') + warns.map(w => `<small class="lg-note lg-warn">${w}</small>`).join('') + (!hasMan(y.closing) ? `<div class="lg-commit"><button type="button" class="bill-tb-btn" onclick="lgFinCommitClose(${year})">اعتماد الجرد الأخير الحالي</button></div>` : '');
+    if (!keepInputs || !$b('lgsSet').innerHTML) $b('lgsSet').innerHTML = `<div class="lg-sethead">إعدادات حساب الربح لسنة ${year}</div><div class="lg-grid">${inp('lgsMargin', 'هامش الربح %', lgMarginOf(f, year).v, '30', `lgFinSaveField(${year},'margin',parseFloat(this.value)||0)`)}${inp('lgsOpen', 'الرصيد السابق (بيع)', y.opening, C.opening ? String(Math.round(C.opening)) : '0', `lgFinSaveField(${year},'opening',this.value===''?'':parseFloat(this.value))`)}${inp('lgsClose', 'الجرد الأخير (بيع)', y.closing, 'تلقائي: ' + fmtNum(Math.round(C.autoClosing)), `lgFinSaveField(${year},'closing',this.value===''?'':parseFloat(this.value))`)}</div>${infoHtml}${chk('incDisc', 'احتساب خصومات التسديد كربح')}${chk('incUnrec', 'طرح المردود غير المقطوع من كلفة المباع')}${chk('incXfer', 'طرح المواد المرسلة للصيدليات الأخرى (الصافي) من كلفة المباع')}<small class="lg-note">اترك «مبلغ الجرد الأخير» فارغاً ليُحسب تلقائياً من المخزن الحالي (الكمية × سعر البيع). الرصيد السابق يؤخذ تلقائياً من جرد السنة السابقة إن كان محفوظاً.</small><div class="lg-sethead">ما يظهر في الجدول والطباعة</div><small class="lg-note">أعمدة الشهر والطلبيات الصافية والمقبوض تظهر دائماً.</small>${LG_SUMV.map(([k, l]) => `<label class="pu-chk"><input type="checkbox" ${lgSumView(k) ? 'checked' : ''} onchange="lgSumViewSet('${k}',this.checked)"><span>${l}</span></label>`).join('')}`;
     const optCols = LG_SUMV.slice(0, 4).filter(([k]) => lgSumView(k)), optHead = { unrec: 'غير مقطوع', xfer: 'مرسل', exp: 'تالف', bonus: 'بونص' };
     const rowsM = D.months.map(x => `<tr><td>${lgMonthLabel(x.m)}</td><td>${fmtNum(x.ord)}</td><td>${fmtNum(x.recv)}</td>${optCols.map(([k]) => `<td>${x[k] ? fmtNum(x[k]) : ''}</td>`).join('')}</tr>`).join('');
     const verdict = C.R <= 0 && !C.P ? '' : `<div class="lg-verdict" style="border-color:${col(C.profit)};color:${col(C.profit)}">${C.profit > 0 ? '✅ الصيدلية رابحة' : C.profit < 0 ? '⚠️ الصيدلية خاسرة' : 'متعادلة'} — ${arrow(C.profit)} ${fmtNum(Math.abs(Math.round(C.profit)))} د.ع (${(C.pct * 100).toFixed(1)}% من المقبوض)</div>`;

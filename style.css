@@ -1921,6 +1921,7 @@ body:not(.admin-page) .app-header-row { justify-content: space-between; margin-b
 .lg-hub-card b { font-size: .95rem; } .lg-hub-card small { color: var(--ds-text-mute); font-size: var(--ds-fs-xs); line-height: 1.5; }
 .lg-hub-ic { font-size: 1.5rem; line-height: 1; }
 .lg-back { margin: 8px 0 0; padding: 8px 14px; border: 0; background: #eef2f8; color: #0f1c38; border-radius: 12px; font-family: inherit; font-weight: 800; font-size: .82rem; cursor: pointer; }
+.lg-warn { color: var(--ds-danger); font-weight: 800; } .lg-commit { margin-top: 8px; }
 .lg-sethead { font-weight: 800; margin-bottom: 8px; } .lg-note { display: block; margin-top: 8px; color: var(--ds-text-mute); line-height: 1.7; }
 .lg-verdict { margin: 12px 0; padding: 12px; border: 2px solid; border-radius: 14px; text-align: center; font-weight: 900; }
   
