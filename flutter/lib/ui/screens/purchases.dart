@@ -136,6 +136,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   final _q = TextEditingController();
   bool _opened = false;
   PuTab? _tab;
+
+  /// The register «السجلات» opens on (a gift list saved: «البونص»).
+  String? _hubReg;
   String _monthPick = '';
   String? _supplier;
 
@@ -414,12 +417,18 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     // lgTabBadge: «السجلات (n)», the returns waiting for their credit note
     final pend = d == null ? 0 : d.returns.where((e) => !truthy(e['cnNo'])).length;
     final tabs = [for (final t in _puTabs) t.$1 == PuTab.hub && pend > 0 ? (t.$1, t.$2, t.$3, '${t.$4} ($pend)') : t];
-    final bar = BottomTabBar<PuTab>(tabs: tabs, on: tab, onTap: (t) => setState(() => _tab = t));
+    final bar = BottomTabBar<PuTab>(tabs: tabs, on: tab, onTap: (t) => setState(() {
+          _tab = t;
+          _hubReg = null;
+        }));
     if (tab == PuTab.add) {
-      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseEntryScreen(embedded: true, onEdited: () => setState(() => _tab = PuTab.log)))]));
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseEntryScreen(embedded: true, onEdited: () => setState(() => _tab = PuTab.log), onGift: () => setState(() {
+                  _tab = PuTab.hub;
+                  _hubReg = 'bonus';
+                })))]));
     }
     if (tab == PuTab.hub) {
-      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseHub(onEdit: () => setState(() => _tab = PuTab.add)))]));
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseHub(initial: _hubReg, onEdit: () => setState(() => _tab = PuTab.add)))]));
     }
     if (tab == PuTab.sup || tab == PuTab.pull) {
       final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;

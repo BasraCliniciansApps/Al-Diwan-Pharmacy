@@ -10,6 +10,7 @@ import '../../core/js.dart';
 import '../../core/ledger.dart';
 import '../../core/ledger_bonus.dart';
 import '../../core/ledger_pay.dart';
+import '../../core/purchase_entry.dart' show draftItems;
 import '../../core/purchases.dart';
 import '../app_state.dart';
 import '../list_edits.dart';
@@ -383,7 +384,20 @@ class _PurchaseBonusState extends State<PurchaseBonus> {
 
   /// puGiftNew: «وارد جديد» as a list of bonus.
   Future<void> _gift(AppState s) async {
-    await webAlert(context, '«قائمة بونص (إدخال كامل)» لم تُبنَ بعد في التطبيق الجديد', info: true);
+    final was = await s.purchases.readDraft();
+    if (!mounted) return;
+    final items = was != null && draftItems(was).isNotEmpty, editing = was != null && str(was['editId']).isNotEmpty, gift = was != null && truthy(was['gift']);
+    // a gift list being typed: carried on
+    if (!(gift && items && !editing)) {
+      // a normal list being typed goes: asked first
+      if (items && !editing && !gift) {
+        final ok = await webSheet(context, kind: SheetKind.danger, title: 'بدء قائمة بونص جديدة؟', text: 'المسودة الحالية للوارد ستُمسح.', confirm: 'نعم', cancel: 'رجوع');
+        if (ok != 'ok' || !mounted) return;
+      }
+      await s.purchases.writeDraft({'gift': true});
+      if (!mounted) return;
+    }
+    widget.onEdit?.call();
   }
 
   /// lgBonusOpenInv.

@@ -52,6 +52,13 @@ const cases = [
   S('part_paid', [P(1, {}, have, cost), P(2, {}, empty, {})], D([L(1, {}), L(2, { qty: '1', cost: '1500' })], { paid: '5000', notes: ' sample note ' })),
   S('sixteen_lines', many(16), D(many(16).map(p => L(p.pub.id, {})))),
   S('twenty_six_lines', many(26), D(many(26).map(p => L(p.pub.id, {})))),
+  // «قائمة بونص (إدخال كامل)» (pu.gift): free items only, no cost, the price only when typed
+  S('gift_new_price', [P(1, {}, have, cost)], D([L(1, { qty: 0, bonus: '3', cost: '', pprice: '6000' })], { gift: true, no: 'BONUS-2026-12-20-1234' })),
+  S('gift_price_replace', [P(1, {}, have, cost)], D([L(1, { qty: 0, bonus: '3', cost: '', pprice: '6500' })], { gift: true, no: 'BONUS-2026-12-20-1234' }), { replace: true }),
+  S('gift_no_price_percent_item', [P(1, { pricing: 'percent' }, have, { ...cost, markupPct: 40 })], D([L(1, { qty: 0, bonus: '2', cost: '', expiry: '2029-04' })], { gift: true, no: 'R-9' })),
+  S('gift_two_retail', [P(1, retail, have, cost), P(2, {}, empty, {})], D([L(1, { qty: 0, bonus: '1', cost: '', pprice: '8000' }), L(2, { qty: 0, bonus: '5', cost: '', expiry: '', batch: '' })], { gift: true, no: 'BONUS-2026-12-20-0001' })),
+  S('gift_setup_uncounted', [P(1, {}, { ...have, counted: false }, cost)], D([L(1, { qty: 0, bonus: '4', cost: '' })], { gift: true, no: 'BONUS-2026-12-20-0002' }), { setup: true }),
+  S('gift_unsplit', [P(1, {}, plain)], D([L(1, { qty: 0, bonus: '2', cost: '', pprice: '5500' })], { gift: true, no: 'BONUS-2026-12-20-0003' }), { split: false }),
 ];
 
 (async () => {

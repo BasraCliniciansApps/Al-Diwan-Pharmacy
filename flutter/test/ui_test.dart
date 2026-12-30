@@ -2872,4 +2872,124 @@ void main() {
     expect(server.col('pharmacy_ledger').containsKey('q9'), isFalse);
     await close(tester, state);
   });
+  testWidgets('«قائمة بونص (إدخال كامل)»: started from «البونص», a free item into the stock (not a purchase), edited, then deleted', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Future<void> type(String key, String v) async {
+      await tester.enterText(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField)), v);
+      await settle(tester);
+    }
+
+    Finder page() => find.descendant(of: find.byKey(const Key('pe-list')), matching: find.byType(Scrollable)).first;
+    Future<void> reach(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: page(), maxScrolls: 60);
+      await tap(tester, f);
+      await longSettle(tester);
+    }
+
+    final before = intOf(server.col('pharmacy_stock')['99']!['qty']);
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    // a normal list being typed: asked before it goes
+    await type('pe-supplier', 'Sample Store');
+    await tester.scrollUntilVisible(find.byKey(const Key('pe-find')), 250, scrollable: page());
+    await type('pe-find', 'Augmentin');
+    await reach(find.byKey(const Key('found-99')));
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-bonus')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('bn-gift')));
+    await longSettle(tester);
+    expect(find.text('بدء قائمة بونص جديدة؟'), findsOneWidget);
+    await tap(tester, find.text('نعم'));
+    await longSettle(tester);
+    // the gift form: no statement, no table, no totals
+    expect(find.text('المذخر / المندوب'), findsOneWidget);
+    expect(find.text('رقم القائمة (اختياري)'), findsOneWidget);
+    expect(find.byKey(const Key('pe-giftbar')), findsOneWidget);
+    expect(find.byKey(const Key('pe-gift-del')), findsNothing);
+    for (final k in ['pe-stmt', 'pe-cash', 'pe-import', 'pe-viewbar', 'pe-totals']) {
+      expect(find.byKey(Key(k)), findsNothing, reason: k);
+    }
+    expect(find.text('حفظ البونص وإضافته للمخزن'), findsOneWidget);
+    // nothing typed: the web's messages
+    await reach(find.byKey(const Key('pe-save')));
+    expect(find.text('اكتب اسم المذخر أو المندوب'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await longSettle(tester);
+    await tester.scrollUntilVisible(find.byKey(const Key('pe-supplier')), -250, scrollable: page());
+    await type('pe-supplier', 'مندوب تجريبي');
+    await reach(find.byKey(const Key('pe-save')));
+    expect(find.text('أضف مادة واحدة على الأقل مع عدد البونص'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await longSettle(tester);
+    // an item: one free piece, then one more of it
+    await tester.scrollUntilVisible(find.byKey(const Key('pe-find')), -250, scrollable: page());
+    await type('pe-find', 'Augmentin');
+    await reach(find.byKey(const Key('found-99')));
+    await type('pe-find', 'Augmentin');
+    await reach(find.byKey(const Key('found-99')));
+    expect(find.byKey(const Key('qty-99')), findsNothing);
+    expect(find.byKey(const Key('cost-99')), findsNothing);
+    expect(find.text('عدد البونص (مجاني)'), findsOneWidget);
+    final bonus = find.descendant(of: find.byKey(const Key('bonus-99')), matching: find.byType(EditableText));
+    expect(tester.widget<EditableText>(bonus).controller.text, '2');
+    await reach(find.byKey(const Key('pe-save')));
+    expect(find.text('مواد بلا تاريخ نفاذ'), findsOneWidget);
+    await tap(tester, find.text('حفظ كما هي'));
+    await waitFor(tester, () => writer.purchased == 1);
+    await longSettle(tester);
+    final list = server.col('pharmacy_purchases').values.singleWhere((r) => r['gift'] == true);
+    expect((list['supplier'], list['bonusOnly'], list.containsKey('seq'), list['paid']), ('مندوب تجريبي', true, false, 0));
+    expect('${list['no']}', startsWith('BONUS-2026-12-26-'));
+    final line = (list['items'] as List).single as Map;
+    expect((line['qty'], line['bonus'], line['cost']), (0, 2, 0));
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before + 2);
+    expect(server.col('pharmacy_stock')['99']!['lastPurchase'], d.stock['99']!['lastPurchase'], reason: 'a gift is not a purchase');
+    // back on «البونص», the list among the free items
+    final id = '${list['id']}';
+    await waitFor(tester, () => find.byKey(Key('bn-card-$id-0')).evaluate().isNotEmpty);
+    // edited from there: one free piece more, the stock by the difference
+    await tap(tester, find.byKey(Key('bn-card-$id-0')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('pe-giftbar')), findsOneWidget);
+    expect(find.byKey(const Key('pe-editbar')), findsOneWidget);
+    await reach(find.byKey(const Key('card-bar-99')));
+    await type('bonus-99', '3');
+    await reach(find.byKey(const Key('pe-save')));
+    if (find.text('حفظ كما هي').evaluate().isNotEmpty) await tap(tester, find.text('حفظ كما هي'));
+    await waitFor(tester, () => writer.purchased == 2);
+    await longSettle(tester);
+    expect((((server.col('pharmacy_purchases')[id]!['items'] as List).single as Map)['bonus']), 3);
+    expect(server.col('pharmacy_purchases')[id]!['gift'], true);
+    expect(server.col('pharmacy_purchases')[id]!.containsKey('seq'), isFalse);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before + 3);
+    // deleted from its edit: asked first, the stock back
+    await waitFor(tester, () => find.byKey(Key('bn-card-$id-0')).evaluate().isNotEmpty);
+    await tap(tester, find.byKey(Key('bn-card-$id-0')));
+    await longSettle(tester);
+    await tester.scrollUntilVisible(find.byKey(const Key('pe-gift-del')), 250, scrollable: page());
+    await tap(tester, find.byKey(const Key('pe-gift-del')));
+    await longSettle(tester);
+    expect(find.text('إلغاء الوارد؟'), findsOneWidget);
+    await tap(tester, find.text('نعم، إلغاء'));
+    await waitFor(tester, () => writer.listChanged == 1);
+    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')[id]!['cancelled'], true);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before);
+    expect(find.byKey(const Key('bn-list')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
 }

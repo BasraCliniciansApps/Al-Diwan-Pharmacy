@@ -29,6 +29,7 @@ import '../../core/new_item.dart' show deptList, subsFor;
 import '../../core/barcode.dart' show parseGS1, cleanBarcode;
 import 'calc.dart' show syndBookText;
 import '../stock_changes.dart';
+import '../list_edits.dart';
 import '../web/tools.dart' show headerTools;
 import 'purchase_return_new.dart' show showReturnNew;
 
@@ -181,7 +182,7 @@ Future<int?> _askReturn(BuildContext context, String name, int now, int max) asy
 }
 
 class PurchaseEntryScreen extends StatefulWidget {
-  const PurchaseEntryScreen({super.key, this.embedded = false, this.onEdited});
+  const PurchaseEntryScreen({super.key, this.embedded = false, this.onEdited, this.onGift});
 
   /// The pane of the incoming section's «وارد جديد», under its header and
   /// above its bar; otherwise a page of its own.
@@ -189,6 +190,9 @@ class PurchaseEntryScreen extends StatefulWidget {
 
   /// An edited list was saved: back to «الفواتير» (puTab('log')).
   final VoidCallback? onEdited;
+
+  /// A gift list saved, cancelled or its edit dropped: to «البونص» (puTab('bonus')).
+  final VoidCallback? onGift;
   @override
   State<PurchaseEntryScreen> createState() => _PurchaseEntryState();
 }
@@ -200,6 +204,10 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   final _supplierFocus = FocusNode(), _findFocus = FocusNode(), _ptNameFocus = FocusNode(), _ptBrandFocus = FocusNode(), _ptQtyFocus = FocusNode(), _ptBonusFocus = FocusNode(), _ptCostFocus = FocusNode(), _ptExpFocus = FocusNode();
   final _items = ScrollController();
   bool _cash = false, _stmt = false, _useEntry = false, _saving = false, _loaded = false, _totalsOpen = false;
+
+  /// «قائمة بونص (إدخال كامل)» (pu.gift): free items only, in the stock and
+  /// the bonus record, not in the purchases nor their accounts.
+  bool _gift = false;
 
   /// The quick table's chosen item, or «مادة جديدة» (ptNewMode).
   Json? _ptPick;
@@ -224,6 +232,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     _uid = str(d?['uid']).isEmpty ? _newUid() : str(d!['uid']);
     _editId = str(d?['editId']).isEmpty ? null : str(d!['editId']);
     _paidWas = d?['paidWas'];
+    _gift = truthy(d?['gift']);
     _date = str(d?['date']).isEmpty ? '${t.year}-${'${t.month}'.padLeft(2, '0')}-${'${t.day}'.padLeft(2, '0')}' : str(d!['date']);
     _supplier.text = str(d?['supplier']);
     _no.text = str(d?['no']);
@@ -268,6 +277,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   Json _draft() => {
         'uid': _uid,
         if (_editId != null) ...{'editId': _editId, 'paidWas': _paidWas},
+        if (_gift) 'gift': true,
         'supplier': _supplier.text.trim(),
         'no': _no.text.trim(),
         'date': _date,
@@ -293,17 +303,54 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
 
   /// «＋ جديد» (puNew): asked only when something was typed.
   Future<void> _clear() async {
-    final has = _lines.isNotEmpty || _supplier.text.trim().isNotEmpty || _no.text.trim().isNotEmpty;
+    // puNew: an edit is dropped without a question
+    final has = _editId == null && (_lines.isNotEmpty || _supplier.text.trim().isNotEmpty || _no.text.trim().isNotEmpty);
     if (has && (!await _ask('وارد جديد؟', 'سيتم مسح البيانات الحالية.', 'نعم', cancel: 'إلغاء') || !mounted)) return;
+    // a new gift list stays a gift list
+    final gift = _gift && _editId == null;
+    await AppScope.read(context).purchases.writeDraft(gift ? {'gift': true} : null);
+    if (mounted) setState(() => _fill(gift ? {'gift': true} : null));
+  }
+
+  /// puGiftToNormal: «وارد عادي».
+  Future<void> _toNormal() async {
+    if (_lines.isNotEmpty && (!await _ask('الرجوع للوارد العادي؟', 'ستُمسح قائمة البونص الحالية غير المحفوظة.', 'نعم', kind: SheetKind.danger) || !mounted)) return;
     await AppScope.read(context).purchases.writeDraft(null);
     if (mounted) setState(() => _fill(null));
+  }
+
+  /// puGiftCancel: «حذف القائمة» of a gift list being edited (puCancel).
+  Future<void> _giftCancel() async {
+    final s = AppScope.read(context);
+    final id = _editId;
+    final r = id == null ? null : s.purchases.data?.list(id);
+    if (r == null || truthy(r['cancelled'])) return;
+    if (!await _ask('إلغاء الوارد؟', 'ستُنقص الكميات المضافة من المخزن ويُلغى مبلغها من المستحقات.', 'نعم، إلغاء', kind: SheetKind.danger) || !mounted) return;
+    final blocked = s.listEditBlocked;
+    if (blocked != null) return webAlert(context, blocked);
+    // lgGuardClosed
+    final m = puMonthOf(r);
+    if (s.purchases.data?.closed.contains(m) == true) {
+      final p = m.split('-');
+      if (!await _ask('الشهر مُغلق', 'شهر ${p.length == 2 ? '${p[1]}/${p[0]}' : m} مُغلق (أُرسل للحسابات). تعديله يغيّر ما أُرسل. هل تريد المتابعة؟', 'متابعة', kind: SheetKind.warning, cancel: 'إلغاء') || !mounted) return;
+    }
+    final why = await s.busy(() => s.listCancel(id!));
+    if (!mounted) return;
+    if (why != null) return webAlert(context, why);
+    await s.purchases.writeDraft(null);
+    if (!mounted) return;
+    setState(() => _fill(null));
+    widget.onGift?.call();
   }
 
   /// puCancelEdit.
   Future<void> _cancelEdit() async {
     if (!await _ask('إلغاء التعديل؟', 'ستضيع كل التغييرات غير المحفوظة على هذه الفاتورة.', 'إلغاء التعديل', kind: SheetKind.danger) || !mounted) return;
+    final gift = _gift;
     await AppScope.read(context).purchases.writeDraft(null);
-    if (mounted) setState(() => _fill(null));
+    if (!mounted) return;
+    setState(() => _fill(null));
+    if (gift) widget.onGift?.call();
   }
 
   String? _blocked(AppState s) {
@@ -331,7 +378,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   /// puNoExpOf: an item that has a date, none typed, and a count or bonus.
   bool _noExp(AppState s, _Line l) {
     final p = s.product('${l.pid}');
-    return p != null && !truthy(p['noExp']) && l.expiry.trim().isEmpty && ((int.tryParse(_count(l.qty)) ?? 0) > 0 || (int.tryParse(_count(l.bonus)) ?? 0) > 0);
+    final bonus = (int.tryParse(_count(l.bonus)) ?? 0) > 0;
+    return p != null && !truthy(p['noExp']) && l.expiry.trim().isEmpty && (_gift ? bonus : (int.tryParse(_count(l.qty)) ?? 0) > 0 || bonus);
   }
 
   /// puExpAsk: null to go back, else the items ticked «بلا تاريخ فعلاً».
@@ -346,11 +394,15 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
         builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('هذه المواد لا تحمل تاريخ نفاذ. إن كانت فعلاً بلا تاريخ فعّل «بلا تاريخ فعلاً» ولن يُسأل عنها مرة أخرى.', style: css(14, FontWeight.w400, wSub, 24.5)),
           const SizedBox(height: 12),
-          for (final l in shown)
-            Padding(
+          // .pu-ne-row: a line under each, 8 px between them (the box's gap)
+          for (final (i, l) in shown.indexed)
+            Container(
+              margin: EdgeInsets.only(top: i == 0 ? 0 : 8),
               padding: const EdgeInsets.symmetric(vertical: 4),
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: wLine))),
               child: Row(children: [
-                Expanded(child: Text(str(s.product('${l.pid}')?['name']), textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: css(14, FontWeight.w700, wSub, 24.5))),
+                // it.name: the item's full name for a card add, its bare name for a table add
+                Expanded(child: Text(l.name.isNotEmpty ? l.name : str(s.product('${l.pid}')?['name']), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: css(14, FontWeight.w700, wSub, 24.5))),
                 const SizedBox(width: 8),
                 Column(crossAxisAlignment: CrossAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
                   Text('بلا تاريخ فعلاً', style: css(12.8, FontWeight.w800, _labelInk, 19.2)),
@@ -359,7 +411,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                 ]),
               ]),
             ),
-          if (more > 0) Padding(padding: const EdgeInsets.only(top: 6), child: Text('و$more مواد أخرى.', style: css(12.8, FontWeight.w400, wMute, 19))),
+          if (more > 0) Padding(padding: const EdgeInsets.only(top: 8), child: Text('و$more مواد أخرى.', style: css(12.8, FontWeight.w400, wMute, 19))),
         ]),
       ),
       confirm: 'حفظ كما هي',
@@ -426,13 +478,19 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     // the page may leave once saved: the return form opens over the app
     final s = AppScope.read(context);
     final draft = _draft();
-    // puSave0: the lines with a count or a bonus
-    draft['items'] = [for (final it in draftItems(draft)) if (entryQty(it) > 0 || intOf(it['bonus']) > 0) it];
+    final gift = _gift;
+    // puSave0: the lines with a count or a bonus (a gift: with a bonus)
+    draft['items'] = [for (final it in draftItems(draft)) if (gift ? intOf(it['bonus']) > 0 : entryQty(it) > 0 || intOf(it['bonus']) > 0) it];
+    // a gift's number, when none is typed: BONUS-<date>-<the clock's last 4 digits>
+    if (gift && str(draft['no']).isEmpty) {
+      final ms = '${s.clock().millisecondsSinceEpoch}';
+      draft['no'] = 'BONUS-$_date-${ms.substring(ms.length - 4)}';
+    }
     final items = draftItems(draft);
     final supplier = str(draft['supplier']), no = str(draft['no']);
-    if (supplier.isEmpty) return webAlert(context, 'اكتب اسم المذخر');
+    if (supplier.isEmpty) return webAlert(context, gift ? 'اكتب اسم المذخر أو المندوب' : 'اكتب اسم المذخر');
     if (no.isEmpty) return webAlert(context, 'اكتب رقم فاتورة المذخر');
-    if (items.isEmpty) return webAlert(context, 'أضف مادة واحدة على الأقل بعدد صحيح');
+    if (items.isEmpty) return webAlert(context, gift ? 'أضف مادة واحدة على الأقل مع عدد البونص' : 'أضف مادة واحدة على الأقل بعدد صحيح');
     final unreadable = entryProblem(draft, (pid) => str(s.product('$pid')?['name']));
     if (unreadable != null) return webAlert(context, unreadable);
     if (items.any((it) => entryQty(it) > 0 && !(floatOf(it['cost']) > 0))) {
@@ -481,7 +539,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       setState(() => _fill(null));
       return webAlert(context, 'القائمة محفوظة سلفاً');
     }
-    if (d.purchases.any((r) => jsStr(r['id']) != _editId && !truthy(r['cancelled']) && !puIsBonusOnly(r) && puKey(r['supplier']) == puKey(supplier) && puKey(r['no']) == puKey(no))) {
+    if (!gift && d.purchases.any((r) => jsStr(r['id']) != _editId && !truthy(r['cancelled']) && !puIsBonusOnly(r) && puKey(r['supplier']) == puKey(supplier) && puKey(r['no']) == puKey(no))) {
       if (!await _ask('رقم الفاتورة مسجّل سابقاً لهذا المذخر', 'هل تريد تسجيلها مرة أخرى؟', 'تسجيل', kind: SheetKind.warning) || !mounted) return;
     }
     // writesAllowed, after the question on the number as the web asks it
@@ -571,6 +629,19 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     await s.purchases.writeDraft(null);
     unawaitedRefresh(s);
     if (!mounted) return;
+    if (gift) {
+      // puTab('bonus'): the list is there now; «وارد جديد» starts a normal list
+      webToast(context, editing != null ? 'حُفظت التعديلات وصُحّح المخزن' : 'حُفظ البونص وأُضيف للمخزن', kind: SheetKind.info, ms: 2500);
+      if (widget.onGift != null) {
+        setState(() => _fill(null));
+        widget.onGift!();
+      } else if (widget.embedded) {
+        setState(() => _fill(null));
+      } else {
+        Navigator.pop(context);
+      }
+      return;
+    }
     final bonusOnly = s.purchases.data?.list(id)?['autoBonus'] == true ||
         entryLooksBonus({'stmt': draft['stmt'], 'returnAmt': draft['returnAmt'], 'items': [for (final it in items) {'qty': entryQty(it), 'bonus': it['bonus'], 'ret': it['ret']}]});
     webToast(context, bonusOnly ? 'حُفظت كقائمة بونص وأُضيفت للمخزن (سجل البونص فقط)' : editing != null ? 'حُفظت التعديلات وصُحّح المخزن' : 'حُفظ الوارد وأُضيفت الكميات للمخزن', kind: SheetKind.info, ms: 2500);
@@ -619,11 +690,16 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       l.open = false;
     }
     if (ex != null) {
-      ex.qty.text = '${(int.tryParse(_count(ex.qty)) ?? 0) + 1}';
+      // a gift counts its free pieces
+      if (_gift) {
+        ex.bonus.text = '${(int.tryParse(_count(ex.bonus)) ?? 0) + 1}';
+      } else {
+        ex.qty.text = '${(int.tryParse(_count(ex.qty)) ?? 0) + 1}';
+      }
       ex.open = true;
     } else {
       if (_lines.length >= maxEntryLines) return _warn('بلغت القائمة حدها من المواد');
-      _lines.add(_Line(pid, {'name': AppScope.read(context).forms.dispName(p), 'qty': '1', 'cost': floatOf(p['costPrice']) > 0 ? jsStr(p['costPrice']) : ''})
+      _lines.add(_Line(pid, _gift ? {'name': AppScope.read(context).forms.dispName(p), 'qty': '0', 'bonus': '1', 'cost': ''} : {'name': AppScope.read(context).forms.dispName(p), 'qty': '1', 'cost': floatOf(p['costPrice']) > 0 ? jsStr(p['costPrice']) : ''})
         ..open = true
         ..ropen = hasRetail(p));
     }
@@ -666,7 +742,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final p = s.product(jsStr(hit['id'])) ?? hit;
     final pid = intOf(p['id']), exp = str(gs1?['exp']), batch = str(gs1?['batch']);
     final ex0 = _lines.where((l) => l.pid == pid).firstOrNull;
-    if (ex0 != null && exp.isNotEmpty && ex0.expiry.isNotEmpty && ex0.expiry != exp) {
+    // another expiry of a line: another batch (a gift list has none: one more free piece)
+    if (!_gift && ex0 != null && exp.isNotEmpty && ex0.expiry.isNotEmpty && ex0.expiry != exp) {
       final b = ex0.extra.where((x) => x.expiry == exp).firstOrNull;
       if (b != null) {
         b.qty.text = '${(int.tryParse(_count(b.qty)) ?? 0) + 1}';
@@ -1031,14 +1108,15 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
         ),
       ),
     );
+    // puGiftUi: a gift list has no import, no statement nor accounts
     return _card(key: const Key('pe-form'), [
-      _label('المذخر المجهز', Row(children: [
+      _label(_gift ? 'المذخر / المندوب' : 'المذخر المجهز', Row(children: [
         Expanded(child: supplier),
-        const SizedBox(width: 8),
-        Box(key: const Key('pe-import'), width: 48, height: 48, color: Colors.white, border: wControl, radius: 12, label: 'استيراد فاتورة المذخر', onTap: () => webAlert(context, 'استيراد فاتورة المذخر', text: 'تُستورد ملفات المذاخر من الموقع حالياً.'), child: const WebIc('lu_file_text', size: 22, color: wNavy)),
+        if (!_gift) const SizedBox(width: 8),
+        if (!_gift) Box(key: const Key('pe-import'), width: 48, height: 48, color: Colors.white, border: wControl, radius: 12, label: 'استيراد فاتورة المذخر', onTap: () => webAlert(context, 'استيراد فاتورة المذخر', text: 'تُستورد ملفات المذاخر من الموقع حالياً.'), child: const WebIc('lu_file_text', size: 22, color: wNavy)),
       ])),
       const SizedBox(height: 10),
-      _label('رقم فاتورة المذخر', _input(_no, 'pe-no', ltr: true)),
+      _label(_gift ? 'رقم القائمة (اختياري)' : 'رقم فاتورة المذخر', _input(_no, 'pe-no', ltr: true)),
       const SizedBox(height: 10),
       _label(
         'تاريخ فاتورة المذخر',
@@ -1057,6 +1135,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
           ]),
         ),
       ),
+      if (!_gift) ...[
       const SizedBox(height: 10),
       _check('pe-stmt', 'استلمتُ كشف المذخر لهذه القائمة', _stmt, () {
         _stmt = !_stmt;
@@ -1072,6 +1151,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
         _cash = !_cash;
         _changed();
       }),
+      ],
     ]);
   }
 
@@ -1470,7 +1550,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
           const SizedBox(width: 8),
           Expanded(child: p == null ? Text(name) : Text.rich(_name(s, p, css(14.08, FontWeight.w800, _ink, 21.1)), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.left)),
           const SizedBox(width: 8),
-          _mini(l, size: 12.16, sum: 13.76, sumWeight: FontWeight.w700, noCost: '⚠ بلا سعر'),
+          if (_gift) _giftSum(l) else _mini(l, size: 12.16, sum: 13.76, sumWeight: FontWeight.w700, noCost: '⚠ بلا سعر'),
           const SizedBox(width: 8),
           _retButton(l, name),
           const SizedBox(width: 8),
@@ -1479,13 +1559,15 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       ),
     );
     final key = _cardKeys.putIfAbsent(l.pid, GlobalKey.new);
+    // .pu-noexp: marked only with batches or a count (a gift's free-only line never is)
+    final marked = l.expAsk && _noExp(s, l) && (l.extra.isNotEmpty || (int.tryParse(_count(l.qty)) ?? 0) > 0);
     return Container(
       key: key,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: l.expAsk && _noExp(s, l) ? const Color(0xFFFFFBEB) : Colors.white,
+        color: marked ? const Color(0xFFFFFBEB) : Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: BorderDirectional(start: BorderSide(color: l.expAsk && _noExp(s, l) ? const Color(0xFFF59E0B) : const Color(0xFF10B981), width: 4)),
+        border: BorderDirectional(start: BorderSide(color: marked ? const Color(0xFFF59E0B) : const Color(0xFF10B981), width: 4)),
         boxShadow: [cssShadow(const Color(0x140F1C38), 0, 1, 3)],
       ),
       child: Column(key: Key('card-${l.pid}'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1510,15 +1592,17 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
               ]),
               const SizedBox(height: 8),
               _grid([
-                _label('العدد (عبوة)', _input(l.qty, 'qty-${l.pid}', number: true), line: 16.4),
-                _label('بونص (مجاني)', _input(l.bonus, 'bonus-${l.pid}', number: true, hint: '0'), line: 16.4),
-                _label('سعر الشراء', _input(l.cost, 'cost-${l.pid}', number: true), line: 16.4),
+                if (!_gift) _label('العدد (عبوة)', _input(l.qty, 'qty-${l.pid}', number: true), line: 16.4),
+                _label(_gift ? 'عدد البونص (مجاني)' : 'بونص (مجاني)', _input(l.bonus, 'bonus-${l.pid}', number: true, hint: '0'), line: 16.4),
+                if (!_gift) _label('سعر الشراء', _input(l.cost, 'cost-${l.pid}', number: true), line: 16.4),
                 _label('تاريخ الانتهاء', _month(l.expiry, 'expm-${l.pid}', (e) {
                   l.expiry = e;
                   l.expAsk = false;
                 }), line: 16.4),
                 _label('رقم الدفعة (اختياري)', _input(l.batch, 'batch-${l.pid}', ltr: true), line: 16.4),
               ]),
+              // a gift list has no batches, no counted bonus
+              if (!_gift)
               for (var j = 0; j < l.extra.length; j++)
                 Padding(
                   padding: const EdgeInsets.only(top: 6, bottom: 8),
@@ -1549,6 +1633,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                 ),
                 ),
                 ),
+              if (!_gift) ...[
               const SizedBox(height: 6),
               GestureDetector(
                 key: Key('xb-add-${l.pid}'),
@@ -1567,12 +1652,15 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
               ),
               const SizedBox(height: 6),
               ..._bc(l, card: true),
+              ],
               const SizedBox(height: 10),
               Container(
                 key: Key('price-box-${l.pid}'),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(color: const Color(0xFFF6F8FC), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE5EAF2))),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  // a gift: no way of pricing (no cost), the printed price always
+                  if (!_gift)
                   _label(
                       'طريقة تسعير البيع',
                       _select('mode-${l.pid}', mode, _modes, (v) {
@@ -1583,16 +1671,16 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                         }
                         _changed();
                       })),
-                  if (mode == 'percent') ...[const SizedBox(height: 8), _label('نسبة الإضافة على سعر الشراء (%)', _input(l.markup, 'markup-${l.pid}', number: true, hint: 'مثال: 25', onChanged: (_) {
+                  if (mode == 'percent') ...[if (!_gift) const SizedBox(height: 8), _label('نسبة الإضافة على سعر الشراء (%)', _input(l.markup, 'markup-${l.pid}', number: true, hint: 'مثال: 25', onChanged: (_) {
                             l.mkSet = true;
                             _changed();
                           }), gap: 0)],
-                  if (mode == 'manual' || mode == 'free') ...[
-                    const SizedBox(height: 8),
+                  if (_gift || mode == 'manual' || mode == 'free') ...[
+                    if (!_gift || mode == 'percent') const SizedBox(height: 8),
                     _label('سعر البيع المطبوع على الملصق${p != null && floatOf(p['price']) > 0 ? ' (الحالي ${fmtNum(p['price'])})' : ''}', _input(l.price, 'price-${l.pid}', number: true, hint: 'اتركه فارغاً للإبقاء على السعر الحالي'), gap: 0),
                   ],
                   if (mode == 'syndicate' || mode == 'percent') ...[const SizedBox(height: 8), _hint(s, l, it, p, mode, ecost, sell)],
-                  if (sell > 0 && ecost > 0)
+                  if (!_gift && sell > 0 && ecost > 0)
                     Container(
                       key: Key('margin-${l.pid}'),
                       margin: const EdgeInsets.only(top: 16),
@@ -1610,7 +1698,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
               ),
               const SizedBox(height: 10),
               _retail(s, l, p),
-              const SizedBox(height: 6),
+              if (!_gift) const SizedBox(height: 6),
+              if (!_gift)
               Text.rich(
                 TextSpan(children: [const TextSpan(text: 'المجموع: '), TextSpan(text: _sumOf(l), style: css(15.2, FontWeight.w700, wNavy, 22.8)), const TextSpan(text: ' د.ع')]),
                 key: Key('linesum-${l.pid}'),
@@ -1814,6 +1903,49 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   }
 
   /// #puEditBar: the list being edited, and the way out of it.
+  /// The card bar of a gift line: «🎁 N مجاناً».
+  Widget _giftSum(_Line l) => Text.rich(
+        TextSpan(children: [
+          const WidgetSpan(alignment: PlaceholderAlignment.middle, child: WebIc('lu_gift', size: 14.58, color: wSec)),
+          const TextSpan(text: ' '),
+          TextSpan(text: fmtNum(int.tryParse(_count(l.bonus)) ?? 0), style: css(13.76, FontWeight.w700, wNavy)),
+          const TextSpan(text: ' مجاناً'),
+        ]),
+        key: Key('gsum-${l.pid}'),
+        maxLines: 1,
+        style: css(12.16, FontWeight.w400, wSec),
+      );
+
+  /// .pu-giftbar: what a gift list is, back to a normal list, and (editing) its delete.
+  Widget _giftBar() {
+    const ink = Color(0xFF92400E);
+    Widget button(String key, String text, VoidCallback onTap, {bool danger = false}) => Box(
+          key: Key(key),
+          height: 29,
+          radius: 8,
+          color: danger ? const Color(0xFFB91C1C) : Colors.white,
+          onTap: onTap,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(text, style: css(13.333, FontWeight.w800, danger ? Colors.white : ink, 14)),
+        );
+    final text = Text.rich(
+      const TextSpan(children: [
+        WidgetSpan(alignment: PlaceholderAlignment.middle, child: WebIc('lu_gift', size: 15.73, color: ink)),
+        TextSpan(text: ' قائمة بونص مجاني من مذخر — تُضاف للمخزن ولا تدخل سجل الوارد ولا حساباته.'),
+      ]),
+      style: css(13.12, FontWeight.w800, ink, 20.49),
+    );
+    return Container(
+      key: const Key('pe-giftbar'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Expanded(child: text), const SizedBox(width: 8), button('pe-gift-normal', 'وارد عادي', _toNormal)]),
+        if (_editId != null) ...[const SizedBox(height: 8), Row(children: [button('pe-gift-del', 'حذف القائمة', _giftCancel, danger: true)])],
+      ]),
+    );
+  }
+
   Widget _editBar() => Container(
         key: const Key('pe-editbar'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1867,12 +1999,13 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
               if (_lines.isNotEmpty)
                 Padding(padding: const EdgeInsets.fromLTRB(2, 4, 2, 0), child: Text(key: const Key('pe-count'), 'عدد المواد في الفاتورة: ${_lines.length}', style: css(14.4, FontWeight.w900, _green, 21.6))),
               const SizedBox(height: 8),
+              if (_gift) ...[_giftBar(), const SizedBox(height: 8)],
               if (_editId != null) ...[_editBar(), const SizedBox(height: 8)],
-              _viewBar(s, table),
-              const SizedBox(height: 8),
-              if (table) _table(s) else _cards(s),
-              _totals(),
-              const SizedBox(height: 10),
+              // puGiftUi: a gift list has no quick table nor totals (the web's
+              // table view would hide its cards too: they show)
+              if (!_gift) ...[_viewBar(s, table), const SizedBox(height: 8)],
+              if (table && !_gift) _table(s) else _cards(s),
+              if (!_gift) ...[_totals(), const SizedBox(height: 10)],
               _label('ملاحظات', _input(_notes, 'pe-notes', lines: 2, height: 48)),
               const SizedBox(height: 2),
               Container(
@@ -1889,9 +2022,9 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                       radius: 12,
                       onTap: _saving ? null : _save,
                       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        WebIc(_editId != null ? 'lu_save' : 'lu_circle_check', size: 15, color: wNavy),
-                        const SizedBox(width: 6),
-                        Padding(padding: const EdgeInsets.only(top: 1.6), child: Text(_editId != null ? 'حفظ التعديلات' : 'حفظ الوارد وإضافته للمخزن', style: css(12.48, FontWeight.w800, wNavy, 18.7))),
+                        if (_gift && _editId == null) const WebIc('lu_gift', size: 14.97, color: wNavy) else WebIc(_editId != null ? 'lu_save' : 'lu_circle_check', size: 15, color: wNavy),
+                        SizedBox(width: _gift && _editId == null ? 7 : 6),
+                        Padding(padding: const EdgeInsets.only(top: 1.6), child: Text(_editId != null ? 'حفظ التعديلات' : (_gift ? 'حفظ البونص وإضافته للمخزن' : 'حفظ الوارد وإضافته للمخزن'), style: css(12.48, FontWeight.w800, wNavy, 18.7))),
                       ]),
                     ),
                   ),

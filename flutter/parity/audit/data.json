@@ -458,6 +458,35 @@
    ],
    "_su": 7,
    "bonusOnly": true
+  },
+  {
+   "id": "pu000008",
+   "supplier": "مندوب تجريبي",
+   "no": "BONUS-2026-12-12-7720",
+   "date": "2026-12-12",
+   "createdTs": "2026-12-12T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 0,
+   "items": [
+    {
+     "pid": 1,
+     "name": "FiSH baby Clean wipes Perfume Free",
+     "qty": 0,
+     "bonus": 4,
+     "cost": 0,
+     "expiry": "2029-06",
+     "batch": "",
+     "prevQty": 10,
+     "prevCost": 2000,
+     "expAdded": true,
+     "applied": true,
+     "salePrice": 3000,
+     "bonusSale": 12000
+    }
+   ],
+   "_su": 8,
+   "gift": true,
+   "bonusOnly": true
   }
  ],
  "suppliers": [
@@ -680,5 +709,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_)"
 }

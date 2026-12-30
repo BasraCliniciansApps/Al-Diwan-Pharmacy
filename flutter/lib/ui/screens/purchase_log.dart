@@ -977,6 +977,7 @@ Future<bool> puEditDraft(BuildContext context, AppState s, Json r) async {
   String blank(Object? v) => truthy(v) ? jsStr(v) : '';
   final draft = <String, dynamic>{
     'editId': r['id'],
+    if (truthy(r['gift'])) 'gift': true,
     'stmt': truthy(r['stmt']),
     'useEntry': truthy(r['useEntry']),
     'cash': truthy(r['cash']),

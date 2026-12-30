@@ -127,6 +127,30 @@ void main() {
     await top(t);
   }
 
+  /// «قائمة بونص (إدخال كامل)» from «البونص».
+  Future<void> gift(WidgetTester t) async {
+    await bonus(t);
+    await key(t, 'bn-gift');
+    await top(t);
+  }
+
+  Future<void> giftAdd(WidgetTester t, String q, String id) async {
+    await type(t, 'pe-find', q);
+    await key(t, 'found-$id');
+  }
+
+  Future<void> giftTwo(WidgetTester t) async {
+    await gift(t);
+    await giftAdd(t, 'FiSH', '1');
+    await giftAdd(t, 'Dates', '3');
+  }
+
+  Future<void> giftEdit(WidgetTester t) async {
+    await bonus(t);
+    await key(t, 'bn-card-pu000008-0');
+    await top(t);
+  }
+
   Future<void> bonusOpts(WidgetTester t) async {
     await bonus(t);
     await key(t, 'reg-opts-head');
@@ -646,6 +670,89 @@ void main() {
     'bn_imp_del': (t) async {
       await bonus(t);
       await key(t, 'bn-imp-del');
+    },
+    // «قائمة بونص (إدخال كامل)»: parity/audit/states.js gf_*
+    'gf_new': gift,
+    'gf_new_bottom': (t) async {
+      await gift(t);
+      await end(t);
+    },
+    'gf_items': (t) async {
+      await giftTwo(t);
+      await at(t, 'pe-count', 105.19);
+    },
+    'gf_card_open': (t) async {
+      await giftTwo(t);
+      await key(t, 'card-bar-1');
+      await at(t, 'pe-giftbar', 167);
+      await inner(t, 'card-1');
+    },
+    'gf_card_price': (t) async {
+      await giftTwo(t);
+      await at(t, 'pe-giftbar', 167);
+      await inner(t, 'price-box-3');
+    },
+    'gf_card_retail': (t) async {
+      await gift(t);
+      await type(t, 'pe-find', 'Retail');
+      await key(t, 'found-2');
+      await at(t, 'pe-giftbar', 167);
+      await inner(t, 'price-box-2');
+    },
+    'gf_bottom': (t) async {
+      await giftTwo(t);
+      await end(t);
+    },
+    'gf_save_nosup': (t) async {
+      await gift(t);
+      await key(t, 'pe-save');
+    },
+    'gf_save_none': (t) async {
+      await gift(t);
+      await type(t, 'pe-supplier', 'مندوب تجريبي');
+      await key(t, 'pe-save');
+    },
+    'gf_save_noexp': (t) async {
+      await gift(t);
+      await type(t, 'pe-supplier', 'مندوب تجريبي');
+      await giftAdd(t, 'FiSH', '1');
+      await giftAdd(t, 'Dates', '3');
+      await key(t, 'pe-save');
+    },
+    'gf_save_price': (t) async {
+      await gift(t);
+      await type(t, 'pe-supplier', 'مندوب تجريبي');
+      await giftAdd(t, 'FiSH', '1');
+      await key(t, 'expm-1');
+      for (var i = 0; i < 3; i++) {
+        await key(t, 'year-next');
+      }
+      await key(t, 'month-3');
+      await type(t, 'price-1', '3500');
+      await key(t, 'pe-save');
+    },
+    'gf_to_normal': (t) async {
+      await giftTwo(t);
+      await key(t, 'pe-gift-normal');
+    },
+    'gf_start_ask': (t) async {
+      await two(t);
+      await key(t, 'pu-tab-hub');
+      await key(t, 'hb-card-bonus');
+      await key(t, 'bn-gift');
+    },
+    'gf_edit': giftEdit,
+    'gf_edit_bottom': (t) async {
+      await giftEdit(t);
+      await end(t);
+    },
+    'gf_edit_del': (t) async {
+      await giftEdit(t);
+      await key(t, 'pe-gift-del');
+    },
+    'gf_edit_cancel': (t) async {
+      await giftEdit(t);
+      await key(t, 'pe-edit-cancel');
     },
     'rt_un_list': unrec,
     'rt_un_opts': (t) async {

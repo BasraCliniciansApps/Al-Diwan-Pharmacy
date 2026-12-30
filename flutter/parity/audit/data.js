@@ -24,6 +24,9 @@ const purchases = [
     { pid: 5, name: 'Sample Label Price 1g', qty: 1, bonus: 1, cost: 5000, applied: false }]),
   // «البونص» (30/12): an imported list of bonus only, its sale value typed
   list(7, 'Sample Store', '2026-12-08', { no: 'BONUS-2026-12-08-4411', bonusOnly: true }, [{ pid: 3, name: 'Sample Two Dates Syrup', qty: 0, bonus: 3, cost: 0, bonusSale: 13500 }]),
+  // «قائمة بونص (إدخال كامل)» (30/12): a gift list of a representative, in the stock
+  list(8, 'مندوب تجريبي', '2026-12-12', { no: 'BONUS-2026-12-12-7720', gift: true, bonusOnly: true }, [
+    { pid: 1, name: 'FiSH baby Clean wipes Perfume Free', qty: 0, bonus: 4, cost: 0, expiry: '2029-06', batch: '', prevQty: 10, prevCost: 2000, expAdded: true, applied: true, salePrice: 3000, bonusSale: 12000 }]),
 ];
 const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
 const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 },
@@ -47,7 +50,7 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
 const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

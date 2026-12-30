@@ -207,6 +207,41 @@ module.exports = [
       { name: 'bn_imp_del', web: [go, 'lgBreqDelImported()'] },
     ];
   })(),
+  // «قائمة بونص (إدخال كامل)» (30/12/2026): «وارد جديد» as a gift list (puGiftNew);
+  // the cards (the quick table is hidden for a gift on the web)
+  ...(() => {
+    const go = "showView('purch'); puTab('new')";
+    const at = (sel, y = 168.19) => `window.scrollBy(0, document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top - ${y})`;
+    const inner = sel => `{ const b = $b('puItems'); b.scrollTop += document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top - b.getBoundingClientRect().top; }`;
+    const online = 'window.writesAllowed = () => true';
+    const cards = "puSetView('cards')";
+    const gift = [go, cards, 'puGiftNew()'];
+    const add2 = ['puAddProduct(1)', 'puAddProduct(3)'];
+    const sup = "$b('puSupplier').value = 'مندوب تجريبي'; puChanged()";
+    const two = ["ptPick(1); $b('ptQty').value = 12; $b('ptBonus').value = 2; $b('ptCost').value = 2000; $b('ptExp').value = '0329'; ptCommit()",
+      "ptPick(3); $b('ptQty').value = 5; ptCommit()"];
+    const bottom = 'window.scrollTo(0, 99999)';
+    const edit = [go, cards, "puEdit('pu000008')"];
+    return [
+      { name: 'gf_new', web: [...gift] },
+      { name: 'gf_new_bottom', web: [...gift, bottom] },
+      { name: 'gf_items', web: [...gift, ...add2, at('#puCount')] },
+      { name: 'gf_card_open', web: [...gift, ...add2, 'puToggle(0)', at('#puGiftBar', 230), inner('#puItem-0')] },
+      { name: 'gf_card_price', web: [...gift, ...add2, at('#puGiftBar', 230), inner('#puItem-1 .pu-price')] },
+      { name: 'gf_card_retail', web: [...gift, 'puAddProduct(2)', at('#puGiftBar', 230), inner('#puItem-0 .pu-price')] },
+      { name: 'gf_bottom', web: [...gift, ...add2, bottom] },
+      { name: 'gf_save_nosup', web: [...gift, 'puSave()'] },
+      { name: 'gf_save_none', web: [...gift, sup, 'puSave()'] },
+      { name: 'gf_save_noexp', web: [...gift, online, sup, ...add2, 'puSave()'] },
+      { name: 'gf_save_price', web: [...gift, online, sup, 'puAddProduct(1)', "puItemEdit(0, 'expiry', '2029-03'); puItemEdit(0, 'pprice', '3500')", 'puSave()'] },
+      { name: 'gf_to_normal', web: [...gift, ...add2, 'puGiftToNormal()'] },
+      { name: 'gf_start_ask', web: [go, ...two, 'puGiftNew()'] },
+      { name: 'gf_edit', web: [...edit] },
+      { name: 'gf_edit_bottom', web: [...edit, bottom] },
+      { name: 'gf_edit_del', web: [...edit, 'puGiftCancel()'] },
+      { name: 'gf_edit_cancel', web: [...edit, 'puCancelEdit()'] },
+    ];
+  })(),
   // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of
   // tabs as «وارد جديد» is
   ...(() => {

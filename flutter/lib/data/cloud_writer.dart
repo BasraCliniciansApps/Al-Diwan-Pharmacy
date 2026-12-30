@@ -130,7 +130,9 @@ void checkPurchaseWrites(Role by, List<String> reads, List<Map<String, dynamic>>
           reads.contains(path) &&
           lists.add(id) &&
           // a new list whole; an edited one by what changed (puEdit)
-          ((m == 'set' && data['id'] == id && only(_listFields)) || (m == 'update' && !data.containsKey('id') && only({..._listFields, 'editedAt', 'bonusOnly', 'autoBonus'}))),
+          ((m == 'set' && data['id'] == id && only({..._listFields, 'bonusOnly', 'autoBonus', 'gift'})) || (m == 'update' && !data.containsKey('id') && only({..._listFields, 'editedAt', 'bonusOnly', 'autoBonus', 'gift'}))) &&
+          // a gift list (pu.gift): of the bonus record only, no number, nothing paid
+          (!data.containsKey('gift') || (data['gift'] == true && data['bonusOnly'] == true && (!data.containsKey('seq') || data['seq'] is! num) && floatOf(data['paid']) == 0)),
       'pharmacy_suppliers' => m == 'set' && RegExp(r'^s\d{10,20}$').hasMatch(id) && data['id'] == id && only(const {'id', 'name', 'phone', '_su'}) && reads.contains(path),
       'pharmacy_products' => m == 'update' && number && only(_purchaseProductFields),
       'pharmacy_stock' => m == 'setMerge' && number && '${data['id']}' == id && only(_purchaseStockFields),

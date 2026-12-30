@@ -58,7 +58,10 @@ Widget hubTag(String t, {String kind = 'warn', Key? key}) {
 }
 
 class PurchaseHub extends StatefulWidget {
-  const PurchaseHub({super.key, this.onEdit});
+  const PurchaseHub({super.key, this.onEdit, this.initial});
+
+  /// The register open at first (puTab('bonus') after a gift list).
+  final String? initial;
 
   /// A list opened from a register: «وارد جديد» with it.
   final VoidCallback? onEdit;
@@ -74,6 +77,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
   @override
   void initState() {
     super.initState();
+    _reg = widget.initial;
     Future(() async {
       final n = int.tryParse(await AppScope.read(context).db.getDevice('ret_days') ?? '') ?? 0;
       if (mounted && n >= 1) setState(() => _days = n);

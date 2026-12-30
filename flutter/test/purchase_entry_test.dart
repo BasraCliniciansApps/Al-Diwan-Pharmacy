@@ -156,5 +156,16 @@ void main() {
     expect(() => checkPurchaseWrites(_owner, const [], [list]), throwsArgumentError);
     expect(() => checkPurchaseWrites(_owner, reads, []), throwsArgumentError);
     expect(() => checkPurchaseWrites(const Role(uid: 'b1', perms: {'purchases': true}), reads, [list]), throwsArgumentError);
+    // a list all of bonus, and a gift list: of the bonus record only, no number, nothing paid
+    checkPurchaseWrites(_owner, reads, [w('set', 'pharmacy_purchases/puabcdef1', {'id': 'puabcdef1', 'bonusOnly': true, 'autoBonus': true})]);
+    checkPurchaseWrites(_owner, reads, [w('set', 'pharmacy_purchases/puabcdef1', {'id': 'puabcdef1', 'gift': true, 'bonusOnly': true, 'paid': 0})]);
+    for (final bad in [
+      {'id': 'puabcdef1', 'gift': true},
+      {'id': 'puabcdef1', 'gift': true, 'bonusOnly': true, 'seq': 3},
+      {'id': 'puabcdef1', 'gift': true, 'bonusOnly': true, 'paid': 500},
+      {'id': 'puabcdef1', 'gift': false, 'bonusOnly': true},
+    ]) {
+      expect(() => checkPurchaseWrites(_owner, reads, [w('set', 'pharmacy_purchases/puabcdef1', bad)]), throwsArgumentError, reason: '$bad');
+    }
   });
 }

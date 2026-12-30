@@ -1,10 +1,11 @@
-// A NEW purchase list: purchase.js puSave0 (new, not a gift; a line's «مردود»
-// opens the return form after the save, as the web's) with what data.js saveProductsDelta writes for
+// A NEW purchase list: purchase.js puSave0 (a line's «مردود» opens the return
+// form after the save, as the web's; `gift`: «قائمة بونص (إدخال كامل)», free
+// items only, in the stock and the bonus record, not in the purchases) with what data.js saveProductsDelta writes for
 // its items (btPrepare, splitProduct). Nothing is redesigned: the web edits and
 // cancels such a list from the fields written here.
 //
 // The draft has the shape of the web's `pu`:
-//   {uid, supplier, no, date, stmt, useEntry, cash, returnAmt, paid, notes,
+//   {uid, gift?, supplier, no, date, stmt, useEntry, cash, returnAmt, paid, notes,
 //    items: [{pid, qty, q0?, bonus, cost, expiry, batch, xb: [{q, expiry, batch}],
 //             pmode?, pmarkup?, pprice?, bc?, rsc?, rst?, rsp?, ret?}]}
 // (with extra batches `q0` is the first batch and `qty` is not used).
@@ -106,8 +107,10 @@ String entryMode(Json it, Map p) => truthy(it['pmode']) ? jsStr(it['pmode']) : (
 Object entryMarkup(Json it, Map p) =>
     it['pmarkup'] != null && it['pmarkup'] != '' ? it['pmarkup'] as Object : (p['pricing'] == 'percent' && p['markupPct'] != null ? p['markupPct'] as Object : '');
 
-/// puNewPriceOf: the sell price this line will set (0: no change).
-num entryNewPrice(Json it, Map p, Json pricing) {
+/// puNewPriceOf: the sell price this line will set (0: no change). A gift has
+/// no cost: only the price typed.
+num entryNewPrice(Json it, Map p, Json pricing, {bool gift = false}) {
+  if (gift) return floatOf(it['pprice']) > 0 ? tidy(floatOf(it['pprice'])) : 0;
   final cost = entryEffCost(it);
   final mode = entryMode(it, p);
   if (mode == 'percent') return cost > 0 ? markupCalc(cost, floatOf(entryMarkup(it, p)), pricing) : 0;
@@ -120,12 +123,13 @@ bool _setupSkip(Map p, bool setupMode) => setupMode && p['counted'] != true;
 
 /// puPriceReview: items whose price changes while old, unpriced stock is there.
 List<({int pid, Json product, num oldPrice, num newPrice})> priceCandidates(Json draft, Json? Function(int pid) product, Json pricing, bool setupMode) {
+  final gift = truthy(draft['gift']);
   final out = <({int pid, Json product, num oldPrice, num newPrice})>[];
   for (final it in draftItems(draft)) {
     final pid = intOf(it['pid']);
     final p = product(pid);
     if (p == null || _setupSkip(p, setupMode) || out.any((c) => c.pid == pid)) continue;
-    final was = num0(p['price']), price = entryNewPrice(it, p, pricing);
+    final was = num0(p['price']), price = entryNewPrice(it, p, pricing, gift: gift);
     if (!(was > 0) || !(price > 0) || jsRound(was) == jsRound(price)) continue;
     if (!hasUnits(p)) continue;
     final batches = getBatches(p);
@@ -266,7 +270,8 @@ List<Write> buildPurchase({
   if (supplierId != null && docs['pharmacy_suppliers/$supplierId'] != null) throw EntryBlocked('تعذّر إضافة المذخر. أعد المحاولة.');
   final supplier = str(draft['supplier']).trim(), no = str(draft['no']).trim(), date = str(draft['date']);
   final items = draftItems(draft);
-  if (supplier.isEmpty) throw EntryBlocked('اكتب اسم المذخر');
+  final gift = truthy(draft['gift']);
+  if (supplier.isEmpty) throw EntryBlocked(gift ? 'اكتب اسم المذخر أو المندوب' : 'اكتب اسم المذخر');
   if (no.isEmpty) throw EntryBlocked('اكتب رقم فاتورة المذخر');
   if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) throw EntryBlocked('اختر التاريخ');
   if (items.isEmpty) throw EntryBlocked('أضف مادة واحدة على الأقل');
@@ -274,7 +279,7 @@ List<Write> buildPurchase({
   if (items.map((it) => intOf(it['pid'])).toSet().length != items.length) throw EntryBlocked('المادة مكررة في القائمة');
   final unreadable = entryProblem(draft, (pid) => str(docs['pharmacy_products/$pid']?['name']));
   if (unreadable != null) throw EntryBlocked(unreadable);
-  if (items.any((it) => !(entryQty(it) > 0 || intOf(it['bonus']) > 0))) throw EntryBlocked('اكتب عدد كل مادة');
+  if (items.any((it) => gift ? !(intOf(it['bonus']) > 0) : !(entryQty(it) > 0 || intOf(it['bonus']) > 0))) throw EntryBlocked(gift ? 'اكتب عدد البونص لكل مادة' : 'اكتب عدد كل مادة');
   final total = entryTotal(draft);
   final cash = truthy(draft['cash']);
   final typed = floatOf(draft['paid']);
@@ -341,7 +346,7 @@ List<Write> buildPurchase({
     final pub = docs['pharmacy_products/$pid']!, stock = docs['pharmacy_stock/$pid']!;
     final p = <String, dynamic>{...old};
     final n = entryQty(it), bonus = intOf(it['bonus']);
-    final cost = floatOf(it['cost']), ecost = entryEffCost(it), isBc = truthy(it['bc']) && bonus > 0 && ecost != cost;
+    final cost = floatOf(it['cost']), ecost = gift ? cost : entryEffCost(it), isBc = !gift && truthy(it['bc']) && bonus > 0 && ecost != cost;
     final expiry = str(it['expiry']);
     final xb = [
       for (final b in _extra(it))
@@ -383,7 +388,14 @@ List<Write> buildPurchase({
     // cost and sell price are kept even when setup mode leaves the quantity
     if (ecost > 0) p['costPrice'] = tidy(ecost);
     final mode = entryMode(it, p);
-    if (mode == 'percent') {
+    if (gift) {
+      // a gift has no cost: the new price only when typed, else the item's stays
+      if (floatOf(it['pprice']) > 0) {
+        p['markupPct'] = null;
+        p['pricing'] = 'manual';
+        p['price'] = tidy(floatOf(it['pprice']));
+      }
+    } else if (mode == 'percent') {
       final markup = floatOf(entryMarkup(it, p));
       p['pricing'] = 'percent';
       p['markupPct'] = tidy(markup);
@@ -456,7 +468,7 @@ List<Write> buildPurchase({
         _dropDates(p, oldX);
       }
       final last = p['lastPurchase'];
-      if (last is! Map || date.compareTo(str(last['date'])) >= 0) {
+      if (!gift && (last is! Map || date.compareTo(str(last['date'])) >= 0)) {
         p['lastPurchase'] = {'supplier': supplier, 'no': no, 'date': date, 'qty': n, 'cost': cost, 'batch': line['batch'], 'expiry': expiry};
       }
     }
@@ -495,7 +507,7 @@ List<Write> buildPurchase({
   // from another phone meanwhile is kept
   final typedPaid = editing != null && draft['paidWas'] is num ? max(floatOf(editing['paid']) + typed - (draft['paidWas'] as num), 0.0) : typed;
   final paid = cash ? net : (typedPaid > 0 ? (typedPaid < net ? typedPaid : net) : 0.0);
-  final looksBonus = entryLooksBonus({'stmt': draft['stmt'], 'returnAmt': ret, 'items': [for (var i = 0; i < lines.length; i++) {...lines[i], 'ret': items[i]['ret']}]});
+  final looksBonus = !gift && entryLooksBonus({'stmt': draft['stmt'], 'returnAmt': ret, 'items': [for (var i = 0; i < lines.length; i++) {...lines[i], 'ret': items[i]['ret']}]});
   if (editing != null) {
     // puSave0 on an edited list: its own number while it stays in its month
     final month = puMonthOf({...editing, 'date': date, 'useEntry': truthy(draft['useEntry'])});
@@ -517,7 +529,11 @@ List<Write> buildPurchase({
       if (diff.abs() > 0.001) 'payments': [...(editing['payments'] is List ? editing['payments'] as List : const []), {'at': today ?? createdTs.substring(0, 10), 'amount': diff, 'adj': true}],
     };
     final noReturns = !items.any((it) => floatOf(it['ret']) > 0);
-    if (cash) {
+    if (gift) {
+      change['gift'] = true;
+      change['bonusOnly'] = true;
+      change['seq'] = deleteField;
+    } else if (cash) {
       change['seq'] = deleteField;
     } else if (looksBonus && noReturns) {
       change['bonusOnly'] = true;
@@ -531,7 +547,7 @@ List<Write> buildPurchase({
   }
   final rec = <String, dynamic>{
     'id': id,
-    if (!cash && !looksBonus) 'seq': seq,
+    if (!cash && !looksBonus && !gift) 'seq': seq,
     'stmt': truthy(draft['stmt']),
     'useEntry': truthy(draft['useEntry']),
     'cash': cash,
@@ -547,6 +563,7 @@ List<Write> buildPurchase({
     'createdTs': createdTs,
     // a list all of bonus: the bonus record only, not the purchases nor the orders
     if (looksBonus) ...{'bonusOnly': true, 'autoBonus': true},
+    if (gift) ...{'gift': true, 'bonusOnly': true},
     '_u': createdTs,
     '_su': serverTs,
   };
