@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../core/customers.dart';
 import '../core/js.dart';
+import '../core/ledger_unify.dart' show unifyRefusal;
 import '../core/list_edits.dart';
 import '../core/list_pay.dart';
 import '../core/missed.dart';
@@ -367,6 +368,19 @@ bool _payOk(Map<String, dynamic> d, {required bool whole}) {
 
 /// The id that sends a change to [checkBonusChange] (no list has it).
 const bonusChange = 'bonus';
+
+/// The id that sends a change to [checkUnifyChange] (no list has it).
+const unifyChange = 'unify';
+
+/// «سجل توحيد الوارد» (core/ledger_unify.dart planUnify): the manager; lines
+/// of lists, returns and imported bonus taking one item's name and link, as
+/// read, nothing else.
+void checkUnifyChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Map<String, dynamic>?>? docs]) {
+  if (!by.owner || by.uid != ownerUid) throw ArgumentError('write refused: unify by another account');
+  if (docs == null) throw ArgumentError('write refused: unify without what was read');
+  final why = unifyRefusal(writes, docs);
+  if (why != null) throw ArgumentError('write refused: unify $why');
+}
 
 const _breqFields = {'id', 'kind', 'createdTs', 'name', 'company', 'qty', 'expiry', 'supplier', 'listNo', 'date', 'rep', 'received', 'sale', 'stockAdd', 'pid', 'applied', 'setupSkip', 'expAdded', 'gen', 'upd', '_u', '_su'};
 const _breqText = {'name', 'company', 'expiry', 'supplier', 'listNo', 'date', 'rep', 'received', 'createdTs', 'upd', '_u'};

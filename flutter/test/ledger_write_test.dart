@@ -3,6 +3,7 @@
 import 'package:diwan_next/core/ledger.dart';
 import 'package:diwan_next/core/ledger_blink.dart';
 import 'package:diwan_next/core/ledger_bonus.dart';
+import 'package:diwan_next/core/ledger_unify.dart';
 import 'package:diwan_next/core/purchases.dart';
 import 'package:diwan_next/core/ledger_pay.dart';
 import 'package:diwan_next/core/js.dart';
@@ -449,5 +450,94 @@ void main() {
       expect(() => checkLedgerChange(owner, [w(bad)], docs), throwsArgumentError, reason: '$bad');
     }
     expect(() => checkLedgerChange(owner, [w({'rep': 'a'})], {ledgerPath('m1'): {...m1, 'del': true}}), throwsArgumentError);
+  });
+
+  test('«سجل توحيد الوارد»: names by name and company, their state; made one under an item: the lines, returns and imported bonus; a line in another item kept; the guard', () {
+    final products = <Json>[
+      {'id': 1, 'name': 'Item One', 'brand': 'B1'},
+      {'id': 2, 'name': 'Item Two', 'brand': ''},
+    ];
+    Json list(String id, String date, List<Json> items, [Json x = const {}]) => {'id': id, 'supplier': 'S', 'no': id, 'date': date, 'items': items, ...x};
+    final d = PurData(purchases: [
+      list('pu000001', '2026-12-01', [
+        {'name': 'Pan Extra', 'company': 'GSK', 'qty': 1, 'cost': 1000},
+        {'pid': 1, 'name': 'Item One', 'qty': 1, 'cost': 500},
+        {'name': 'مواد القائمة', 'qty': 1},
+      ]),
+      list('pu000002', '2026-12-05', [
+        {'name': 'PAN extra', 'company': 'gsk', 'qty': 1, 'cost': 1200},
+        {'pid': 2, 'name': 'Pan Extra', 'company': 'GSK', 'qty': 1, 'cost': 0, 'applied': true},
+      ]),
+      list('pu000003', '2026-12-06', [{'name': 'Zap', 'qty': 1}], {'cancelled': true}),
+      list('pu000004', '2026-12-02', [
+        {'pid': 1, 'name': 'Item One', 'qty': 1, 'cost': 600},
+        {'pid': 2, 'name': 'Item One', 'qty': 1, 'cost': 700, 'applied': false},
+      ]),
+    ], suppliers: const [], ledger: [
+      {'id': 'r1', 'kind': 'ret', 'stockOut': true, 'items': [{'pid': 2, 'name': 'Pan Extra', 'qty': 1}]},
+      {'id': 'r2', 'kind': 'ret', 'stockOut': false, 'items': [{'pid': 2, 'name': 'item one', 'qty': 1}, {'pid': 9, 'name': 'Other', 'qty': 1}]},
+      {'id': 'b1', 'kind': 'bimp', 'name': 'PAN EXTRA', 'qty': 2},
+      {'id': 'b2', 'kind': 'bimp', 'name': 'Else', 'qty': 2},
+    ]);
+    final all = unifyRows(d, products);
+    expect([for (final g in all) (g.name, g.state, g.n, g.lastCost)], [('Item One', 'multi', 3, 700.0), ('Pan Extra', 'part', 3, 1200.0)]);
+    expect([for (final g in unifyShown(all)) g.name], ['Item One', 'Pan Extra']);
+    expect(unifyShown(all, st: 'done'), isEmpty);
+    expect([for (final g in unifyShown(all, st: 'all', q: 'gsk')) g.name], ['Pan Extra']);
+    // the lists, the returns and the bonus of these names, and the item
+    final reads = unifyReads(d, all, 1);
+    // the item, the item the lines are in now, then the lists and events
+    expect(reads.items, ['pharmacy_products/1', 'pharmacy_products/2']);
+    expect(reads.docs.toSet(), {listPath('pu000001'), listPath('pu000004'), listPath('pu000002'), ledgerPath('r1'), ledgerPath('r2'), ledgerPath('b1')});
+    final docs = <String, Json?>{
+      'pharmacy_products/1': products.first,
+      'pharmacy_products/2': products.last,
+      for (final r in d.purchases) listPath(jsStr(r['id'])): r,
+      for (final e in d.ledger) ledgerPath(jsStr(e['id'])): e,
+    };
+    UnOutcome run(Map<String, Json?> docs) => planUnify(docs, keys: {for (final g in all) g.key}, names: {for (final g in all) for (final n in g.names.keys) unNorm(n)}, pid: 1, isItem: (pid) => false, upd: at);
+    final out = run(docs);
+    expect((out.lists, out.skipped), (3, 2));
+    Json data(String path) => (out.writes.firstWhere((w) => w['path'] == path)['data'] as Map).cast<String, dynamic>();
+    expect(data(listPath('pu000001'))['items'], [
+      {'name': 'Item One', 'company': 'GSK', 'qty': 1, 'cost': 1000, 'pid': 1, 'uni': 1},
+      {'pid': 1, 'name': 'Item One', 'qty': 1, 'cost': 500, 'company': 'B1', 'uni': 1},
+      {'name': 'مواد القائمة', 'qty': 1},
+    ]);
+    // the line already put in the stock of another item stays
+    expect((data(listPath('pu000002'))['items'] as List)[1], {'pid': 2, 'name': 'Pan Extra', 'company': 'GSK', 'qty': 1, 'cost': 0, 'applied': true});
+    expect((data(listPath('pu000004'))['items'] as List)[1], {'pid': 1, 'name': 'Item One', 'qty': 1, 'cost': 700, 'applied': false, 'company': 'B1', 'uni': 1});
+    expect(out.writes.any((w) => w['path'] == listPath('pu000003') || w['path'] == ledgerPath('r1')), isFalse);
+    expect(data(ledgerPath('r2'))['items'], [{'pid': 1, 'name': 'Item One', 'qty': 1}, {'pid': 9, 'name': 'Other', 'qty': 1}]);
+    expect(data(ledgerPath('b1')), {'name': 'Item One', 'pid': 1, 'upd': at, '_u': at});
+    checkUnifyChange(owner, out.writes, docs);
+    expect(() => checkUnifyChange(Role(uid: 'u1', name: 'x', perms: const {}), out.writes, docs), throwsArgumentError);
+    // the item gone: nothing
+    expect(() => run({...docs, 'pharmacy_products/1': null}), throwsStateError);
+    // the other item gone from the stock: its lines may follow
+    final gone = run({...docs, 'pharmacy_products/2': null});
+    expect((gone.lists, gone.skipped), (3, 0));
+    checkUnifyChange(owner, gone.writes, {...docs, 'pharmacy_products/2': null});
+    expect(() => checkUnifyChange(owner, gone.writes, docs), throwsArgumentError);
+    // anything else refused
+    Map<String, dynamic> lw(List<Json> items) => {'m': 'update', 'path': listPath('pu000001'), 'data': {'items': items, '_u': at}};
+    final l1 = (d.purchases.firstWhere((r) => r['id'] == 'pu000001')['items'] as List).cast<Json>();
+    for (final bad in [
+      [lw([{...l1[0], 'name': 'Item One', 'pid': 1, 'uni': 1, 'qty': 5}, l1[1], l1[2]])],
+      [lw([{...l1[0], 'name': 'Item X', 'pid': 2, 'uni': 1}, l1[1], l1[2]])],
+      // a line in the stock of another item still there
+      [{'m': 'update', 'path': listPath('pu000002'), 'data': {'items': [for (final l in d.purchases.firstWhere((r) => r['id'] == 'pu000002')['items'] as List) {...(l as Map).cast<String, dynamic>(), 'name': 'Item One', 'pid': 1, 'uni': 1}], '_u': at}}],
+      // two items at once
+      [lw([{...l1[0], 'name': 'Item Two', 'pid': 2, 'uni': 1}, l1[1], l1[2]]), {'m': 'setMerge', 'path': ledgerPath('b2'), 'data': {'name': 'Item One', 'pid': 1, 'upd': at, '_u': at}}],
+      [lw([{...l1[0], 'name': 'Item One', 'pid': 1, 'uni': 1, 'company': 'X'}, l1[1], l1[2]])],
+      [lw([l1[0], l1[1]])],
+      [{'m': 'update', 'path': listPath('pu000003'), 'data': {'items': [{'name': 'Item One', 'pid': 1, 'qty': 1, 'uni': 1}], '_u': at}}],
+      [{'m': 'setMerge', 'path': ledgerPath('b2'), 'data': {'name': 'Item One', 'pid': 1, 'qty': 9, 'upd': at, '_u': at}}],
+      [{'m': 'setMerge', 'path': ledgerPath('b2'), 'data': {'name': 'Item Two', 'pid': 1, 'upd': at, '_u': at}}],
+      [{'m': 'set', 'path': 'pharmacy_stock/1', 'data': {'id': 1, 'qty': 0}}],
+    ]) {
+      expect(() => checkUnifyChange(owner, bad, docs), throwsArgumentError, reason: '$bad');
+    }
+    expect(() => checkUnifyChange(owner, out.writes, {...docs, 'pharmacy_products/1': null}), throwsArgumentError);
   });
 }

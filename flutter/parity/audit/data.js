@@ -28,6 +28,16 @@ const purchases = [
   list(8, 'مندوب تجريبي', '2026-12-12', { no: 'BONUS-2026-12-12-7720', gift: true, bonusOnly: true }, [
     { pid: 1, name: 'FiSH baby Clean wipes Perfume Free', qty: 0, bonus: 4, cost: 0, expiry: '2029-06', batch: '', prevQty: 10, prevCost: 2000, expAdded: true, applied: true, salePrice: 3000, bonusSale: 12000 }]),
 ];
+// «سجل توحيد الوارد» only (states un_*): lines not linked to the stock, one
+// name twice in other letters, one linked to an item that is gone, one to two items
+const unifyLists = [
+  list(9, 'مذخر تجريبي', '2026-12-24', { no: 'A-109' }, [
+    { name: 'Panadol Extra', company: 'GSK', qty: 2, cost: 1250 },
+    { name: 'PANADOL extra', company: 'gsk', qty: 1, cost: 1300 },
+    { pid: 99, name: 'Augmentin 1g', company: 'GSK', qty: 3, cost: 0 },
+    { name: 'Sample Two Dates Syrup', qty: 1, cost: 3200 },
+    { pid: 4, name: 'Sample Label Price 1g', qty: 1, cost: 5000 },
+    { name: 'Amoxicillin + Clavulanic Acid 457mg/5ml Suspension 70ml', company: 'Julphar', qty: 4, cost: 2750 }])];
 const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
 const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 },
   // «السجلات» (29/12): a general return with its credit note, an unrecovered one
@@ -52,9 +62,9 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'm3', kind: 'bimp', imp: true, name: 'FiSH baby Clean wipes Perfume Free', qty: 1, sale: 0, supplier: 'Sample Store', rep: '', linkRid: 'pu000001', linkNo: 'A-101', linkSup: 'Sample Store', date: '2026-12-21', createdTs: at('2026-12-21'), _su: 16 },
   { id: 'm4', kind: 'bimp', imp: true, name: 'Old Imported Bonus', qty: 6, sale: 0, supplier: 'مذخر تجريبي', rep: '', linkRid: '', linkNo: '', date: '', createdTs: at('2026-10-02'), _su: 17 },
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
-const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
+const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

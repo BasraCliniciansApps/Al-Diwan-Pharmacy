@@ -233,6 +233,35 @@ module.exports = [
       { name: 'bl_del', web: [go, "blDel('m2')"] },
     ];
   })(),
+  // «سجل توحيد الوارد» (30/12/2026): the incoming lists' items by name, made
+  // one under an item of the stock or a new name (with unifyLists, data.js)
+  ...(() => {
+    const go = "showView('purch'); puTab('unify')";
+    const opts = "document.querySelector('#puPane-unify details.lg-opts').open = true";
+    const sel = (id, v) => `$b('${id}').value = '${v}'; $b('${id}').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    const tick = i => `document.querySelectorAll('#un-list .un-row input')[${i}].click()`;
+    const two = [go, tick(1), tick(2)];
+    return [
+      { name: 'un_list', web: [go] },
+      { name: 'un_opts', web: [go, opts] },
+      { name: 'un_done', web: [go, opts, sel('unSt', 'done')] },
+      { name: 'un_all', web: [go, sel('unSt', 'all')] },
+      { name: 'un_all_bottom', web: [go, sel('unSt', 'all'), 'window.scrollTo(0, 99999)'] },
+      { name: 'un_search', web: [go, opts, val('unQ', 'gsk')] },
+      { name: 'un_none', web: [go, opts, val('unQ', 'zzz')] },
+      { name: 'un_sel', web: two },
+      { name: 'un_sel_bottom', web: [...two, 'window.scrollTo(0, 99999)'] },
+      { name: 'un_selall', web: [go, 'unSelAll()'] },
+      { name: 'un_apply', web: [...two, 'unApply()'] },
+      { name: 'un_apply_find', web: [...two, 'unApply()', val('unS', 'sample')] },
+      { name: 'un_apply_pick', web: [...two, 'unApply()', val('unS', 'sample'), "document.querySelector('input[name=unPick]').click()"] },
+      { name: 'un_apply_nores', web: [...two, 'unApply()', val('unS', 'zzzq')] },
+      { name: 'un_apply_none', web: [...two, 'unApply()', 'Swal.clickConfirm()', '0'] },
+      { name: 'un_apply_new', web: [...two, 'unApply()', 'unMode(2)'] },
+      { name: 'un_apply_new_none', web: [...two, 'unApply()', 'unMode(2)', val('unN', ''), 'Swal.clickConfirm()', '0'] },
+    ];
+  })(),
   // «قائمة بونص (إدخال كامل)» (30/12/2026): «وارد جديد» as a gift list (puGiftNew);
   // the cards (the quick table is hidden for a gift on the web)
   ...(() => {

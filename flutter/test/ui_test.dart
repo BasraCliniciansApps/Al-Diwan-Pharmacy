@@ -2555,9 +2555,9 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
     expect(find.text('السجلات (2)'), findsOneWidget);
     // a register not built yet says so
-    await tap(tester, find.byKey(const Key('hb-card-unify')));
+    await tap(tester, find.byKey(const Key('hb-card-xfer')));
     await settle(tester);
-    expect(find.text('«سجل توحيد الوارد» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
+    expect(find.text('«المناقلة بين الصيدليات» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
     await tap(tester, find.text('حسناً'));
     await settle(tester);
     await tap(tester, find.byKey(const Key('hb-card-month')));
@@ -3057,6 +3057,56 @@ void main() {
     await longSettle(tester);
     expect(ev()['delBy'], isNotEmpty);
     expect(find.byKey(const Key('bl-card-m7')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('«سجل توحيد الوارد»: two names ticked, nothing picked refused, then made one under an item of the stock; the lines take its name and link', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final item = sampleData().pub['99']!;
+    server.put('pharmacy_products', '99', Map.of(item));
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Json line(String id) => ((server.col('pharmacy_purchases')[id]!['items'] as List).first as Map).cast<String, dynamic>();
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-unify')));
+    await longSettle(tester);
+    expect(find.text('بدون ربط'), findsNWidgets(3));
+    expect(find.byKey(const Key('un-bar')), findsNothing);
+    await tap(tester, find.byKey(const Key('un-row-itema|')));
+    await tap(tester, find.byKey(const Key('un-row-itemb|')));
+    expect(find.text('2 محددة'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('un-apply')));
+    await longSettle(tester);
+    expect(find.text('توحيد 2 مادة'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('un-save')));
+    expect(find.text('اختر مادة من المخزن'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('un-m2')));
+    await tester.enterText(find.byKey(const Key('un-name')), '');
+    await tap(tester, find.byKey(const Key('un-save')));
+    expect(find.text('اكتب الاسم الموحد'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('un-m1')));
+    await tester.enterText(find.byKey(const Key('un-find')), str(item['name']));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('un-opt-99')));
+    await tap(tester, find.byKey(const Key('un-save')));
+    await waitFor(tester, () => line('p2')['pid'] == 99);
+    await longSettle(tester);
+    expect(line('p1'), {'name': item['name'], 'qty': 10, 'cost': 1000, 'pid': 99, 'company': item['brand'], 'uni': 1});
+    expect(line('p2')['name'], item['name']);
+    // Item C stays as it was; the prices of the lists never change
+    expect(line('p3'), {'name': 'Item C', 'qty': 1, 'cost': 700});
+    expect(find.text('تم التوحيد'), findsOneWidget);
+    await tap(tester, find.text('حسناً').last);
+    await longSettle(tester);
+    expect(find.byKey(const Key('un-bar')), findsNothing);
     expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());

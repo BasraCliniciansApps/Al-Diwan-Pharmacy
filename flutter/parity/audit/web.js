@@ -24,11 +24,11 @@ async function open(browser, base, size, st) {
     try {
       localStorage.setItem('diwanDevTag', 'ABC');
       localStorage.setItem('diwanInvoicesLocal', JSON.stringify(d.invoices));
-      localStorage.setItem('diwanPurchasesLocal', JSON.stringify(d.purchases));
+      localStorage.setItem('diwanPurchasesLocal', JSON.stringify(d.un ? d.purchases.concat(d.unifyLists) : d.purchases));
       localStorage.setItem('diwanSuppliers', JSON.stringify(d.suppliers));
       localStorage.setItem('diwanLedgerLocal', JSON.stringify(d.ledger));
     } catch (e) { /* none */ }
-  }, D);
+  }, { ...D, un: /^un_/.test(st.name) });
   await page.goto(base + '/admin.html', { waitUntil: 'load' });
   await page.waitForTimeout(800);
   await page.evaluate(async ({ products, stock, cost, who, login }) => {

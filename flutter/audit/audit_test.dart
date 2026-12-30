@@ -148,6 +148,40 @@ void main() {
     await top(t);
   }
 
+  Future<void> unify(WidgetTester t) async {
+    await hub(t);
+    await key(t, 'hb-card-unify');
+    await top(t);
+  }
+
+  Future<void> unifyOpts(WidgetTester t) async {
+    await unify(t);
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
+  /// «الحالة» set to [st], the options folded again.
+  Future<void> unifySt(WidgetTester t, String st, {bool fold = true}) async {
+    await unifyOpts(t);
+    await key(t, 'un-st');
+    await key(t, 'un-st-$st');
+    if (fold) await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
+  /// The second and third rows ticked (Augmentin 1g, Panadol Extra).
+  Future<void> unifyTwo(WidgetTester t) async {
+    await unify(t);
+    await key(t, 'un-row-augmentin1g|gsk');
+    await key(t, 'un-row-panadolextra|gsk');
+    await top(t);
+  }
+
+  Future<void> unifyApply(WidgetTester t) async {
+    await unifyTwo(t);
+    await key(t, 'un-apply');
+  }
+
   /// «قائمة بونص (إدخال كامل)» from «البونص».
   Future<void> gift(WidgetTester t) async {
     await bonus(t);
@@ -691,6 +725,63 @@ void main() {
     'bn_imp_del': (t) async {
       await bonus(t);
       await key(t, 'bn-imp-del');
+    },
+    // «سجل توحيد الوارد»: parity/audit/states.js un_* (with unifyLists)
+    'un_list': unify,
+    'un_opts': unifyOpts,
+    'un_done': (t) => unifySt(t, 'done', fold: false),
+    'un_all': (t) => unifySt(t, 'all'),
+    'un_all_bottom': (t) async {
+      await unifySt(t, 'all');
+      await end(t, 'un-list');
+    },
+    'un_search': (t) async {
+      await unifyOpts(t);
+      await type(t, 'un-q', 'gsk');
+      await top(t);
+    },
+    'un_none': (t) async {
+      await unifyOpts(t);
+      await type(t, 'un-q', 'zzz');
+      await top(t);
+    },
+    'un_sel': unifyTwo,
+    'un_sel_bottom': (t) async {
+      await unifyTwo(t);
+      await end(t, 'un-list');
+    },
+    'un_selall': (t) async {
+      await unify(t);
+      await key(t, 'un-selall');
+      await top(t);
+    },
+    'un_apply': unifyApply,
+    'un_apply_find': (t) async {
+      await unifyApply(t);
+      await type(t, 'un-find', 'sample');
+    },
+    'un_apply_pick': (t) async {
+      await unifyApply(t);
+      await type(t, 'un-find', 'sample');
+      await key(t, 'un-opt-5');
+    },
+    'un_apply_nores': (t) async {
+      await unifyApply(t);
+      await type(t, 'un-find', 'zzzq');
+    },
+    'un_apply_none': (t) async {
+      await unifyApply(t);
+      await key(t, 'un-save');
+    },
+    'un_apply_new': (t) async {
+      await unifyApply(t);
+      await key(t, 'un-m2');
+    },
+    'un_apply_new_none': (t) async {
+      await unifyApply(t);
+      await key(t, 'un-m2');
+      await type(t, 'un-name', '');
+      await key(t, 'un-save');
     },
     // «سجل ربط البونص»: parity/audit/states.js bl_*
     'bl_list': blink,
@@ -1344,7 +1435,7 @@ void main() {
           ('pharmacy_stock', fx['stock']),
           ('pharmacy_cost', fx['cost']),
           ('pharmacy_invoices', fx['invoices']),
-          ('pharmacy_purchases', fx['purchases']),
+          ('pharmacy_purchases', [...fx['purchases'] as List, if (state.startsWith('un_')) ...fx['unifyLists'] as List]),
           ('pharmacy_suppliers', fx['suppliers']),
           ('pharmacy_ledger', fx['ledger']),
         ]) {

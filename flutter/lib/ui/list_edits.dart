@@ -8,11 +8,12 @@ import '../core/js.dart';
 import '../core/ledger.dart' show ledgerPath;
 import '../core/ledger_bonus.dart';
 import '../core/ledger_pay.dart';
+import '../core/ledger_unify.dart';
 import '../core/list_edits.dart';
 import '../core/list_stock.dart';
 import '../core/purchases.dart';
 import '../core/list_pay.dart';
-import '../data/cloud_writer.dart' show bonusChange;
+import '../data/cloud_writer.dart' show bonusChange, unifyChange;
 import '../data/list_pay.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -142,6 +143,44 @@ extension ListEdits on AppState {
           if (ch.empty) {'m': 'delete', 'path': listPath(rid), 'data': <String, dynamic>{}} else {'m': 'update', 'path': listPath(rid), 'data': {'items': ch.items, '_u': _at()}},
         ];
       });
+
+  /// unApply: [sel]'s lines, returns and imported bonus take [to]'s name and
+  /// link, 20 documents a save as the web's (each decided on the server's
+  /// copy). How many lists changed, the lines kept (already put in the stock
+  /// of another item), and why it stopped, if it did.
+  Future<({String? why, int lists, int skipped, String name})> unifyApply(List<UnGroup> sel, int pid) async {
+    var lists = 0, skipped = 0, name = '';
+    final why = listEditBlocked;
+    final d = purchases.data;
+    if (why != null || d == null) return (why: why ?? 'لم تكتمل المزامنة بعد', lists: 0, skipped: 0, name: '');
+    final keys = {for (final g in sel) g.key}, names = {for (final g in sel) for (final n in g.names.keys) unNorm(n)};
+    final ids = {for (final p in products) jsStr(p['id'])};
+    final reads = unifyReads(d, sel, pid);
+    String? stop;
+    for (var i = 0; i < reads.docs.length; i += 20) {
+      UnOutcome? out;
+      Json? item;
+      try {
+        await cloud.commitListChange(role!, unifyChange, [...reads.items, ...reads.docs.skip(i).take(20)], (docs) {
+          item = docs['pharmacy_products/$pid'];
+          out = planUnify(docs, keys: keys, names: names, pid: pid, isItem: (p) => ids.contains(jsStr(p)), upd: _at());
+          return out!.writes;
+        }).timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
+      } on StateError {
+        stop = 'المادة غير موجودة. حدّث الصفحة.';
+      } on RemoteError catch (e) {
+        stop = e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+      } catch (_) {
+        stop = 'تعذّر التوحيد';
+      }
+      if (stop != null) break;
+      lists += out?.lists ?? 0;
+      skipped += out?.skipped ?? 0;
+      name = str(item?['name']);
+    }
+    unawaited(purchases.refresh(soon: true));
+    return (why: stop, lists: lists, skipped: skipped, name: name);
+  }
 
   Future<String?> _bonusChange(List<String> reads, ListPlan plan) async {
     final why = listEditBlocked;
