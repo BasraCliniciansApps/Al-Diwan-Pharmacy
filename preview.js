@@ -116,7 +116,8 @@ async function pvSavePdf(o) {
         }
         if (!r && mode === 'share') { try { const f = new File([blob], name, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: o.title || name }); r = 'shared'; } } catch (e) { if (e && e.name === 'AbortError') r = 'cancelled'; } }
         if (!r) { r = await dlTry(blob, name, 'application/pdf'); if (r === 'saved' && !where) where = window._natSavedPath || ''; }
-        if (r === 'blocked') h.fail('تعذر حفظ الملف', 'منع المتصفح التنزيل. أعد المحاولة.');
+        if (r === 'failed') h.fail('تعذر حفظ الملف', window._natErr || 'تعذر الحفظ على هذا الجهاز.');
+        else if (r === 'blocked') h.fail('تعذر حفظ الملف', 'منع المتصفح التنزيل. أعد المحاولة.');
         else h.ok(where ? 'حُفظ الملف في ' + where : (r === 'cancelled' ? 'أُغلقت نافذة المشاركة' : 'الملف جاهز'));
     } catch (e) { h.fail('تعذر إنشاء الملف', String(e && e.message || e)); }
 }

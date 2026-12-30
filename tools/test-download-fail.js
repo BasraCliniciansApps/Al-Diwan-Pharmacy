@@ -1,0 +1,22 @@
+// داخل التطبيق: فشل الحفظ في Documents لا يبقى صامتاً (محاولة باسم بوقت، ثم المشاركة، ثم رسالة فشل بالسبب)
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(async () => { const o = {}; const blob = new Blob(['x'], { type: 'text/plain' });
+    window.NAT = { is: true, saveBlob: async () => null, shareFile: async () => null };
+    o.allFail = await dlTry(blob, 'a.xlsx', 'x');
+    let calls = []; window.NAT = { is: true, saveBlob: async (b2, n) => { calls.push(n); return calls.length === 1 ? null : 'Documents/' + n; }, shareFile: async () => null };
+    o.retry = await dlTry(blob, 'a.xlsx', 'x'); o.names = calls.slice();
+    window.NAT = { is: true, saveBlob: async () => null, shareFile: async () => 'shared' }; o.share = await dlTry(blob, 'a.xlsx', 'x');
+    window.NAT = { is: true, saveBlob: async () => null, shareFile: async () => 'cancelled' }; o.cancel = await dlTry(blob, 'a.xlsx', 'x');
+    window.NAT = { is: true, saveBlob: async () => null, shareFile: async () => null }; window._natErr = 'EEXIST test';
+    const p = downloadFile('a.xlsx', 'x', 'text/plain'); await new Promise(r => setTimeout(r, 600));
+    o.dialog = !!document.querySelector('.swal2-popup') && /تعذر حفظ الملف/.test(document.querySelector('.swal2-popup').textContent) && /EEXIST test/.test(document.querySelector('.swal2-popup').textContent);
+    Swal.close(); o.ret = await p; delete window.NAT; return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('all native routes fail: reports failed (not a silent download)', r.allFail === 'failed');
+  ok('first save fails: retried with a time-stamped name and saved', r.retry === 'saved' && r.names.length === 2 && /^a_\d{6}\.xlsx$/.test(r.names[1]));
+  ok('save fails but share works: shared', r.share === 'shared'); ok('share closed by user: cancelled', r.cancel === 'cancelled');
+  ok('downloadFile shows an error dialog with the reason', r.dialog && r.ret === 'failed');
+  ok('no page errors', !errs.length); await b.close(); })();

@@ -69,7 +69,7 @@
             const path = ROOT + '/' + subFor(filename) + '/' + filename;
             await FS.writeFile({ path, data: await blobB64(blob), directory: 'DOCUMENTS', recursive: true });
             return 'Documents/' + path;
-        } catch (e) { console.warn('NAT.saveBlob', e); return null; }
+        } catch (e) { console.warn('NAT.saveBlob', e); window._natErr = String((e && (e.message || e.errorMessage)) || e).slice(0, 140); return null; }
     };
 
     // مشاركة ملف مباشرة إلى واتساب وغيره (تحتاج إضافة Share في التطبيق؛ إن غابت يعود null فتُستعمل الطرق الأخرى)

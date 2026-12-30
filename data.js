@@ -3735,7 +3735,13 @@ function timeStamp() {   // تاريخ + ساعة لأسماء نسخ الأما
 function fmtBytes(n) { return n < 1024 ? n + ' بايت' : n < 1048576 ? (n / 1024).toFixed(0) + ' ك.ب' : (n / 1048576).toFixed(1) + ' م.ب'; }
 // يحاول الحفظ/المشاركة؛ يرجع 'shared' | 'downloaded' | 'cancelled' | 'blocked' (المتصفح منع لأن الضغطة انتهت صلاحيتها بعد الانتظار)
 async function dlTry(blob, filename, mime) {
-    if (window.NAT && NAT.is) { const sp = await NAT.saveBlob(blob, filename); if (sp) { window._natSavedPath = sp; return 'saved'; } }
+    if (window.NAT && NAT.is) {   // داخل التطبيق: الحفظ في Documents، وإن فشل (مثل ملف بنفس الاسم) يُعاد باسم بوقت، ثم المشاركة؛ والتنزيل عبر المتصفح لا يعمل داخل التطبيق فيُبلَّغ بالفشل
+        let sp = await NAT.saveBlob(blob, filename);
+        if (!sp) { const t = new Date(), z = n => String(n).padStart(2, '0'); sp = await NAT.saveBlob(blob, filename.replace(/(\.[^.\/]*)?$/, '_' + z(t.getHours()) + z(t.getMinutes()) + z(t.getSeconds()) + '$1')); }
+        if (sp) { window._natSavedPath = sp; return 'saved'; }
+        if (NAT.shareFile) { const sh = await NAT.shareFile(blob, filename, filename); if (sh) return sh === 'cancelled' ? 'cancelled' : 'shared'; }
+        return 'failed';
+    }
     const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
     if (isMobile && navigator.canShare && navigator.share) {
         try {
@@ -3768,6 +3774,12 @@ async function downloadFile(filename, content, mime) {
             return _rd && _rd.isConfirmed ? 'downloaded' : 'cancelled';
         }
         if (r === 'cancelled') { Prog.end(PO, 'quiet'); return 'cancelled'; }
+        if (r === 'failed') {   // لا يبقى الفشل صامتاً: رسالة بالسبب
+            const why = String(window._natErr || '').trim();
+            Prog.end(PO, 'fail', 'تعذر حفظ الملف', why);
+            await Swal.fire({ icon: 'error', title: 'تعذر حفظ الملف على هذا الجهاز', html: 'لم يُحفظ الملف ولم تُفتح نافذة المشاركة.' + (why ? '<br>السبب: <bdi dir="ltr">' + escapeHtml(why) + '</bdi>' : '') + '<br>تأكد من توفر مساحة في الجهاز ثم أعد المحاولة.' });
+            return 'failed';
+        }
         Prog.end(PO, 'ok', (r === 'saved' ? 'تم الحفظ في ' + window._natSavedPath : r === 'shared' ? 'تمت المشاركة' : 'تم التنزيل') + ' — ' + filename + ' (' + size + ')');
         return r;
     } catch (e) { Prog.end(PO, 'fail', 'تعذر تجهيز الملف', e && e.message); throw e; }
