@@ -2554,12 +2554,6 @@ void main() {
     // two returns wait for their credit note: on the card and on the tab
     expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
     expect(find.text('السجلات (2)'), findsOneWidget);
-    // a register not built yet says so
-    await tap(tester, find.byKey(const Key('hb-card-sum')));
-    await settle(tester);
-    expect(find.text('«الملخص المالي» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
-    await tap(tester, find.text('حسناً'));
-    await settle(tester);
     await tap(tester, find.byKey(const Key('hb-card-month')));
     await longSettle(tester);
     // the month's lines by date: the general return, the list of the 20th
@@ -3249,5 +3243,60 @@ void main() {
     expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('«الملخص المالي»: the year from the lists and receipts, its settings saved whole, its tables shown or hidden on this phone', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.put('pharmacy_ledger', 'lg1766000000001', {'id': 'lg1766000000001', 'kind': 'recv', 'amount': 50000, 'date': '2026-12-03', 'no': '', 'note': '', 'createdTs': '2026-12-03T08:00:00.000Z', 'upd': '2026-12-03T08:00:00.000Z', '_su': 3100000});
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Json? fin() => server.col('pharmacy_ledger')['finset'];
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tester.ensureVisible(find.byKey(const Key('hb-card-sum')));
+    await tap(tester, find.byKey(const Key('hb-card-sum')));
+    await longSettle(tester);
+    expect(find.text('الملخص المالي السنوي'), findsOneWidget);
+    expect(find.text('12/2026'), findsOneWidget);
+    expect(find.text('50,000'), findsWidgets, reason: 'the receipt in its month and the total');
+    expect(find.byKey(const Key('sm-verdict')), findsOneWidget);
+    // the settings: a switch, then the margin and the stocktake, each kept with the others
+    await tap(tester, find.byKey(const Key('reg-opts-head')));
+    await settle(tester);
+    expect(fin(), isNull);
+    await tester.ensureVisible(find.byKey(const Key('sm-incDisc')));
+    await tap(tester, find.byKey(const Key('sm-incDisc')));
+    await longSettle(tester);
+    expect(fin()!['byYear'], {'2026': {'incDisc': true}});
+    expect(fin()!['margin'], 30);
+    await tester.ensureVisible(find.byKey(const Key('sm-margin')));
+    await tester.tap(find.byKey(const Key('sm-margin')));
+    await tester.enterText(find.byKey(const Key('sm-margin')), '25');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await longSettle(tester);
+    expect(fin()!['margin'], 25);
+    await tester.tap(find.byKey(const Key('sm-close')));
+    await tester.enterText(find.byKey(const Key('sm-close')), '١٠٠٠');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await longSettle(tester);
+    expect(fin()!['byYear'], {'2026': {'incDisc': true, 'closing': 1000}}, reason: 'Arabic digits read as the keyboard gives them');
+    expect(find.text('1000'), findsOneWidget, reason: 'the box shows what is kept');
+    expect(fin()!['margin'], 25);
+    expect(find.text('− مبلغ الجرد الأخير ÷ (1 + 25%) = بالكلفة'), findsOneWidget);
+    expect(find.text('800'), findsOneWidget, reason: '1000 ÷ 1.25');
+    // what the sheet shows stays on this phone
+    final calls = writer.calls;
+    await tester.ensureVisible(find.byKey(const Key('sm-v-res')));
+    await tap(tester, find.byKey(const Key('sm-v-res')));
+    await settle(tester);
+    expect(find.byKey(const Key('sm-res')), findsNothing);
+    expect(find.byKey(const Key('sm-verdict')), findsNothing);
+    expect(writer.calls, calls);
+    await tester.runAsync(() async => expect(jsonDecode((await own!.getDevice('diwanSumView'))!), {'res': false}));
   });
 }

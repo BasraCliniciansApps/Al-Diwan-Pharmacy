@@ -1,0 +1,475 @@
+// «الملخص المالي» of the incoming «السجلات» tab: a copy of the web's
+// #puPane-sum (ledger4.js lgInitSum, lgSumLoad, lgRenderSum, lgFinSaveField,
+// lgSumViewSet; ledger4.js lgOptWrap).
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/js.dart';
+import '../../core/ledger.dart';
+import '../../core/ledger_sum.dart';
+import '../app_state.dart';
+import '../list_edits.dart';
+import '../web/css.dart';
+import '../web/dialogs.dart';
+import '../web/overlays.dart';
+import '../web/switch.dart';
+import '../web/table.dart';
+import 'purchase_month.dart';
+
+const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _ink = Color(0xFF111111), _field = Color(0xFF718096), _slate = Color(0xFF334155);
+const _green = Color(0xFF047857), _red = Color(0xFFB91C1C), _gray = Color(0xFF64748B);
+
+Color _col(num n) => n > 0 ? _green : n < 0 ? _red : _gray;
+String _arrow(num n) => n > 0 ? 'lu_chevron_up' : n < 0 ? 'lu_chevron_down' : 'lu_square';
+
+/// What lgSumLoad already brought (window.__exInvFrom, __exInvAt).
+String? _invFrom;
+int _invAt = 0;
+
+class PurchaseSum extends StatefulWidget {
+  const PurchaseSum({super.key, required this.onBack});
+  final VoidCallback onBack;
+
+  @override
+  State<PurchaseSum> createState() => _PurchaseSumState();
+}
+
+class _PurchaseSumState extends State<PurchaseSum> {
+  bool _open = false, _ready = false;
+  final _year = TextEditingController();
+  final _margin = TextEditingController(), _opening = TextEditingController(), _closing = TextEditingController();
+  final _fMargin = FocusNode(), _fOpening = FocusNode(), _fClosing = FocusNode();
+
+  /// The settings card as last drawn (lgsSet): its year and its placeholders.
+  int _setYear = 0;
+  String _hintOpen = '0', _hintClose = '';
+  final _was = <FocusNode, String>{};
+
+  /// The settings as saved here, until the server's copy has them.
+  Json? _local;
+
+  /// lgSumLoad's year that could not be loaded: not tried again while here.
+  String _failed = '';
+
+  /// LG_SUMV, kept on this phone (diwanSumView).
+  Json _view = {};
+  String _loading = '';
+
+  @override
+  void initState() {
+    super.initState();
+    for (final (f, c, k) in [(_fMargin, _margin, 'margin'), (_fOpening, _opening, 'opening'), (_fClosing, _closing, 'closing')]) {
+      f.addListener(() {
+        if (f.hasFocus) {
+          _was[f] = c.text;
+        } else if (_was[f] != c.text) {
+          _save(k, c.text);
+        }
+      });
+    }
+    Future(() async {
+      final s = AppScope.read(context);
+      Json o = {}, v = {};
+      try {
+        o = (jsonDecode(await s.db.getDevice('lg_opts') ?? '{}') as Map).cast<String, dynamic>();
+      } catch (_) {}
+      try {
+        v = (jsonDecode(await s.db.getDevice('diwanSumView') ?? '{}') as Map).cast<String, dynamic>();
+      } catch (_) {}
+      if (!mounted) return;
+      // lgOptRestore, then lgInitSum: this year when none is kept
+      _year.text = o['lgsYear'] is String && (o['lgsYear'] as String).isNotEmpty ? o['lgsYear'] : '${s.today.year}';
+      setState(() {
+        _view = v;
+        _ready = true;
+      });
+    });
+  }
+
+  /// A value's JSON with its keys in order: the server may keep them in another.
+  static String _canon(Object? v) => v is Map
+      ? '{${([...v.keys.map((k) => '$k')]..sort()).map((k) => '${jsonEncode(k)}:${_canon(v[k])}').join(',')}}'
+      : v is List
+          ? '[${v.map(_canon).join(',')}]'
+          : jsonEncode(v);
+
+  /// Leaving with a field still being written in: its change is kept (the web's onchange on blur).
+  @override
+  void deactivate() {
+    final s = AppScope.read(context);
+    for (final (f, c, k) in [(_fMargin, _margin, 'margin'), (_fOpening, _opening, 'opening'), (_fClosing, _closing, 'closing')]) {
+      if (f.hasFocus && _was[f] != c.text && _setYear != 0) {
+        _was[f] = c.text;
+        final year = _setYear, value = _value(k, c.text);
+        s.busy(() => s.finSave(year, k, value));
+      }
+    }
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_year, _margin, _opening, _closing]) {
+      c.dispose();
+    }
+    for (final f in [_fMargin, _fOpening, _fClosing]) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  int _yearOf(AppState s) => parseIntJs(_year.text) ?? s.today.year;
+
+  bool _on(String k) => _view[k] != false;
+
+  /// lgRenderSum(): the settings card drawn again for [year].
+  void _fill(AppState s, int year, Json fin, SumCalc c) {
+    _setYear = year;
+    final y = c.y;
+    String v(Object? x) => x == null || x == '' ? '' : jsStr(x);
+    _margin.text = v(fin['margin']);
+    _opening.text = v(y['opening']);
+    _closing.text = v(y['closing']);
+    _hintOpen = c.opening != 0 ? '${jsRound(c.opening)}' : '0';
+    _hintClose = 'تلقائي: ${fmtNum(jsRound(c.autoClosing))}';
+  }
+
+  /// lgSumLoad: the year's invoices, once in half an hour.
+  void _load(AppState s, int year) {
+    if (year < 2000 || year > 2100) return;
+    final fr = '$year-01-01';
+    if (_invFrom != null && _invFrom!.compareTo(fr) <= 0 && DateTime.now().millisecondsSinceEpoch - _invAt < 30 * 60000) return;
+    if (_loading == fr || _failed == fr) return;
+    _loading = fr;
+    Future(() async {
+      final ok = await s.busy(() => s.invoices.loadSince(fr));
+      if (ok) {
+        _invFrom = fr;
+        _invAt = DateTime.now().millisecondsSinceEpoch;
+      } else if (mounted) {
+        _failed = fr;
+        webToast(context, 'تعذر تحميل فواتير السنة — الربح الفعلي المعروض قد يكون ناقصاً', kind: SheetKind.danger);
+      }
+      _loading = '';
+      if (mounted) setState(() {});
+    });
+  }
+
+  String get _summary => [_year.text, _margin.text, _opening.text, _closing.text].where((t) => t.isNotEmpty).join(' • ');
+
+  // ---- the writes ----
+
+  /// An input type=number's value: Arabic digits and a decimal comma read as
+  /// the web's keyboard gives them; anything else is no number (the web's '').
+  static double? _num(String t) {
+    final n = String.fromCharCodes(t.trim().runes.map((c) => c >= 0x0660 && c <= 0x0669 ? c - 0x0660 + 0x30 : (c >= 0x06F0 && c <= 0x06F9 ? c - 0x06F0 + 0x30 : c))).replaceAll(RegExp('[,٫]'), '.');
+    if (!RegExp(r'^[-+]?(\d+\.?\d*|\.\d+)$').hasMatch(n)) return null;
+    final v = double.parse(n);
+    return v.isFinite ? v : null;
+  }
+
+  static Object _plain(double v) => v == v.truncateToDouble() && v.abs() < 1e15 ? v.toInt() : v;
+
+  /// What lgFinSaveField gets: parseFloat(v)||0 for the margin, '' or the number for the stocktakes.
+  static Object _value(String k, Object v) => switch (k) {
+        'margin' => _plain(_num('$v') ?? 0),
+        'opening' || 'closing' => _num('$v') == null ? '' : _plain(_num('$v')!),
+        _ => v,
+      };
+
+  Future<void> _save(String k, Object v) async {
+    final s = AppScope.read(context);
+    final year = _setYear;
+    final value = _value(k, v);
+    // the box shows what is kept (an input type=number has no other text)
+    final box = switch (k) { 'margin' => _margin, 'opening' => _opening, 'closing' => _closing, _ => null };
+    if (box != null && box.text != '$value') box.text = '$value';
+    // shown at once, as the web's local copy; the server's own when it comes
+    setState(() => _local = finWith(_local ?? finOf(s.purchases.data!), year, k, value));
+    final why = await s.busy(() => s.finSave(year, k, value));
+    if (!mounted) return;
+    if (why != null) {
+      setState(() => _local = null);
+      await webAlert(context, why);
+    }
+  }
+
+  Future<void> _setView(String k, bool on) async {
+    setState(() => _view = {..._view, k: on});
+    await AppScope.read(context).db.setDevice('diwanSumView', jsonEncode(_view));
+  }
+
+  // ---- the settings (lgsSet) ----
+
+  Widget _input(TextEditingController c, FocusNode f, String key, String hint) => SizedBox(
+        height: 48,
+        child: TextField(
+          key: Key(key),
+          controller: c,
+          focusNode: f,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[-+0-9\u0660-\u0669\u06F0-\u06F9.,٫]'))],
+          style: css(16, FontWeight.w400, _navy, 24),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: hint.isEmpty ? null : hint,
+            hintStyle: css(16, FontWeight.w400, const Color(0xFF757575), 24),
+            hintMaxLines: 1,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            filled: true,
+            fillColor: Colors.white,
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _field)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _navy)),
+          ),
+          onSubmitted: (_) => f.unfocus(),
+          onTapOutside: (_) => f.unfocus(),
+          onChanged: (_) => setState(() {}),
+        ),
+      );
+
+  /// A label of .lg-grid over its input.
+  Widget _grid(String label, Widget input) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(height: 18.23, child: Text(label, style: css(12.16, FontWeight.w800, const Color(0xFF475569), 18.23))),
+        const SizedBox(height: 4),
+        input,
+      ]);
+
+  /// .pu-chk: the switch, then its words.
+  Widget _chk(String key, String label, bool on, VoidCallback onTap) => GestureDetector(
+        key: Key(key),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(children: [
+            WebSwitch(on: on, onTap: onTap),
+            const SizedBox(width: 8),
+            Expanded(child: Text(label, style: css(13.12, FontWeight.w700, _slate, 19.69))),
+          ]),
+        ),
+      );
+
+  Widget _note(String t, {double size = 40 / 3}) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(t, style: css(size, FontWeight.w400, _mute, size * 1.7)),
+      );
+
+  Widget _head(String t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: SizedBox(height: 24, child: Text(t, style: css(16, FontWeight.w800, _ink, 24))));
+
+  Widget _settings(int year, Json fin, Json y) {
+    Widget pair(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]);
+    Widget chk(String k, String label) => _chk('sm-$k', label, truthy(y[k]), () => _save(k, !truthy(y[k])));
+    return Padding(
+      key: const Key('sm-set'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _head('إعدادات حساب الربح لسنة $year'),
+        pair(_grid('هامش الربح %', _input(_margin, _fMargin, 'sm-margin', '30')), _grid('الرصيد السابق (بيع)', _input(_opening, _fOpening, 'sm-open', _hintOpen))),
+        const SizedBox(height: 8),
+        pair(_grid('الجرد الأخير (بيع)', _input(_closing, _fClosing, 'sm-close', _hintClose)), const SizedBox()),
+        chk('incDisc', 'احتساب خصومات التسديد كربح'),
+        chk('incUnrec', 'طرح المردود غير المقطوع من كلفة المباع'),
+        chk('incXfer', 'طرح المواد المرسلة للصيدليات الأخرى (الصافي) من كلفة المباع'),
+        _note('اترك «مبلغ الجرد الأخير» فارغاً ليُحسب تلقائياً من المخزن الحالي (الكمية × سعر البيع). الرصيد السابق يؤخذ تلقائياً من جرد السنة السابقة إن كان محفوظاً.'),
+        _head('ما يظهر في الجدول والطباعة'),
+        // the note's margin and the heading's fall together
+        Text('أعمدة الشهر والطلبيات الصافية والمقبوض تظهر دائماً.', style: css(40 / 3, FontWeight.w400, _mute, 40 / 3 * 1.7)),
+        for (final (k, l) in sumViews) _chk('sm-v-$k', l, _on(k), () => _setView(k, !_on(k))),
+      ]),
+    );
+  }
+
+  Widget _filters(AppState s, int year, Json fin, Json y) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: regField(
+              'السنة',
+              SizedBox(
+                height: 48,
+                child: TextField(
+                  key: const Key('sm-year'),
+                  controller: _year,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[-+0-9]'))],
+                  style: css(16, FontWeight.w400, _navy, 24),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                    filled: true,
+                    fillColor: Colors.white,
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _field)),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _navy)),
+                  ),
+                  // oninput: lgRenderSum(), the settings drawn again
+                  onChanged: (_) {
+                    setState(() => _setYear = 0);
+                    lgOptPut(s.db, {'lgsYear': _year.text});
+                  },
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Expanded(child: SizedBox()),
+        ]),
+        const SizedBox(height: 12),
+        _settings(year, fin, y),
+      ]);
+
+  // ---- the sheet (lgsBody) ----
+
+  WCell _td(String t, int nth, {bool foot = false}) => WCell(t,
+      bg: foot ? const Color(0xFFEEF2F8) : null,
+      weight: foot ? FontWeight.w900 : FontWeight.w400,
+      nowrap: nth >= 4,
+      minWidth: nth == 3 ? 64 : 0,
+      pad: foot ? const EdgeInsets.all(6) : const EdgeInsets.symmetric(horizontal: 3, vertical: 5));
+
+  Widget _months(SumData d) {
+    final opt = [for (final (k, _) in sumViews.take(4)) if (_on(k)) k];
+    return WebTable(key: const Key('sm-months'), [
+      WRow([regTh('الشهر'), regTh('الطلبيات الصافية'), regTh('المقبوض'), for (final k in opt) regTh(sumHeads[k]!)]),
+      for (final x in d.months)
+        WRow([
+          _td(lgMonthLabel(x.m), 1),
+          _td(fmtNum(x.ord), 2),
+          _td(fmtNum(x.recv), 3),
+          for (final (i, k) in opt.indexed) _td(x.of(k) != 0 ? fmtNum(x.of(k)) : '', 4 + i),
+        ]),
+      WRow([
+        _td('المجموع', 1, foot: true),
+        _td(fmtNum(sumTotal(d, 'ord')), 2, foot: true),
+        _td(fmtNum(sumTotal(d, 'recv')), 3, foot: true),
+        for (final (i, k) in opt.indexed) _td(fmtNum(sumTotal(d, k)), 4 + i, foot: true),
+      ], key: const Key('sm-foot')),
+    ]);
+  }
+
+  WCell _c(String t, {int bold = 0, Color color = _ink, bool all = false}) =>
+      WCell(t, boldTo: all ? t.length : bold, color: color, minWidth: 0);
+
+  /// An arrow (1em, as .ic-chevron-up) before the number.
+  WCell _arrowCell(num n, String t) {
+    final st = css(12, FontWeight.w400, _col(n), 18);
+    final tp = TextPainter(text: TextSpan(text: ' $t', style: st), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+    final w = 12 + 1.92 + tp.width;
+    tp.dispose();
+    return WCell('',
+        childWidth: w,
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: .96), child: WebIc(_arrow(n), size: 12, color: _col(n))),
+          Text(' $t', style: st),
+        ]));
+  }
+
+  WRow _r(WCell a, WCell b) => WRow([a, b]);
+
+  Widget _results(SumCalc c) {
+    final y = c.y, m = (c.m * 100).toStringAsFixed(0);
+    final cogs = 'كلفة البضاعة المباعة';
+    return WebTable(key: const Key('sm-res'), [
+      WRow([WCell('نتائج السنة — طريقة الجرد (معادلة الإكسل)', span: 2, weight: FontWeight.w700, color: Colors.white, bg: _navy, line: _navy, nowrap: true)]),
+      _r(_c('الرصيد السابق (بسعر البيع) ÷ (1 + $m%) = بالكلفة'), _c(fmtNum(jsRound(c.openCost)))),
+      _r(_c('+ الطلبيات الصافية (المشتريات)'), _c(fmtNum(c.p))),
+      _r(_c('− مبلغ الجرد الأخير ÷ (1 + $m%) = بالكلفة'), _c(fmtNum(jsRound(c.closeCost)))),
+      _r(_c('$cogs${truthy(y['incUnrec']) || truthy(y['incXfer']) ? ' (بعد التعديلات)' : ''}', bold: cogs.length), _c(fmtNum(jsRound(c.cogs)), all: true)),
+      _r(_c('المقبوض من الحسابات (الإيراد)${truthy(y['incDisc']) ? ' + خصومات التسديد ${fmtNum(c.disc)}' : ''}'), _c(fmtNum(c.r + (truthy(y['incDisc']) ? c.disc : 0)))),
+      _r(_c('الربح', all: true), _c(fmtNum(jsRound(c.profit)), all: true, color: _col(c.profit))),
+      _r(_c('نسبة الربح'), _c('${(c.pct * 100).toStringAsFixed(2)}%')),
+      _r(_c('مقدار النمو في المخزون (بالكلفة)'), _arrowCell(c.growth, fmtNum(jsRound(c.growth)))),
+      _r(_c('نسبة النمو'), _c('${(c.growthPct * 100).toStringAsFixed(1)}%', color: _col(c.growth))),
+    ]);
+  }
+
+  Widget _actual(SumData d) {
+    final sb = d.sales, prof = sumTotal(d, 'profitB'), rev = sb.by.values.fold(0.0, (a, e) => a + e.rev);
+    final head = 'الربح (سعر البيع − سعر الشراء وقت الإصدار)';
+    return WebTable(key: const Key('sm-act'), [
+      WRow([WCell('الربح الفعلي من فواتير البيع المسجّلة في التطبيق', span: 2, weight: FontWeight.w700, color: Colors.white, bg: _navy, line: _navy, nowrap: true)]),
+      if (sb.cnt > 0) ...[
+        _r(_c('عدد الفواتير'), _c('${sb.cnt}')),
+        _r(_c('صافي المبيعات'), _c(fmtNum(rev))),
+        _r(_c(head, all: true), _c(fmtNum(jsRound(prof)), all: true, color: _col(prof))),
+        if (sb.miss > 0) WRow([WCell('${sb.miss} سطر بلا سعر شراء لم يدخل في الربح.', span: 2, weight: FontWeight.w600, color: _mute)]),
+      ] else
+        WRow([WCell('لا توجد فواتير بيع صادرة في هذه السنة.', span: 2)]),
+    ]);
+  }
+
+  /// .lg-verdict: the year's word, its arrow and its amount.
+  Widget _verdict(SumCalc c) {
+    final col = _col(c.profit);
+    final st = css(14.72, FontWeight.w900, col, 18.04);
+    InlineSpan ic(String name, double size, double drop) => WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14.72 * .08),
+            child: Transform.translate(offset: Offset(0, drop), child: WebIc(name, size: size, color: col)),
+          ),
+        );
+    final word = c.profit > 0 ? 'الصيدلية رابحة' : c.profit < 0 ? 'الصيدلية خاسرة' : 'متعادلة';
+    return Container(
+      key: const Key('sm-verdict'),
+      margin: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: col, width: 2), borderRadius: BorderRadius.circular(14)),
+      child: Text.rich(
+        TextSpan(style: st, children: [
+          if (c.profit > 0) ...[ic('lu_circle_check', 14.72 * 1.2, 14.72 * .24), const TextSpan(text: ' ')],
+          if (c.profit < 0) ...[ic('lu_triangle_alert', 14.72 * 1.2, 14.72 * .24), const TextSpan(text: ' ')],
+          TextSpan(text: '$word — '),
+          ic(_arrow(c.profit), 14.72, 14.72 * .16),
+          TextSpan(text: ' ${fmtNum(jsRound(c.profit).abs())} د.ع (${(c.pct * 100).toStringAsFixed(1)}% من المقبوض)'),
+        ]),
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final pd = s.purchases.data;
+    if (pd == null || !_ready) return const SizedBox.shrink();
+    final year = _yearOf(s);
+    final d = sumData(pd, year, s.invoices.list, now: s.today);
+    final server = finOf(pd);
+    // the server's copy has caught up with what was saved here
+    if (_local != null && _canon(_local!['margin']) == _canon(server['margin']) && _canon(_local!['byYear']) == _canon(server['byYear'])) _local = null;
+    final fin = _local ?? server;
+    final c = sumCalc(year, d, fin, stockSaleValue(s.products));
+    if (_setYear != year) _fill(s, year, fin, c);
+    if ('$year'.length == 4) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _load(s, year) : null);
+    final hasOpt = sumViews.take(4).any((v) => _on(v.$1));
+    return LayoutBuilder(
+      builder: (cx, box) => SingleChildScrollView(
+        key: const Key('sm-list'),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight + 27),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              regHead('الملخص المالي', 'الربح والنمو والحساب الختامي', widget.onBack),
+              const SizedBox(height: 10),
+              RegOpts(open: _open, summary: _summary, onToggle: () => setState(() => _open = !_open), child: _filters(s, year, fin, c.y)),
+              const SizedBox(height: 10),
+              regActions(context),
+              const SizedBox(height: 10),
+              regSheet(key: const Key('sm-sheet'), [
+                RegLetterhead(title: 'الملخص المالي السنوي', sub: '$year'),
+                _months(d),
+                if (hasOpt) _note('المقبوض = وصولات الحسابات • غير مقطوع = مردود لم يُخصم من كشف • مرسل = صافي المواد المرسلة لصيدليات أخرى • تالف = منتهي وتالف بسعر الشراء • بونص = بسعر البيع.', size: 14.72 * 5 / 6),
+                if (_on('res')) _results(c),
+                if (_on('act')) _actual(d),
+                if (_on('res') && !(c.r <= 0 && c.p == 0)) _verdict(c),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

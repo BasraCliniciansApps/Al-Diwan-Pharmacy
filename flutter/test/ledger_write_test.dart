@@ -7,6 +7,7 @@ import 'package:diwan_next/core/ledger_unify.dart';
 import 'package:diwan_next/core/ledger_xfer.dart';
 import 'package:diwan_next/core/purchases.dart';
 import 'package:diwan_next/core/ledger_pay.dart';
+import 'package:diwan_next/core/ledger_sum.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/list_edits.dart';
 import 'package:diwan_next/core/list_stock.dart';
@@ -737,5 +738,80 @@ void main() {
     final ds = {for (final x in dw) '${x['path']}': x}['pharmacy_stock/4']!['data'] as Map;
     expect(ds['qty'], {r'$inc': 2});
     expect(ds['expiryDates'], containsAll(['2026-03', '2028-01']));
+  });
+
+  test('«الملخص المالي»: the year by month, the stocktake method, the profit from the invoices; the settings written whole; the guard', () {
+    final d = PurData(purchases: [
+      {'id': 'pu1', 'supplier': 'S', 'no': '1', 'date': '2026-11-10', 'items': [{'pid': 1, 'name': 'A', 'qty': 2, 'cost': 5000, 'bonus': 2, 'bonusSale': 4000}]},
+      {'id': 'pu2', 'supplier': 'S', 'no': '2', 'date': '2026-11-11', 'cancelled': true, 'items': [{'pid': 1, 'name': 'A', 'qty': 9, 'cost': 5000}]},
+    ], suppliers: const [], ledger: [
+      {'id': 'r1', 'kind': 'ret', 'mode': 'net', 'listId': 'pu1', 'supplier': 'S', 'amount': 1000, 'date': '2026-11-12', 'items': [{'pid': 1, 'bq': 1}]},
+      {'id': 'r2', 'kind': 'ret', 'mode': 'unrec', 'supplier': 'S', 'amount': 2500, 'date': '2026-11-13', 'items': []},
+      {'id': 'c1', 'kind': 'recv', 'amount': 300000, 'date': '2026-11-20'},
+      {'id': 'c2', 'kind': 'recv', 'amount': 7, 'date': '2026-11-21', 'del': true},
+      {'id': 'x1', 'kind': 'xfer', 'dir': 'out', 'amount': 6000, 'date': '2026-12-01'},
+      {'id': 'x2', 'kind': 'xfer', 'dir': 'in', 'amount': 1000, 'date': '2026-12-02'},
+      {'id': 'e1', 'kind': 'exp', 'amount': 5000, 'date': '2026-12-03'},
+      {'id': 'p1', 'kind': 'pay', 'supplier': 'S', 'gross': 100000, 'disc': 2000, 'net': 98000, 'date': '2026-12-04'},
+      {'id': 'b1', 'kind': 'breq', 'sale': 700, 'date': '2026-12-05'},
+    ]);
+    final invoices = [
+      {'id': 'i1', 'issued': true, 'date': '2026-12-05', 'discount': 350, 'items': [{'qty': 2, 'price': 1500, 'cost': 1000}, {'qty': 1, 'price': 500}]},
+      {'id': 'i2', 'issued': true, 'cancelled': true, 'date': '2026-12-06', 'items': [{'qty': 1, 'price': 900, 'cost': 100}]},
+      {'id': 'i3', 'issued': false, 'date': '2026-12-06', 'items': [{'qty': 1, 'price': 900, 'cost': 100}]},
+      {'id': 'i4', 'issued': true, 'date': '2025-12-06', 'items': [{'qty': 1, 'price': 900, 'cost': 100}]},
+    ];
+    final x = sumData(d, 2026, invoices, now: DateTime(2026, 12, 26));
+    final nov = x.months[10], dec = x.months[11];
+    expect((nov.m, nov.ord, nov.unrec, nov.recv, nov.bonus), ('2026-11', 9000.0, 2500.0, 300000.0, 2000.0));
+    expect((dec.xfer, dec.exp, dec.disc, dec.paid, dec.bonus, dec.profitB), (5000.0, 5000.0, 2000.0, 100000.0, 700.0, 700.0));
+    expect((x.sales.cnt, x.sales.miss, x.sales.by['2026-12']!.rev), (1, 1, 3150.0));
+    expect(sumTotal(x, 'ord'), 9000);
+    final fin = {'id': 'finset', 'kind': 'finset', 'margin': 25, 'byYear': {'2025': {'closing': 50000}, '2026': {'incDisc': true, 'incUnrec': true}}};
+    final c = sumCalc(2026, x, fin, 125000);
+    expect((c.opening, c.openCost, c.closing, c.closeCost), (50000.0, 40000.0, 125000.0, 100000.0));
+    expect((c.cogs, c.profit, c.growth, c.growthPct), (-53500.0, 355500.0, 60000.0, 1.5));
+    expect(c.pct, closeTo(1.185, 1e-9));
+    // the year's own stocktake first; with nothing kept the default margin
+    final c2 = sumCalc(2026, x, finWith(finOf(PurData(purchases: const [], suppliers: const [], ledger: const [])), 2026, 'closing', 13000), 125000);
+    expect((c2.m, c2.opening, c2.closing, c2.profit), (.3, 0.0, 13000.0, 300000.0 - (9000 - 10000)));
+    expect(stockSaleValue([{'qty': 3, 'price': 1000}, {'qty': -2, 'price': 50}, {'qty': '4', 'price': '2.5'}]), 3010);
+
+    // one field changed on the settings as read: the rest kept
+    const at = '2026-12-26T09:00:00.000Z';
+    final docs = <String, Json?>{'pharmacy_ledger/finset': fin};
+    final w = planFinField(2026, 'closing', 90000, now: at)(docs);
+    expect(w.single['data'], {'id': 'finset', 'kind': 'finset', 'margin': 25, 'byYear': {'2025': {'closing': 50000}, '2026': {'incDisc': true, 'incUnrec': true, 'closing': 90000}}, 'upd': at, '_u': at});
+    checkLedgerChange(owner, w, docs);
+    final first = planFinField(2027, 'incXfer', true, now: at)({'pharmacy_ledger/finset': null});
+    expect(first.single['data']['margin'], 30);
+    checkLedgerChange(owner, first, {'pharmacy_ledger/finset': null});
+    final m = planFinField(2026, 'margin', 12.5, now: at)(docs);
+    expect(m.single['data']['margin'], 12.5);
+    checkLedgerChange(owner, m, docs);
+    // an odd value already there may stay as it was
+    final odd = {...fin, 'byYear': {'2024': {'opening': 'x'}}};
+    checkLedgerChange(owner, planFinField(2026, 'incDisc', true, now: at)({'pharmacy_ledger/finset': odd}), {'pharmacy_ledger/finset': odd});
+    // a year the web wrote while its box was being typed in does not block later saves
+    final typed = {...fin, 'byYear': {'202': {'incDisc': true}, '2026': {'incDisc': true}}};
+    checkLedgerChange(owner, planFinField(2026, 'closing', 5, now: at)({'pharmacy_ledger/finset': typed}), {'pharmacy_ledger/finset': typed});
+    Map<String, dynamic> withData(Map<String, dynamic> data) => {'m': 'set', 'path': 'pharmacy_ledger/finset', 'data': data};
+    final good = (w.single['data'] as Map).cast<String, dynamic>();
+    for (final bad in [
+      {...good, 'margin': '30'},
+      {...good, 'evil': 1},
+      {...good, 'kind': 'pay'},
+      {...good, '_u': 'other'},
+      {...good, 'byYear': {'20x6': {'closing': 1}}},
+      {...good, 'margin': double.nan},
+      {...good, 'byYear': {'2026': {'closing': double.infinity}}},
+      {...good, 'byYear': {'2026': {'incDisc': 'yes'}}},
+      {...good, 'byYear': {'2026': {'opening': 'x'}}},
+      {...good, 'byYear': {'2026': {'other': 1}}},
+    ]) {
+      expect(() => checkLedgerChange(owner, [withData(bad)], docs), throwsArgumentError, reason: '$bad');
+    }
+    expect(() => checkLedgerChange(owner, [...w, {'m': 'setMerge', 'path': 'pharmacy_ledger/r1', 'data': {'stmt': true, 'upd': at, '_u': at}}], docs), throwsArgumentError);
+    expect(() => checkLedgerChange(owner, [{'m': 'setMerge', 'path': 'pharmacy_ledger/finset', 'data': {'margin': 5, 'upd': at, '_u': at}}], docs), throwsArgumentError);
   });
 }

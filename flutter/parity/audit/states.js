@@ -262,6 +262,23 @@ module.exports = [
       { name: 'un_apply_new_none', web: [...two, 'unApply()', 'unMode(2)', val('unN', ''), 'Swal.clickConfirm()', '0'] },
     ];
   })(),
+  // «الملخص المالي» (30/12/2026): the year's orders, receipts, write-offs and
+  // transfers, the profit by stocktake and from the invoices (with xferLedger
+  // and expLedger, data.js)
+  ...(() => {
+    const go = "showView('purch'); puTab('sum')";
+    const opts = "document.querySelector('#puPane-sum details.lg-opts').open = true";
+    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    return [
+      { name: 'sm_list', web: [go] },
+      { name: 'sm_mid', web: [go, 'window.scrollTo(0, 900)'] },
+      { name: 'sm_bottom', web: [go, 'window.scrollTo(0, 99999)'] },
+      { name: 'sm_opts', web: [go, opts] },
+      { name: 'sm_opts_bottom', web: [go, opts, "document.querySelector('#lgsSet').scrollIntoView({ block: 'end' })"] },
+      { name: 'sm_year', web: [go, opts, val('lgsYear', '2025')] },
+      { name: 'sm_view_off', web: [go, "lgSumViewSet('unrec', false)", "lgSumViewSet('bonus', false)", "lgSumViewSet('act', false)"] },
+    ];
+  })(),
   // «المنتهي والتالف» (30/12/2026): expired and damaged items written off
   // (with expLedger, data.js)
   ...(() => {

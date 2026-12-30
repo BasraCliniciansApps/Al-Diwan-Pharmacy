@@ -274,6 +274,9 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, 
           (!data.containsKey('del') || (data['del'] == true && data['delAt'] is String && data['delBy'] is String)) &&
           data['upd'] is String &&
           data['_u'] == data['upd'],
+      // «الملخص المالي»'s settings (core/ledger_sum.dart planFinField), alone,
+      // whole: a margin, each year's own fields typed or as they were read
+      'pharmacy_ledger' when id == 'finset' => m == 'set' && writes.length == 1 && _finOk(data, docs?[path]),
       // a whole close event: every field it needs, nothing else
       'pharmacy_ledger' when id.startsWith('close-') => m == 'set' &&
           RegExp(r'^\d{4}-\d{2}$').hasMatch('${data['month']}') &&
@@ -330,6 +333,38 @@ void checkLedgerChange(Role by, List<Map<String, dynamic>> writes, [Map<String, 
       _ => false,
     };
     if (!ok) no(path);
+  }
+}
+
+bool _finOk(Map<String, dynamic> d, Map<String, dynamic>? was) {
+  if (!d.keys.every(const {'id', 'kind', 'margin', 'byYear', 'upd', '_u'}.contains)) return false;
+  if (d['id'] != 'finset' || d['kind'] != 'finset' || d['margin'] is! num || !(d['margin'] as num).isFinite || d['upd'] is! String || d['_u'] != d['upd']) return false;
+  final by = d['byYear'], old = was != null && !truthy(was['del']) && was['byYear'] is Map ? was['byYear'] as Map : const {};
+  if (by is! Map) return false;
+  for (final e in by.entries) {
+    // a year left as it was read (the web may have kept any)
+    if (old.containsKey('${e.key}') && _sameJson(old['${e.key}'], e.value)) continue;
+    if (!RegExp(r'^-?\d{1,6}$').hasMatch('${e.key}') || e.value is! Map) return false;
+    final o = old['${e.key}'] is Map ? old['${e.key}'] as Map : const {};
+    for (final f in (e.value as Map).entries) {
+      if (o.containsKey(f.key) && _sameJson(o[f.key], f.value)) continue;
+      final ok = switch ('${f.key}') {
+        'opening' || 'closing' => (f.value is num && (f.value as num).isFinite) || f.value == '',
+        'incDisc' || 'incUnrec' || 'incXfer' => f.value is bool,
+        _ => false,
+      };
+      if (!ok) return false;
+    }
+  }
+  return true;
+}
+
+/// Two values the same as JSON would hold them (NaN and the like are not).
+bool _sameJson(Object? a, Object? b) {
+  try {
+    return jsonEncode(a) == jsonEncode(b);
+  } catch (_) {
+    return false;
   }
 }
 

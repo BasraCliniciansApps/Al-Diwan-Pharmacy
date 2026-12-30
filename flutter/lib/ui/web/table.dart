@@ -29,6 +29,7 @@ class WCell {
     this.start = false,
     this.dir,
     this.right = false,
+    this.boldTo = 0,
   });
   final String text;
   final int span;
@@ -69,7 +70,15 @@ class WCell {
   /// end at the right.
   final bool right;
 
+  /// <b> around the text's first [boldTo] characters.
+  final int boldTo;
+
   TextStyle get style => css(size, weight, color, size * 1.5);
+
+  /// The text with its <b> part.
+  TextSpan get spanned => boldTo <= 0
+      ? TextSpan(text: text, style: style)
+      : TextSpan(style: style, children: [TextSpan(text: text.substring(0, boldTo), style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: text.substring(boldTo))]);
 }
 
 class WRow {
@@ -90,6 +99,11 @@ class WebTable extends StatelessWidget {
     return p.width;
   }
 
+  static double _ws(TextSpan t) {
+    final p = TextPainter(text: t, textDirection: TextDirection.rtl, maxLines: 1)..layout();
+    return p.width;
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (c, box) {
         final avail = box.maxWidth;
@@ -99,8 +113,17 @@ class WebTable extends StatelessWidget {
           // with the half borders around the cell
           final h = x.pad.horizontal + 1.0 * x.span;
           if (x.child != null) return (x.childWidth + h, x.childWidth + h);
-          final whole = _w(x.text, x.style);
-          final word = x.nowrap ? whole : x.text.split(RegExp(r'\s+')).fold(0.0, (a, w) => max(a, _w(w, x.style)));
+          final whole = x.boldTo > 0 ? _ws(x.spanned) : _w(x.text, x.style);
+          // a word of the <b> part measured bold
+          final bold = x.style.copyWith(fontWeight: FontWeight.w700);
+          var at = 0;
+          final word = x.nowrap
+              ? whole
+              : x.text.split(RegExp(r'\s+')).fold(0.0, (a, w) {
+                  final i = x.text.indexOf(w, at);
+                  at = i + w.length;
+                  return max(a, _w(w, i < x.boldTo ? bold : x.style));
+                });
           return (max(word + h, x.minWidth), max(whole + h, x.minWidth));
         }
 
@@ -180,7 +203,7 @@ class WebTable extends StatelessWidget {
             if (x.child != null || x.text.isEmpty) {
               content = x.size * 1.5;
             } else {
-              final p = TextPainter(text: TextSpan(text: x.text, style: x.style), textDirection: TextDirection.rtl)..layout(maxWidth: x.nowrap ? double.infinity : max(cw - x.pad.horizontal, 1));
+              final p = TextPainter(text: x.spanned, textDirection: TextDirection.rtl)..layout(maxWidth: x.nowrap ? double.infinity : max(cw - x.pad.horizontal, 1));
               content = p.height;
             }
             h = max(h, content + x.pad.vertical + 1 + x.extra);
@@ -196,7 +219,7 @@ class WebTable extends StatelessWidget {
           var col = 0, x0 = 0.5;
           for (final x in r.cells) {
             final cw = [for (var k = col; k < col + x.span; k++) w[k]].fold(0.0, (a, b) => a + b);
-            Widget inner = x.child ?? Text(x.text, textAlign: x.right ? TextAlign.right : x.start ? TextAlign.start : TextAlign.center, textDirection: x.dir, softWrap: !x.nowrap, style: x.style);
+            Widget inner = x.child ?? Text.rich(x.spanned, textAlign: x.right ? TextAlign.right : x.start ? TextAlign.start : TextAlign.center, textDirection: x.dir, softWrap: !x.nowrap);
             cells.add(PositionedDirectional(
               key: x.key,
               start: x0 - 0.5,

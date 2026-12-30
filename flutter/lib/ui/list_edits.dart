@@ -8,6 +8,7 @@ import '../core/js.dart';
 import '../core/ledger.dart' show ledgerPath;
 import '../core/ledger_bonus.dart';
 import '../core/ledger_pay.dart';
+import '../core/ledger_sum.dart' show planFinField;
 import '../core/ledger_unify.dart';
 import '../core/ledger_xfer.dart';
 import '../core/list_edits.dart';
@@ -127,6 +128,8 @@ extension ListEdits on AppState {
   }
 
   /// lgPayDel.
+  /// lgFinSaveField: one setting of «الملخص المالي».
+  Future<String?> finSave(int year, String k, Object? v) => ledgerChange([ledgerPath('finset')], planFinField(year, k, v, now: _at()));
   Future<String?> payDelete(String id) => ledgerChange([ledgerPath(id)], planPayDelete(id, now: _at(), by: actorEmail));
 
   /// lgBonusLine: the line's whole sale value ([sale]), or, for a list of

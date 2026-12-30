@@ -1,0 +1,179 @@
+// «الملخص المالي» (ledger4.js lgFin, lgFinSaveField, lgStockSaleValue,
+// lgSalesByMonth, lgSumData, lgSumCalc, LG_SUMV): the year by month, the
+// profit by the stocktake method and from the sale invoices.
+import 'customers.dart' show invTotalOf;
+import 'js.dart';
+import 'ledger.dart';
+import 'ledger_bonus.dart' show returnedBonus;
+import 'purchases.dart';
+
+/// lgFin: the settings kept in the ledger (finset), or their defaults.
+Json finOf(PurData d) => d.ledger.where((e) => jsStr(e['id']) == 'finset' && !truthy(e['del'])).firstOrNull ?? {'id': 'finset', 'kind': 'finset', 'margin': 30, 'byYear': <String, dynamic>{}};
+
+/// lgFinSaveField: [k] 'margin' for every year, else [year]'s own setting.
+Json finWith(Json fin, int year, String k, Object? v) {
+  final f = (jsonCopy(fin) as Map).cast<String, dynamic>();
+  final by = f['byYear'] is Map ? (f['byYear'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+  f['byYear'] = by;
+  if (k == 'margin') {
+    f['margin'] = v;
+  } else {
+    final y = by['$year'] is Map ? (by['$year'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+    y[k] = v;
+    by['$year'] = y;
+  }
+  return f;
+}
+
+Object? jsonCopy(Object? v) => v is Map ? {for (final e in v.entries) '${e.key}': jsonCopy(e.value)} : v is List ? [for (final x in v) jsonCopy(x)] : v;
+
+/// lgStockSaleValue: the stock at its sale price.
+double stockSaleValue(Iterable<Json> products) => products.fold(0.0, (s, p) {
+      final q = intOf(p['qty']);
+      return s + (q > 0 ? q : 0) * floatOf(p['price']);
+    });
+
+/// LG_SUMV: what the table and the print show (kept on this phone).
+const sumViews = [('unrec', 'عمود غير مقطوع'), ('xfer', 'عمود مرسل'), ('exp', 'عمود تالف'), ('bonus', 'عمود بونص'), ('res', 'جدول نتائج السنة والحكم'), ('act', 'جدول الربح الفعلي من الفواتير')];
+const sumHeads = {'unrec': 'غير مقطوع', 'xfer': 'مرسل', 'exp': 'تالف', 'bonus': 'بونص'};
+
+class SumMonth {
+  SumMonth(this.m);
+  final String m;
+  double ord = 0, recv = 0, unrec = 0, xfer = 0, exp = 0, bonus = 0, disc = 0, paid = 0, profitB = 0;
+  double of(String k) => switch (k) { 'ord' => ord, 'recv' => recv, 'unrec' => unrec, 'xfer' => xfer, 'exp' => exp, 'bonus' => bonus, 'disc' => disc, 'paid' => paid, _ => profitB };
+}
+
+/// lgSalesByMonth: the issued sale invoices of [year], by month (their cost
+/// saved when issued); lines with no cost counted apart.
+typedef SalesYear = ({Map<String, ({double rev, double cost, double costRev})> by, int miss, int cnt});
+
+SalesYear salesByMonth(Iterable<Json> invoices, int year) {
+  final by = <String, ({double rev, double cost, double costRev})>{};
+  var miss = 0, cnt = 0;
+  for (final b in invoices) {
+    if (!truthy(b['issued']) || truthy(b['cancelled']) || (str(b['date']).length < 4 || str(b['date']).substring(0, 4) != '$year')) continue;
+    cnt++;
+    final items = [for (final it in (b['items'] is List ? b['items'] as List : const [])) if (it is Map) it];
+    final sub = items.fold(0.0, (s, it) => s + floatOf(it['qty']) * floatOf(it['price']));
+    final t = invTotalOf(b), m = str(b['date']).length >= 7 ? str(b['date']).substring(0, 7) : str(b['date']);
+    var e = by[m] ?? (rev: 0.0, cost: 0.0, costRev: 0.0);
+    e = (rev: e.rev + t, cost: e.cost, costRev: e.costRev);
+    for (final it in items) {
+      final c = floatOf(it['cost']);
+      if (c > 0) {
+        final q = floatOf(it['qty']);
+        e = (rev: e.rev, cost: e.cost + c * q, costRev: e.costRev + q * floatOf(it['price']) * (sub > 0 ? t / sub : 1));
+      } else {
+        miss++;
+      }
+    }
+    by[m] = e;
+  }
+  return (by: by, miss: miss, cnt: cnt);
+}
+
+/// lgBonusSaleNet: a line's bonus at its sale price, less what was given back.
+double bonusSaleNet(PurData d, Json r, Json l, Map<String, double> pool) {
+  final q0 = intOf(l['bonus']);
+  if (truthy(l['bc'])) return 0;
+  if (q0 <= 0) return puNum(l['bonusSale']);
+  final k = '${r['id']}|${l['pid']}';
+  pool.putIfAbsent(k, () => returnedBonus(d, jsStr(r['id']), intOf(l['pid'])));
+  final take = pool[k]! < q0 ? pool[k]! : q0.toDouble();
+  pool[k] = pool[k]! - take;
+  return puNum(l['bonusSale']) * (q0 - take) / q0;
+}
+
+/// lgSumData.
+typedef SumData = ({List<SumMonth> months, SalesYear sales});
+
+SumData sumData(PurData d, int year, Iterable<Json> invoices, {DateTime? now}) {
+  final rows = stmtRows(d, from: '$year-01', to: '$year-12', now: now);
+  final sales = salesByMonth(invoices, year);
+  List<Json> live(String kind) => [for (final e in d.ledger) if (e['kind'] == kind && !truthy(e['del'])) e];
+  final recvs = live('recv'), rets = live('ret'), xfers = live('xfer'), exps = live('exp'), pays = live('pay');
+  final months = <SumMonth>[];
+  for (var k = 1; k <= 12; k++) {
+    final m = '$year-${lgPad(k)}';
+    bool inM(Json e) => lgMonthOfDate(e['date']) == m;
+    final x = SumMonth(m)
+      ..ord = stmtSum(rows.where((r) => r.m == m)).net
+      ..recv = recvs.where(inM).fold(0.0, (s, e) => s + puNum(e['amount']))
+      ..unrec = rets.where((e) => e['mode'] == 'unrec' && inM(e)).fold(0.0, (s, e) => s + puNum(e['amount']))
+      ..xfer = xfers.where(inM).fold(0.0, (s, e) => s + (e['dir'] == 'out' ? 1 : -1) * puNum(e['amount']))
+      ..exp = exps.where(inM).fold(0.0, (s, e) => s + puNum(e['amount']))
+      ..disc = pays.where(inM).fold(0.0, (s, e) => s + puNum(e['disc']))
+      ..paid = pays.where(inM).fold(0.0, (s, e) => s + puNum(e['gross']));
+    final pool = <String, double>{};
+    var bonus = 0.0;
+    for (final r in d.purchases) {
+      if (truthy(r['cancelled']) || puMonthOf(r, now: now) != m) continue;
+      for (final l in puLines(r)) {
+        bonus += bonusSaleNet(d, r, l, pool);
+      }
+    }
+    for (final e in d.ledger) {
+      if ((e['kind'] == 'bimp' || e['kind'] == 'breq') && !truthy(e['del']) && (str(e['date']).length >= 7 ? str(e['date']).substring(0, 7) : str(e['date'])) == m) bonus += puNum(e['sale']);
+    }
+    x.bonus = bonus;
+    final sm = sales.by[m];
+    x.profitB = sm == null ? 0 : sm.costRev - sm.cost;
+    months.add(x);
+  }
+  return (months: months, sales: sales);
+}
+
+double sumTotal(SumData d, String k) => d.months.fold(0.0, (s, x) => s + x.of(k));
+
+/// lgSumCalc: the stocktake method (the Excel formula).
+typedef SumCalc = ({Json y, double m, double opening, double closing, double autoClosing, double p, double r, double openCost, double closeCost, double cogs, double profit, double pct, double growth, double growthPct, double disc});
+
+SumCalc sumCalc(int year, SumData d, Json fin, double autoClosing) {
+  final by = fin['byYear'] is Map ? fin['byYear'] as Map : const {};
+  final y = by['$year'] is Map ? (by['$year'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+  final prev = by['${year - 1}'] is Map ? by['${year - 1}'] as Map : const {};
+  final mg = fin['margin'] is num && (fin['margin'] as num) >= 0 ? (fin['margin'] as num) / 100 : .3;
+  bool set(Object? v) => v != null && v != '';
+  final opening = set(y['opening']) ? floatOf(y['opening']).toDouble() : (set(prev['closing']) ? floatOf(prev['closing']).toDouble() : 0.0);
+  final closing = set(y['closing']) ? floatOf(y['closing']).toDouble() : autoClosing;
+  final p = sumTotal(d, 'ord'), r = sumTotal(d, 'recv'), openCost = opening / (1 + mg), closeCost = closing / (1 + mg);
+  var cogs = openCost + p - closeCost;
+  if (truthy(y['incUnrec'])) cogs -= sumTotal(d, 'unrec');
+  if (truthy(y['incXfer'])) cogs -= sumTotal(d, 'xfer');
+  final disc = sumTotal(d, 'disc');
+  var profit = r - cogs;
+  if (truthy(y['incDisc'])) profit += disc;
+  return (
+    y: y,
+    m: mg.toDouble(),
+    opening: opening,
+    closing: closing,
+    autoClosing: autoClosing,
+    p: p,
+    r: r,
+    openCost: openCost,
+    closeCost: closeCost,
+    cogs: cogs,
+    profit: profit,
+    pct: r > 0 ? profit / r : 0,
+    growth: closeCost - openCost,
+    growthPct: openCost > 0 ? (closeCost - openCost) / openCost : 0,
+    disc: disc,
+  );
+}
+
+/// lgFinSaveField: one setting changed on the settings as the server has
+/// them (so another phone's change to another field stays), written whole.
+List<Map<String, dynamic>> Function(Map<String, Json?>) planFinField(int year, String k, Object? v, {required String now}) => (docs) {
+      final old = docs[ledgerPath('finset')];
+      final base = old == null || truthy(old['del']) ? <String, dynamic>{'id': 'finset', 'kind': 'finset', 'margin': 30, 'byYear': <String, dynamic>{}} : old;
+      final f = finWith(base, year, k, v);
+      return [
+        {
+          'm': 'set',
+          'path': ledgerPath('finset'),
+          'data': {'id': 'finset', 'kind': 'finset', 'margin': f['margin'] is num ? f['margin'] : 30, 'byYear': f['byYear'], 'upd': now, '_u': now},
+        },
+      ];
+    };

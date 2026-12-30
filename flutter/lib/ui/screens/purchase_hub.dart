@@ -9,11 +9,11 @@ import '../../core/js.dart';
 import '../../core/ledger.dart';
 import '../app_state.dart';
 import '../web/css.dart';
-import '../web/dialogs.dart';
 import 'purchase_month.dart';
 import 'purchase_blink.dart';
 import 'purchase_unify.dart';
 import 'purchase_exp.dart';
+import 'purchase_sum.dart';
 import 'purchase_xfer.dart';
 import 'purchase_bonus.dart';
 import 'purchase_pay.dart';
@@ -88,14 +88,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
     });
   }
 
-  void _open(String id) {
-    if (id == 'month' || id == 'ret' || id == 'unrec' || id == 'pay' || id == 'bonus' || id == 'blink' || id == 'unify' || id == 'xfer' || id == 'exp') {
-      setState(() => _reg = id);
-      return;
-    }
-    final name = hubRegisters.firstWhere((r) => r.$1 == id).$3;
-    webAlert(context, '«$name» لم يُبنَ بعد في التطبيق الجديد', info: true);
-  }
+  void _open(String id) => setState(() => _reg = id);
 
   Widget _card(AppState s, HubBadges b, (String, String, String, String) r, {required bool last}) {
     final (id, icon, title, sub) = r;
@@ -151,6 +144,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
     if (_reg == 'unify') return PurchaseUnify(onBack: () => setState(() => _reg = null));
     if (_reg == 'xfer') return PurchaseXfer(onBack: () => setState(() => _reg = null));
     if (_reg == 'exp') return PurchaseExp(onBack: () => setState(() => _reg = null));
+    if (_reg == 'sum') return PurchaseSum(onBack: () => setState(() => _reg = null));
     if (_reg == 'bonus') return PurchaseBonus(onBack: () => setState(() => _reg = null), onEdit: widget.onEdit);
     if (_reg == 'ret' || _reg == 'unrec') return PurchaseReturns(key: ValueKey(_reg), kind: _reg!, onBack: () => setState(() => _reg = null));
     final b = hubBadges(d, now: s.today, days: _days, hasProduct: (id) => s.product(id) != null);

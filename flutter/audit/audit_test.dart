@@ -158,6 +158,21 @@ void main() {
     await top(t);
   }
 
+  Future<void> sum(WidgetTester t) async {
+    await hub(t);
+    final list = tester(t, 'hb-list');
+    list.jumpTo(list.maxScrollExtent);
+    await settle(t, 2);
+    await key(t, 'hb-card-sum');
+    await top(t);
+  }
+
+  Future<void> sumOpts(WidgetTester t) async {
+    await sum(t);
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
   Future<void> expOpts(WidgetTester t) async {
     await exp(t);
     await key(t, 'reg-opts-head');
@@ -785,6 +800,37 @@ void main() {
     'bn_imp_del': (t) async {
       await bonus(t);
       await key(t, 'bn-imp-del');
+    },
+    // «الملخص المالي»: parity/audit/states.js sm_* (with xferLedger and expLedger)
+    'sm_list': sum,
+    'sm_mid': (t) async {
+      await sum(t);
+      tester(t, 'sm-list').jumpTo(900.0.clamp(0, tester(t, 'sm-list').maxScrollExtent));
+      await settle(t, 2);
+    },
+    'sm_bottom': (t) async {
+      await sum(t);
+      await end(t, 'sm-list');
+    },
+    'sm_opts': sumOpts,
+    'sm_opts_bottom': (t) async {
+      await sumOpts(t);
+      // scrollIntoView({block: 'end'}): the card's end at the window's (its last row 44 px and 12 px above), the strip of tabs moved away
+      final h = t.view.physicalSize.height / t.view.devicePixelRatio;
+      await at(t, 'sm-v-act', h - 56.0 + .28 - 63, list: 'sm-list');
+    },
+    'sm_year': (t) async {
+      await sumOpts(t);
+      await type(t, 'sm-year', '2025');
+      await top(t);
+    },
+    'sm_view_off': (t) async {
+      await sumOpts(t);
+      for (final k in ['unrec', 'bonus', 'act']) {
+        await key(t, 'sm-v-$k');
+      }
+      await key(t, 'reg-opts-head');
+      await top(t);
     },
     // «المنتهي والتالف»: parity/audit/states.js ex_* (with expLedger)
     'ex_list': exp,
@@ -1655,7 +1701,7 @@ void main() {
           ('pharmacy_invoices', fx['invoices']),
           ('pharmacy_purchases', [...fx['purchases'] as List, if (state.startsWith('un_')) ...fx['unifyLists'] as List]),
           ('pharmacy_suppliers', fx['suppliers']),
-          ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List, if (state.startsWith('ex_')) ...fx['expLedger'] as List]),
+          ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List, if (state.startsWith('ex_') || state.startsWith('sm_')) ...fx['expLedger'] as List, if (state.startsWith('sm_')) ...fx['xferLedger'] as List]),
         ]) {
           for (final e in byId(docs as Object).entries) {
             server.put(c, e.key, Map.of(e.value));
