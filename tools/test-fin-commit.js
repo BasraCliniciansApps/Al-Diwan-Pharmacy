@@ -1,0 +1,23 @@
+// الملخص المالي السنوي: مصدر الرصيد السابق، تحذيرات الجرد الأخير غير المحفوظ، وزر اعتماد الجرد الأخير
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(), pg = await (await b.newContext({ viewport: { width: 390, height: 780 } })).newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await pg.goto('http://localhost:8765/admin.html', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(3500);
+  const r = await pg.evaluate(async () => { const o = {}; userRole = 'owner';
+    const mk = (id, t) => { let e = document.getElementById(id); if (!e) { e = document.createElement(t || 'div'); e.id = id; document.body.appendChild(e); } return e; };
+    mk('lgsBody'); mk('lgsSet'); const yi = mk('lgsYear', 'input');
+    window.lgSumLoad = () => {}; window.lgLetterhead = () => '';
+    const nowY = new Date().getFullYear(), D = { T: () => 0, months: [], sales: { by: new Map(), cnt: 0 }, rows: [], sumOf: () => ({ net: 0 }) };
+    window.lgSumData = () => D; let C = { m: 0.3, opening: 0, closing: 0, autoClosing: 1000, P: 5000, R: 7000, openCost: 0, closeCost: 0, cogs: 0, profit: 0, pct: 0, growth: 0, growthPct: 0, disc: 0, y: {} };
+    window.lgSumCalc = () => C; window.lgStockSaleValue = () => 1000;
+    let fin = { id: 'finset', kind: 'finset', margin: 30, byYear: {} }; window.lgFin = () => fin;
+    const draw = yr => { yi.value = yr; try { lgRenderSum(false); } catch (e) { o.err = String(e).slice(0, 160); } return $b('lgsSet').innerHTML; };
+    let h = draw(nowY - 1); o.endedWarn = h.includes('انتهت هذه السنة') && h.includes('lgFinCommitClose'); o.openWarn = h.includes('الرصيد السابق غير محفوظ');
+    fin = { id: 'finset', kind: 'finset', margin: 30, byYear: { [nowY - 2]: { closing: 5000 } } }; h = draw(nowY - 1); o.src = h.includes('مأخوذ من الجرد الأخير المحفوظ لسنة ' + (nowY - 2)) && !h.includes('الرصيد السابق غير محفوظ');
+    fin = { id: 'finset', kind: 'finset', margin: 30, byYear: { [nowY - 1]: { closing: 9000, opening: 100 } } }; C = Object.assign({}, C, { y: fin.byYear[nowY - 1] }); h = draw(nowY - 1); o.saved = !h.includes('lgFinCommitClose') && !h.includes('انتهت هذه السنة') && h.includes('مدخل يدوياً');
+    o.commitFn = typeof lgFinCommitClose === 'function';
+    return o; });
+  const ok = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { console.log(JSON.stringify(r)); process.exitCode = 1; } };
+  ok('rendered without error', !r.err); ok('ended year without saved closing: warning + commit button', r.endedWarn); ok('no opening and no previous closing: zero-opening warning', r.openWarn);
+  ok('opening taken from previous saved closing is shown as source', r.src); ok('saved closing/manual opening: no warning, no commit button', r.saved); ok('commit function exists', r.commitFn);
+  ok('no page errors', !errs.length); await b.close(); })();
