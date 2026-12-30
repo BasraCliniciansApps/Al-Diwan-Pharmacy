@@ -89,8 +89,18 @@ async function lgFinSaveField(year, k, v) {
     if (k === 'margin') f.margin = v; else { f.byYear[year] = f.byYear[year] || {}; f.byYear[year][k] = v; }
     await lgSave(f); lgRenderSum(true);
 }
-function lgStockSaleValue() { return products.reduce((s, p) => s + Math.max(parseInt(p.qty) || 0, 0) * (parseFloat(p.price) || 0), 0); }
-function lgStockCostValue() { return products.reduce((s, p) => s + Math.max(parseInt(p.qty) || 0, 0) * (parseFloat(p.costPrice) || 0), 0); }
+function lgStockSaleValue() {   // قيمة المخزن بسعر البيع: العلب + الأجزاء السائبة (سعر الجزء، وإلا سعر العلبة ÷ عدد الأجزاء)
+    return products.reduce((s, p) => {
+        const pr = parseFloat(p.price) || 0, sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0, lp = sc > 1 ? (parseFloat(p.subPrice) || pr / sc) : 0;
+        return s + Math.max(parseInt(p.qty) || 0, 0) * pr + (sc > 1 ? Math.max(parseInt(p.loose) || 0, 0) * lp : 0);
+    }, 0);
+}
+function lgStockCostValue() {   // قيمة المخزن بالكلفة: العلب + الأجزاء السائبة (كلفة العلبة ÷ عدد الأجزاء)
+    return products.reduce((s, p) => {
+        const c = parseFloat(p.costPrice) || 0, sc = (typeof subCountOf === 'function' ? subCountOf(p) : 0) || 0;
+        return s + Math.max(parseInt(p.qty) || 0, 0) * c + (sc > 1 ? Math.max(parseInt(p.loose) || 0, 0) * c / sc : 0);
+    }, 0);
+}
 function lgInitSum() { if (!$b('lgsYear').value) $b('lgsYear').value = new Date().getFullYear(); lgRenderSum(); }
 
 function lgSalesByMonth(year) {   // الطريقة الفعلية: فواتير البيع الصادرة (سعر الشراء المحفوظ وقت الإصدار)
