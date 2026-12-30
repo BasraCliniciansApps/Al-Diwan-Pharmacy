@@ -78,6 +78,9 @@ Future<String?> webInput(BuildContext context,
     required String confirm,
     String cancel = 'إلغاء',
     String keyPrefix = 'input',
+    String hint = '',
+    double gap = 18,
+    bool bar = false,
     bool number = true,
     String? Function(String)? check}) {
   return _show<String>(
@@ -112,7 +115,7 @@ Future<String?> webInput(BuildContext context,
               const SizedBox(height: 18),
               Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text.rich(text, textAlign: TextAlign.center, style: css(14, FontWeight.w400, wSub, 24.5))),
             ] else
-              const SizedBox(height: 18),
+              SizedBox(height: gap),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: SizedBox(
@@ -129,14 +132,31 @@ Future<String?> webInput(BuildContext context,
                   onSubmitted: (_) => done(),
                   decoration: InputDecoration(
                     isDense: true,
+                    hintText: hint.isEmpty ? null : hint,
+                    hintStyle: css(16, FontWeight.w400, const Color(0xFF757575)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: wSoftLine)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: bar && bad != null ? const Color(0xFFF27474) : wSoftLine)),
                     focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: wNavy, width: 1.5)),
                   ),
                 ),
               ),
             ),
-            if (bad != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(bad, textAlign: TextAlign.center, style: css(13.6, FontWeight.w700, wRed, 20))),
+            // [bar]: Swal's own validation message, a grey bar with its «!» under the box
+            if (bad != null && bar)
+              Container(
+                key: Key('$keyPrefix-why'),
+                margin: const EdgeInsets.fromLTRB(10, 16, 10, 0),
+                height: 44,
+                color: const Color(0xFFF0F0F0),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const SizedBox(width: 10),
+                  Container(width: 24, height: 24, decoration: const BoxDecoration(color: Color(0xFFF27474), shape: BoxShape.circle), child: Center(child: Text('!', style: css(16, FontWeight.w700, Colors.white, 20)))),
+                  const SizedBox(width: 10),
+                  Text(bad, style: css(16, FontWeight.w300, const Color(0xFF666666), 24)),
+                ]),
+              )
+            else if (bad != null)
+              Padding(padding: const EdgeInsets.only(top: 6), child: Text(bad, textAlign: TextAlign.center, style: css(13.6, FontWeight.w700, wRed, 20))),
             const SizedBox(height: 18),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),

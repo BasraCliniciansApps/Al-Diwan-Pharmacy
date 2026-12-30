@@ -28,6 +28,7 @@ class WCell {
     this.fixed = 0,
     this.start = false,
     this.dir,
+    this.right = false,
   });
   final String text;
   final int span;
@@ -63,6 +64,10 @@ class WCell {
 
   /// The cell's direction (dir="ltr").
   final TextDirection? dir;
+
+  /// text-align: right kept from the popup in a left-to-right cell: its lines
+  /// end at the right.
+  final bool right;
 
   TextStyle get style => css(size, weight, color, size * 1.5);
 }
@@ -191,7 +196,7 @@ class WebTable extends StatelessWidget {
           var col = 0, x0 = 0.5;
           for (final x in r.cells) {
             final cw = [for (var k = col; k < col + x.span; k++) w[k]].fold(0.0, (a, b) => a + b);
-            Widget inner = x.child ?? Text(x.text, textAlign: x.start ? TextAlign.start : TextAlign.center, textDirection: x.dir, softWrap: !x.nowrap, style: x.style);
+            Widget inner = x.child ?? Text(x.text, textAlign: x.right ? TextAlign.right : x.start ? TextAlign.start : TextAlign.center, textDirection: x.dir, softWrap: !x.nowrap, style: x.style);
             cells.add(PositionedDirectional(
               key: x.key,
               start: x0 - 0.5,

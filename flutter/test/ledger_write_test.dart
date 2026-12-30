@@ -4,6 +4,7 @@ import 'package:diwan_next/core/ledger.dart';
 import 'package:diwan_next/core/ledger_blink.dart';
 import 'package:diwan_next/core/ledger_bonus.dart';
 import 'package:diwan_next/core/ledger_unify.dart';
+import 'package:diwan_next/core/ledger_xfer.dart';
 import 'package:diwan_next/core/purchases.dart';
 import 'package:diwan_next/core/ledger_pay.dart';
 import 'package:diwan_next/core/js.dart';
@@ -539,5 +540,146 @@ void main() {
       expect(() => checkUnifyChange(owner, bad, docs), throwsArgumentError, reason: '$bad');
     }
     expect(() => checkUnifyChange(owner, out.writes, {...docs, 'pharmacy_products/1': null}), throwsArgumentError);
+  });
+
+  test('«المناقلة بين الصيدليات»: pharmacies, the net, labels; a pharmacy, a payment, a transfer with its stock once, deleted with it given back; the guard', () {
+    final d = PurData(purchases: const [], suppliers: const [], ledger: [
+      {'id': 'f1', 'kind': 'pharm', 'name': 'صيدلية النور'},
+      {'id': 'x1', 'kind': 'xfer', 'pharmacy': 'صيدلية النور', 'dir': 'out', 'mode': 'credit', 'date': '2026-12-10', 'amount': 8000, 'items': [{'pid': 2, 'qty': 2}]},
+      {'id': 'x2', 'kind': 'xfer', 'pharmacy': 'صيدلية الشفاء', 'dir': 'in', 'mode': 'consign', 'date': '2026-12-15', 'amount': 7000},
+      {'id': 'p1', 'kind': 'xpay', 'pharmacy': 'صيدلية النور', 'dir': 'recv', 'date': '2026-12-18', 'amount': 5000},
+      {'id': 'x3', 'kind': 'xfer', 'pharmacy': 'صيدلية النور', 'dir': 'out', 'mode': 'cash', 'date': '2026-11-20', 'amount': 6000},
+      {'id': 'x4', 'kind': 'xfer', 'pharmacy': 'صيدلية النور', 'dir': 'out', 'date': '2026-12-11', 'amount': 99, 'del': true},
+    ]);
+    expect(xferPharmacies(d), ['صيدلية الشفاء', 'صيدلية النور']);
+    const dec = (from: '2026-12', to: '2026-12', label: '', year: false);
+    final all = xferData(d, dec);
+    expect([for (final e in all.all) e['id']], ['x1', 'x2', 'p1']);
+    expect((all.out, all.inn, all.recv, all.paid, all.bal), (8000.0, 7000.0, 5000.0, 0.0, -4000.0));
+    final nour = xferData(d, dec, ph: 'صيدلية النور');
+    expect([for (final e in nour.all) e['id']], ['x1', 'p1']);
+    expect(nour.bal, 3000.0);
+    expect(xferLabel(d.ledger[1]), 'إرسال (بالآجل)');
+    expect(xferLabel(d.ledger[2]), 'استلام (على التصريف)');
+    expect(xferLabel(d.ledger[3]), 'دفعة مستلمة');
+
+    // a pharmacy, a payment
+    const ph = 'lg1766750000111222';
+    final pw = planPharmAdd(ph, 'صيدلية الأمل', now: at)({'pharmacy_ledger/$ph': null});
+    checkXferChange(owner, pw, {'pharmacy_ledger/$ph': null});
+    expect(pw.single['data'], {'id': ph, 'kind': 'pharm', 'name': 'صيدلية الأمل', 'createdTs': at, 'upd': at, '_u': at});
+    final xp = planXpayNew(ph, {'pharmacy': 'صيدلية الأمل', 'dir': 'paid', 'amount': 2500, 'date': '2026-12-20', 'note': ''}, now: at)({'pharmacy_ledger/$ph': null});
+    checkXferChange(owner, xp, {'pharmacy_ledger/$ph': null});
+    expect(() => checkXferChange(owner, xp, {'pharmacy_ledger/$ph': {'id': ph}}), throwsArgumentError);
+    expect(() => checkXferChange(owner, xp), throwsArgumentError);
+
+    // a transfer sent: its quantities out once, the journal
+    const id = 'lg1766750000123999';
+    final ev = {
+      'id': id, 'kind': 'xfer', 'date': '2026-12-26', 'items': [{'pid': 2, 'name': 'X', 'qty': 3, 'cost': 1000, 'expiry': ''}], 'amount': 3000, 'note': '',
+      'stockApplied': true, 'createdTs': at, 'pharmacy': 'صيدلية النور', 'dir': 'out', 'mode': 'credit',
+    };
+    final lines = <XLine>[(pid: 2, name: 'X', qty: 3, cost: 1000.0, expiry: '', part: false)];
+    final reads = xferReads(id, [2], moveKey: xferMoveKey(id));
+    final docs = <String, Json?>{for (final r in reads) r: null};
+    docs['pharmacy/metadata'] = {};
+    docs['pharmacy_products/2'] = {'id': 2, 'name': 'X', 'mt': 1};
+    docs['pharmacy_stock/2'] = {'id': 2, 'qty': 10, 'expiryDates': ['2027-05']};
+    docs['pharmacy_cost/2'] = {'id': 2, 'costPrice': 1000};
+    final actor = Actor(uid: ownerUid, owner: true, name: '', email: 'owner@example.com');
+    final w = planXferCreate(ev, lines, touch: true, upd: at, mt: 5, actor: actor)(docs);
+    checkXferChange(owner, w, docs);
+    final byPath = {for (final x in w) '${x['path']}': x};
+    expect(byPath['pharmacy_ledger/$id']!['data'], {...ev, 'upd': at, '_u': at});
+    expect((byPath['pharmacy_stock/2']!['data'] as Map)['qty'], {r'$inc': -3});
+    expect(byPath.keys.where((p) => p.startsWith('pharmacy_moves/lgx:$id')), isNotEmpty);
+    expect((byPath['pharmacy_log/lx_${id}_2']!['data'] as Map)['changes'], [{'f': 'الكمية (مناقلة إلى صيدلية النور)', 'from': '10', 'to': '7'}]);
+    expect(() => planXferCreate(ev, lines, touch: true, upd: at, mt: 5, actor: actor)({...docs, 'pharmacy_ledger/$id': {...ev}}), throwsA(isA<ListRefused>()));
+    // received with its date: in, the date added
+    final inEv = {...ev, 'dir': 'in', 'items': [{'pid': 2, 'name': 'X', 'qty': 2, 'cost': 1000, 'expiry': '2028-01'}], 'amount': 2000};
+    final win = planXferCreate(inEv, [(pid: 2, name: 'X', qty: 2, cost: 1000.0, expiry: '2028-01', part: false)], touch: true, upd: at, mt: 5, actor: actor)(docs);
+    checkXferChange(owner, win, docs);
+    final st = {for (final x in win) '${x['path']}': x}['pharmacy_stock/2']!['data'] as Map;
+    expect(st['qty'], {r'$inc': 2});
+    expect(st['expiryDates'], contains('2028-01'));
+    // without «تعديل المخزن»: the event alone
+    final only = planXferCreate({...ev, 'stockApplied': false}, lines, touch: false, upd: at, mt: 5, actor: actor)(docs);
+    expect(only.map((x) => x['path']), ['pharmacy_ledger/$id']);
+    checkXferChange(owner, only, docs);
+
+    // deleted, the stock given back once
+    final saved = {...ev, 'upd': at, '_u': at};
+    final dreads = xferReads(id, [2], moveKey: xferDelMoveKey(id));
+    final ddocs = <String, Json?>{for (final r in dreads) r: null, ...{for (final e in docs.entries) if (e.key.startsWith('pharmacy_') && !e.key.startsWith('pharmacy_moves')) e.key: e.value}, 'pharmacy/metadata': {}, 'pharmacy_ledger/$id': saved};
+    final dw = planXferDelete(id, reverse: true, upd: at, mt: 5, actor: actor)(ddocs);
+    checkXferChange(owner, dw, ddocs);
+    final dby = {for (final x in dw) '${x['path']}': x};
+    expect((dby['pharmacy_stock/2']!['data'] as Map)['qty'], {r'$inc': 3});
+    expect(dby['pharmacy_ledger/$id']!['data'], {'del': true, 'delAt': at, 'delBy': 'owner@example.com', 'upd': at, '_u': at});
+    // not given back: the mark alone
+    final dk = planXferDelete(id, reverse: false, upd: at, mt: 5, actor: actor)(ddocs);
+    expect(dk.map((x) => x['path']), ['pharmacy_ledger/$id']);
+    checkXferChange(owner, dk, ddocs);
+    // a payment deleted
+    checkXferChange(owner, planXferDelete('p9', reverse: false, upd: at, mt: 5, actor: actor)({'pharmacy_ledger/p9': {'id': 'p9', 'kind': 'xpay'}}), {'pharmacy_ledger/p9': {'id': 'p9', 'kind': 'xpay'}});
+    expect(() => planXferDelete(id, reverse: true, upd: at, mt: 5, actor: actor)({...ddocs, 'pharmacy_ledger/$id': {...saved, 'del': true}}), throwsA(isA<ListRefused>()));
+
+    // parts of a retail item with batches, an item with only its old date, one not counted yet in the setup
+    const id2 = 'lg1766750000124000';
+    final ev2 = {
+      ...ev, 'id': id2,
+      'items': [
+        {'pid': 5, 'name': 'P', 'qty': 6, 'cost': 100, 'expiry': '', 'unit': 'part'},
+        {'pid': 7, 'name': 'Q', 'qty': 1, 'cost': 500, 'expiry': ''},
+        {'pid': 8, 'name': 'R', 'qty': 1, 'cost': 500, 'expiry': ''},
+      ],
+      'amount': 1600,
+    };
+    final lines2 = <XLine>[(pid: 5, name: 'P', qty: 6, cost: 100.0, expiry: '', part: true), (pid: 7, name: 'Q', qty: 1, cost: 500.0, expiry: '', part: false), (pid: 8, name: 'R', qty: 1, cost: 500.0, expiry: '', part: false)];
+    final docs2 = <String, Json?>{for (final r in xferReads(id2, [5, 7, 8], moveKey: xferMoveKey(id2))) r: null};
+    docs2['pharmacy/metadata'] = {};
+    docs2['pharmacy_stock/_setup'] = {'on': true};
+    docs2['pharmacy_products/5'] = {'id': 5, 'name': 'P', 'meta': '30 | Tablet', 'subCount': 10, 'price': 5000, 'mt': 1, 'counted': true};
+    docs2['pharmacy_stock/5'] = {'id': 5, 'qty': 3, 'loose': 4, 'bt': {'2027_02': {'q': 2, 'l': 4, 'pr': 900}, '2029_03': {'q': 1, 'l': 0}}, 'expiryDates': ['2027-02', '2029-03']};
+    docs2['pharmacy_products/7'] = {'id': 7, 'name': 'Q', 'mt': 1, 'counted': true};
+    docs2['pharmacy_stock/7'] = {'id': 7, 'qty': 4, 'expiryDate': '2027-05'};
+    docs2['pharmacy_products/8'] = {'id': 8, 'name': 'R', 'mt': 1};
+    docs2['pharmacy_stock/8'] = {'id': 8, 'qty': 4};
+    final w2 = planXferCreate(ev2, lines2, touch: true, upd: at, mt: 5, actor: actor)(docs2);
+    checkXferChange(owner, w2, docs2);
+    final by2 = {for (final x in w2) '${x['path']}': x};
+    expect((by2['pharmacy_stock/5']!['data'] as Map)['qty'], {r'$inc': -1});
+    expect((by2['pharmacy_stock/5']!['data'] as Map)['loose'], 8);
+    expect((by2['pharmacy_stock/7']!['data'] as Map)['qty'], {r'$inc': -1});
+    expect(by2.keys.where((k) => k.endsWith('/8')), isEmpty);
+    // the batch's purchase price never changes; a sent transfer never adds stock
+    expect(() => checkXferChange(owner, [for (final x in w2) x['path'] == 'pharmacy_stock/5' ? {...x, 'data': {...(x['data'] as Map), 'bt': {'2027_02~1': {'q': 1, 'l': 0, 'pr': 1}}}} : x], docs2), throwsArgumentError);
+    expect(() => checkXferChange(owner, [for (final x in w2) x['path'] == 'pharmacy_stock/7' ? {...x, 'data': {...(x['data'] as Map), 'qty': {r'$inc': 5}}} : x], docs2), throwsArgumentError);
+
+    // the guard
+    Map<String, dynamic> led(Map<String, dynamic> data, [String path = 'pharmacy_ledger/$id']) => {'m': 'set', 'path': path, 'data': data};
+    for (final bad in [
+      [led({...saved, 'extra': 1})],
+      [led({...saved}..remove('note'))],
+      [led({...saved, 'mode': 'gift'})],
+      [led({...saved, 'amount': 1})],
+      [led({...saved, '_u': 'x'})],
+      [led({...saved, 'items': []})],
+      [led({...saved}), led({...saved}, 'pharmacy_ledger/lg1766750000999')],
+      [byPath['pharmacy_stock/2']!],
+      // the stock of an item not in it; without the move; a price
+      [...w, {'m': 'setMerge', 'path': 'pharmacy_stock/7', 'data': {'id': 7, 'qty': {r'$inc': -1}}}],
+      [for (final x in w) if (!'${x['path']}'.startsWith('pharmacy_moves/')) x],
+      [for (final x in w) x['path'] == 'pharmacy_stock/2' ? {...x, 'data': {...(x['data'] as Map), 'costPrice': 1}} : x],
+      [for (final x in w) x['path'] == 'pharmacy_ledger/$id' ? led({...saved, 'stockApplied': false}) : x],
+      [...w, {'m': 'update', 'path': 'pharmacy_purchases/pu000001', 'data': {'stmt': true, '_u': at}}],
+      // a deletion that changes more than the mark
+      [{'m': 'setMerge', 'path': 'pharmacy_ledger/$id', 'data': {'del': true, 'delAt': at, 'delBy': 'x', 'upd': at, '_u': at, 'amount': 1}}],
+    ]) {
+      expect(() => checkXferChange(owner, bad, bad.first['m'] == 'setMerge' ? ddocs : docs), throwsArgumentError, reason: '$bad');
+    }
+    // a pharmacy over another event; another account
+    expect(() => checkXferChange(owner, pw, {'pharmacy_ledger/$ph': {'id': ph}}), throwsArgumentError);
+    expect(() => checkXferChange(const Role(uid: 'x', owner: false), pw, {'pharmacy_ledger/$ph': null}), throwsArgumentError);
   });
 }

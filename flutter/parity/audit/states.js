@@ -262,6 +262,37 @@ module.exports = [
       { name: 'un_apply_new_none', web: [...two, 'unApply()', 'unMode(2)', val('unN', ''), 'Swal.clickConfirm()', '0'] },
     ];
   })(),
+  // «المناقلة بين الصيدليات» (30/12/2026): transfers and payments with other
+  // pharmacies (with xferLedger, data.js)
+  ...(() => {
+    const go = "showView('purch'); puTab('xfer')";
+    const opts = "document.querySelector('#puPane-xfer details.lg-opts').open = true";
+    const sel = (id, v) => `$b('${id}').value = '${v}'; $b('${id}').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    const sheet = "{ const b = document.querySelector('#lgX .lg-body'); b.scrollTop = b.scrollHeight; }";
+    return [
+      { name: 'xf_list', web: [go] },
+      { name: 'xf_opts', web: [go, opts] },
+      { name: 'xf_year', web: [go, opts, sel('lgfType', 'year')] },
+      { name: 'xf_all', web: [go, sel('lgfType', 'all')] },
+      { name: 'xf_all_bottom', web: [go, sel('lgfType', 'all'), 'window.scrollTo(0, 99999)'] },
+      { name: 'xf_ph', web: [go, opts, sel('lgxfSel', 'صيدلية النور')] },
+      { name: 'xf_none', web: [go, opts, val('lgfMonth', '2026-10')] },
+      { name: 'xf_open', web: [go, "lgXferOpen('x2')"] },
+      { name: 'xf_open_pay', web: [go, "lgXferOpen('p1')"] },
+      { name: 'xf_del', web: [go, "lgDelEvent('x1')"] },
+      { name: 'xf_del_pay', web: [go, "lgDelEvent('p1')"] },
+      { name: 'xf_pharm', web: [go, 'lgAddPharmacy()'] },
+      { name: 'xf_pharm_none', web: [go, 'lgAddPharmacy()', 'Swal.clickConfirm()', '0'] },
+      { name: 'xf_pay', web: [go, 'lgXpayForm()'] },
+      { name: 'xf_pay_none', web: [go, 'lgXpayForm()', 'Swal.clickConfirm()', '0'] },
+      { name: 'xf_new', web: [go, "lgxOpen('xfer', { pharmacy: '' })"] },
+      { name: 'xf_new_line', web: [go, "lgxOpen('xfer', { pharmacy: '' })", 'lgxAddProd(2)', 'lgxAddProd(3)'] },
+      { name: 'xf_new_line_bottom', web: [go, "lgxOpen('xfer', { pharmacy: '' })", 'lgxAddProd(2)', 'lgxAddProd(3)', sheet] },
+      { name: 'xf_new_search', web: [go, "lgxOpen('xfer', { pharmacy: '' })", val('lgxSearch', 'sample')] },
+      { name: 'xf_new_none', web: [go, "lgxOpen('xfer', { pharmacy: '' })", 'lgxSave()'] },
+    ];
+  })(),
   // «قائمة بونص (إدخال كامل)» (30/12/2026): «وارد جديد» as a gift list (puGiftNew);
   // the cards (the quick table is hidden for a gift on the web)
   ...(() => {

@@ -846,7 +846,7 @@ Future<String?> webFormSheet(BuildContext context, {required String title, requi
 
 /// The web's askSure-style swal in the middle: a warning, a title, a line, a
 /// box to tick ([check]), and two buttons. Null: cancelled; else the box.
-Future<bool?> webAsk(BuildContext context, {required String title, required String text, required String confirm, required String cancel, String? check}) {
+Future<bool?> webAsk(BuildContext context, {required String title, String? text, required String confirm, required String cancel, String? check}) {
   var on = true;
   return showGeneralDialog<bool>(
     context: context,
@@ -862,10 +862,10 @@ Future<bool?> webAsk(BuildContext context, {required String title, required Stri
           const Center(child: WebIc('lu_triangle_alert', size: 52, color: Color(0xFFF8BB86))),
           const SizedBox(height: 24),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(title, textAlign: TextAlign.center, style: css(16.8, FontWeight.w800, wPop, 25.2))),
-          Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(text, textAlign: TextAlign.center, style: css(14, FontWeight.w400, wSub, 24.5))),
+          if (text != null) Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(text, textAlign: TextAlign.center, style: css(14, FontWeight.w400, wSub, 24.5))),
           if (check != null)
             Padding(
-              padding: const EdgeInsets.only(top: 16),
+              padding: EdgeInsets.only(top: text != null ? 16 : 22),
               child: GestureDetector(
                 key: const Key('ask-check'),
                 onTap: () => set(() => on = !on),

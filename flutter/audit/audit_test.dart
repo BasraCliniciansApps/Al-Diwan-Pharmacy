@@ -148,6 +148,34 @@ void main() {
     await top(t);
   }
 
+  Future<void> xfer(WidgetTester t) async {
+    await hub(t);
+    await key(t, 'hb-card-xfer');
+    await top(t);
+  }
+
+  Future<void> xferOpts(WidgetTester t) async {
+    await xfer(t);
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
+  /// «＋ مناقلة», with the lines of items 2 and 3 when [lines].
+  Future<void> xferNew(WidgetTester t, {bool lines = false}) async {
+    await xfer(t);
+    await key(t, 'xf-new');
+    if (lines) {
+      await type(t, 'lgx-search', 'Retail');
+      await key(t, 'lgx-found-2');
+      await type(t, 'lgx-search', 'Two Dates');
+      await key(t, 'lgx-found-3');
+      FocusManager.instance.primaryFocus?.unfocus();
+      // the field typed in was scrolled into view: the web's sheet stays at its top
+      tester(t, 'lgx-body').jumpTo(0);
+      await settle(t, 2);
+    }
+  }
+
   Future<void> unify(WidgetTester t) async {
     await hub(t);
     await key(t, 'hb-card-unify');
@@ -725,6 +753,91 @@ void main() {
     'bn_imp_del': (t) async {
       await bonus(t);
       await key(t, 'bn-imp-del');
+    },
+    // «المناقلة بين الصيدليات»: parity/audit/states.js xf_* (with xferLedger)
+    'xf_list': xfer,
+    'xf_opts': xferOpts,
+    'xf_year': (t) async {
+      await xferOpts(t);
+      await key(t, 'xf-type');
+      await key(t, 'xf-type-year');
+      await top(t);
+    },
+    'xf_all': (t) async {
+      await xferOpts(t);
+      await key(t, 'xf-type');
+      await key(t, 'xf-type-all');
+      await key(t, 'reg-opts-head');
+      await top(t);
+    },
+    'xf_all_bottom': (t) async {
+      await xferOpts(t);
+      await key(t, 'xf-type');
+      await key(t, 'xf-type-all');
+      await key(t, 'reg-opts-head');
+      await end(t, 'xf-list');
+    },
+    'xf_ph': (t) async {
+      await xferOpts(t);
+      await key(t, 'xf-ph');
+      await key(t, 'xf-ph-صيدلية النور');
+      await top(t);
+    },
+    'xf_none': (t) async {
+      await xferOpts(t);
+      await key(t, 'xf-month');
+      await key(t, 'mp-10');
+      await top(t);
+    },
+    'xf_open': (t) async {
+      await xfer(t);
+      await key(t, 'xf-card-x2');
+    },
+    'xf_open_pay': (t) async {
+      await xfer(t);
+      await key(t, 'xf-card-p1');
+    },
+    'xf_del': (t) async {
+      await xfer(t);
+      await key(t, 'xf-card-x1');
+      await key(t, 'xf-do-delete');
+    },
+    'xf_del_pay': (t) async {
+      await xfer(t);
+      await key(t, 'xf-card-p1');
+      await key(t, 'xf-do-delete');
+    },
+    'xf_pharm': (t) async {
+      await xfer(t);
+      await key(t, 'xf-pharm');
+    },
+    'xf_pharm_none': (t) async {
+      await xfer(t);
+      await key(t, 'xf-pharm');
+      await key(t, 'xf-pharm-ok');
+    },
+    'xf_pay': (t) async {
+      await xfer(t);
+      await key(t, 'xf-pay');
+    },
+    'xf_pay_none': (t) async {
+      await xfer(t);
+      await key(t, 'xf-pay');
+      await key(t, 'xp-save');
+    },
+    'xf_new': (t) => xferNew(t),
+    'xf_new_line': (t) => xferNew(t, lines: true),
+    'xf_new_line_bottom': (t) async {
+      await xferNew(t, lines: true);
+      await end(t, 'lgx-body');
+    },
+    'xf_new_search': (t) async {
+      await xferNew(t);
+      await type(t, 'lgx-search', 'sample');
+    },
+    'xf_new_none': (t) async {
+      await xferNew(t);
+      await key(t, 'lgx-save');
     },
     // «سجل توحيد الوارد»: parity/audit/states.js un_* (with unifyLists)
     'un_list': unify,
@@ -1437,7 +1550,7 @@ void main() {
           ('pharmacy_invoices', fx['invoices']),
           ('pharmacy_purchases', [...fx['purchases'] as List, if (state.startsWith('un_')) ...fx['unifyLists'] as List]),
           ('pharmacy_suppliers', fx['suppliers']),
-          ('pharmacy_ledger', fx['ledger']),
+          ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List]),
         ]) {
           for (final e in byId(docs as Object).entries) {
             server.put(c, e.key, Map.of(e.value));

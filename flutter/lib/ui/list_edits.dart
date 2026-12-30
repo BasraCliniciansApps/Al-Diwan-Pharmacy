@@ -9,11 +9,12 @@ import '../core/ledger.dart' show ledgerPath;
 import '../core/ledger_bonus.dart';
 import '../core/ledger_pay.dart';
 import '../core/ledger_unify.dart';
+import '../core/ledger_xfer.dart';
 import '../core/list_edits.dart';
 import '../core/list_stock.dart';
 import '../core/purchases.dart';
 import '../core/list_pay.dart';
-import '../data/cloud_writer.dart' show bonusChange, unifyChange;
+import '../data/cloud_writer.dart' show bonusChange, unifyChange, xferChange;
 import '../data/list_pay.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -180,6 +181,53 @@ extension ListEdits on AppState {
     }
     unawaited(purchases.refresh(soon: true));
     return (why: stop, lists: lists, skipped: skipped, name: name);
+  }
+
+  Future<String?> _xferChange(List<String> reads, ListPlan plan) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    try {
+      await cloud.commitListChange(role!, xferChange, reads, plan).timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
+    } on StateError {
+      return 'تعذّر الحفظ. أعد المحاولة.';
+    } on ListRefused catch (e) {
+      return e.message;
+    } on RemoteError catch (e) {
+      return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+    } catch (_) {
+      return 'تعذّر الحفظ';
+    }
+    unawaited(purchases.refresh(soon: true));
+    return null;
+  }
+
+  /// lgAddPharmacy.
+  Future<String?> pharmAdd(String name) {
+    final id = newLgId();
+    return _xferChange([ledgerPath(id)], planPharmAdd(id, name, now: _at()));
+  }
+
+  /// lgXpayForm: [fields] pharmacy, dir, amount, date, note.
+  Future<String?> xpayNew(String id, Json fields) => _xferChange([ledgerPath(id)], planXpayNew(id, fields, now: _at()));
+
+  /// lgxSave_ for a transfer: the event, its stock moved when [touch]; the items read again after.
+  Future<String?> xferCreate(Json ev, List<XLine> lines, {required bool touch}) async {
+    final pids = {for (final l in lines) l.pid}..remove(0);
+    if (touch && pids.any(outbox.hasOpForItem)) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
+    final id = jsStr(ev['id']);
+    final out = await _xferChange(xferReads(id, touch ? pids : const [], moveKey: xferMoveKey(id)), planXferCreate(ev, lines, touch: touch, upd: _at(), mt: outbox.serverNow.millisecondsSinceEpoch, actor: actor()));
+    if (touch) await outbox.rereadPaths({for (final pid in pids) ...['pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid']});
+    return out;
+  }
+
+  /// lgDelEvent: [reverse] «عكس أثره على المخزن».
+  Future<String?> xferDelete(Json e, {required bool reverse}) async {
+    final id = jsStr(e['id']);
+    final pids = {for (final l in (e['items'] is List ? e['items'] as List : const [])) if (l is Map) intOf(l['pid'])}..remove(0);
+    if (reverse && pids.any(outbox.hasOpForItem)) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
+    final out = await _xferChange(xferReads(id, reverse ? pids : const [], moveKey: xferDelMoveKey(id)), planXferDelete(id, reverse: reverse, upd: _at(), mt: outbox.serverNow.millisecondsSinceEpoch, actor: actor()));
+    if (reverse) await outbox.rereadPaths({for (final pid in pids) ...['pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid']});
+    return out;
   }
 
   Future<String?> _bonusChange(List<String> reads, ListPlan plan) async {

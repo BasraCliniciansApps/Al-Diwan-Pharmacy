@@ -7,7 +7,11 @@ import '../core/ledger_unify.dart' show unifyRefusal;
 import '../core/list_edits.dart';
 import '../core/list_pay.dart';
 import '../core/missed.dart';
+import '../core/new_item.dart' show partSizeCalc;
+import '../core/pricing.dart' show subPriceCalc;
+import '../core/stock.dart' show getProductExpiryDates, subCountOf;
 import '../core/roles.dart';
+import '../core/sale/writes.dart' show deleteField;
 
 export '../core/missed.dart' show checkMissed;
 
@@ -371,6 +375,151 @@ const bonusChange = 'bonus';
 
 /// The id that sends a change to [checkUnifyChange] (no list has it).
 const unifyChange = 'unify';
+
+/// The id that sends a change to [checkXferChange] (no list has it).
+const xferChange = 'xfer';
+
+const _xferFields = {'id', 'kind', 'date', 'items', 'amount', 'note', 'stockApplied', 'createdTs', 'pharmacy', 'dir', 'mode', 'upd', '_u'};
+const _xpayFields = {'id', 'kind', 'pharmacy', 'dir', 'amount', 'date', 'note', 'createdTs', 'upd', '_u'};
+
+/// «المناقلة بين الصيدليات» (core/ledger_xfer.dart, core/list_stock.dart
+/// planXferCreate, planXferDelete): the manager; ONE event a save: a new
+/// pharmacy, payment or transfer (where nothing is), or a transfer or payment
+/// marked deleted, as read. The stock only with a transfer that moves it: its
+/// own items, quantities and dates only (nothing of the price), with its move.
+void checkXferChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Map<String, dynamic>?>? docs]) {
+  Never no(String what) => throw ArgumentError('write refused: transfer $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  if (docs == null) no('without what was read');
+  final events = [for (final w in writes) if ('${w['path']}'.startsWith('pharmacy_ledger/')) w];
+  if (events.length != 1) no('without exactly one event');
+  final ev = events.single, path = '${ev['path']}', id = path.substring('pharmacy_ledger/'.length);
+  final data = (ev['data'] as Map).cast<String, dynamic>(), was = docs[path];
+  bool text(Object? v) => v is String;
+  bool day(Object? v) => v is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v);
+  final stamped = data['upd'] is String && data['_u'] == data['upd'];
+  // the event
+  String? moveKey, moveKind;
+  Set<int> pids = {};
+  var stockIn = false;
+  switch ((ev['m'], data['kind'])) {
+    case ('set', 'pharm'):
+      if (!(RegExp(r'^lg\d{10,20}$').hasMatch(id) && data['id'] == id && docs.containsKey(path) && was == null && data.keys.every(const {'id', 'kind', 'name', 'createdTs', 'upd', '_u'}.contains) && data['name'] is String && (data['name'] as String).trim().isNotEmpty && text(data['createdTs']) && stamped)) no(path);
+    case ('set', 'xpay'):
+      if (!(RegExp(r'^lg\d{10,20}$').hasMatch(id) && data['id'] == id && docs.containsKey(path) && was == null && data.keys.every(_xpayFields.contains) && _xpayFields.every(data.containsKey) && data['pharmacy'] is String && (data['pharmacy'] as String).trim().isNotEmpty && (data['dir'] == 'recv' || data['dir'] == 'paid') && data['amount'] is num && (data['amount'] as num) > 0 && day(data['date']) && text(data['note']) && text(data['createdTs']) && stamped)) no(path);
+    case ('set', 'xfer'):
+      final items = data['items'];
+      final ok = RegExp(r'^lg\d{10,20}$').hasMatch(id) &&
+          data['id'] == id &&
+          docs.containsKey(path) &&
+          was == null &&
+          data.keys.every(_xferFields.contains) &&
+          _xferFields.every(data.containsKey) &&
+          data['pharmacy'] is String &&
+          (data['pharmacy'] as String).trim().isNotEmpty &&
+          (data['dir'] == 'out' || data['dir'] == 'in') &&
+          const {'credit', 'consign', 'cash'}.contains(data['mode']) &&
+          day(data['date']) &&
+          text(data['note']) &&
+          text(data['createdTs']) &&
+          data['stockApplied'] is bool &&
+          stamped &&
+          items is List &&
+          items.isNotEmpty &&
+          items.every((l) =>
+              l is Map &&
+              l.keys.every(const {'pid', 'name', 'qty', 'cost', 'expiry', 'unit'}.contains) &&
+              l['pid'] is int &&
+              (l['pid'] as int) > 0 &&
+              l['name'] is String &&
+              l['qty'] is int &&
+              (l['qty'] as int) > 0 &&
+              l['cost'] is num &&
+              (l['cost'] as num) >= 0 &&
+              l['expiry'] is String &&
+              (!l.containsKey('unit') || l['unit'] == 'part')) &&
+          data['amount'] is num &&
+          ((data['amount'] as num) - items.fold<num>(0, (s, l) => s + ((l as Map)['qty'] as int) * (l['cost'] as num))).abs() < 1e-6;
+      if (!ok) no(path);
+      if (data['stockApplied'] == true) {
+        moveKey = 'lgx:$id';
+        moveKind = 'lgx';
+        pids = {for (final l in items) (l as Map)['pid'] as int};
+        stockIn = data['dir'] == 'in';
+      }
+    case ('setMerge', _):
+      final ok = was != null &&
+          (was['kind'] == 'xfer' || was['kind'] == 'xpay') &&
+          !truthy(was['del']) &&
+          data.keys.every(const {'del', 'delAt', 'delBy', 'upd', '_u'}.contains) &&
+          data['del'] == true &&
+          data['delAt'] is String &&
+          (data['delAt'] as String).isNotEmpty &&
+          data['delBy'] is String &&
+          (data['delBy'] as String).isNotEmpty &&
+          stamped;
+      if (!ok) no(path);
+      if (was['kind'] == 'xfer' && truthy(was['stockApplied'])) {
+        moveKey = 'lgdel:$id';
+        moveKind = 'lgdel';
+        pids = {for (final l in (was['items'] is List ? was['items'] as List : const [])) if (l is Map) intOf(l['pid'])};
+        stockIn = was['dir'] == 'out';
+      }
+    default:
+      no(path);
+  }
+  // what goes with it
+  final stockWrites = writes.where((w) => RegExp(r'^pharmacy_(products|stock|cost)/').hasMatch('${w['path']}')).length;
+  final moved = writes.where((w) => '${w['path']}'.startsWith('pharmacy_moves/')).length;
+  if ((stockWrites > 0) != (moved > 0)) no('the stock without its move');
+  for (final w in writes) {
+    if (identical(w, ev)) continue;
+    final p = '${w['path']}', m = w['m'];
+    final d = (w['data'] as Map).cast<String, dynamic>();
+    final parts = p.split('/');
+    final pid = parts.length == 2 ? int.tryParse(parts[1]) : null;
+    final mine = moveKey != null && pid != null && pids.contains(pid);
+    // the item as it was read: its catalogue, stock and cost documents together
+    final item = <String, dynamic>{
+      ...?docs['pharmacy_products/$pid'],
+      ...?docs['pharmacy_stock/$pid'],
+      ...?docs['pharmacy_cost/$pid'],
+    };
+    final readBt = docs['pharmacy_stock/$pid']?['bt'] is Map ? docs['pharmacy_stock/$pid']!['bt'] as Map : const {};
+    final ok = switch (parts[0]) {
+      // what the stock decides (inStock, the scan limit), and the part's
+      // size and price set again as the item's own (partNorm, subManualNorm)
+      'pharmacy_products' => mine &&
+          m == 'update' &&
+          d.keys.every(const {'inStock', 'dlim', 'noExp', 'mt', 'metaUpdatedAt', 'subType', 'subManual', 'subPrice', '_su'}.contains) &&
+          (!d.containsKey('subType') || d['subType'] == partSizeCalc(str(item['meta']), subCountOf(item))) &&
+          (!d.containsKey('subManual') || d['subManual'] == false) &&
+          (!d.containsKey('subPrice') || d['subPrice'] == subPriceCalc(item['price'], subCountOf(item))),
+      // quantities and dates: out when sent (or a received one deleted), in
+      // otherwise; the dates grow only when the stock does; nothing of a price
+      'pharmacy_stock' => mine &&
+          m == 'setMerge' &&
+          '${d['id']}' == '$pid' &&
+          d.keys.every(const {'id', 'qty', 'loose', 'expiryDates', 'expiryDate', 'bt', '_su'}.contains) &&
+          (!d.containsKey('qty') || (d['qty'] is Map && (d['qty'] as Map)[r'$inc'] is num && (stockIn ? (d['qty'] as Map)[r'$inc'] as num >= 0 : (d['qty'] as Map)[r'$inc'] as num <= 0))) &&
+          (!d.containsKey('loose') || (d['loose'] is int && (d['loose'] as int) >= 0)) &&
+          (stockIn || !d.containsKey('expiryDates') || (d['expiryDates'] is List && (d['expiryDates'] as List).every(getProductExpiryDates(item).contains))) &&
+          // a batch keeps the purchase price it was read with: none new
+          (!d.containsKey('bt') ||
+              (d['bt'] is Map &&
+                  (d['bt'] as Map).values.every((b) {
+                    final pr = b is Map ? b['pr'] : null;
+                    return pr == null || jsonEncode(pr) == jsonEncode(deleteField) || readBt.values.any((r) => r is Map && jsonEncode(r['pr']) == jsonEncode(pr));
+                  }))),
+      // a split cost document goes back as the item was read
+      'pharmacy_cost' => mine && m == 'setMerge' && '${d['id']}' == '$pid' && d.entries.every((e) => e.key == 'id' || e.key == '_su' || jsonEncode(e.value) == jsonEncode(item[e.key])),
+      'pharmacy_moves' => moveKey != null && m == 'set' && d['kind'] == moveKind && d['key'] == moveKey && d['inv'] == id && p.substring('pharmacy_moves/'.length).split('#')[0] == moveKey && docs['pharmacy_moves/$moveKey'] == null && docs['pharmacy_moves/$moveKey#0'] == null,
+      'pharmacy_log' => moveKind == 'lgx' && m == 'set' && parts[1].startsWith('lx_${id}_') && d['action'] == 'qty' && pids.contains(d['productId']) && d.keys.every(const {'at', 'by', 'action', 'productId', 'name', 'changes'}.contains),
+      _ => false,
+    };
+    if (!ok) no(p);
+  }
+}
 
 /// «سجل توحيد الوارد» (core/ledger_unify.dart planUnify): the manager; lines
 /// of lists, returns and imported bonus taking one item's name and link, as

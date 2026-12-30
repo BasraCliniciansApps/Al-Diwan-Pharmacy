@@ -786,6 +786,106 @@
    "_su": 9
   }
  ],
+ "xferLedger": [
+  {
+   "id": "f1",
+   "kind": "pharm",
+   "name": "صيدلية النور",
+   "createdTs": "2026-11-01T09:00:00.000Z",
+   "_su": 40
+  },
+  {
+   "id": "f2",
+   "kind": "pharm",
+   "name": "صيدلية الشفاء",
+   "createdTs": "2026-11-02T09:00:00.000Z",
+   "_su": 41
+  },
+  {
+   "id": "x1",
+   "kind": "xfer",
+   "pharmacy": "صيدلية النور",
+   "dir": "out",
+   "mode": "credit",
+   "date": "2026-12-10",
+   "items": [
+    {
+     "pid": 2,
+     "name": "Sample Retail 500mg",
+     "qty": 2,
+     "cost": 4000,
+     "expiry": ""
+    }
+   ],
+   "amount": 8000,
+   "note": "",
+   "stockApplied": true,
+   "createdTs": "2026-12-10T09:00:00.000Z",
+   "_su": 42
+  },
+  {
+   "id": "x2",
+   "kind": "xfer",
+   "pharmacy": "صيدلية الشفاء",
+   "dir": "in",
+   "mode": "consign",
+   "date": "2026-12-15",
+   "items": [
+    {
+     "pid": 3,
+     "name": "Sample Two Dates Syrup",
+     "qty": 1,
+     "cost": 3000,
+     "expiry": "2028-09"
+    },
+    {
+     "pid": 1,
+     "name": "FiSH baby Clean wipes Perfume Free",
+     "qty": 2,
+     "cost": 2000,
+     "expiry": ""
+    }
+   ],
+   "amount": 7000,
+   "note": "على التصريف لشهر",
+   "stockApplied": false,
+   "createdTs": "2026-12-15T09:00:00.000Z",
+   "_su": 43
+  },
+  {
+   "id": "p1",
+   "kind": "xpay",
+   "pharmacy": "صيدلية النور",
+   "dir": "recv",
+   "amount": 5000,
+   "date": "2026-12-18",
+   "note": "",
+   "createdTs": "2026-12-18T09:00:00.000Z",
+   "_su": 44
+  },
+  {
+   "id": "x3",
+   "kind": "xfer",
+   "pharmacy": "صيدلية النور",
+   "dir": "out",
+   "mode": "cash",
+   "date": "2026-11-20",
+   "items": [
+    {
+     "pid": 1,
+     "name": "FiSH baby Clean wipes Perfume Free",
+     "qty": 3,
+     "cost": 2000,
+     "expiry": ""
+    }
+   ],
+   "amount": 6000,
+   "note": "",
+   "stockApplied": true,
+   "createdTs": "2026-11-20T09:00:00.000Z",
+   "_su": 45
+  }
+ ],
  "sizes": [
   {
    "id": "w360",
@@ -806,5 +906,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_)"
 }

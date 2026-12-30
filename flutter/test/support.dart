@@ -383,6 +383,8 @@ class FakeWriter implements CloudWriter {
       checkBonusChange(by, writes, docs);
     } else if (listId == unifyChange) {
       checkUnifyChange(by, writes, docs);
+    } else if (listId == xferChange) {
+      checkXferChange(by, writes, docs);
     } else if (listId.isEmpty) {
       checkLedgerChange(by, writes, docs);
     } else {

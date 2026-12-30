@@ -2555,9 +2555,9 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
     expect(find.text('السجلات (2)'), findsOneWidget);
     // a register not built yet says so
-    await tap(tester, find.byKey(const Key('hb-card-xfer')));
+    await tap(tester, find.byKey(const Key('hb-card-exp')));
     await settle(tester);
-    expect(find.text('«المناقلة بين الصيدليات» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
+    expect(find.text('«المنتهي والتالف» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
     await tap(tester, find.text('حسناً'));
     await settle(tester);
     await tap(tester, find.byKey(const Key('hb-card-month')));
@@ -3107,6 +3107,80 @@ void main() {
     await tap(tester, find.text('حسناً').last);
     await longSettle(tester);
     expect(find.byKey(const Key('un-bar')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('«المناقلة بين الصيدليات»: a pharmacy added, a transfer sent out of the stock, opened and deleted with its stock given back', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final sample = sampleData();
+    server.put('pharmacy_products', '99', Map.of(sample.pub['99']!));
+    server.put('pharmacy_stock', '99', Map.of(sample.stock['99']!));
+    server.put('pharmacy_cost', '99', Map.of(sample.cost['99']!));
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    num qty() => server.col('pharmacy_stock')['99']!['qty'] as num;
+    List<Json> events(String kind) => [for (final e in server.col('pharmacy_ledger').values) if (e['kind'] == kind) e];
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-xfer')));
+    await longSettle(tester);
+    expect(find.text('لا توجد مناقلات. أضف صيدلية ثم سجّل أول مناقلة.'), findsOneWidget);
+    // a payment needs a pharmacy first
+    await tap(tester, find.byKey(const Key('xf-pay')));
+    await settle(tester);
+    expect(find.text('أضف صيدلية أولاً'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await settle(tester);
+    // a pharmacy: its name asked for
+    await tap(tester, find.byKey(const Key('xf-pharm')));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('xf-pharm-ok')));
+    await settle(tester);
+    expect(find.text('اكتب الاسم'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('xf-pharm-input')), 'صيدلية الأمل');
+    await tap(tester, find.byKey(const Key('xf-pharm-ok')));
+    await waitFor(tester, () => events('pharm').isNotEmpty);
+    await longSettle(tester);
+    expect(events('pharm').single['name'], 'صيدلية الأمل');
+    // a transfer: nothing in it is refused, then one Augmentin sent
+    await tap(tester, find.byKey(const Key('xf-new')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('lgx-save')));
+    await settle(tester);
+    expect(find.text('أضف مادة واحدة على الأقل بعدد صحيح'), findsOneWidget);
+    await tap(tester, find.text('حسناً'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('lgx-search')), 'Augmentin');
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('lgx-found-99')));
+    await settle(tester);
+    expect(find.text('المبلغ: 4,500 د.ع'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('lgx-save')));
+    await waitFor(tester, () => events('xfer').isNotEmpty);
+    await longSettle(tester);
+    final ev = events('xfer').single;
+    expect([ev['pharmacy'], ev['dir'], ev['mode'], ev['amount'], ev['stockApplied']], ['صيدلية الأمل', 'out', 'credit', 4500, true]);
+    expect(qty(), 1);
+    expect(find.text('إرسال (بالآجل)'), findsOneWidget);
+    // opened, deleted, its quantity back
+    await tap(tester, find.byKey(Key('xf-card-${ev['id']}')));
+    await longSettle(tester);
+    expect(find.text('Augmentin 1g'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('xf-do-delete')));
+    await settle(tester);
+    expect(find.text('عكس أثره على المخزن'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('ask-ok')));
+    await waitFor(tester, () => events('xfer').single['del'] == true);
+    await longSettle(tester);
+    expect(qty(), 2);
+    expect(find.text('لا توجد مناقلات. أضف صيدلية ثم سجّل أول مناقلة.'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
