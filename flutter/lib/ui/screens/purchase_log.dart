@@ -1179,9 +1179,10 @@ class _PurchaseDebtState extends _PurchaseLogState {
 
 
 /// The web's .bill-sum-card row (flex, gap 12, baseline, the last pushed to the end
-/// by margin-inline-start: auto): where the three do not fit on one line (360 px),
-/// each shrinks by its share of its own width, as CSS's flex-shrink does, no less than
-/// its longest word, and its words go on to a second line as the web's do.
+/// by margin-inline-start: auto). Where the three do not fit on one line (360 px),
+/// the web breaks the words over two lines; Saad wants one line (30/12/2026): the
+/// words are drawn a little smaller to fit, the amount and the count as they are
+/// (and all three smaller only if even that is not enough).
 class _ShrinkRow extends StatelessWidget {
   const _ShrinkRow(this.parts);
   final List<(String, TextStyle, Key?)> parts;
@@ -1191,45 +1192,33 @@ class _ShrinkRow extends StatelessWidget {
         final dir = Directionality.of(context);
         final scaler = MediaQuery.textScalerOf(context);
         double measure(String t, TextStyle st) {
-          final tp = TextPainter(text: TextSpan(text: t, style: st), textDirection: dir, textScaler: scaler)..layout();
+          final tp = TextPainter(text: TextSpan(text: t, style: st), textDirection: dir, textScaler: scaler, maxLines: 1)..layout();
           final w = tp.width;
           tp.dispose();
           return w;
         }
 
         final want = [for (final p in parts) measure(p.$1, p.$2)];
-        // no box narrower than its longest word: words are never cut
-        final least = [for (final p in parts) p.$1.split(' ').map((w) => measure(w, p.$2)).fold(0.0, (a, b) => a > b ? a : b).ceilToDouble()];
         final room = c.maxWidth - 12.0 * (parts.length - 1);
-        // CSS's flex-shrink: the overflow taken from each by its share of its own width;
-        // one held at its longest word hands what is left of it to the others
-        final w = [...want];
-        final frozen = List.filled(parts.length, false);
-        final over = want.fold(0.0, (a, b) => a + b) - room;
-        for (var pass = 0; pass < parts.length && over > 0; pass++) {
-          final freeSum = [for (var i = 0; i < parts.length; i++) if (!frozen[i]) want[i]].fold(0.0, (a, b) => a + b);
-          final fixed = [for (var i = 0; i < parts.length; i++) if (frozen[i]) w[i]].fold(0.0, (a, b) => a + b);
-          final left = freeSum - (room - fixed);
-          var clamped = false;
-          for (var i = 0; i < parts.length; i++) {
-            if (frozen[i]) continue;
-            w[i] = want[i] - (freeSum > 0 ? left * want[i] / freeSum : 0);
-            if (w[i] < least[i]) {
-              w[i] = least[i];
-              frozen[i] = true;
-              clamped = true;
-            }
+        final sum = want.fold(0.0, (a, b) => a + b);
+        // the factor for each text: 1 where it fits
+        final f = List.filled(parts.length, 1.0);
+        if (sum > room) {
+          final rest = sum - want[0];
+          // the words to what is left beside the others, no smaller than 3/4
+          final k = (room - rest) / want[0];
+          if (k >= .75) {
+            f[0] = k;
+          } else {
+            f.fillRange(0, f.length, room / sum);
           }
-          if (!clamped) break;
         }
-        // even their longest words do not fit side by side (a very large text size):
-        // one under another, at the start, rather than past the card's edge
-        if (least.fold(0.0, (a, b) => a + b) > room) {
-          return Wrap(spacing: 12, children: [for (final p in parts) Text(p.$1, key: p.$3, style: p.$2)]);
+        // a hair less than the room, so rounding never pushes a text past its edge
+        Widget cell(int i) {
+          final st = parts[i].$2;
+          return Text(parts[i].$1, key: parts[i].$3, maxLines: 1, softWrap: false, style: f[i] == 1 ? st : st.copyWith(fontSize: st.fontSize! * f[i] * .995));
         }
-        // whole px where they fit (a fraction short would wrap a word that fits)
-        final up = [for (final x in w) x.ceilToDouble()].fold(0.0, (a, b) => a + b) <= room;
-        Widget cell(int i) => SizedBox(width: over > 0 ? (frozen[i] ? w[i] : w[i].floorToDouble()) : (up ? w[i].ceilToDouble() : w[i]), child: Text(parts[i].$1, key: parts[i].$3, style: parts[i].$2));
+
         return Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
           for (var i = 0; i < parts.length - 1; i++) ...[cell(i), const SizedBox(width: 12)],
           const Spacer(),

@@ -38,6 +38,7 @@ EXCEPT = [
     ('^(xf|ex)_', r'^text:(مناقلة|صيدلية|تسجيل منتهي / تالف)$', 3, 'the «＋» before the words is a wider glyph in Chrome\'s fallback font: the words sit a few px apart, the button the same'),
     ('^(xf|ex|dt)_open$', r'^text:', 3, 'the item table in the pop-up: the app draws each row with a line of its own (Chrome\'s rows share theirs), and the popup sits in the middle: its rows and the note under them land up to 2.6 px apart'),
     ('^dt_open$', r'^text:(\||30 \| Tablet)$', 12.5, 'at 400 px the item\'s name «Sample Retail 500mg | 30 | Tablet | SAMPLE» fills its column to a fraction of a px: Chrome breaks it before «30», Flutter (measuring the words a fraction narrower) after it; the same words over the same two lines'),
+    ('^w360_dt_list$', r'^(text|control):', 34, 'at 360 px the web breaks «إجمالي مستحقات المذاخر», its amount and «N مذخر» over two lines; Saad wants them on one line (30/12/2026): the words a little smaller, the card a line shorter, so all under it sits higher'),
     ('^ex_open$', r'^text:FiSH baby Clean wipes Perfume Free$', None, 'that item name itself: two lines in Chrome at 360 px, one in Flutter (see the next line)'),
     ('^ex_open$', r'^(text|control):', 12.5, 'at 360 px the longest item name needs 0.2 px more than Chrome\'s column gives it, so Chrome breaks it over two lines; Flutter measures the same words a fraction narrower and keeps them on one line: the popup is a row (21 px) shorter, so all of it sits up to 12 px apart'),
     ('^un_(sel|selall)$', r'^(text|control):(\d+ محددة|توحيد المحدد|مسح)$', 70, 'the bar of the ticked rows is sticky at the bottom: the web\'s at the screen\'s bottom edge, the app\'s on its strip of tabs at the bottom (Saad\'s one change)'),
@@ -80,9 +81,10 @@ def clean(s):
     return re.sub(r'\s+', ' ', re.sub('[\u200e\u200f\u2066-\u2069\u202a-\u202e\ufe0f]', '', s)).strip()
 
 
-def excepted(state, what, px):
+def excepted(state, what, px, name=''):
+    # a pattern that names a size (^w360_...) is matched against the shot's whole name
     return next((why for st, pat, most, why in EXCEPT
-                 if re.search(st, state) and re.search(pat, what) and (most is None or (px is not None and px <= most))), None)
+                 if re.search(st, name if st.startswith('^w') else state) and re.search(pat, what) and (most is None or (px is not None and px <= most))), None)
 
 
 def placer(state, els, h):
@@ -219,7 +221,7 @@ def main():
         w, h = spec['size']['width'], spec['size']['height']
         w, dpr = round(w), spec['size']['dpr']
         off = geometry(spec['elements'], json.load(open(rp, encoding='utf-8')), w, h, header_only=bool(PAGE.match(state)), place=placer(state, spec['elements'], h))
-        bad = [o for o in off if not excepted(state, o[0], o[1])]
+        bad = [o for o in off if not excepted(state, o[0], o[1], name)]
         for what, px, box in bad:
             failures.append(f'{name}: {what} ' + ('missing' if px is None else f'{px}px off') + f' (web {[round(v) for v in box]})')
         if INCOMING.match(state) and not DIALOG.match(state) and not SHEET.match(state):
