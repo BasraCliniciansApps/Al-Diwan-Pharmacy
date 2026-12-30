@@ -83,7 +83,7 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
 const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists, xferLedger, expLedger, finLedger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

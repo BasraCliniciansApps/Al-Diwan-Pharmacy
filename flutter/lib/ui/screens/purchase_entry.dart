@@ -2098,7 +2098,7 @@ Widget pickRow(AppState s, Json p, String key, String sub, VoidCallback onTap) {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text.rich(dispNameSpan(s, p, css(14.4, FontWeight.w900, wText, 17)), textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+              Text.rich(dispNameSpan(s, p, css(14.4, FontWeight.w900, wText, sub.isEmpty ? 21 : 17)), textDirection: TextDirection.ltr, textAlign: TextAlign.right),
               // <i class="pk-arch">مؤرشفة</i>
               if (truthy(p['arch'])) ...[
                 const SizedBox(height: 1),
@@ -2112,8 +2112,10 @@ Widget pickRow(AppState s, Json p, String key, String sub, VoidCallback onTap) {
                   ),
                 ),
               ],
-              const SizedBox(height: 1),
-              Text(sub, style: css(12, FontWeight.w800, const Color(0xFFB45309), 14)),
+              if (sub.isNotEmpty) ...[
+                const SizedBox(height: 1),
+                Text(sub, style: css(12, FontWeight.w800, const Color(0xFFB45309), 14)),
+              ],
             ]),
           ),
         ]),

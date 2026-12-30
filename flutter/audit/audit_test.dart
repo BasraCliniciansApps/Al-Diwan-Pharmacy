@@ -94,6 +94,11 @@ void main() {
     await purchases(t);
     await key(t, 'pu-tab-suppliers');
   }
+  Future<void> suppliers(WidgetTester t) async {
+    await purchases(t);
+    await key(t, 'pu-tab-sup');
+  }
+
   Future<void> hub(WidgetTester t) async {
     await purchases(t);
     await key(t, 'pu-tab-hub');
@@ -814,6 +819,20 @@ void main() {
     'dt_open': (t) async {
       await debts(t);
       await key(t, 'lg-open-pu000002');
+    },
+    // «المذاخر»: parity/audit/states.js sp_* (the dialogs are not built yet)
+    'sp_list': (t) async {
+      await suppliers(t);
+      await top(t);
+    },
+    'sp_cmp': (t) async {
+      await suppliers(t);
+      await type(t, 'sp-find', 'sample');
+    },
+    'sp_cmp_show': (t) async {
+      await suppliers(t);
+      await type(t, 'sp-find', 'sample');
+      await tap(t, find.byWidgetPredicate((w) => '${w.key}'.contains('sp-found-')).first);
     },
     // «الملخص المالي»: parity/audit/states.js sm_* (with xferLedger and expLedger)
     'sm_list': sum,

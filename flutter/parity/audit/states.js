@@ -273,6 +273,22 @@ module.exports = [
       { name: 'dt_open', web: [go, "document.querySelector('#puDebtList .bill-card-main').click()"] },
     ];
   })(),
+  // «المذاخر»: the suppliers' cards, the add and edit dialogs, the close question
+  // and the purchase prices of one item
+  ...(() => {
+    const go = "showView('purch'); puTab('sup')";
+    const card = "document.querySelector('#puSupList2 .bill-card .bill-tb-btn').click()";
+    return [
+      { name: 'sp_list', web: [go] },
+      // no «sp_bottom»: the page fits on the phone's screen, nothing to scroll
+      { name: 'sp_add', web: [go, "puEditSupplier('')"] },
+      { name: 'sp_add_none', web: [go, "puEditSupplier('')", 'Swal.clickConfirm()'] },
+      { name: 'sp_edit', web: [go, card] },
+      { name: 'sp_close', web: [go, card, 'Swal.clickDeny()'] },
+      { name: 'sp_cmp', web: [go, "const i = document.getElementById('puCmpSearch'); i.value = 'sample'; puCmpInput()"] },
+      { name: 'sp_cmp_show', web: [go, "const i = document.getElementById('puCmpSearch'); i.value = 'sample'; puCmpInput()", "document.querySelector('#puCmpResults > *').click()"] },
+    ];
+  })(),
   // «الملخص المالي» (30/12/2026): the year's orders, receipts, write-offs and
   // transfers, the profit by stocktake and from the invoices (with xferLedger
   // and expLedger, data.js)

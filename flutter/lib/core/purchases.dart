@@ -207,3 +207,44 @@ class PurData {
     return m.toList()..sort((a, b) => b.compareTo(a));
   }
 }
+
+/// renderPuSuppliers: one card of «المذاخر». [names] are every supplier's
+/// (PurData.names), in the order to be shown.
+List<({String name, String phone, bool closed, int lists, double net, double owed})> supplierCards(PurData d, Iterable<String> names) => [
+      for (final n in names)
+        () {
+          final k = puKey(n);
+          final list = [for (final r in d.purchases) if (!truthy(r['cancelled']) && puKey(r['supplier']) == k) r];
+          final rec = d.suppliers.where((s) => puKey(s['name']) == k).firstOrNull;
+          return (
+            name: n,
+            phone: str(rec?['phone']),
+            closed: truthy(rec?['closed']),
+            lists: list.length,
+            net: list.fold(0.0, (s, r) => s + d.netOf(r)),
+            owed: list.fold(0.0, (s, r) => s + d.remaining(r)),
+          );
+        }()
+    ];
+
+/// puCmpShow: what each supplier asked for the item [pid], the cheapest of the
+/// latest prices first. Cancelled and bonus-only lists are not purchases.
+List<({String name, double cost, String date, int times})> purchasePrices(PurData d, String pid) {
+  final by = <String, ({String name, double cost, String date, int times})>{};
+  for (final r in d.purchases) {
+    if (truthy(r['cancelled']) || puIsBonusOnly(r)) continue;
+    for (final l in puLines(r)) {
+      if (jsStr(l['pid']) != pid || !(puNum(l['cost']) > 0)) continue;
+      final k = puKey(r['supplier']), old = by[k], date = jsStr(r['date']);
+      final later = old == null || date.compareTo(old.date) >= 0;
+      by[k] = (name: old?.name ?? str(r['supplier']), cost: later ? puNum(l['cost']) : old.cost, date: later ? date : old.date, times: (old?.times ?? 0) + 1);
+    }
+  }
+  final out = by.values.toList();
+  final at = List.generate(out.length, (i) => i)
+    ..sort((a, b) {
+      final c = out[a].cost.compareTo(out[b].cost);
+      return c != 0 ? c : a - b;
+    });
+  return [for (final i in at) out[i]];
+}

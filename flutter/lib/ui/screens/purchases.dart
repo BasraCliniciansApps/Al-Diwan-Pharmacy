@@ -19,6 +19,7 @@ import '../web/header.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'list_pay_form.dart';
+import 'purchase_sup.dart';
 import 'purchase_entry.dart';
 import 'purchase_hub.dart';
 import 'purchase_log.dart';
@@ -430,7 +431,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     if (tab == PuTab.hub) {
       return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseHub(initial: _hubReg, onEdit: () => setState(() => _tab = PuTab.add)))]));
     }
-    if (tab == PuTab.sup || tab == PuTab.pull) {
+    if (tab == PuTab.sup && d != null) {
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchaseSuppliers())]));
+    }
+    if (tab == PuTab.pull) {
       final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;
       return Scaffold(bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: _message('«$name» لم تُبنَ بعد في التطبيق الجديد.'))]));
     }
