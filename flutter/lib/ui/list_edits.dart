@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../core/backfill.dart';
 import '../core/js.dart';
 import '../core/ledger.dart' show ledgerPath;
 import '../core/ledger_bonus.dart';
@@ -16,7 +17,7 @@ import '../core/list_stock.dart';
 import '../core/purchases.dart';
 import '../core/suppliers.dart';
 import '../core/list_pay.dart';
-import '../data/cloud_writer.dart' show bonusChange, supplierChange, unifyChange, xferChange;
+import '../data/cloud_writer.dart' show backfillChange, bonusChange, supplierChange, unifyChange, xferChange;
 import '../data/list_pay.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -69,6 +70,31 @@ extension ListEdits on AppState {
       return 'تعذّر الحفظ';
     }
     unawaited(purchases.refresh(soon: true));
+    return null;
+  }
+
+  /// puBackfill's save, 15 items at a time. Null when all is written, else why
+  /// not; [done] counts the items of the parts that went in.
+  Future<String?> backfillSave(List<Backfill> plan, {void Function(int)? done}) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    final mt = outbox.serverNow.millisecondsSinceEpoch;
+    var n = 0;
+    try {
+      for (var i = 0; i < plan.length; i += 15) {
+        final part = plan.skip(i).take(15).toList();
+        await cloud
+            .commitListChange(role!, backfillChange, backfillReads(part), planBackfill(part, mt: mt, mtSet: plan.length <= 25))
+            .timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
+        done?.call(n += part.length);
+      }
+    } on RemoteError catch (e) {
+      return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+    } catch (_) {
+      return 'تعذّر الحفظ';
+    } finally {
+      unawaited(purchases.refresh(soon: true));
+    }
     return null;
   }
 

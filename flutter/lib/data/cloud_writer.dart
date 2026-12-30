@@ -414,6 +414,30 @@ bool _payOk(Map<String, dynamic> d, {required bool whole}) {
   return true;
 }
 
+/// The id that sends a change to [checkBackfillChange] (no list has it).
+const backfillChange = 'backfill';
+
+/// «تحديث المواد»: items' last purchase, cost and expiry dates. No quantity,
+/// no price, no document made or removed.
+void checkBackfillChange(Role by, List<Map<String, dynamic>> writes, Map<String, Map<String, dynamic>?> docs) {
+  Never no(String what) => throw ArgumentError('write refused: backfill $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  final split = docs['pharmacy_cost/_meta']?['on'] == true;
+  for (final w in writes) {
+    final path = '${w['path']}';
+    final data = (w['data'] as Map).cast<String, dynamic>();
+    final m = RegExp(r'^(pharmacy_products|pharmacy_stock|pharmacy_cost)/(\d+)$').firstMatch(path);
+    if (m == null || docs['pharmacy_products/${m.group(2)}'] == null || docs['pharmacy_stock/${m.group(2)}'] == null) no(path);
+    bool only(Set<String> fields) => data.keys.every(fields.contains);
+    final ok = switch (m.group(1)) {
+      'pharmacy_products' => w['m'] == 'update' && only(const {'subPrice', 'subManual', 'subType', 'inStock', 'dlim', 'mt', 'metaUpdatedAt', '_su'}),
+      'pharmacy_stock' => w['m'] == 'setMerge' && '${data['id']}' == m.group(2) && only(const {'id', 'costPrice', 'markupPct', 'lastPurchase', 'expiryDates', 'expiryDate', 'bt', '_su'}),
+      _ => split && w['m'] == 'setMerge' && '${data['id']}' == m.group(2) && only(_purchaseCostFields),
+    };
+    if (!ok) no(path);
+  }
+}
+
 /// The id that sends a change to [checkSupplierChange] (no list has it).
 const supplierChange = 'supplier';
 

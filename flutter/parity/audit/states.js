@@ -285,6 +285,7 @@ module.exports = [
       { name: 'sp_add_none', web: [go, "puEditSupplier('')", 'Swal.clickConfirm()'] },
       { name: 'sp_edit', web: [go, card] },
       { name: 'sp_close', web: [go, card, 'Swal.clickDeny()'] },
+      { name: 'sp_backfill', web: ["showView('purch'); puTab('sup')", 'puBackfill()'] },
       { name: 'sp_cmp', web: [go, "const i = document.getElementById('puCmpSearch'); i.value = 'sample'; puCmpInput()"] },
       { name: 'sp_cmp_show', web: [go, "const i = document.getElementById('puCmpSearch'); i.value = 'sample'; puCmpInput()", "document.querySelector('#puCmpResults > *').click()"] },
     ];

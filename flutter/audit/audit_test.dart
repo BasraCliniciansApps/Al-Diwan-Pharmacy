@@ -603,6 +603,10 @@ void main() {
       await key(t, 'sp-edit-مذخر تجريبي');
       await key(t, 'sp-f-delete');
     },
+    'sp_backfill': (t) async {
+      await suppliers(t);
+      await key(t, 'sp-backfill');
+    },
     // no «pu_supplier_pay»: that form is «التسديد والحسابات»'s (py_form_*)
     // the incoming «السجلات» tab: parity/audit/states.js hb_*
     'hb_hub': hub,

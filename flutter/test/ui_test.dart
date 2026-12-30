@@ -2773,6 +2773,39 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('«تحديث المواد»: the changes listed first, «إلغاء» writes nothing, «تحديث» writes cost and last purchase, no quantity', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.col('pharmacy_products')['99'] ??= {'id': 99, 'name': 'Backfill Item', 'price': 9000, 'inStock': true};
+    server.col('pharmacy_stock')['99'] ??= {'id': 99, 'qty': 4};
+    server.col('pharmacy_purchases')['pu1700000000002'] = {'id': 'pu1700000000002', 'supplier': 'مذخر', 'no': '2', 'date': '2026-12-20', 'items': [{'pid': 99, 'qty': 1, 'cost': 1234, 'expiry': '2028-01'}]};
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-sup')));
+    await longSettle(tester);
+    String stock() => jsonEncode(server.col('pharmacy_stock'));
+    Map<String, Object?> quantities() => {for (final e in server.col('pharmacy_stock').entries) e.key: e.value['qty']};
+    final before = stock(), had = quantities();
+    await tap(tester, find.byKey(const Key('sp-backfill')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('sp-bf-list')), findsOneWidget);
+    await tap(tester, find.text('إلغاء'));
+    await longSettle(tester);
+    expect(stock(), before);
+    await tap(tester, find.byKey(const Key('sp-backfill')));
+    await longSettle(tester);
+    await tap(tester, find.text('تحديث'));
+    await longSettle(tester);
+    expect(stock(), isNot(before));
+    expect(quantities(), had);
+    expect((server.col('pharmacy_stock')['99']!['costPrice'], server.col('pharmacy_stock')['99']!['qty']), (1234, 4));
+    await close(tester, state);
+  });
+
   testWidgets('«المذاخر»: a supplier added, renamed with its list, then closed, never deleted', (tester) async {
     final own = await tester.runAsync(() => tempDb(noIsolate: true));
     final server = FakeRemote();

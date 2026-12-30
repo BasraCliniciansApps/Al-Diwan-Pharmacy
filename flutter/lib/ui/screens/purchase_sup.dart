@@ -1,8 +1,9 @@
 // «المذاخر» (admin.html #puPane-sup): the suppliers' cards and one item's
 // purchase prices. Adding and editing through purchase_sup_form.dart;
-// «تحديث المواد» comes next.
+// «تحديث المواد»: a list of the changes first, written after «تحديث».
 import 'package:flutter/material.dart';
 
+import '../../core/backfill.dart';
 import '../../core/js.dart';
 import '../../core/ledger.dart' show arCompare;
 import '../../core/purchases.dart';
@@ -76,7 +77,42 @@ class _PurchaseSuppliersState extends State<PurchaseSuppliers> {
     if (failed != null && mounted) await webAlert(context, failed);
   }
 
-  void _notYet() => webAlert(context, 'لم تُبنَ بعد في التطبيق الجديد.', info: true);
+  /// puBackfill. The expiry window is the web's default, 12 months.
+  Future<void> _backfill() async {
+    final s = AppScope.of(context);
+    final blocked = s.listEditBlocked;
+    if (blocked != null) return webAlert(context, blocked);
+    final plan = backfillPlan(s.purchases.data!, s.products, today: s.today);
+    if (plan.isEmpty) return webAlert(context, 'كل المواد محدّثة', text: 'لا يوجد ما يحتاج تحديثاً من سجل الوارد.', info: true);
+    final small = css(12.48, FontWeight.w600, _mute, 21.22);
+    final said = await webSheet(context,
+        kind: SheetKind.question,
+        title: 'تحديث ${plan.length} مادة من سجل الوارد؟',
+        body: ConstrainedBox(
+          key: const Key('sp-bf-list'),
+          constraints: const BoxConstraints(maxHeight: 240),
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final b in plan.take(40))
+                Text.rich(TextSpan(children: [
+                  const TextSpan(text: '• '),
+                  TextSpan(text: '\u2066${b.name}\u2069', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  TextSpan(text: ': ${b.changes.join('، ')}'),
+                ]), style: css(13.6, FontWeight.w400, wSub, 25.2)),
+              if (plan.length > 40) Text('...', style: small),
+              Text('النفاذ: تُضاف فقط التواريخ غير المنتهية من وارد آخر 12 شهراً (يمكن تغييرها من الإعدادات). الكميات لا تتغير.', style: small),
+            ]),
+          ),
+        ),
+        confirm: 'تحديث',
+        cancel: 'إلغاء');
+    if (said != 'ok' || !mounted) return;
+    var done = 0;
+    final failed = await s.busy(() => s.backfillSave(plan, done: (n) => done = n));
+    if (!mounted) return;
+    if (failed != null) return webAlert(context, failed, text: done > 0 ? 'حُدّثت $done من ${plan.length} مادة. أعد الضغط لإكمال الباقي.' : null);
+    webToast(context, 'حُدّثت ${plan.length} مادة');
+  }
 
   Widget _button(String key, Widget child, VoidCallback onTap, {double? width}) => Box(key: Key(key), width: width, height: 48, color: Colors.white, radius: 12, border: _line, onTap: onTap, child: child);
 
@@ -194,7 +230,7 @@ class _PurchaseSuppliersState extends State<PurchaseSuppliers> {
       children: [
         _button('sp-add', Row(mainAxisAlignment: MainAxisAlignment.center, children: [const WebIc('lu_plus', size: 14, color: _navy), const SizedBox(width: 6), _label('إضافة مذخر')]), () => _edit('')),
         const SizedBox(height: 10),
-        _button('sp-backfill', Row(mainAxisAlignment: MainAxisAlignment.center, children: [const WebIc('lu_refresh_cw', size: 16.3), const SizedBox(width: 6), _label('تحديث المواد من سجل الوارد')]), _notYet),
+        _button('sp-backfill', Row(mainAxisAlignment: MainAxisAlignment.center, children: [const WebIc('lu_refresh_cw', size: 16.3), const SizedBox(width: 6), _label('تحديث المواد من سجل الوارد')]), _backfill),
         const SizedBox(height: 10),
         for (final c in cards) _card(c),
         if (cards.isEmpty) Padding(padding: const EdgeInsets.all(30), child: Text('لا توجد مذاخر بعد — تُضاف تلقائياً عند أول وارد.', key: const Key('sp-none'), textAlign: TextAlign.center, style: css(16, FontWeight.w700, _mute, 24))),
