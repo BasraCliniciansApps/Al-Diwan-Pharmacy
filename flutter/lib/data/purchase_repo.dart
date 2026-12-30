@@ -146,7 +146,7 @@ class PurchaseRepo {
   }
 
   /// The ledger events the cache keeps; a copy made with fewer is read again whole.
-  static const ledgerKinds = ['ret', 'pay', 'close', 'recv'];
+  static const ledgerKinds = ['ret', 'pay', 'close', 'recv', 'breq', 'bimp'];
 
   /// What the cache keeps of a document; null: not kept (or no longer).
   static DocRow? _row(String kind, RemoteDoc d) {

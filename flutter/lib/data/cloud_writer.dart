@@ -349,6 +349,140 @@ bool _payOk(Map<String, dynamic> d, {required bool whole}) {
   return true;
 }
 
+/// The id that sends a change to [checkBonusChange] (no list has it).
+const bonusChange = 'bonus';
+
+const _breqFields = {'id', 'kind', 'createdTs', 'name', 'company', 'qty', 'expiry', 'supplier', 'listNo', 'date', 'rep', 'received', 'sale', 'stockAdd', 'pid', 'applied', 'setupSkip', 'expAdded', 'gen', 'upd', '_u', '_su'};
+const _breqText = {'name', 'company', 'expiry', 'supplier', 'listNo', 'date', 'rep', 'received', 'createdTs', 'upd', '_u'};
+
+/// «البونص» (core/list_stock.dart planBreqSave, planBreqDelete,
+/// planBreqDeleteImported): one gift written whole or marked deleted, as read,
+/// the stock of its own items with its move (no price); or imported requests
+/// deleted, nothing else with them.
+void checkBonusChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Map<String, dynamic>?>? docs]) {
+  Never no(String what) => throw ArgumentError('write refused: bonus change $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  // the imported requests already gone: nothing to write
+  if (writes.isEmpty) return;
+  if (docs == null) no('without what was read');
+  // lgBonusLine: one list, alone, its bonus's sale value, or a line of an
+  // imported list of bonus only taken out (the list with its last)
+  final lists = [for (final w in writes) if ('${w['path']}'.startsWith('pharmacy_purchases/')) w];
+  if (lists.isNotEmpty) {
+    final w = lists.first, path = '${w['path']}';
+    final r = docs[path];
+    if (writes.length != 1 || r == null || truthy(r['cancelled'])) no('$path with other writes or not read');
+    final old = [for (final l in r['items'] is List ? r['items'] as List : const []) if (l is Map) l.cast<String, dynamic>()];
+    final bo = (truthy(r['bonusOnly']) || '${r['no'] ?? ''}'.startsWith('BONUS-')) && !truthy(r['gift']) && !truthy(r['autoBonus']);
+    String js(Object? x) => jsonEncode(x);
+    Map<String, dynamic> noSale(Map<String, dynamic> l) => {...l}..remove('bonusSale');
+    final data = (w['data'] as Map).cast<String, dynamic>();
+    final ok = switch (w['m']) {
+      'delete' => data.isEmpty && bo && old.length == 1,
+      'update' => data.keys.every(const {'items', '_u'}.contains) &&
+          data['_u'] is String &&
+          data['items'] is List &&
+          (data['items'] as List).every((l) => l is Map) &&
+          () {
+            final now = [for (final l in data['items'] as List) (l as Map).cast<String, dynamic>()];
+            if (now.length == old.length) {
+              return [for (var i = 0; i < now.length; i++) js(noSale(now[i])) == js(noSale(old[i])) && (!now[i].containsKey('bonusSale') || (now[i]['bonusSale'] is num && (now[i]['bonusSale'] as num) >= 0))].every((x) => x);
+            }
+            if (!bo || now.length != old.length - 1) return false;
+            return List.generate(old.length, (k) => k).any((k) => js([...old]..removeAt(k)) == js(now));
+          }(),
+      _ => false,
+    };
+    if (!ok) no(path);
+    return;
+  }
+  final deletes = writes.where((w) => w['m'] == 'delete').toList();
+  if (deletes.isNotEmpty) {
+    for (final w in writes) {
+      final path = '${w['path']}';
+      final e = docs[path];
+      if (w['m'] != 'delete' || !path.startsWith('pharmacy_ledger/') || (w['data'] as Map).isNotEmpty || e == null || e['kind'] != 'breq' || !truthy(e['imp'])) no('$path deleted');
+    }
+    return;
+  }
+  final evs = [for (final w in writes) if ('${w['path']}'.startsWith('pharmacy_ledger/')) w];
+  if (evs.length != 1) no('without exactly one gift');
+  final path = '${evs.single['path']}', id = path.substring('pharmacy_ledger/'.length);
+  final data = (evs.single['data'] as Map).cast<String, dynamic>();
+  final was = docs[path];
+  if (!docs.containsKey(path)) no('a gift not read');
+  if (was != null && (!const {'breq', 'bimp'}.contains(was['kind']) || truthy(was['del']))) no('over another event');
+  final m = evs.single['m'];
+  final ok = switch (m) {
+    // whole: its own fields typed, or what the edited one had already
+    'set' => RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$').hasMatch(id) &&
+        (was != null || RegExp(r'^lg\d{10,20}$').hasMatch(id)) &&
+        data['id'] == id &&
+        data['kind'] == (was?['kind'] ?? 'breq') &&
+        data.keys.every((k) => _breqFields.contains(k) || (was != null && was.containsKey(k) && jsonEncode(was[k]) == jsonEncode(data[k]))) &&
+        (was == null || data['createdTs'] == was['createdTs']) &&
+        (!data.containsKey('del') || data['del'] == false) &&
+        data['name'] is String &&
+        (data['name'] as String).trim().isNotEmpty &&
+        data['qty'] is int &&
+        (data['sale'] is num && (data['sale'] as num) >= 0) &&
+        data['stockAdd'] is bool &&
+        _breqText.every((k) => !data.containsKey(k) || data[k] is String) &&
+        (!data.containsKey('pid') || data['pid'] is int) &&
+        ['applied', 'setupSkip', 'expAdded'].every((k) => !data.containsKey(k) || data[k] is bool) &&
+        (!data.containsKey('gen') || data['gen'] is int) &&
+        data['upd'] is String &&
+        data['_u'] == data['upd'],
+    'setMerge' => was != null &&
+        data.keys.every(const {'del', 'delAt', 'delBy', 'upd', '_u'}.contains) &&
+        data['del'] == true &&
+        data['delAt'] is String &&
+        data['delBy'] is String &&
+        data['upd'] is String &&
+        data['_u'] == data['upd'],
+    _ => false,
+  };
+  if (!ok) no(path);
+  // its stock: the items it had and has, with the one move of this save
+  final pids = {if (was != null && truthy(was['applied'])) '${was['pid']}', if (m == 'set' && data['applied'] == true) '${data['pid']}'};
+  final moves = [for (final w in writes) if ('${w['path']}'.startsWith('pharmacy_moves/')) w];
+  final stock = writes.where((w) => RegExp(r'^pharmacy_(products|stock|cost)/').hasMatch('${w['path']}')).length;
+  final gen = m == 'set' && data['applied'] == true ? intOf(data['gen']) : 0;
+  final keyOk = RegExp('^breq:${RegExp.escape(id)}:(add|rev):\\d+\$');
+  if (stock > 0 && moves.isEmpty) no('the stock without its move');
+  for (final w in writes) {
+    final p = '${w['path']}', mm = w['m'];
+    if (p == path) continue;
+    final d = (w['data'] as Map).cast<String, dynamic>();
+    final parts = p.split('/');
+    final did = parts.length == 2 ? parts[1] : '';
+    final ok = switch (parts[0]) {
+      'pharmacy_products' => pids.contains(did) && mm == 'update' && d.keys.every(const {'inStock', 'dlim', 'noExp', 'mt', 'metaUpdatedAt', '_su'}.contains),
+      'pharmacy_stock' => pids.contains(did) && mm == 'setMerge' && '${d['id']}' == did && d.keys.every(_purchaseStockFields.contains) && !d.keys.any(const {'costPrice', 'markupPct', 'lastPurchase'}.contains),
+      // a split cost goes back as it was read
+      'pharmacy_cost' => pids.contains(did) && mm == 'setMerge' && '${d['id']}' == did && d.entries.every((e) => e.key == 'id' || e.key == '_su' || jsonEncode(e.value) == jsonEncode((docs[p] ?? const {})[e.key])),
+      'pharmacy_moves' => pids.isNotEmpty &&
+          mm == 'set' &&
+          _absentIn(docs, p) &&
+          d['kind'] == 'breq' &&
+          d['inv'] == id &&
+          keyOk.hasMatch('${d['key']}') &&
+          did.split('#')[0] == d['key'] &&
+          // an add is this save's next one; a give-back the one it had
+          // (the two never in one go: the give-back first, then the add)
+          ('${d['key']}'.contains(':add:')
+              ? '${d['key']}' == 'breq:$id:add:$gen' && gen == intOf(was?['gen']) + 1 && !(was != null && truthy(was['applied']))
+              : '${d['key']}' == 'breq:$id:rev:${intOf(was?['gen'])}' && was != null && truthy(was['applied']) && data['applied'] != true),
+      'pharmacy_log' => pids.isNotEmpty && mm == 'set' && did.startsWith('lb_${id}_') && d['action'] == 'qty' && d.keys.every(const {'at', 'by', 'action', 'productId', 'name', 'changes'}.contains),
+      _ => false,
+    };
+    if (!ok) no(p);
+  }
+  if ({for (final w in moves) '${(w['data'] as Map)['key']}'}.length > 1) no('two moves at once');
+}
+
+bool _absentIn(Map<String, Map<String, dynamic>?> docs, String path) => docs.containsKey(path) && docs[path] == null;
+
 const _retFields = {'id', 'kind', 'date', 'supplier', 'listId', 'listNo', 'items', 'amount', 'reason', 'note', 'mode', 'cnNo', 'cnDate', 'stmt', 'stockOut', 'deductMonth', 'createdTs', 'upd', '_u', '_su'};
 const _retText = {'cnNo', 'cnDate', 'deductMonth', 'date', 'reason', 'note', 'delAt', 'delBy'};
 

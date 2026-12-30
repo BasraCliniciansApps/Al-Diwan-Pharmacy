@@ -6,11 +6,13 @@ import 'dart:math';
 
 import '../core/js.dart';
 import '../core/ledger.dart' show ledgerPath;
+import '../core/ledger_bonus.dart';
 import '../core/ledger_pay.dart';
 import '../core/list_edits.dart';
 import '../core/list_stock.dart';
 import '../core/purchases.dart';
 import '../core/list_pay.dart';
+import '../data/cloud_writer.dart' show bonusChange;
 import '../data/list_pay.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -124,6 +126,81 @@ extension ListEdits on AppState {
 
   /// lgPayDel.
   Future<String?> payDelete(String id) => ledgerChange([ledgerPath(id)], planPayDelete(id, now: _at(), by: actorEmail));
+
+  /// lgBonusLine: the line's whole sale value ([sale]), or, for a list of
+  /// bonus only that was imported, the line taken out (the list deleted with
+  /// its last line); the stock is never touched. [pid], [bonus]: the line as
+  /// shown, so a list changed meanwhile is not.
+  Future<String?> bonusLine(String rid, int li, {required int pid, required int bonus, double? sale}) => _bonusChange([listPath(rid)], (docs) {
+        final r = docs[listPath(rid)];
+        if (r == null || truthy(r['cancelled'])) throw ListRefused('القائمة غير موجودة. حدّث الصفحة.');
+        final lines = puLines(r);
+        if (li >= lines.length || intOf(lines[li]['pid']) != pid || intOf(lines[li]['bonus']) != bonus) throw ListRefused('تغيّرت القائمة. حدّث الصفحة وأعد المحاولة.');
+        if (sale == null && !bonusOnlyImported(r)) throw ListRefused('لا يُحذف إلا سطر من وارد بونص مستورد.');
+        final ch = bonusLineChange(r, li, sale: sale)!;
+        return [
+          if (ch.empty) {'m': 'delete', 'path': listPath(rid), 'data': <String, dynamic>{}} else {'m': 'update', 'path': listPath(rid), 'data': {'items': ch.items, '_u': _at()}},
+        ];
+      });
+
+  Future<String?> _bonusChange(List<String> reads, ListPlan plan) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    try {
+      await cloud.commitListChange(role!, bonusChange, reads, plan).timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
+    } on ListRefused catch (e) {
+      return e.message;
+    } on RemoteError catch (e) {
+      return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+    } catch (_) {
+      return 'تعذّر الحفظ';
+    }
+    unawaited(purchases.refresh(soon: true));
+    return null;
+  }
+
+  /// lgBreqAdd: a new gift ([was] null) or [was] edited; [pid] the stock item
+  /// of its name (0 for none). What [was] had put in the stock goes back
+  /// first (one save), then the new quantity goes in (another), as the web's;
+  /// the stock read again after.
+  Future<String?> breqSave(String id, Json fields, {required int pid, Json? was}) async {
+    final old = was != null && truthy(was['applied']) ? intOf(was['pid']) : 0;
+    final pids = {pid, old}..remove(0);
+    if (pids.any(outbox.hasOpForItem)) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
+    final gen = was == null ? 0 : intOf(was['gen']);
+    String? out;
+    if (old > 0) {
+      out = await _bonusChange(breqReads(id, [old], gen: gen), planBreqSave(id, fields, pid: pid, editing: true, gen: gen, back: true, upd: _at(), mt: outbox.serverNow.millisecondsSinceEpoch, actor: actor()));
+    }
+    if (out == null) {
+      out = await _bonusChange(breqReads(id, [pid], gen: gen), planBreqSave(id, fields, pid: pid, editing: was != null, gen: gen, upd: _at(), mt: outbox.serverNow.millisecondsSinceEpoch, actor: actor()));
+      if (out != null && old > 0) out = 'أُرجعت كمية البونص السابقة من المخزن، ولم تُضف الكمية الجديدة: $out';
+    }
+    if (pids.isNotEmpty) await outbox.rereadPaths({for (final p in pids) ...['pharmacy_products/$p', 'pharmacy_stock/$p', 'pharmacy_cost/$p']});
+    return out;
+  }
+
+  /// lgBreqDel: what it put in the stock taken out, then marked deleted.
+  Future<String?> breqDelete(Json e) async {
+    final pid = truthy(e['applied']) ? intOf(e['pid']) : 0;
+    if (pid > 0 && outbox.hasOpForItem(pid)) return 'لبعض المواد عمليات لم تُرسل بعد. انتظر وصولها ثم أعد المحاولة.';
+    final id = jsStr(e['id']);
+    final out = await _bonusChange(breqReads(id, [pid], gen: intOf(e['gen'])), planBreqDelete(id, upd: _at(), mt: outbox.serverNow.millisecondsSinceEpoch, actor: actor()));
+    if (pid > 0) await outbox.rereadPaths({'pharmacy_products/$pid', 'pharmacy_stock/$pid', 'pharmacy_cost/$pid'});
+    return out;
+  }
+
+  /// lgBreqDelImported: [ids] deleted twenty at a time; how many went, or why not.
+  Future<(int, String?)> breqDeleteImported(List<String> ids) async {
+    var n = 0;
+    for (var i = 0; i < ids.length; i += 20) {
+      final part = ids.skip(i).take(20).toList();
+      final why = await _bonusChange([for (final id in part) ledgerPath(id)], planBreqDeleteImported(part));
+      if (why != null) return (n, why);
+      n += part.length;
+    }
+    return (n, null);
+  }
 
   static String _isoDay(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 

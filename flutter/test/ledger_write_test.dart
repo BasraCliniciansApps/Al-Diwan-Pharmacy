@@ -1,6 +1,7 @@
 // What «سجل الطلبيات» writes, against the web's lgToggleStmt, lgSeqMove and
 // lgToggleClose (ledger.js, ledger5.js), and the guard that lets only that through.
 import 'package:diwan_next/core/ledger.dart';
+import 'package:diwan_next/core/ledger_bonus.dart';
 import 'package:diwan_next/core/ledger_pay.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/list_edits.dart';
@@ -257,5 +258,139 @@ void main() {
               {'m': 'update', 'path': 'pharmacy_products/2', 'data': {'mt': 5}},
             ], there),
         throwsArgumentError);
+  });
+
+  test('«البونص»: a gift into the stock once, edited (given back, then in again), deleted (given back); a line priced or taken out; the guard', () {
+    // lgBreqAdd's fields
+    expect(breqFields(name: ' ', company: '', qty: '', sale: '', expiry: '', supplier: '', listNo: '', date: '', rep: '', stockAdd: true, price: 0).$1, 'اكتب اسم المادة');
+    final f = breqFields(name: ' X ', company: 'Co', qty: '3', sale: '', expiry: '2028-06', supplier: 'S', listNo: 'L-1', date: '2026-12-14', rep: 'أحمد', stockAdd: true, price: 6000).$2!;
+    expect(f, {'name': 'X', 'company': 'Co', 'qty': 3, 'expiry': '2028-06', 'supplier': 'S', 'listNo': 'L-1', 'date': '2026-12-14', 'rep': 'أحمد', 'received': '', 'sale': 18000, 'stockAdd': true});
+    expect(breqFields(name: 'X', company: '', qty: '2', sale: '500', expiry: '', supplier: '', listNo: '', date: '', rep: '', stockAdd: false, price: 6000).$2!['sale'], 500);
+    expect(breqSaleAuto('3', 6000), 18000);
+    const id = 'lg1766750000123456';
+    final actor = Actor(uid: ownerUid, owner: true, name: '', email: 'owner@example.com');
+    final reads = breqReads(id, [2], gen: 0);
+    expect(reads, containsAll(['pharmacy_ledger/$id', 'pharmacy_products/2', 'pharmacy_stock/2', 'pharmacy_moves/breq:$id:add:1', 'pharmacy_moves/breq:$id:rev:0']));
+    final docs = <String, Json?>{for (final r in reads) r: null};
+    docs['pharmacy/metadata'] = {};
+    docs['pharmacy_products/2'] = {'id': 2, 'name': 'X', 'mt': 1};
+    docs['pharmacy_stock/2'] = {'id': 2, 'qty': 10, 'expiryDates': ['2027-05'], 'expiryDate': '2027-05'};
+    docs['pharmacy_cost/2'] = {'id': 2, 'costPrice': 1000};
+    final w = planBreqSave(id, f, pid: 2, editing: false, upd: at, mt: 5, actor: actor)(docs);
+    checkBonusChange(owner, w, docs);
+    final by = {for (final x in w) '${x['path']}': x};
+    final rec = by['pharmacy_ledger/$id']!['data'] as Map;
+    expect([rec['kind'], rec['pid'], rec['applied'], rec['expAdded'], rec['gen'], rec['createdTs'], rec['_u']], ['breq', 2, true, true, 1, at, at]);
+    expect((by['pharmacy_stock/2']!['data'] as Map)['qty'], {r'$inc': 3});
+    expect((by['pharmacy_stock/2']!['data'] as Map)['expiryDates'], ['2027-05', '2028-06']);
+    expect(by.keys, contains('pharmacy_moves/breq:$id:add:1'));
+    // twice: refused; edited before the first was written: refused
+    expect(() => planBreqSave(id, f, pid: 2, editing: false, upd: at, mt: 5, actor: actor)({...docs, 'pharmacy_ledger/$id': {...rec}}), throwsA(isA<ListRefused>()));
+    expect(() => planBreqSave(id, f, pid: 2, editing: true, upd: at, mt: 5, actor: actor)(docs), throwsA(isA<ListRefused>()));
+    // not counted in the setup: kept for later, the stock untouched
+    final later = planBreqSave(id, f, pid: 2, editing: false, upd: at, mt: 5, actor: actor)({...docs, 'pharmacy_stock/_setup': {'on': true}});
+    expect(later.map((x) => x['path']), ['pharmacy_ledger/$id']);
+    expect([(later.single['data'] as Map)['applied'], (later.single['data'] as Map)['setupSkip']], [false, true]);
+    checkBonusChange(owner, later, docs);
+    // «سجل فقط»: the gift alone
+    final only = planBreqSave(id, {...f, 'stockAdd': false}, pid: 2, editing: false, upd: at, mt: 5, actor: actor)(docs);
+    expect(only.map((x) => x['path']), ['pharmacy_ledger/$id']);
+    // edited: 3 given back (one save, its own move), then 5 put in (another)
+    final was = Map<String, dynamic>.of(rec.cast<String, dynamic>());
+    final eReads = breqReads(id, [2], gen: 1);
+    final eDocs = <String, Json?>{for (final r in eReads) r: null, ...docs, 'pharmacy_ledger/$id': was, 'pharmacy_stock/2': {'id': 2, 'qty': 13, 'expiryDates': ['2027-05', '2028-06'], 'expiryDate': '2027-05'}};
+    final nf = {...f, 'qty': 5, 'expiry': ''};
+    // the round read on the phone must be the server's; the give-back comes first
+    expect(() => planBreqSave(id, nf, pid: 2, editing: true, gen: 0, back: true, upd: at, mt: 5, actor: actor)(eDocs), throwsA(isA<ListRefused>()));
+    expect(() => planBreqSave(id, nf, pid: 2, editing: true, gen: 1, upd: at, mt: 5, actor: actor)(eDocs), throwsA(isA<ListRefused>()));
+    final e1 = planBreqSave(id, nf, pid: 2, editing: true, gen: 1, back: true, upd: at, mt: 5, actor: actor)(eDocs);
+    checkBonusChange(owner, e1, eDocs);
+    final e1b = {for (final x in e1) '${x['path']}': x};
+    expect((e1b['pharmacy_stock/2']!['data'] as Map)['qty'], {r'$inc': -3});
+    expect((e1b['pharmacy_stock/2']!['data'] as Map)['expiryDates'], ['2027-05']);
+    expect(e1b.keys.where((k) => k.startsWith('pharmacy_moves/')), ['pharmacy_moves/breq:$id:rev:1']);
+    final mid = Map<String, dynamic>.of((e1b['pharmacy_ledger/$id']!['data'] as Map).cast<String, dynamic>());
+    expect([mid['applied'], mid['gen'], mid['qty']], [null, 1, 5]);
+    // a give-back with an add in the same writes is refused
+    expect(() => checkBonusChange(owner, [...e1, {'m': 'set', 'path': 'pharmacy_moves/breq:$id:add:2', 'data': {'key': 'breq:$id:add:2', 'kind': 'breq', 'inv': id}}], eDocs), throwsArgumentError);
+    final e2Docs = <String, Json?>{...eDocs, 'pharmacy_ledger/$id': mid, 'pharmacy_stock/2': {'id': 2, 'qty': 10, 'expiryDates': ['2027-05'], 'expiryDate': '2027-05'}};
+    final e = planBreqSave(id, nf, pid: 2, editing: true, gen: 1, upd: at, mt: 5, actor: actor)(e2Docs);
+    checkBonusChange(owner, e, e2Docs);
+    final eb = {for (final x in e) '${x['path']}': x};
+    expect((eb['pharmacy_stock/2']!['data'] as Map)['qty'], {r'$inc': 5});
+    expect(eb.keys.where((k) => k.startsWith('pharmacy_moves/')), ['pharmacy_moves/breq:$id:add:2']);
+    expect([(eb['pharmacy_ledger/$id']!['data'] as Map)['gen'], (eb['pharmacy_ledger/$id']!['data'] as Map)['createdTs'], (eb['pharmacy_ledger/$id']!['data'] as Map)['applied']], [2, at, true]);
+    // put in already from another phone: the record only
+    final again = planBreqSave(id, nf, pid: 2, editing: true, gen: 1, upd: at, mt: 5, actor: actor)({...e2Docs, 'pharmacy_moves/breq:$id:add:2': {'key': 'x'}});
+    expect(again.map((x) => x['path']), ['pharmacy_ledger/$id']);
+    // a gift back from the trash (del false) can be edited
+    final restored = {...mid, 'del': false, 'delAt': 'x', 'delBy': 'y'};
+    final r3 = planBreqSave(id, nf, pid: 2, editing: true, gen: 1, upd: at, mt: 5, actor: actor)({...e2Docs, 'pharmacy_ledger/$id': restored});
+    expect((r3.last['data'] as Map).containsKey('delAt'), isFalse);
+    checkBonusChange(owner, r3, {...e2Docs, 'pharmacy_ledger/$id': restored});
+    final eDocs2 = <String, Json?>{...e2Docs, 'pharmacy_ledger/$id': Map<String, dynamic>.of((eb['pharmacy_ledger/$id']!['data'] as Map).cast<String, dynamic>()), 'pharmacy_stock/2': {'id': 2, 'qty': 15, 'expiryDates': ['2027-05'], 'expiryDate': '2027-05'}};
+    // deleted: given back under the move of its round
+    final dDocs = <String, Json?>{...eDocs2, for (final r in breqReads(id, [2], gen: 2)) r: eDocs2[r]};
+    final d = planBreqDelete(id, upd: at, mt: 5, actor: actor)(dDocs);
+    checkBonusChange(owner, d, dDocs);
+    final db = {for (final x in d) '${x['path']}': x};
+    expect((db['pharmacy_stock/2']!['data'] as Map)['qty'], {r'$inc': -5});
+    expect(db.keys, contains('pharmacy_moves/breq:$id:rev:2'));
+    expect(db['pharmacy_ledger/$id']!['data'], {'del': true, 'delAt': at, 'delBy': 'owner@example.com', 'upd': at, '_u': at});
+    // the same delete again from another phone: the stock not given back twice
+    final d2 = planBreqDelete(id, upd: at, mt: 5, actor: actor)({...dDocs, 'pharmacy_moves/breq:$id:rev:2': {'key': 'x'}});
+    expect(d2.map((x) => x['path']), ['pharmacy_ledger/$id']);
+    // the imported requests: only those
+    final imp = planBreqDeleteImported(['q2', 'q1'])({'pharmacy_ledger/q2': {'id': 'q2', 'kind': 'breq', 'imp': true}, 'pharmacy_ledger/q1': {'id': 'q1', 'kind': 'breq'}});
+    expect(imp, [{'m': 'delete', 'path': 'pharmacy_ledger/q2', 'data': <String, dynamic>{}}]);
+    checkBonusChange(owner, imp, {'pharmacy_ledger/q2': {'id': 'q2', 'kind': 'breq', 'imp': true}});
+    // the guard
+    final good = Map<String, dynamic>.of(rec.cast<String, dynamic>());
+    Map<String, dynamic> set(Map<String, dynamic> x) => {'m': 'set', 'path': 'pharmacy_ledger/$id', 'data': x};
+    for (final bad in [
+      [set({...good, 'extra': 1})],
+      [set({...good, 'kind': 'ret'})],
+      [set({...good, 'qty': '3'})],
+      [set({...good, 'name': ''})],
+      [set({...good, 'sale': -1})],
+      [set({...good, 'pid': '2'})],
+      [set({...good}), set({...good})],
+      // the stock of another item, a price, a move of another round
+      [set({...good}), {'m': 'update', 'path': 'pharmacy_products/3', 'data': {'mt': 5}}],
+      [set({...good}), {'m': 'setMerge', 'path': 'pharmacy_stock/2', 'data': {'id': 2, 'costPrice': 1}}, {'m': 'set', 'path': 'pharmacy_moves/breq:$id:add:1', 'data': {'key': 'breq:$id:add:1', 'kind': 'breq', 'inv': id}}],
+      [set({...good}), {'m': 'setMerge', 'path': 'pharmacy_stock/2', 'data': {'id': 2, 'qty': 5}}],
+      [set({...good}), {'m': 'set', 'path': 'pharmacy_moves/breq:$id:add:7', 'data': {'key': 'breq:$id:add:7', 'kind': 'breq', 'inv': id}}],
+      [set({...good}), {'m': 'set', 'path': 'pharmacy_purchases/pu000001', 'data': {'id': 'pu000001'}}],
+      [{'m': 'delete', 'path': 'pharmacy_ledger/$id', 'data': <String, dynamic>{}}],
+    ]) {
+      expect(() => checkBonusChange(owner, bad, docs), throwsArgumentError, reason: '$bad');
+    }
+    // over another kind of event, or a deleted gift; a delete of one not imported
+    expect(() => checkBonusChange(owner, w, {...docs, 'pharmacy_ledger/$id': {'id': id, 'kind': 'ret'}}), throwsArgumentError);
+    expect(() => checkBonusChange(owner, imp, {'pharmacy_ledger/q2': {'id': 'q2', 'kind': 'breq'}}), throwsArgumentError);
+    expect(() => checkBonusChange(owner, w), throwsArgumentError);
+    // a line of a list: its sale value, or taken out
+    final r = {'id': 'pu000007', 'no': 'BONUS-1', 'bonusOnly': true, 'items': [{'pid': 3, 'bonus': 3, 'qty': 0}]};
+    expect(bonusOnlyImported(r), isTrue);
+    expect(bonusOnlyImported({...r, 'gift': true}), isFalse);
+    expect(bonusLineChange(r, 0, sale: 13500)!.items.single['bonusSale'], 13500);
+    expect(bonusLineChange(r, 0)!.empty, isTrue);
+    expect(bonusLineChange(r, 3), isNull);
+    final rp = 'pharmacy_purchases/pimp-1';
+    final rd = {rp: <String, dynamic>{'id': 'pimp-1', ...r, 'items': [{'pid': 3, 'bonus': 3, 'qty': 0}, {'pid': 4, 'bonus': 1, 'qty': 0}]}};
+    checkBonusChange(owner, [{'m': 'update', 'path': rp, 'data': {'items': [{'pid': 3, 'bonus': 3, 'qty': 0, 'bonusSale': 900}, {'pid': 4, 'bonus': 1, 'qty': 0}], '_u': at}}], rd);
+    checkBonusChange(owner, [{'m': 'update', 'path': rp, 'data': {'items': [{'pid': 4, 'bonus': 1, 'qty': 0}], '_u': at}}], rd);
+    for (final bad in [
+      [{'m': 'update', 'path': rp, 'data': {'items': [{'pid': 3, 'bonus': 9, 'qty': 0}, {'pid': 4, 'bonus': 1, 'qty': 0}], '_u': at}}],
+      [{'m': 'update', 'path': rp, 'data': {'items': [], '_u': at}}],
+      [{'m': 'update', 'path': rp, 'data': {'items': [{'pid': 4, 'bonus': 1, 'qty': 0}], '_u': at, 'paid': 5}}],
+      [{'m': 'delete', 'path': rp, 'data': <String, dynamic>{}}],
+    ]) {
+      expect(() => checkBonusChange(owner, bad, rd), throwsArgumentError, reason: '$bad');
+    }
+    // a line of a list that is not bonus only: its price only, never taken out
+    final normal = {rp: <String, dynamic>{'id': 'pu1', 'no': 'A-1', 'items': [{'pid': 3, 'bonus': 3, 'qty': 2}, {'pid': 4, 'bonus': 1, 'qty': 1}]}};
+    expect(() => checkBonusChange(owner, [{'m': 'update', 'path': rp, 'data': {'items': [{'pid': 4, 'bonus': 1, 'qty': 1}], '_u': at}}], normal), throwsArgumentError);
+
   });
 }

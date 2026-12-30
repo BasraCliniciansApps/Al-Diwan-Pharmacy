@@ -178,6 +178,35 @@ module.exports = [
       { name: 'py_del', web: [pay, seg('sup'), "lgPayDel('y2')"] },
     ];
   })(),
+  // «البونص» (30/12/2026): the free items from the lists, the representatives' gifts and the imported ones
+  ...(() => {
+    const go = "showView('purch'); puTab('bonus')";
+    const opts = "document.querySelector('#puPane-bonus details.lg-opts').open = true";
+    const type = t => `$b('lgbType').value = '${t}'; $b('lgbType').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const month = m => `$b('lgbMonth').value = '${m}'; $b('lgbMonth').dispatchEvent(new Event('input', { bubbles: true }))`;
+    const sup = n => `$b('lgbSup').value = '${n}'; $b('lgbSup').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    return [
+      { name: 'bn_list', web: [go] },
+      { name: 'bn_bottom', web: [go, 'window.scrollTo(0, 99999)'] },
+      { name: 'bn_opts', web: [go, opts] },
+      { name: 'bn_year', web: [go, opts, type('year')] },
+      { name: 'bn_all', web: [go, type('all')] },
+      { name: 'bn_all_bottom', web: [go, type('all'), 'window.scrollTo(0, 99999)'] },
+      { name: 'bn_sup', web: [go, opts, sup('Sample Store')] },
+      { name: 'bn_none', web: [go, opts, month('2026-10')] },
+      { name: 'bn_line', web: [go, "lgBonusLine('pu000001', 0)"] },
+      { name: 'bn_line_bo', web: [go, "lgBonusLine('pu000007', 0)"] },
+      { name: 'bn_line_del', web: [go, "lgBonusLine('pu000007', 0)", 'Swal.clickDeny()', '0'] },
+      { name: 'bn_req_new', web: [go, 'lgBreqAdd()'] },
+      { name: 'bn_req_pick', web: [go, 'lgBreqAdd()', val('swQN', 'Sample Retail 500mg'), val('swQQ', '3')] },
+      { name: 'bn_req_unknown', web: [go, 'lgBreqAdd()', val('swQN', 'Unknown Item')] },
+      { name: 'bn_req_none', web: [go, 'lgBreqAdd()', 'Swal.clickConfirm()', '0'] },
+      { name: 'bn_req_edit', web: [go, "lgBreqAdd('q1')"] },
+      { name: 'bn_req_del', web: [go, "lgBreqAdd('q1')", 'Swal.clickDeny()', '0'] },
+      { name: 'bn_imp_del', web: [go, 'lgBreqDelImported()'] },
+    ];
+  })(),
   // the incoming section's «الفواتير» tab (29/12/2026): moved up by the strip of
   // tabs as «وارد جديد» is
   ...(() => {

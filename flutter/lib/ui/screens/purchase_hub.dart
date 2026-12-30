@@ -11,6 +11,7 @@ import '../app_state.dart';
 import '../web/css.dart';
 import '../web/dialogs.dart';
 import 'purchase_month.dart';
+import 'purchase_bonus.dart';
 import 'purchase_pay.dart';
 import 'purchase_returns.dart';
 
@@ -57,7 +58,10 @@ Widget hubTag(String t, {String kind = 'warn', Key? key}) {
 }
 
 class PurchaseHub extends StatefulWidget {
-  const PurchaseHub({super.key});
+  const PurchaseHub({super.key, this.onEdit});
+
+  /// A list opened from a register: «وارد جديد» with it.
+  final VoidCallback? onEdit;
 
   @override
   State<PurchaseHub> createState() => _PurchaseHubState();
@@ -77,7 +81,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
   }
 
   void _open(String id) {
-    if (id == 'month' || id == 'ret' || id == 'unrec' || id == 'pay') {
+    if (id == 'month' || id == 'ret' || id == 'unrec' || id == 'pay' || id == 'bonus') {
       setState(() => _reg = id);
       return;
     }
@@ -135,6 +139,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
     }
     if (_reg == 'month') return PurchaseMonth(onBack: () => setState(() => _reg = null));
     if (_reg == 'pay') return PurchasePay(onBack: () => setState(() => _reg = null));
+    if (_reg == 'bonus') return PurchaseBonus(onBack: () => setState(() => _reg = null), onEdit: widget.onEdit);
     if (_reg == 'ret' || _reg == 'unrec') return PurchaseReturns(key: ValueKey(_reg), kind: _reg!, onBack: () => setState(() => _reg = null));
     final b = hubBadges(d, now: s.today, days: _days, hasProduct: (id) => s.product(id) != null);
     return ListView(

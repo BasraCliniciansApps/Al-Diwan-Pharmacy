@@ -467,46 +467,7 @@ class _PurchaseLogState extends State<PurchaseLog> {
 
   /// puEdit: the list in «وارد جديد», in place of what was being typed there.
   Future<void> _edit(AppState s, Json r) async {
-    if (truthy(r['cancelled'])) return;
-    // what was being typed in «وارد جديد» goes: asked first
-    final was = await s.purchases.readDraft();
-    if (!mounted) return;
-    final typed = was != null && str(was['editId']) != jsStr(r['id']) && (draftItems(was).isNotEmpty || str(was['supplier']).trim().isNotEmpty || str(was['no']).trim().isNotEmpty);
-    if (typed && await webSheet(context, kind: SheetKind.question, title: 'تعديل الفاتورة؟', text: 'سيتم مسح البيانات الحالية في «وارد جديد».', confirm: 'نعم', cancel: 'إلغاء') != 'ok') return;
-    if (!mounted) return;
-    String blank(Object? v) => truthy(v) ? jsStr(v) : '';
-    final draft = <String, dynamic>{
-      'editId': r['id'],
-      'stmt': truthy(r['stmt']),
-      'useEntry': truthy(r['useEntry']),
-      'cash': truthy(r['cash']),
-      'supplier': str(r['supplier']),
-      'no': str(r['no']),
-      'date': str(r['date']),
-      'returnAmt': blank(r['returnAmt']),
-      'paid': blank(r['paid']),
-      'paidWas': puNum(r['paid']),
-      'notes': str(r['notes']),
-      'items': [
-        for (final l in puLines(r))
-          {
-            'pid': l['pid'],
-            'name': l['name'],
-            'qty': l['qty'],
-            'bonus': blank(l['bonus']),
-            'bc': truthy(l['bc']),
-            'cost': l['cost'],
-            'expiry': str(l['expiry']),
-            'batch': str(l['batch']),
-            if (l['xb'] is List && (l['xb'] as List).isNotEmpty) ...{
-              'xb': [for (final b in l['xb'] as List) Map<String, dynamic>.from(b as Map)],
-              'q0': intOf(l['qty']) - (l['xb'] as List).fold<int>(0, (t, b) => t + intOf((b as Map)['q'])),
-            },
-          }
-      ],
-    };
-    await s.purchases.writeDraft(draft);
-    widget.onEdit?.call();
+    if (await puEditDraft(context, s, r)) widget.onEdit?.call();
   }
 
   /// puPay: one list, with the safe payment of list_pay.dart.
@@ -1001,4 +962,49 @@ class _Switch extends StatelessWidget {
           child: on ? const WebIc('lu_check', size: 16, color: _green) : null,
         ),
       );
+}
+
+/// puEdit: the list written as the draft of «وارد جديد», in place of what was
+/// being typed there (asked first); true when it was.
+Future<bool> puEditDraft(BuildContext context, AppState s, Json r) async {
+  if (truthy(r['cancelled'])) return false;
+  // what was being typed in «وارد جديد» goes: asked first
+  final was = await s.purchases.readDraft();
+  if (!context.mounted) return false;
+  final typed = was != null && str(was['editId']) != jsStr(r['id']) && (draftItems(was).isNotEmpty || str(was['supplier']).trim().isNotEmpty || str(was['no']).trim().isNotEmpty);
+  if (typed && await webSheet(context, kind: SheetKind.question, title: 'تعديل الفاتورة؟', text: 'سيتم مسح البيانات الحالية في «وارد جديد».', confirm: 'نعم', cancel: 'إلغاء') != 'ok') return false;
+  if (!context.mounted) return false;
+  String blank(Object? v) => truthy(v) ? jsStr(v) : '';
+  final draft = <String, dynamic>{
+    'editId': r['id'],
+    'stmt': truthy(r['stmt']),
+    'useEntry': truthy(r['useEntry']),
+    'cash': truthy(r['cash']),
+    'supplier': str(r['supplier']),
+    'no': str(r['no']),
+    'date': str(r['date']),
+    'returnAmt': blank(r['returnAmt']),
+    'paid': blank(r['paid']),
+    'paidWas': puNum(r['paid']),
+    'notes': str(r['notes']),
+    'items': [
+      for (final l in puLines(r))
+        {
+          'pid': l['pid'],
+          'name': l['name'],
+          'qty': l['qty'],
+          'bonus': blank(l['bonus']),
+          'bc': truthy(l['bc']),
+          'cost': l['cost'],
+          'expiry': str(l['expiry']),
+          'batch': str(l['batch']),
+          if (l['xb'] is List && (l['xb'] as List).isNotEmpty) ...{
+            'xb': [for (final b in l['xb'] as List) Map<String, dynamic>.from(b as Map)],
+            'q0': intOf(l['qty']) - (l['xb'] as List).fold<int>(0, (t, b) => t + intOf((b as Map)['q'])),
+          },
+        }
+    ],
+  };
+  await s.purchases.writeDraft(draft);
+  return true;
 }

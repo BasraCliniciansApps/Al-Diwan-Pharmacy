@@ -196,7 +196,7 @@ Widget regHead(String title, String sub, VoidCallback onBack) => SizedBox(
     );
 
 /// «⬇️ Excel» and «🖨️ طباعة» (bill-actions).
-Widget regActions(BuildContext context, {Widget? lead}) {
+Widget regActions(BuildContext context, {Widget? lead, List<Widget> row = const []}) {
   Widget b(String label, String icon, Key key) => Expanded(
         child: Box(
           key: key,
@@ -217,6 +217,10 @@ Widget regActions(BuildContext context, {Widget? lead}) {
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (lead != null) ...[lead, const SizedBox(height: 8)],
+      if (row.isNotEmpty) ...[
+        Row(children: [for (final (i, w) in row.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: w)]]),
+        const SizedBox(height: 8),
+      ],
       Row(children: [b('Excel', 'lu_download', const Key('reg-csv')), const SizedBox(width: 8), b('طباعة', 'lu_printer', const Key('reg-print'))]),
     ]),
   );

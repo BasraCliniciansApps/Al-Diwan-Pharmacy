@@ -121,6 +121,32 @@ void main() {
     await top(t);
   }
 
+  Future<void> bonus(WidgetTester t) async {
+    await hub(t);
+    await key(t, 'hb-card-bonus');
+    await top(t);
+  }
+
+  Future<void> bonusOpts(WidgetTester t) async {
+    await bonus(t);
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
+  Future<void> bonusAll(WidgetTester t) async {
+    await bonusOpts(t);
+    await key(t, 'bn-type');
+    await key(t, 'bn-type-all');
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
+  Future<void> bnForm(WidgetTester t, [String? card]) async {
+    await bonus(t);
+    await key(t, card ?? 'bn-req');
+    await settle(t, 3);
+  }
+
   Future<void> payOpts(WidgetTester t, String seg) async {
     await pays(t, seg);
     await key(t, 'reg-opts-head');
@@ -548,6 +574,78 @@ void main() {
       await pays(t, 'sup');
       await key(t, 'py-card-y2');
       await key(t, 'py-do-delete');
+    },
+    // «البونص»: parity/audit/states.js bn_*
+    'bn_list': bonus,
+    'bn_bottom': (t) async {
+      await bonus(t);
+      await end(t, 'bn-list');
+    },
+    'bn_opts': bonusOpts,
+    'bn_year': (t) async {
+      await bonusOpts(t);
+      await key(t, 'bn-type');
+      await key(t, 'bn-type-year');
+      await top(t);
+    },
+    'bn_all': bonusAll,
+    'bn_all_bottom': (t) async {
+      await bonusAll(t);
+      await end(t, 'bn-list');
+    },
+    'bn_sup': (t) async {
+      await bonusOpts(t);
+      await key(t, 'bn-sup');
+      await key(t, 'bn-sup-Sample Store');
+      await top(t);
+    },
+    'bn_none': (t) async {
+      await bonusOpts(t);
+      await key(t, 'bn-month');
+      await key(t, 'mp-10');
+      await top(t);
+    },
+    'bn_line': (t) async {
+      await bonus(t);
+      await key(t, 'bn-px-pu000001-0');
+    },
+    'bn_line_bo': (t) async {
+      await bonus(t);
+      await key(t, 'bn-card-pu000007-0');
+    },
+    'bn_line_del': (t) async {
+      await bonus(t);
+      await key(t, 'bn-card-pu000007-0');
+      await tap(t, find.text('حذف هذا السطر'));
+    },
+    'bn_req_new': (t) => bnForm(t),
+    'bn_req_pick': (t) async {
+      await bnForm(t);
+      await type(t, 'bn-f-name', 'Sample Retail 500mg');
+      await type(t, 'bn-f-qty', '3');
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester(t, 'bn-f-body').jumpTo(0);
+      await settle(t, 2);
+    },
+    'bn_req_unknown': (t) async {
+      await bnForm(t);
+      await type(t, 'bn-f-name', 'Unknown Item');
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester(t, 'bn-f-body').jumpTo(0);
+      await settle(t, 2);
+    },
+    'bn_req_none': (t) async {
+      await bnForm(t);
+      await key(t, 'bn-f-save');
+    },
+    'bn_req_edit': (t) => bnForm(t, 'bn-card-q1'),
+    'bn_req_del': (t) async {
+      await bnForm(t, 'bn-card-q1');
+      await key(t, 'bn-f-delete');
+    },
+    'bn_imp_del': (t) async {
+      await bonus(t);
+      await key(t, 'bn-imp-del');
     },
     'rt_un_list': unrec,
     'rt_un_opts': (t) async {

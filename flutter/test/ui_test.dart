@@ -2555,9 +2555,9 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
     expect(find.text('السجلات (2)'), findsOneWidget);
     // a register not built yet says so
-    await tap(tester, find.byKey(const Key('hb-card-bonus')));
+    await tap(tester, find.byKey(const Key('hb-card-blink')));
     await settle(tester);
-    expect(find.text('«البونص» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
+    expect(find.text('«سجل ربط البونص» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
     await tap(tester, find.text('حسناً'));
     await settle(tester);
     await tap(tester, find.byKey(const Key('hb-card-month')));
@@ -2800,6 +2800,76 @@ void main() {
     await longSettle(tester);
     expect(server.col('pharmacy_ledger')[id]!['del'], true);
     await waitFor(tester, () => find.byKey(Key('py-card-$id')).evaluate().isEmpty);
+    await close(tester, state);
+  });
+
+  testWidgets('«البونص»: a gift into the stock, edited, deleted after a question; an imported line priced, the imported requests deleted', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    server.put('pharmacy_purchases', 'pimp-77', {'id': 'pimp-77', 'supplier': 'مذخر تجريبي', 'no': 'BONUS-2026-12-20-1', 'bonusOnly': true, 'date': '2026-12-20', 'items': [{'pid': 99, 'name': 'X', 'qty': 0, 'bonus': 3, 'cost': 0}], '_su': 2500001});
+    server.put('pharmacy_ledger', 'q9', {'id': 'q9', 'kind': 'breq', 'imp': true, 'name': 'Old', 'qty': 5, 'sale': 0, 'date': '', '_su': 2500002});
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('hb-card-bonus')));
+    await longSettle(tester);
+    // the imported line: its sale value
+    await tap(tester, find.byKey(const Key('bn-card-pimp-77-0')));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('bn-line-price')), matching: find.byType(EditableText)), '13500');
+    await tap(tester, find.text('حفظ'));
+    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')['pimp-77']!['items'][0]['bonusSale'], 13500);
+    // a gift: nothing typed is refused; then into the stock
+    await tap(tester, find.byKey(const Key('bn-req')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('bn-f-save')));
+    expect(find.text('اكتب اسم المادة'), findsOneWidget);
+    final name = str(state.product('99')!['name']);
+    final before = intOf(server.col('pharmacy_stock')['99']!['qty']);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('bn-f-name')), matching: find.byType(EditableText)), name);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('bn-f-qty')), matching: find.byType(EditableText)), '4');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('bn-f-rep')), matching: find.byType(EditableText)), 'أحمد');
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('bn-f-save')));
+    await longSettle(tester);
+    final g = server.col('pharmacy_ledger').values.where((e) => e['kind'] == 'breq' && e['rep'] == 'أحمد').single;
+    expect([g['qty'], g['pid'], g['applied'], g['gen'], g['date']], [4, 99, true, 1, '2026-12-26']);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before + 4);
+    final id = '${g['id']}';
+    await waitFor(tester, () => find.byKey(Key('bn-card-$id')).evaluate().isNotEmpty);
+    // edited to 6: the stock follows
+    await tap(tester, find.byKey(Key('bn-card-$id')));
+    await longSettle(tester);
+    await tester.enterText(find.descendant(of: find.byKey(const Key('bn-f-qty')), matching: find.byType(EditableText)), '6');
+    await tap(tester, find.byKey(const Key('bn-f-save')));
+    await longSettle(tester);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before + 6);
+    expect(server.col('pharmacy_ledger')[id]!['gen'], 2);
+    // deleted: asked first, then given back
+    await tap(tester, find.byKey(Key('bn-card-$id')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('bn-f-delete')));
+    expect(find.text('حذف هذا البونص؟'), findsOneWidget);
+    await tap(tester, find.text('حذف').last);
+    await longSettle(tester);
+    expect(server.col('pharmacy_ledger')[id]!['del'], true);
+    expect(intOf(server.col('pharmacy_stock')['99']!['qty']), before);
+    // the imported requests: asked, then gone for good
+    await tap(tester, find.byKey(const Key('bn-imp-del')));
+    expect(find.text('حذف 1 طلب بونص مستورد؟'), findsOneWidget);
+    await tap(tester, find.text('حذف').last);
+    await longSettle(tester);
+    expect(server.col('pharmacy_ledger').containsKey('q9'), isFalse);
     await close(tester, state);
   });
 }

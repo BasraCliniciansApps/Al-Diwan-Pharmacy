@@ -4,21 +4,21 @@ import 'css.dart';
 
 /// .setup-sw: 52x32, the knob at the start when off.
 class WebSwitch extends StatelessWidget {
-  const WebSwitch({super.key, required this.on, required this.onTap});
-  final bool on;
+  const WebSwitch({super.key, required this.on, required this.onTap, this.enabled = true});
+  final bool on, enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Semantics(
         toggled: on,
         child: GestureDetector(
-          onTap: onTap,
+          onTap: enabled ? onTap : null,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             width: 52,
             height: 32,
             padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: on ? const Color(0xFF0B7A5A) : wControl, borderRadius: BorderRadius.circular(999)),
+            decoration: BoxDecoration(color: !enabled ? const Color(0xFFE2E8F0) : (on ? const Color(0xFF0B7A5A) : wControl), borderRadius: BorderRadius.circular(999)),
             alignment: on ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
             child: Container(
               width: 24,

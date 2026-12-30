@@ -22,6 +22,8 @@ const purchases = [
   list(6, 'مذخر تجريبي', '2026-12-24', { seq: 4, stmt: true, returnAmt: 1000, paid: 2000, payments: [{ at: '2026-12-24', amount: 2000 }] }, [
     { pid: 3, name: 'Sample Two Dates Syrup', qty: 2, cost: 3000, expiry: '2028-09', xb: [{ q: 1, expiry: '2029-01', batch: '' }] },
     { pid: 5, name: 'Sample Label Price 1g', qty: 1, bonus: 1, cost: 5000, applied: false }]),
+  // «البونص» (30/12): an imported list of bonus only, its sale value typed
+  list(7, 'Sample Store', '2026-12-08', { no: 'BONUS-2026-12-08-4411', bonusOnly: true }, [{ pid: 3, name: 'Sample Two Dates Syrup', qty: 0, bonus: 3, cost: 0, bonusSale: 13500 }]),
 ];
 const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
 const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 },
@@ -38,10 +40,14 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'v2', kind: 'recv', no: 'R-102', amount: 250000, note: '', date: '2026-12-20', createdTs: at('2026-12-20'), _su: 8 },
   { id: 'v3', kind: 'recv', no: 'R-099', amount: 300000, note: '', date: '2026-11-15', createdTs: at('2026-11-15'), _su: 9 },
   { id: 'y2', kind: 'pay', supplier: 'مذخر تجريبي', gross: 102040, pct: 2, disc: 2040, net: 100000, by: 'accounts', no: 'Q-55', note: 'كشف تشرين الثاني', stmt: true, date: '2026-12-12', createdTs: at('2026-12-12'), _su: 10 },
+  // «البونص» (30/12): a representative's gift, an old imported request with no date, an imported bonus not linked
+  { id: 'q1', kind: 'breq', name: 'Sample Retail 500mg', company: 'Sample Co', qty: 2, sale: 12000, expiry: '2028-06', supplier: 'مذخر تجريبي', listNo: 'A-106', date: '2026-12-14', rep: 'أحمد', received: '', stockAdd: false, pid: 2, createdTs: at('2026-12-14'), _su: 12 },
+  { id: 'q2', kind: 'breq', imp: true, name: 'Old Imported Item', company: '', qty: 5, sale: 0, expiry: '', supplier: '', listNo: '', date: '', rep: 'علي', received: '', createdTs: at('2026-10-01'), _su: 13 },
+  { id: 'm1', kind: 'bimp', imp: true, name: 'Sample Expired Cream', qty: 1, sale: 1500, supplier: '', rep: 'سامر', linkNo: '', date: '2026-12-03', createdTs: at('2026-12-03'), _su: 14 },
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
 const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

@@ -243,7 +243,9 @@ class FirestoreWriter implements CloudWriter {
         try {
           writes = plan(docs);
           // no list: «سجل الطلبيات»'s marks, order and closed months
-          if (listId.isEmpty) {
+          if (listId == bonusChange) {
+            checkBonusChange(by, writes, docs);
+          } else if (listId.isEmpty) {
             checkLedgerChange(by, writes, docs);
           } else {
             checkListChange(by, listId, writes);
@@ -253,15 +255,17 @@ class FirestoreWriter implements CloudWriter {
           where = s;
           return;
         }
+        // the ledger's events (and the bonus register's) carry the server's time
+        final stamp = listId.isEmpty || listId == bonusChange;
         for (final w in writes) {
           final ref = _db.doc(w['path'] as String);
           final data = _value(w['data']) as Map<String, dynamic>;
           switch (w['m']) {
             // «سجل الطلبيات»'s events as the web's fsSet: the server's time, for the other devices' reads
             case 'set':
-              t.set(ref, listId.isEmpty ? (data..['_su'] = FieldValue.serverTimestamp()) : data);
+              t.set(ref, stamp ? (data..['_su'] = FieldValue.serverTimestamp()) : data);
             case 'setMerge':
-              t.set(ref, listId.isEmpty ? (data..['_su'] = FieldValue.serverTimestamp()) : data, SetOptions(merge: true));
+              t.set(ref, stamp ? (data..['_su'] = FieldValue.serverTimestamp()) : data, SetOptions(merge: true));
             case 'update':
               t.update(ref, data..['_su'] = FieldValue.serverTimestamp());
             case 'delete':

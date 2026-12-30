@@ -419,7 +419,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseEntryScreen(embedded: true, onEdited: () => setState(() => _tab = PuTab.log)))]));
     }
     if (tab == PuTab.hub) {
-      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchaseHub())]));
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseHub(onEdit: () => setState(() => _tab = PuTab.add)))]));
     }
     if (tab == PuTab.sup || tab == PuTab.pull) {
       final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;

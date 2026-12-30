@@ -372,3 +372,150 @@ ListPlan planRetCreate(Json ev, List<RetLine> lines, {required bool deduct, Stri
         if (supplierId != null) {'m': 'set', 'path': 'pharmacy_suppliers/$supplierId', 'data': {'id': supplierId, 'name': str(ev['supplier']), 'phone': ''}},
       ];
     };
+
+// ---------------------------------------------------------------------------
+// «البونص»: a gift of a representative or an offer (ledger5.js lgBreqAdd,
+// lgBreqDel): its quantity in the stock at no cost, and its expiry added,
+// unless the item is not counted yet in the setup or «سجل فقط» was chosen.
+// An edit gives back what the gift had put in, then puts in the new one.
+
+String breqAddKey(String id, int gen) => 'breq:$id:add:$gen';
+String breqRevKey(String id, int gen) => 'breq:$id:rev:$gen';
+
+/// What saving or deleting gift [id] reads: [pids] the item it had and the one it has now.
+List<String> breqReads(String id, Iterable<int> pids, {required int gen}) => [
+      'pharmacy_ledger/$id',
+      'pharmacy/metadata',
+      'pharmacy_cost/_meta',
+      'pharmacy_stock/_setup',
+      for (final k in [breqAddKey(id, gen + 1), breqRevKey(id, gen)]) ...['pharmacy_moves/$k', 'pharmacy_moves/$k#0'],
+      for (final pid in {...pids}.where((p) => p > 0)) ...[
+        'pharmacy_products/$pid',
+        'pharmacy_stock/$pid',
+        'pharmacy_cost/$pid',
+      ],
+    ];
+
+/// lgbStockDelta(p, -qty, …, false): what an applied gift put in, taken out.
+void _breqRevert(Json p, Json e) {
+  final q = intOf(p['qty']) - intOf(e['qty']);
+  p['qty'] = q < 0 ? 0 : q;
+  final exp = str(e['expiry']);
+  if (truthy(e['expAdded']) && exp.isNotEmpty) _setDates(p, [for (final x in getProductExpiryDates(p)) if (x != exp) x]);
+}
+
+/// lgBreqAdd, in two steps as the web's two saves: [back] gives back what the
+/// gift [id] had put in (its fields saved, the gift no longer in the stock);
+/// then, or for a gift not in the stock, the new quantity put in when asked.
+/// [gen]: the gift's round as the phone read it; [fields] as [breqFields]
+/// gives them; [pid] the stock item of its name (0 for none).
+ListPlan planBreqSave(String id, Json fields, {required int pid, required bool editing, int gen = 0, bool back = false, required String upd, required int mt, required Actor actor}) => (docs) {
+      final ed = docs['pharmacy_ledger/$id'];
+      if (editing ? (ed == null || truthy(ed['del']) || !const {'breq', 'bimp'}.contains(ed['kind'])) : ed != null) throw ListRefused(editing ? 'البونص غير موجود. حدّث الصفحة.' : 'سُجّل هذا البونص من قبل.');
+      if (ed != null && intOf(ed['gen']) != gen) throw ListRefused('تغيّر هذا البونص من جهاز آخر. حدّث الصفحة وأعد المحاولة.');
+      final applied = ed != null && truthy(ed['applied']) && intOf(ed['pid']) > 0;
+      if (back != applied) throw ListRefused('تغيّر هذا البونص من جهاز آخر. حدّث الصفحة وأعد المحاولة.');
+      final split = docs['pharmacy_cost/_meta']?['on'] == true;
+      final setup = truthy(docs['pharmacy_stock/_setup']?['on']);
+      final by = actor.email.isEmpty ? 'غير معروف' : actor.email;
+      // lgSave: a gift brought back from the trash keeps del false, without its dates
+      final rec = <String, dynamic>{...?ed, if (ed == null) ...{'id': id, 'kind': 'breq', 'createdTs': upd}, ...fields, 'received': ed == null ? '' : str(ed['received'])}
+        ..remove('applied')
+        ..remove('setupSkip')
+        ..remove('pid')
+        ..remove('expAdded')
+        ..remove('delAt')
+        ..remove('delBy');
+      if (pid > 0) rec['pid'] = pid;
+      final out = <Write>[];
+      Write log(String key, int p, String f, int from, int to, String name) => {
+            'm': 'set',
+            'path': 'pharmacy_log/lb_${id}_${key.split(':').skip(2).join('')}_$p',
+            'data': {
+              'at': upd, 'by': by, 'action': 'qty', 'productId': p, 'name': name.length > 120 ? name.substring(0, 120) : name,
+              'changes': [{'f': f, 'from': '$from', 'to': '$to'}],
+            },
+          };
+      if (back) {
+        // lgBreqStockRevert: under the move of this round, once
+        final old = intOf(ed!['pid']);
+        _allRead(docs, [old]);
+        final it = _items(docs, [old], split)[old];
+        final key = breqRevKey(id, gen);
+        if (it != null && !_moved(docs, key)) {
+          final was = intOf(it.p['qty']);
+          _breqRevert(it.p, ed);
+          out.addAll(_stockWrites(docs, {old: it}, split, mt, key, 'breq', {'id': id, 'no': str(ed['listNo'])}, actor, upd));
+          out.add(log(key, old, 'الكمية (عكس بونص ${str(ed['supplier']).isNotEmpty ? str(ed['supplier']) : str(ed['rep'])})', was, intOf(it.p['qty']), str(it.p['name'])));
+        }
+      } else {
+        _allRead(docs, [pid]);
+        final p = _items(docs, [pid].where((x) => x > 0), split)[pid];
+        if (fields['stockAdd'] == true && p != null && intOf(fields['qty']) > 0) {
+          if (setup && p.p['counted'] != true) {
+            rec['applied'] = false;
+            rec['setupSkip'] = true;
+          } else {
+            final key = breqAddKey(id, gen + 1);
+            final exp = str(fields['expiry']);
+            var added = false;
+            // put in already from another phone: the stock not twice
+            if (!_moved(docs, key)) {
+              final was = intOf(p.p['qty']);
+              p.p['qty'] = was + intOf(fields['qty']);
+              added = exp.isNotEmpty && _expiryPush(p.p, exp);
+              out.addAll(_stockWrites(docs, {pid: p}, split, mt, key, 'breq', {'id': id, 'no': str(fields['listNo'])}, actor, upd));
+              final from = str(fields['supplier']).isNotEmpty ? str(fields['supplier']) : (str(fields['rep']).isNotEmpty ? 'مندوب ${str(fields['rep'])}' : '');
+              out.add(log(key, pid, 'الكمية (بونص $from)', was, intOf(p.p['qty']), str(p.p['name'])));
+            }
+            rec['gen'] = gen + 1;
+            rec['applied'] = true;
+            rec['expAdded'] = added;
+          }
+        }
+      }
+      return [
+        ...out,
+        {'m': 'set', 'path': 'pharmacy_ledger/$id', 'data': {...rec, 'upd': upd, '_u': upd}},
+      ];
+    };
+
+/// lgBreqDel: what the gift put in taken out of the stock, then the gift marked deleted.
+ListPlan planBreqDelete(String id, {required String upd, required int mt, required Actor actor}) => (docs) {
+      final e = docs['pharmacy_ledger/$id'];
+      if (e == null || truthy(e['del']) || !const {'breq', 'bimp'}.contains(e['kind'])) throw ListRefused('البونص غير موجود. حدّث الصفحة.');
+      final split = docs['pharmacy_cost/_meta']?['on'] == true;
+      final pid = truthy(e['applied']) ? intOf(e['pid']) : 0;
+      final by = actor.email.isEmpty ? 'غير معروف' : actor.email;
+      _allRead(docs, [pid]);
+      final items = _items(docs, [pid].where((p) => p > 0), split);
+      final out = <Write>[];
+      final it = items[pid];
+      if (it != null) {
+        final key = breqRevKey(id, intOf(e['gen']));
+        final was = intOf(it.p['qty']);
+        _breqRevert(it.p, e);
+        if (!_moved(docs, key)) {
+          out.addAll(_stockWrites(docs, {pid: it}, split, mt, key, 'breq', {'id': id, 'no': str(e['listNo'])}, actor, upd));
+          out.add({
+            'm': 'set',
+            'path': 'pharmacy_log/lb_${id}_rev${intOf(e['gen'])}_$pid',
+            'data': {
+              'at': upd, 'by': by, 'action': 'qty', 'productId': pid, 'name': str(it.p['name']).length > 120 ? str(it.p['name']).substring(0, 120) : str(it.p['name']),
+              'changes': [{'f': 'الكمية (عكس بونص ${str(e['supplier']).isNotEmpty ? str(e['supplier']) : str(e['rep'])})', 'from': '$was', 'to': '${it.p['qty']}'}],
+            },
+          });
+        }
+      }
+      return [
+        ...out,
+        {'m': 'setMerge', 'path': 'pharmacy_ledger/$id', 'data': {'del': true, 'delAt': upd, 'delBy': by, 'upd': upd, '_u': upd}},
+      ];
+    };
+
+/// lgBreqDelImported: the old requests imported from Excel deleted for good
+/// (never one entered by hand); [ids] as read.
+ListPlan planBreqDeleteImported(List<String> ids) => (docs) => [
+      for (final id in ids)
+        if (docs['pharmacy_ledger/$id'] case final e? when e['kind'] == 'breq' && truthy(e['imp'])) {'m': 'delete', 'path': 'pharmacy_ledger/$id', 'data': <String, dynamic>{}},
+    ];

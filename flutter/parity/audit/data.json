@@ -437,6 +437,27 @@
      "amount": 2000
     }
    ]
+  },
+  {
+   "id": "pu000007",
+   "supplier": "Sample Store",
+   "no": "BONUS-2026-12-08-4411",
+   "date": "2026-12-08",
+   "createdTs": "2026-12-08T09:00:00.000Z",
+   "by": "المدير",
+   "paid": 0,
+   "items": [
+    {
+     "pid": 3,
+     "name": "Sample Two Dates Syrup",
+     "qty": 0,
+     "bonus": 3,
+     "cost": 0,
+     "bonusSale": 13500
+    }
+   ],
+   "_su": 7,
+   "bonusOnly": true
   }
  ],
  "suppliers": [
@@ -574,6 +595,55 @@
    "_su": 10
   },
   {
+   "id": "q1",
+   "kind": "breq",
+   "name": "Sample Retail 500mg",
+   "company": "Sample Co",
+   "qty": 2,
+   "sale": 12000,
+   "expiry": "2028-06",
+   "supplier": "مذخر تجريبي",
+   "listNo": "A-106",
+   "date": "2026-12-14",
+   "rep": "أحمد",
+   "received": "",
+   "stockAdd": false,
+   "pid": 2,
+   "createdTs": "2026-12-14T09:00:00.000Z",
+   "_su": 12
+  },
+  {
+   "id": "q2",
+   "kind": "breq",
+   "imp": true,
+   "name": "Old Imported Item",
+   "company": "",
+   "qty": 5,
+   "sale": 0,
+   "expiry": "",
+   "supplier": "",
+   "listNo": "",
+   "date": "",
+   "rep": "علي",
+   "received": "",
+   "createdTs": "2026-10-01T09:00:00.000Z",
+   "_su": 13
+  },
+  {
+   "id": "m1",
+   "kind": "bimp",
+   "imp": true,
+   "name": "Sample Expired Cream",
+   "qty": 1,
+   "sale": 1500,
+   "supplier": "",
+   "rep": "سامر",
+   "linkNo": "",
+   "date": "2026-12-03",
+   "createdTs": "2026-12-03T09:00:00.000Z",
+   "_su": 14
+  },
+  {
    "id": "y3",
    "kind": "pay",
    "supplier": "Sample Store",
@@ -610,5 +680,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_)"
 }
