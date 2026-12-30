@@ -47,6 +47,12 @@ const xferLedger = [
   { id: 'x2', kind: 'xfer', pharmacy: 'صيدلية الشفاء', dir: 'in', mode: 'consign', date: '2026-12-15', items: [{ pid: 3, name: 'Sample Two Dates Syrup', qty: 1, cost: 3000, expiry: '2028-09' }, { pid: 1, name: 'FiSH baby Clean wipes Perfume Free', qty: 2, cost: 2000, expiry: '' }], amount: 7000, note: 'على التصريف لشهر', stockApplied: false, createdTs: at('2026-12-15'), _su: 43 },
   { id: 'p1', kind: 'xpay', pharmacy: 'صيدلية النور', dir: 'recv', amount: 5000, date: '2026-12-18', note: '', createdTs: at('2026-12-18'), _su: 44 },
   { id: 'x3', kind: 'xfer', pharmacy: 'صيدلية النور', dir: 'out', mode: 'cash', date: '2026-11-20', items: [{ pid: 1, name: 'FiSH baby Clean wipes Perfume Free', qty: 3, cost: 2000, expiry: '' }], amount: 6000, note: '', stockApplied: true, createdTs: at('2026-11-20'), _su: 45 }];
+// «المنتهي والتالف» only (states ex_*): an expired item taken out of the
+// stock this month, three broken ones (one in parts), one damaged in November
+const expLedger = [
+  { id: 'e1', kind: 'exp', reason: 'منتهي الصلاحية', date: '2026-12-12', items: [{ pid: 4, name: 'Sample Expired Cream', qty: 2, cost: 1500, expiry: '2026-03' }], amount: 3000, note: '', stockApplied: true, createdTs: at('2026-12-12'), _su: 50 },
+  { id: 'e2', kind: 'exp', reason: 'كسر', date: '2026-12-20', items: [{ pid: 3, name: 'Sample Two Dates Syrup', qty: 1, cost: 3000, expiry: '2027-02' }, { pid: 2, name: 'Sample Retail 500mg', qty: 3, cost: 400, expiry: '', unit: 'part' }, { pid: 1, name: 'FiSH baby Clean wipes Perfume Free', qty: 1, cost: 2000, expiry: '' }], amount: 6200, note: 'سقطت من الرف', stockApplied: false, createdTs: at('2026-12-20'), _su: 51 },
+  { id: 'e3', kind: 'exp', reason: 'تالف', date: '2026-11-08', items: [{ pid: 5, name: 'Sample Label Price 1g', qty: 1, cost: 5000, expiry: '' }], amount: 5000, note: '', stockApplied: true, createdTs: at('2026-11-08'), _su: 52 }];
 const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
 const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 },
   // «السجلات» (29/12): a general return with its credit note, an unrecovered one
@@ -71,9 +77,9 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'm3', kind: 'bimp', imp: true, name: 'FiSH baby Clean wipes Perfume Free', qty: 1, sale: 0, supplier: 'Sample Store', rep: '', linkRid: 'pu000001', linkNo: 'A-101', linkSup: 'Sample Store', date: '2026-12-21', createdTs: at('2026-12-21'), _su: 16 },
   { id: 'm4', kind: 'bimp', imp: true, name: 'Old Imported Bonus', qty: 6, sale: 0, supplier: 'مذخر تجريبي', rep: '', linkRid: '', linkNo: '', date: '', createdTs: at('2026-10-02'), _su: 17 },
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
-const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists, xferLedger,
+const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists, xferLedger, expLedger,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

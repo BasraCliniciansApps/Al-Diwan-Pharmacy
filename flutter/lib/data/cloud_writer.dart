@@ -380,6 +380,7 @@ const unifyChange = 'unify';
 const xferChange = 'xfer';
 
 const _xferFields = {'id', 'kind', 'date', 'items', 'amount', 'note', 'stockApplied', 'createdTs', 'pharmacy', 'dir', 'mode', 'upd', '_u'};
+const _expFields = {'id', 'kind', 'date', 'items', 'amount', 'note', 'stockApplied', 'createdTs', 'reason', 'upd', '_u'};
 const _xpayFields = {'id', 'kind', 'pharmacy', 'dir', 'amount', 'date', 'note', 'createdTs', 'upd', '_u'};
 
 /// «المناقلة بين الصيدليات» (core/ledger_xfer.dart, core/list_stock.dart
@@ -407,18 +408,28 @@ void checkXferChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Ma
       if (!(RegExp(r'^lg\d{10,20}$').hasMatch(id) && data['id'] == id && docs.containsKey(path) && was == null && data.keys.every(const {'id', 'kind', 'name', 'createdTs', 'upd', '_u'}.contains) && data['name'] is String && (data['name'] as String).trim().isNotEmpty && text(data['createdTs']) && stamped)) no(path);
     case ('set', 'xpay'):
       if (!(RegExp(r'^lg\d{10,20}$').hasMatch(id) && data['id'] == id && docs.containsKey(path) && was == null && data.keys.every(_xpayFields.contains) && _xpayFields.every(data.containsKey) && data['pharmacy'] is String && (data['pharmacy'] as String).trim().isNotEmpty && (data['dir'] == 'recv' || data['dir'] == 'paid') && data['amount'] is num && (data['amount'] as num) > 0 && day(data['date']) && text(data['note']) && text(data['createdTs']) && stamped)) no(path);
-    case ('set', 'xfer'):
+    case ('set', 'xfer' || 'exp'):
       final items = data['items'];
+      final x = data['kind'] == 'xfer';
+      // an item written off edited (planExpEdit): over itself, its stock left as it was
+      final edit = !x && was != null;
       final ok = RegExp(r'^lg\d{10,20}$').hasMatch(id) &&
           data['id'] == id &&
           docs.containsKey(path) &&
-          was == null &&
-          data.keys.every(_xferFields.contains) &&
-          _xferFields.every(data.containsKey) &&
-          data['pharmacy'] is String &&
-          (data['pharmacy'] as String).trim().isNotEmpty &&
-          (data['dir'] == 'out' || data['dir'] == 'in') &&
-          const {'credit', 'consign', 'cash'}.contains(data['mode']) &&
+          (edit
+              ? was['kind'] == 'exp' &&
+                  !truthy(was['del']) &&
+                  data['stockApplied'] == truthy(was['stockApplied']) &&
+                  data['createdTs'] == (str(was['createdTs']).isNotEmpty ? was['createdTs'] : data['upd']) &&
+                  jsonEncode(data['oldAmount']) == jsonEncode(was['oldAmount']) &&
+                  data.keys.every({..._expFields, 'oldAmount'}.contains) &&
+                  _expFields.every(data.containsKey)
+              : was == null &&
+                  data.keys.every(x ? _xferFields.contains : _expFields.contains) &&
+                  (x ? _xferFields : _expFields).every(data.containsKey)) &&
+          (x
+              ? data['pharmacy'] is String && (data['pharmacy'] as String).trim().isNotEmpty && (data['dir'] == 'out' || data['dir'] == 'in') && const {'credit', 'consign', 'cash'}.contains(data['mode'])
+              : data['reason'] is String && (data['reason'] as String).trim().isNotEmpty) &&
           day(data['date']) &&
           text(data['note']) &&
           text(data['createdTs']) &&
@@ -441,7 +452,7 @@ void checkXferChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Ma
           data['amount'] is num &&
           ((data['amount'] as num) - items.fold<num>(0, (s, l) => s + ((l as Map)['qty'] as int) * (l['cost'] as num))).abs() < 1e-6;
       if (!ok) no(path);
-      if (data['stockApplied'] == true) {
+      if (data['stockApplied'] == true && !edit) {
         moveKey = 'lgx:$id';
         moveKind = 'lgx';
         pids = {for (final l in items) (l as Map)['pid'] as int};
@@ -449,7 +460,7 @@ void checkXferChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Ma
       }
     case ('setMerge', _):
       final ok = was != null &&
-          (was['kind'] == 'xfer' || was['kind'] == 'xpay') &&
+          const {'xfer', 'xpay', 'exp'}.contains(was['kind']) &&
           !truthy(was['del']) &&
           data.keys.every(const {'del', 'delAt', 'delBy', 'upd', '_u'}.contains) &&
           data['del'] == true &&
@@ -459,11 +470,11 @@ void checkXferChange(Role by, List<Map<String, dynamic>> writes, [Map<String, Ma
           (data['delBy'] as String).isNotEmpty &&
           stamped;
       if (!ok) no(path);
-      if (was['kind'] == 'xfer' && truthy(was['stockApplied'])) {
+      if ((was['kind'] == 'xfer' || was['kind'] == 'exp') && truthy(was['stockApplied'])) {
         moveKey = 'lgdel:$id';
         moveKind = 'lgdel';
         pids = {for (final l in (was['items'] is List ? was['items'] as List : const [])) if (l is Map) intOf(l['pid'])};
-        stockIn = was['dir'] == 'out';
+        stockIn = was['kind'] == 'exp' || was['dir'] == 'out';
       }
     default:
       no(path);

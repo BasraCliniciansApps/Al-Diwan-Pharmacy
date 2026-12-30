@@ -53,7 +53,7 @@ void main() {
     }
   }
 
-  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now, FakeRemote? server}) async {
+  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now, FakeRemote? server, Map<String, Json> stockOver = const {}}) async {
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
@@ -64,7 +64,7 @@ void main() {
     if (role == null) {
       state.booting = false;
     } else {
-      state.seed(role, pub: d.pub, stock: d.stock, cost: role.owner ? d.cost : const {});
+      state.seed(role, pub: d.pub, stock: {...d.stock, ...stockOver}, cost: role.owner ? d.cost : const {});
     }
     await tester.pumpWidget(RepaintBoundary(key: shotKey, child: DiwanApp(state)));
     await settle(tester);
@@ -2555,9 +2555,9 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('hb-card-ret')), matching: find.text('2')), findsOneWidget);
     expect(find.text('السجلات (2)'), findsOneWidget);
     // a register not built yet says so
-    await tap(tester, find.byKey(const Key('hb-card-exp')));
+    await tap(tester, find.byKey(const Key('hb-card-sum')));
     await settle(tester);
-    expect(find.text('«المنتهي والتالف» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
+    expect(find.text('«الملخص المالي» لم يُبنَ بعد في التطبيق الجديد'), findsOneWidget);
     await tap(tester, find.text('حسناً'));
     await settle(tester);
     await tap(tester, find.byKey(const Key('hb-card-month')));
@@ -3181,6 +3181,71 @@ void main() {
     await longSettle(tester);
     expect(qty(), 2);
     expect(find.text('لا توجد مناقلات. أضف صيدلية ثم سجّل أول مناقلة.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('«المنتهي والتالف»: an expired item written off with its batch, edited, then deleted with its stock given back', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final sample = sampleData();
+    server.put('pharmacy_products', '99', Map.of(sample.pub['99']!));
+    final expired = {'id': 99, 'qty': 2, 'expiryDates': ['2026-03']};
+    server.put('pharmacy_stock', '99', Map.of(expired));
+    server.put('pharmacy_cost', '99', Map.of(sample.cost['99']!));
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12), stockOver: {'99': expired});
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    Json stock() => server.col('pharmacy_stock')['99']!;
+    List<Json> events() => [for (final e in server.col('pharmacy_ledger').values) if (e['kind'] == 'exp') e];
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tester.ensureVisible(find.byKey(const Key('hb-card-exp')));
+    await tap(tester, find.byKey(const Key('hb-card-exp')));
+    await longSettle(tester);
+    expect(find.text('لا توجد مواد منتهية مسجّلة في هذه الفترة.'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('ex-new')));
+    await longSettle(tester);
+    expect(find.text('تسجيل مادة منتهية / تالفة'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('lgx-search')), 'Augmentin');
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('lgx-found-99')));
+    await settle(tester);
+    // its expired batch: the whole count and its date
+    expect(find.text('March 2026'), findsOneWidget);
+    expect(find.text('المبلغ: 9,000 د.ع'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('lgx-save')));
+    await waitFor(tester, () => events().isNotEmpty);
+    await longSettle(tester);
+    final ev = events().single;
+    expect([ev['reason'], ev['amount'], ev['stockApplied'], (ev['items'] as List).single['expiry']], ['منتهي الصلاحية', 9000, true, '2026-03']);
+    expect(stock()['qty'], 0);
+    expect(stock()['expiryDates'], isEmpty);
+    // edited: another reason, the stock left
+    await tap(tester, find.byKey(Key('ex-edit-${ev['id']}')));
+    await longSettle(tester);
+    expect(find.text('تعديل سجل منتهي / تالف'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('lgx-reason')));
+    await tap(tester, find.byKey(const Key('lgx-reason-تالف')));
+    await tap(tester, find.byKey(const Key('lgx-save')));
+    await waitFor(tester, () => events().single['reason'] == 'تالف');
+    await longSettle(tester);
+    expect([events().single['stockApplied'], events().single['createdTs']], [true, ev['createdTs']]);
+    expect(stock()['qty'], 0);
+    // deleted: the two back with their date
+    await tap(tester, find.byKey(Key('ex-card-${ev['id']}')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('ex-do-delete')));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('ask-ok')));
+    await waitFor(tester, () => events().single['del'] == true);
+    await longSettle(tester);
+    expect(stock()['qty'], 2);
+    expect(stock()['expiryDates'], ['2026-03']);
     expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());

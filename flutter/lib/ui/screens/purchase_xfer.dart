@@ -13,7 +13,7 @@ import '../../core/ledger_pay.dart';
 import '../../core/ledger_xfer.dart';
 import '../../core/list_stock.dart' show XLine, xferTwice;
 import '../../core/purchases.dart';
-import '../../core/stock.dart' show stockLabel, subCountOf, getBatches, expiryDaysOf;
+import '../../core/stock.dart' show stockLabel, subCountOf, getBatches, expiryDaysOf, getProductExpiryDates;
 import '../app_state.dart';
 import '../list_edits.dart';
 import '../web/css.dart';
@@ -382,7 +382,10 @@ class _XferSheet extends StatelessWidget {
     final e = s.purchases.data?.ledger.where((x) => jsStr(x['id']) == id && !truthy(x['del'])).firstOrNull;
     if (e == null) {
       // deleted meanwhile (from another phone): the popup goes
-      WidgetsBinding.instance.addPostFrameCallback((_) => Navigator.maybePop(context));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // once: only while this popup is still the top of its navigator
+        if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.maybePop(context);
+      });
       return const SizedBox.shrink();
     }
     final items = [for (final l in (e['items'] is List ? e['items'] as List : const [])) if (l is Map) l.cast<String, dynamic>()];
@@ -630,22 +633,24 @@ class _XL {
   late final costText = TextEditingController(text: cost > 0 ? jsStr(tidy(cost)) : '');
 }
 
-/// Opens the sheet; true when a transfer was saved.
-Future<bool> showLgxSheet(BuildContext context, {String pharmacy = ''}) async {
+/// Opens the sheet ([kind] 'xfer', or 'exp' for an item written off, [edit]
+/// that record); true when it was saved.
+Future<bool> showLgxSheet(BuildContext context, {String kind = 'xfer', String pharmacy = '', Json? edit}) async {
   final saved = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: false,
     barrierLabel: 'إغلاق',
     barrierColor: const Color(0x66000000),
     transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (c, _, _) => _Lgx(pharmacy: pharmacy),
+    pageBuilder: (c, _, _) => _Lgx(kind: kind, pharmacy: pharmacy, edit: edit),
   );
   return saved == true;
 }
 
 class _Lgx extends StatefulWidget {
-  const _Lgx({required this.pharmacy});
-  final String pharmacy;
+  const _Lgx({required this.kind, required this.pharmacy, this.edit});
+  final String kind, pharmacy;
+  final Json? edit;
   @override
   State<_Lgx> createState() => _LgxState();
 }
@@ -653,8 +658,10 @@ class _Lgx extends StatefulWidget {
 class _LgxState extends State<_Lgx> {
   late final AppState _s = AppScope.read(context);
   // a fixed id for the sheet: two taps of «حفظ» take the stock once
-  late final String _evId = _s.newLgId();
-  late String _ph, _dir = 'out', _mode = 'credit', _date = _iso(_s.today);
+  late final String _evId = widget.edit != null ? jsStr(widget.edit!['id']) : _s.newLgId();
+  late String _ph, _dir = 'out', _mode = 'credit', _date = _iso(_s.today), _reason = lgExpReasons.first;
+  bool get _isX => widget.kind == 'xfer';
+  bool get _editing => widget.edit != null;
   final _note = TextEditingController(), _search = TextEditingController();
   final _lines = <_XL>[];
   bool _stock = true, _busy = false;
@@ -666,6 +673,18 @@ class _LgxState extends State<_Lgx> {
     final names = _s.purchases.data == null ? const <String>[] : xferPharmacies(_s.purchases.data!);
     // lgxFillPh: the pharmacy chosen, else the first of the list
     _ph = names.contains(widget.pharmacy) ? widget.pharmacy : (names.isNotEmpty ? names.first : '');
+    // lgxOpen(…, {edit}): the record's lines, date, note and reason; the stock left alone
+    final e = widget.edit;
+    if (e != null) {
+      for (final l in (e['items'] is List ? e['items'] as List : const [])) {
+        if (l is! Map) continue;
+        _lines.add(_XL(pid: intOf(l['pid']), name: str(l['name']), qty: puNum(l['qty']).toInt(), cost: puNum(l['cost']).toDouble(), expiry: str(l['expiry']), part: l['unit'] == 'part'));
+      }
+      if (str(e['date']).isNotEmpty) _date = str(e['date']);
+      _note.text = str(e['note']);
+      _reason = str(e['reason']).isNotEmpty ? str(e['reason']) : lgExpReasons.first;
+      _stock = false;
+    }
   }
 
   @override
@@ -738,14 +757,10 @@ class _LgxState extends State<_Lgx> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(
-            child: Text.rich(
-              TextSpan(children: [
-                TextSpan(text: l.name, style: css(13.6, FontWeight.w700, _text, 20.4)),
-                if (l.part) TextSpan(text: ' أجزاء', style: css(12, FontWeight.w400, _mute, 18)),
-              ]),
-              textDirection: TextDirection.ltr,
-              textAlign: TextAlign.left,
-            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(l.name, textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: css(13.6, FontWeight.w700, _text, 20.4)),
+              if (l.part) Text('أجزاء', style: css(12, FontWeight.w400, _mute, 18)),
+            ]),
           ),
           const SizedBox(width: 6),
           SizedBox(
@@ -762,7 +777,7 @@ class _LgxState extends State<_Lgx> {
                 controller: l.costText,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 style: num,
-                decoration: _deco('سعر المناقلة'),
+                decoration: _deco(_isX ? 'سعر المناقلة' : 'سعر الشراء'),
                 onChanged: (v) => setState(() => l.cost = double.tryParse(v.trim()) ?? 0)),
           ),
           const SizedBox(width: 6),
@@ -807,12 +822,18 @@ class _LgxState extends State<_Lgx> {
   /// lgxAddProd: one more of an item already there, else a line at its cost.
   void _addProd(Json p) => setState(() {
         final id = intOf(p['id']);
+        // an item with an expired batch: its count and date filled in
+        if (!_isX && !_lines.any((l) => l.pid == id) && _expFill(p) > 0) {
+          _search.clear();
+          return;
+        }
         final ex = _lines.where((l) => l.pid == id).firstOrNull;
         if (ex != null) {
           ex.qty += 1;
           ex.qtyText.text = '${ex.qty}';
         } else {
-          _lines.add(_XL(pid: id, name: str(p['name']), qty: 1, cost: floatOf(p['costPrice']).toDouble()));
+          final dates = getProductExpiryDates(p);
+          _lines.add(_XL(pid: id, name: str(p['name']), qty: 1, cost: floatOf(p['costPrice']).toDouble(), expiry: !_isX && dates.isNotEmpty ? dates.first : ''));
         }
         _search.clear();
       });
@@ -955,15 +976,16 @@ class _LgxState extends State<_Lgx> {
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(start: 17.3, end: 16),
                 child: Row(children: [
-                  Transform.translate(offset: const Offset(0, -3.1), child: const WebIc('lu_repeat', size: 19.2, color: _text)),
+                  Transform.translate(offset: const Offset(0, -3.1), child: WebIc(_isX ? 'lu_repeat' : (_editing ? 'lu_pencil' : 'lu_trash'), size: 19.2, color: _text)),
                   const SizedBox(width: 3.2),
-                  Expanded(child: Text('مناقلة بين الصيدليات', style: css(16, FontWeight.w700, _text, 25.4))),
+                  Expanded(child: Text(_isX ? 'مناقلة بين الصيدليات' : (_editing ? 'تعديل سجل منتهي / تالف' : 'تسجيل مادة منتهية / تالفة'), style: css(16, FontWeight.w700, _text, 25.4))),
                   Box(key: const Key('lgx-close'), width: 34, height: 34, radius: 17, color: const Color(0xFFF1F5F9), onTap: () => Navigator.pop(context, false), child: const WebIc('lu_x', size: 18, color: Colors.black)),
                 ]),
               ),
             ),
             Flexible(
               child: ListView(key: const Key('lgx-body'), shrinkWrap: true, padding: const EdgeInsets.fromLTRB(14, 12, 14, 12), children: [
+                if (_isX) ...[
                 _labelled(
                     'الصيدلية',
                     _select(names.isEmpty ? '— أضف صيدلية أولاً —' : _ph, 'lgx-ph', () async {
@@ -991,6 +1013,19 @@ class _LgxState extends State<_Lgx> {
                 ]),
                 const SizedBox(height: 8),
                 Row(children: [Expanded(child: _labelled('التاريخ', _dateBox())), const SizedBox(width: 8), const Expanded(child: SizedBox())]),
+                ] else
+                  // the reason, then the date beside it
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                        child: _labelled(
+                            'السبب',
+                            _select(_reason, 'lgx-reason', () async {
+                              final v = await regChoose(context, [for (final r in {...lgExpReasons, _reason}) (r, r)], _reason, 'lgx-reason');
+                              if (v != null) setState(() => _reason = v);
+                            }))),
+                    const SizedBox(width: 8),
+                    Expanded(child: _labelled('التاريخ', _dateBox())),
+                  ]),
                 const SizedBox(height: 10),
                 if (_lines.isEmpty)
                   Padding(padding: const EdgeInsets.all(30), child: Text('ابحث عن مادة لإضافتها.', textAlign: TextAlign.center, style: css(16, FontWeight.w700, _mute, 24)))
@@ -1021,17 +1056,18 @@ class _LgxState extends State<_Lgx> {
                     ),
                   ),
                 ]),
+                // an edit leaves the stock: the switch shows off and does nothing
                 const SizedBox(height: 10),
                 GestureDetector(
                   key: const Key('lgx-stock'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _stock = !_stock),
+                  onTap: _editing ? null : () => setState(() => _stock = !_stock),
                   child: SizedBox(
                     height: 44,
                     child: Row(children: [
-                      WebSwitch(on: _stock, onTap: () => setState(() => _stock = !_stock)),
+                      WebSwitch(on: _stock, onTap: _editing ? () {} : () => setState(() => _stock = !_stock)),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('تعديل المخزن (إنقاص عند الإرسال / زيادة عند الاستلام)', style: css(13.12, FontWeight.w700, const Color(0xFF334155), 19.7))),
+                      Expanded(child: Text(_isX ? 'تعديل المخزن (إنقاص عند الإرسال / زيادة عند الاستلام)' : 'إنقاص الكميات من المخزن', style: css(13.12, FontWeight.w700, const Color(0xFF334155), 19.7))),
                     ]),
                   ),
                 ),
@@ -1076,13 +1112,13 @@ class _LgxState extends State<_Lgx> {
     try {
       final lines = _lines.where((l) => l.qty > 0).toList();
       final date = _date.isEmpty ? _iso(_s.today) : _date;
-      if (_ph.isEmpty) return await _warn('اختر الصيدلية، أو أضف صيدلية جديدة من تبويب المناقلة');
+      if (_isX && _ph.isEmpty) return await _warn('اختر الصيدلية، أو أضف صيدلية جديدة من تبويب المناقلة');
       if (lines.isEmpty) return await _warn('أضف مادة واحدة على الأقل بعدد صحيح');
-      final touch = _stock;
+      final touch = !_editing && _stock;
       if (touch) {
         final why = _s.listEditBlocked;
         if (why != null) return await _warn(why);
-        if (_dir == 'out') {
+        if (!_isX || _dir == 'out') {
           final setup = _s.engine.setupMode;
           final short = [
             for (final l in lines)
@@ -1095,13 +1131,13 @@ class _LgxState extends State<_Lgx> {
         }
       }
       final ev = <String, dynamic>{
-        'id': _evId, 'kind': 'xfer', 'date': date,
+        'id': _evId, 'kind': widget.kind, 'date': date,
         'items': [for (final l in lines) {'pid': l.pid, 'name': l.name, 'qty': l.qty, 'cost': tidy(l.cost), 'expiry': l.expiry, if (l.part) 'unit': 'part'}],
         'amount': tidy(_sum), 'note': _note.text.trim(), 'stockApplied': touch, 'createdTs': _s.ledgerNow,
-        'pharmacy': _ph, 'dir': _dir, 'mode': _mode,
+        if (_isX) ...{'pharmacy': _ph, 'dir': _dir, 'mode': _mode} else 'reason': _reason,
       };
       final xl = <XLine>[for (final l in lines) (pid: l.pid, name: l.name, qty: l.qty, cost: l.cost, expiry: l.expiry, part: l.part)];
-      final why = await _s.busy(() => _s.xferCreate(ev, xl, touch: touch));
+      final why = await _s.busy(() => _editing ? _s.expEdit(ev) : _s.xferCreate(ev, xl, touch: touch));
       if (!mounted) return;
       // a save that reached the server though its answer did not: it is saved
       if (why != null && why != xferTwice) return await _warn(why);

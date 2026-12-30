@@ -565,9 +565,11 @@ void xferApplyQty(Json p, int n, bool part, int sign) {
   }
 }
 
-/// lgxSave_ for a transfer: [ev] as the web builds it (without upd); [touch]
-/// «تعديل المخزن»: sent takes the quantities out, received puts them in with
-/// their dates. The same transfer twice (two taps) is refused, the stock moved once.
+/// lgxSave_ for a transfer or an item written off ('exp'): [ev] as the web
+/// builds it (without upd); [touch] «تعديل المخزن» / «إنقاص الكميات»: sent or
+/// written off takes the quantities out (written off, its date too), received
+/// puts them in with their dates. The same one twice (two taps) is refused,
+/// the stock moved once.
 ListPlan planXferCreate(Json ev, List<XLine> lines, {required bool touch, required String upd, required int mt, required Actor actor}) => (docs) {
       final id = jsStr(ev['id']);
       if (docs['pharmacy_ledger/$id'] != null) throw ListRefused(xferTwice);
@@ -575,7 +577,9 @@ ListPlan planXferCreate(Json ev, List<XLine> lines, {required bool touch, requir
       final setup = truthy(docs['pharmacy_stock/_setup']?['on']);
       final by = actor.email.isEmpty ? 'غير معروف' : actor.email;
       final out = <Write>[];
-      final ph = str(ev['pharmacy']), dec = ev['dir'] == 'out';
+      final isX = ev['kind'] == 'xfer';
+      final ph = str(ev['pharmacy']), dec = !isX || ev['dir'] == 'out';
+      final what = isX ? ph : str(ev['reason']);
       if (touch && lines.isNotEmpty) {
         _allRead(docs, lines.map((l) => l.pid));
         final items = _items(docs, lines.map((l) => l.pid), split);
@@ -586,13 +590,15 @@ ListPlan planXferCreate(Json ev, List<XLine> lines, {required bool touch, requir
           if (it == null || (setup && it.p['counted'] != true)) continue;
           before.putIfAbsent(l.pid, () => intOf(it.p['qty']));
           xferApplyQty(it.p, l.qty, l.part, dec ? -1 : 1);
+          if (!isX && l.expiry.isNotEmpty && getProductExpiryDates(it.p).contains(l.expiry)) _setDates(it.p, [for (final e in getProductExpiryDates(it.p)) if (e != l.expiry) e]);
           if (!dec && l.expiry.isNotEmpty) _expiryPush(it.p, l.expiry);
           touched[l.pid] = it;
         }
         final key = xferMoveKey(id);
         if (!_moved(docs, key) && touched.isNotEmpty) {
-          out.addAll(_stockWrites(docs, touched, split, mt, key, 'lgx', {'id': id, 'no': ph}, actor, upd));
+          out.addAll(_stockWrites(docs, touched, split, mt, key, 'lgx', {'id': id, 'no': what}, actor, upd));
           // logAction('qty', …) for each line, as the web's journal
+          final label = isX ? 'الكمية (${dec ? 'مناقلة إلى ' : 'مناقلة من '}$ph)' : 'الكمية ($what)';
           for (final (i, l) in lines.indexed) {
             final it = touched[l.pid];
             if (it == null) continue;
@@ -601,7 +607,7 @@ ListPlan planXferCreate(Json ev, List<XLine> lines, {required bool touch, requir
               'path': 'pharmacy_log/lx_${id}_${l.pid}${i > 0 ? '_$i' : ''}',
               'data': {
                 'at': upd, 'by': by, 'action': 'qty', 'productId': l.pid, 'name': str(it.p['name']).length > 120 ? str(it.p['name']).substring(0, 120) : str(it.p['name']),
-                'changes': [{'f': 'الكمية (${dec ? 'مناقلة إلى ' : 'مناقلة من '}$ph)', 'from': '${before[l.pid]}', 'to': '${it.p['qty']}'}],
+                'changes': [{'f': label, 'from': '${before[l.pid]}', 'to': '${it.p['qty']}'}],
               },
             });
           }
@@ -613,20 +619,42 @@ ListPlan planXferCreate(Json ev, List<XLine> lines, {required bool touch, requir
       ];
     };
 
+/// lgxSave_ with editId: an item written off edited; its stock stays as it
+/// was, its id, entry time, stock mark and first amount kept.
+ListPlan planExpEdit(Json ev, {required String upd}) => (docs) {
+      final id = jsStr(ev['id']);
+      final old = docs['pharmacy_ledger/$id'];
+      if (old == null || truthy(old['del']) || old['kind'] != 'exp') throw ListRefused('السجل غير موجود. حدّث الصفحة.');
+      return [
+        {
+          'm': 'set',
+          'path': 'pharmacy_ledger/$id',
+          'data': {
+            ...ev,
+            'stockApplied': truthy(old['stockApplied']),
+            'createdTs': str(old['createdTs']).isNotEmpty ? old['createdTs'] : upd,
+            if (old.containsKey('oldAmount')) 'oldAmount': old['oldAmount'],
+            'upd': upd,
+            '_u': upd,
+          },
+        },
+      ];
+    };
+
 /// lgDelEvent: a transfer or a payment marked deleted; with [reverse] the
 /// stock it moved goes back (a sent one's quantities and dates back in, a
 /// received one's out). Items not counted yet in the setup are left.
 ListPlan planXferDelete(String id, {required bool reverse, required String upd, required int mt, required Actor actor}) => (docs) {
       final e = docs['pharmacy_ledger/$id'];
-      if (e == null || truthy(e['del']) || !(e['kind'] == 'xfer' || e['kind'] == 'xpay')) throw ListRefused('السجل غير موجود. حدّث الصفحة.');
+      if (e == null || truthy(e['del']) || !const {'xfer', 'xpay', 'exp'}.contains(e['kind'])) throw ListRefused('السجل غير موجود. حدّث الصفحة.');
       final out = <Write>[];
       final lines = [for (final l in (e['items'] is List ? e['items'] as List : const [])) if (l is Map) l.cast<String, dynamic>()];
-      if (reverse && e['kind'] == 'xfer' && truthy(e['stockApplied']) && lines.isNotEmpty) {
+      if (reverse && (e['kind'] == 'xfer' || e['kind'] == 'exp') && truthy(e['stockApplied']) && lines.isNotEmpty) {
         final split = docs['pharmacy_cost/_meta']?['on'] == true;
         final setup = truthy(docs['pharmacy_stock/_setup']?['on']);
         _allRead(docs, lines.map((l) => intOf(l['pid'])));
         final items = _items(docs, lines.map((l) => intOf(l['pid'])), split);
-        final wasDec = e['dir'] == 'out';
+        final wasDec = e['kind'] == 'exp' || e['dir'] == 'out';
         final touched = <int, _Item>{};
         for (final l in lines) {
           final it = items[intOf(l['pid'])];
@@ -637,7 +665,7 @@ ListPlan planXferDelete(String id, {required bool reverse, required String upd, 
         }
         final key = xferDelMoveKey(id);
         // the same delete from two phones moves the stock once
-        if (!_moved(docs, key) && touched.isNotEmpty) out.addAll(_stockWrites(docs, touched, split, mt, key, 'lgdel', {'id': id, 'no': str(e['pharmacy'])}, actor, upd));
+        if (!_moved(docs, key) && touched.isNotEmpty) out.addAll(_stockWrites(docs, touched, split, mt, key, 'lgdel', {'id': id, 'no': str(e['pharmacy']).isNotEmpty ? str(e['pharmacy']) : str(e['reason'])}, actor, upd));
       }
       return [
         ...out,

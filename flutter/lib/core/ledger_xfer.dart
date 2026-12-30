@@ -79,3 +79,37 @@ List<Map<String, dynamic>> Function(Map<String, Json?>) planXpayNew(String id, J
         {'m': 'set', 'path': ledgerPath(id), 'data': {'id': id, 'kind': 'xpay', ...fields, 'createdTs': now, 'upd': now, '_u': now}},
       ];
     };
+
+// ---------------------------------------------------------------------------
+// «المنتهي والتالف» (ledger3.js lgExps, lgExpData, lgRenderExp)
+
+/// LG_EXP_REASONS.
+const lgExpReasons = ['منتهي الصلاحية', 'تالف', 'كسر', 'تلف تخزين', 'أخرى'];
+
+/// lgxItemName: an item, and «(أجزاء)» for a line of parts.
+String lgxItemName(Json l) => '${str(l['name'])}${l['unit'] == 'part' ? ' (أجزاء)' : ''}';
+
+/// lgExpData: the records of the range (of [why] when given), by date then
+/// entry; their loss, and the whole packs in them (parts count in the loss only).
+typedef ExpData = ({List<Json> arr, double total, double packs});
+
+ExpData expData(PurData d, PayRange rg, {String why = ''}) {
+  bool inR(Json e) {
+    final m = lgMonthOfDate(e['date']);
+    return m.compareTo(rg.from) >= 0 && m.compareTo(rg.to) <= 0;
+  }
+
+  final arr = stableSorted([for (final e in _kind(d, 'exp')) if (inR(e) && (why.isEmpty || e['reason'] == why)) e], (a, b) {
+    final c = str(a['date']).compareTo(str(b['date']));
+    return c != 0 ? c : str(a['createdTs']).compareTo(str(b['createdTs']));
+  });
+  final total = arr.fold(0.0, (s, e) => s + puNum(e['amount']));
+  final packs = arr.fold(0.0, (s, e) => s + (e['items'] is List ? e['items'] as List : const []).whereType<Map>().fold(0.0, (a, l) => a + (l['unit'] == 'part' ? 0 : puNum(l['qty']))));
+  return (arr: arr, total: total, packs: packs);
+}
+
+/// The card's title: the first two items, «…» when there are more.
+String expTitle(Json e) {
+  final items = [for (final l in (e['items'] is List ? e['items'] as List : const [])) if (l is Map) l.cast<String, dynamic>()];
+  return '${items.take(2).map(lgxItemName).join('، ')}${items.length > 2 ? '…' : ''}';
+}

@@ -220,6 +220,9 @@ extension ListEdits on AppState {
     return out;
   }
 
+  /// lgxSave_ with editId: an item written off edited, its stock left alone.
+  Future<String?> expEdit(Json ev) => _xferChange([ledgerPath(jsStr(ev['id']))], planExpEdit(ev, upd: _at()));
+
   /// lgDelEvent: [reverse] «عكس أثره على المخزن».
   Future<String?> xferDelete(Json e, {required bool reverse}) async {
     final id = jsStr(e['id']);

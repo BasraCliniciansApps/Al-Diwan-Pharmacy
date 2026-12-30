@@ -262,6 +262,35 @@ module.exports = [
       { name: 'un_apply_new_none', web: [...two, 'unApply()', 'unMode(2)', val('unN', ''), 'Swal.clickConfirm()', '0'] },
     ];
   })(),
+  // «المنتهي والتالف» (30/12/2026): expired and damaged items written off
+  // (with expLedger, data.js)
+  ...(() => {
+    const go = "showView('purch'); puTab('exp')";
+    const opts = "document.querySelector('#puPane-exp details.lg-opts').open = true";
+    const sel = (id, v) => `$b('${id}').value = '${v}'; $b('${id}').dispatchEvent(new Event('change', { bubbles: true }))`;
+    const val = (id, v) => `const x = document.getElementById('${id}'); x.value = '${v}'; x.dispatchEvent(new Event('input', { bubbles: true }))`;
+    const sheet = "{ const b = document.querySelector('#lgX .lg-body'); b.scrollTop = b.scrollHeight; }";
+    return [
+      { name: 'ex_list', web: [go] },
+      { name: 'ex_opts', web: [go, opts] },
+      { name: 'ex_year', web: [go, opts, sel('lgeType', 'year')] },
+      { name: 'ex_all', web: [go, sel('lgeType', 'all')] },
+      { name: 'ex_all_bottom', web: [go, sel('lgeType', 'all'), 'window.scrollTo(0, 99999)'] },
+      { name: 'ex_why', web: [go, opts, sel('lgeWhy', 'كسر')] },
+      { name: 'ex_none', web: [go, opts, val('lgeMonth', '2026-10')] },
+      { name: 'ex_open', web: [go, "lgExpOpen('e2')"] },
+      { name: 'ex_del', web: [go, "lgDelEvent('e1')"] },
+      { name: 'ex_del_nostock', web: [go, "lgDelEvent('e2')"] },
+      { name: 'ex_new', web: [go, "lgxOpen('exp', {})"] },
+      { name: 'ex_new_exp', web: [go, "lgxOpen('exp', {})", 'lgxAddProd(4)'] },
+      { name: 'ex_new_line', web: [go, "lgxOpen('exp', {})", 'lgxAddProd(4)', 'lgxAddProd(3)'] },
+      { name: 'ex_new_line_bottom', web: [go, "lgxOpen('exp', {})", 'lgxAddProd(4)', 'lgxAddProd(3)', sheet] },
+      { name: 'ex_new_search', web: [go, "lgxOpen('exp', {})", val('lgxSearch', 'sample')] },
+      { name: 'ex_new_none', web: [go, "lgxOpen('exp', {})", 'lgxSave()'] },
+      { name: 'ex_edit', web: [go, "lgxOpen('exp', { edit: 'e2' })"] },
+      { name: 'ex_edit_bottom', web: [go, "lgxOpen('exp', { edit: 'e2' })", sheet] },
+    ];
+  })(),
   // «المناقلة بين الصيدليات» (30/12/2026): transfers and payments with other
   // pharmacies (with xferLedger, data.js)
   ...(() => {

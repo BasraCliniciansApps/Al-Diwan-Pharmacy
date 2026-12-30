@@ -148,6 +148,38 @@ void main() {
     await top(t);
   }
 
+  Future<void> exp(WidgetTester t) async {
+    await hub(t);
+    // the card lies low in the list: brought above the strip of tabs first
+    final list = tester(t, 'hb-list');
+    list.jumpTo(list.maxScrollExtent);
+    await settle(t, 2);
+    await key(t, 'hb-card-exp');
+    await top(t);
+  }
+
+  Future<void> expOpts(WidgetTester t) async {
+    await exp(t);
+    await key(t, 'reg-opts-head');
+    await top(t);
+  }
+
+  /// «＋ تسجيل منتهي / تالف», then items picked from the search ([finds]: the words, the item).
+  Future<void> expNew(WidgetTester t, [List<(String, int)> finds = const []]) async {
+    await exp(t);
+    await key(t, 'ex-new');
+    for (final (q, pid) in finds) {
+      await type(t, 'lgx-search', q);
+      await key(t, 'lgx-found-$pid');
+    }
+    if (finds.isNotEmpty) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      // the field typed in was scrolled into view: the web's sheet stays at its top
+      tester(t, 'lgx-body').jumpTo(0);
+      await settle(t, 2);
+    }
+  }
+
   Future<void> xfer(WidgetTester t) async {
     await hub(t);
     await key(t, 'hb-card-xfer');
@@ -753,6 +785,79 @@ void main() {
     'bn_imp_del': (t) async {
       await bonus(t);
       await key(t, 'bn-imp-del');
+    },
+    // «المنتهي والتالف»: parity/audit/states.js ex_* (with expLedger)
+    'ex_list': exp,
+    'ex_opts': expOpts,
+    'ex_year': (t) async {
+      await expOpts(t);
+      await key(t, 'ex-type');
+      await key(t, 'ex-type-year');
+      await top(t);
+    },
+    'ex_all': (t) async {
+      await expOpts(t);
+      await key(t, 'ex-type');
+      await key(t, 'ex-type-all');
+      await key(t, 'reg-opts-head');
+      await top(t);
+    },
+    'ex_all_bottom': (t) async {
+      await expOpts(t);
+      await key(t, 'ex-type');
+      await key(t, 'ex-type-all');
+      await key(t, 'reg-opts-head');
+      await end(t, 'ex-list');
+    },
+    'ex_why': (t) async {
+      await expOpts(t);
+      await key(t, 'ex-why');
+      await key(t, 'ex-why-كسر');
+      await top(t);
+    },
+    'ex_none': (t) async {
+      await expOpts(t);
+      await key(t, 'ex-month');
+      await key(t, 'mp-10');
+      await top(t);
+    },
+    'ex_open': (t) async {
+      await exp(t);
+      await key(t, 'ex-card-e2');
+    },
+    'ex_del': (t) async {
+      await exp(t);
+      await key(t, 'ex-card-e1');
+      await key(t, 'ex-do-delete');
+    },
+    'ex_del_nostock': (t) async {
+      await exp(t);
+      await key(t, 'ex-card-e2');
+      await key(t, 'ex-do-delete');
+    },
+    'ex_new': (t) => expNew(t),
+    'ex_new_exp': (t) => expNew(t, [('Expired', 4)]),
+    'ex_new_line': (t) => expNew(t, [('Expired', 4), ('Two Dates', 3)]),
+    'ex_new_line_bottom': (t) async {
+      await expNew(t, [('Expired', 4), ('Two Dates', 3)]);
+      await end(t, 'lgx-body');
+    },
+    'ex_new_search': (t) async {
+      await expNew(t);
+      await type(t, 'lgx-search', 'sample');
+    },
+    'ex_new_none': (t) async {
+      await expNew(t);
+      await key(t, 'lgx-save');
+    },
+    'ex_edit': (t) async {
+      await exp(t);
+      await key(t, 'ex-edit-e2');
+    },
+    'ex_edit_bottom': (t) async {
+      await exp(t);
+      await key(t, 'ex-edit-e2');
+      await end(t, 'lgx-body');
     },
     // «المناقلة بين الصيدليات»: parity/audit/states.js xf_* (with xferLedger)
     'xf_list': xfer,
@@ -1550,7 +1655,7 @@ void main() {
           ('pharmacy_invoices', fx['invoices']),
           ('pharmacy_purchases', [...fx['purchases'] as List, if (state.startsWith('un_')) ...fx['unifyLists'] as List]),
           ('pharmacy_suppliers', fx['suppliers']),
-          ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List]),
+          ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List, if (state.startsWith('ex_')) ...fx['expLedger'] as List]),
         ]) {
           for (final e in byId(docs as Object).entries) {
             server.put(c, e.key, Map.of(e.value));
