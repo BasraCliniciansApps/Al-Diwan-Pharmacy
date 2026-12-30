@@ -580,10 +580,7 @@ void main() {
       await purchases(t);
       await key(t, 'pu-tab-sup');
     },
-    'pu_supplier_pay': (t) async {
-      await debts(t);
-      await key(t, 'pay-supplier');
-    },
+    // no «pu_supplier_pay»: that form is «التسديد والحسابات»'s (py_form_*)
     // the incoming «السجلات» tab: parity/audit/states.js hb_*
     'hb_hub': hub,
     'hb_hub_bottom': (t) async {
@@ -800,6 +797,23 @@ void main() {
     'bn_imp_del': (t) async {
       await bonus(t);
       await key(t, 'bn-imp-del');
+    },
+    // «المستحقات»: parity/audit/states.js dt_*
+    'dt_list': (t) async {
+      await debts(t);
+      await top(t);
+    },
+    'dt_pay': (t) async {
+      await debts(t);
+      await key(t, 'dt-pay-pu000002');
+    },
+    'dt_pay_sup': (t) async {
+      await debts(t);
+      await key(t, 'dt-paysup-sample store');
+    },
+    'dt_open': (t) async {
+      await debts(t);
+      await key(t, 'lg-open-pu000002');
     },
     // «الملخص المالي»: parity/audit/states.js sm_* (with xferLedger and expLedger)
     'sm_list': sum,

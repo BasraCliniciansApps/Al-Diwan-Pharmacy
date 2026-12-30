@@ -1795,10 +1795,7 @@ void main() {
     await longSettle(tester);
     String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
     // 9700 + 500 + 700 + (102000 - 8500 - 5000)
-    expect(text('pu-owed-all'), '99,400 د.ع');
-    expect(text('pu-est-all'), '97,400 د.ع');
-    expect(find.text('الرصيد التقديري'), findsWidgets);
-    expect(text('pu-updated'), 'آخر تحديث: 26/12/2026 12:00');
+    expect(text('dt-total'), '99,400 د.ع');
     expect(tester.takeException(), isNull);
     await shot(tester, 'purchases_suppliers');
 
@@ -1857,11 +1854,11 @@ void main() {
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     expect(find.text('لا يوجد اتصال بالإنترنت.'), findsOneWidget);
-    expect(find.byKey(const Key('pu-owed-all')), findsNothing);
+    expect(find.byKey(const Key('dt-total')), findsNothing);
     server.down = false;
     await tap(tester, find.text('إعادة المحاولة'));
     await longSettle(tester);
-    expect(find.byKey(const Key('pu-owed-all')), findsOneWidget);
+    expect(find.byKey(const Key('dt-total')), findsOneWidget);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });
@@ -1877,13 +1874,15 @@ void main() {
     // the section opens on «وارد جديد», as the web's does
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
-    AppButton button() => tester.widget<AppButton>(find.byKey(const Key('pay-supplier')));
-    expect(button().onTap, isNull, reason: 'the write switch is off');
-    expect(find.text('الكتابة متوقفة. فعّلها من الإعدادات.'), findsOneWidget);
+    // the form itself (the tab no longer opens it: «التسديد والحسابات» records a payment, as the web)
+    Future<void> openForm() async {
+      unawaited(Navigator.of(tester.element(find.byType(Scaffold).first)).push(MaterialPageRoute<void>(builder: (_) => const SupplierPayScreen())));
+      await settle(tester);
+    }
+
     await tester.runAsync(() => state.outbox.setSelling(true));
     await settle(tester);
-    await tap(tester, find.byKey(const Key('pay-supplier')));
-    await settle(tester);
+    await openForm();
 
     await tap(tester, find.byKey(const Key('pay-who')));
     await settle(tester);
@@ -1914,9 +1913,8 @@ void main() {
     await waitFor(tester, () => find.byKey(const Key('pay-save')).evaluate().isEmpty && writer.ledgered == 1);
     await longSettle(tester);
     String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
-    // «المستحقات» stays, the estimate drops by the amount before discount
-    expect(text('pu-owed-all'), '10,900 د.ع');
-    expect(text('pu-est-all'), '\u2066-91,100\u2069 د.ع');
+    // «المستحقات» stays
+    expect(text('dt-total'), '10,900 د.ع');
     final saved = server.col('pharmacy_ledger').values.firstWhere((e) => e['gross'] == 100000);
     expect(saved['supplier'], 'Sample Store');
     expect(saved['net'], 97000);
@@ -1924,8 +1922,7 @@ void main() {
     await shot(tester, 'purchases_after_pay');
 
     // the same supplier, date and amount again: warned; «رجوع» sends nothing
-    await tap(tester, find.byKey(const Key('pay-supplier')));
-    await settle(tester);
+    await openForm();
     await tap(tester, find.byKey(const Key('pay-who')));
     await settle(tester);
     await tap(tester, find.text('Sample Store').last);
@@ -1956,8 +1953,8 @@ void main() {
     // the section opens on «وارد جديد», as the web's does
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
-    expect(find.byKey(const Key('pu-owed-all')), findsOneWidget);
-    expect(find.byKey(const Key('pay-supplier')), findsNothing);
+    expect(find.byKey(const Key('dt-total')), findsOneWidget);
+    expect(find.byKey(const Key('dt-paysup-sample store')), findsOneWidget, reason: 'reading: the web shows its buttons too');
     await close(tester, buying);
     await tester.runAsync(() => other!.close());
   });
@@ -1975,12 +1972,12 @@ void main() {
       // the section opens on «وارد جديد», as the web's does
       await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
       await longSettle(tester);
-      final save = find.byKey(Key(list ? 'lp-save' : 'pay-save'));
+      final save = find.byKey(Key(list ? 'dt-list' : 'pay-save'));
       if (list) {
-        await tap(tester, find.byKey(const Key('lp-sup-sample store')));
+        await tap(tester, find.byKey(const Key('dt-paysup-sample store')));
         await settle(tester);
       } else {
-        await tap(tester, find.byKey(const Key('pay-supplier')));
+        unawaited(Navigator.of(tester.element(find.byType(Scaffold).first)).push(MaterialPageRoute<void>(builder: (_) => const SupplierPayScreen())));
         await settle(tester);
         await tap(tester, find.byKey(const Key('pay-who')));
         await settle(tester);
@@ -1988,21 +1985,32 @@ void main() {
         await tester.enterText(find.descendant(of: find.byKey(const Key('pay-net')), matching: find.byType(TextField)), '500');
         await settle(tester);
       }
-      await tap(tester, save);
-      await longSettle(tester);
-      await tap(tester, find.text('حفظ').last);
+      if (list) {
+        // «تسجيل» sends at once, as the web's
+        await tap(tester, find.byKey(const Key('dt-payd-ok')));
+      } else {
+        await tap(tester, save);
+        await longSettle(tester);
+        await tap(tester, find.text('حفظ').last);
+      }
       await waitFor(tester, () => writer.calls == 1);
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(find.text('إلغاء التسديد؟'), findsNothing);
       expect(save, findsOneWidget);
-      // the send gives up: the form closes and says it is not known
+      // the send gives up: it says it is not known
       await tester.pump(const Duration(seconds: 25));
       await longSettle(tester);
-      expect(find.text('لم يتأكد وصول التسديد'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tap(tester, find.text('حسناً'));
-      expect(save, findsNothing);
+      if (list) {
+        expect(find.text('لم يتأكد وصول التسديد'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tap(tester, find.text('حسناً'));
+      } else {
+        // the form closes; the payment waits on the tab as not confirmed
+        expect(save, findsNothing);
+        expect(find.text('تسديد لم يتأكد وصوله.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
       await close(tester, state);
       await tester.runAsync(() => own!.close());
     }
@@ -2023,30 +2031,20 @@ void main() {
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
     String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
-    await tap(tester, find.byKey(const Key('lp-sup-sample store')));
+    // «تسديد للمذخر»: the supplier's whole debt offered, spread over its lists, the oldest first
+    await tap(tester, find.byKey(const Key('dt-paysup-sample store')));
     await settle(tester);
-    Future<void> amount(String v) async {
-      await tester.enterText(find.descendant(of: find.byKey(const Key('lp-amount')), matching: find.byType(TextField)), v);
-      await settle(tester);
-    }
-
-    expect(text('lp-owed'), '10,200 د.ع');
-    await amount('10000');
-    expect(find.text('حدّث التطبيق على بقية الأجهزة أولاً.'), findsOneWidget);
+    expect(find.textContaining('إجمالي المستحق: 10,200 د.ع', findRichText: true), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const Key('dt-payd-input'))).controller!.text, '10200');
+    await tester.enterText(find.byKey(const Key('dt-payd-input')), '10000');
     expect(tester.takeException(), isNull);
-    await shot(tester, 'list_pay_form');
-    await tap(tester, find.byKey(const Key('lp-save')));
-    await longSettle(tester);
-    expect(find.text('تأكيد التسديد'), findsOneWidget);
-    expect(writer.calls, 0);
-    await shot(tester, 'list_pay_confirm');
-    await tap(tester, find.text('حفظ').last);
-    await waitFor(tester, () => find.byKey(const Key('lp-save')).evaluate().isEmpty && writer.listPaid == 1);
+    await tap(tester, find.byKey(const Key('dt-payd-ok')));
+    await waitFor(tester, () => writer.listPaid == 1);
     clock = clock.add(const Duration(minutes: 5));
     await longSettle(tester);
     // oldest first: p1 (9,700 after its return) and then 300 of p2
     expect([server.col('pharmacy_purchases')['p1']!['paid'], server.col('pharmacy_purchases')['p2']!['paid']], [9700, 300]);
-    expect(text('pu-owed-all'), '900 د.ع');
+    expect(text('dt-total'), '900 د.ع');
 
     // one list: «تسديد» in its sheet (puPay) pays at most what is left
     await tap(tester, find.byKey(const Key('pu-tab-lists')));
@@ -2068,7 +2066,8 @@ void main() {
     server.put('pharmacy_purchases', 'p1', {...older, '_su': 99000000});
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await settle(tester);
-    await tap(tester, find.byKey(const Key('pu-reload')));
+    // the purchases read again (the old tab's «تحديث»: the app reads them again by itself)
+    unawaited(state.purchases.refresh(full: true));
     await longSettle(tester);
     expect(find.text('دفعة اختفت من القائمة'), findsOneWidget);
     expect(find.text('راجع القائمة في التطبيق الحالي'), findsOneWidget);
@@ -2097,15 +2096,55 @@ void main() {
     // the section opens on «وارد جديد», as the web's does
     await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
     await longSettle(tester);
-    await tap(tester, find.byKey(const Key('lp-sup-many')));
+    await tap(tester, find.byKey(const Key('dt-paysup-many')));
     await settle(tester);
-    // the 101 shares come before the buttons
-    await tester.scrollUntilVisible(find.byKey(const Key('lp-save')), 600, scrollable: find.byType(Scrollable).first, maxScrolls: 100);
-    await tap(tester, find.byKey(const Key('lp-save')));
+    await tap(tester, find.byKey(const Key('dt-payd-ok')));
     await longSettle(tester);
     expect(find.textContaining('سدّد مبلغاً أصغر'), findsOneWidget);
-    expect(find.text('تأكيد التسديد'), findsNothing);
     expect((writer.calls, state.listPay.pending), (0, null));
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('«المستحقات»: «تسديد» pays one list; none starts with writing off; a large total fits at 320 px', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    server.put('pharmacy_purchases', 'big', {'id': 'big', 'no': 'B-1', 'date': '2026-11-01', 'supplier': 'Big', 'items': [{'qty': 1, 'cost': 25000000}], 'paid': 0, '_su': 50});
+    final writer = FakeWriter(server);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, now: () => DateTime(2026, 12, 26, 12));
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await tap(tester, find.byKey(const Key('pu-tab-suppliers')));
+    await longSettle(tester);
+    // the largest owed first; the sum card stays inside its edges
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<Text>(find.byKey(const Key('dt-total'))).data, '25,010,900 د.ع');
+    // with writing off, «تسديد» says so before any amount is asked for
+    await tester.runAsync(() => state.outbox.setSelling(false));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('dt-pay-p2')));
+    await longSettle(tester);
+    expect(find.textContaining('الكتابة متوقفة'), findsOneWidget);
+    expect(find.byKey(const Key('lg-payd-input')), findsNothing);
+    await tap(tester, find.text('حسناً').last);
+    await tester.runAsync(() => state.outbox.setSelling(true));
+    await settle(tester);
+    // «تسديد»: that list's remaining offered; 200 of its 500 paid
+    await tap(tester, find.byKey(const Key('dt-pay-p2')));
+    await settle(tester);
+    expect(tester.widget<TextField>(find.byKey(const Key('lg-payd-input'))).controller!.text, '500');
+    await tester.enterText(find.byKey(const Key('lg-payd-input')), '200');
+    await tap(tester, find.byKey(const Key('lg-payd-ok')));
+    await waitFor(tester, () => writer.listPaid == 1);
+    await longSettle(tester);
+    expect(server.col('pharmacy_purchases')['p2']!['paid'], 200);
+    expect(writer.calls, 1);
+    // a small phone, the text at its normal size
+    tester.view.physicalSize = const Size(640, 1500);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.0;
+    await settle(tester);
+    expect(tester.takeException(), isNull);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });

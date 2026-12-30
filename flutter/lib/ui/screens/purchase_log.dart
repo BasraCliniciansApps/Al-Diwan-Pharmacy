@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
+import '../../core/list_pay.dart' show owingLists, maxPayLists;
+import '../../data/list_pay.dart' show ListSent;
 import '../../core/purchases.dart';
 import '../../core/purchase_entry.dart' show draftItems;
 import '../app_state.dart';
@@ -16,6 +18,7 @@ import 'list_pay_form.dart' show showListPayOutcome;
 import 'purchase_return_new.dart' show showReturnNew;
 
 const _ink = Color(0xFF111111), _mute = Color(0xFF5B6B82), _line = Color(0xFFCBD5E1), _navy = Color(0xFF0F1C38);
+const _payGold = Color(0xFFF4B73F);
 const _gold = Color(0xFFF9A825), _red = Color(0xFFB91C1C), _green = Color(0xFF16A34A);
 
 /// fmtDateDMY: 20/12/2026.
@@ -54,6 +57,10 @@ class PurchaseLog extends StatefulWidget {
 }
 
 class _PurchaseLogState extends State<PurchaseLog> {
+  /// «المستحقات»: told when a payment starts and ends.
+  /// A payment is on its way: Back waits, and no second one starts.
+  bool _sending = false;
+
   final _q = TextEditingController();
   String? _month;
   bool _selMode = false;
@@ -122,7 +129,21 @@ class _PurchaseLogState extends State<PurchaseLog> {
 
   static const _lift = Color(0x140F1C38);
 
-  Widget _btn(String label, {String? icon, Key? key, VoidCallback? onTap, double height = 44, double? width, double size = 13.6, Color bg = Colors.white, Color fg = _navy, Color border = _line, bool enabled = true}) => Opacity(
+  /// A gold «تسديد» of «المستحقات»: as wide as its words and its padding.
+  Widget _payBtn(String label, {required Key key, VoidCallback? onTap}) => IntrinsicWidth(
+        child: Box(
+          key: key,
+          height: 48,
+          color: _payGold,
+          radius: 12,
+          border: _payGold,
+          onTap: onTap,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Text(label, maxLines: 1, style: css(13.6, FontWeight.w800, _navy, 20.4)),
+        ),
+      );
+
+  Widget _btn(String label, {String? icon, Key? key, VoidCallback? onTap, double height = 44, double? width, double size = 13.6, Color bg = Colors.white, Color fg = _navy, Color border = _line, bool enabled = true, double pad = 6}) => Opacity(
         opacity: enabled ? 1 : .45,
         child: Box(
           key: key,
@@ -132,7 +153,7 @@ class _PurchaseLogState extends State<PurchaseLog> {
           radius: 12,
           border: border,
           onTap: enabled ? onTap : null,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: EdgeInsets.symmetric(horizontal: pad),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (icon != null) ...[WebIc(icon, size: size * 1.2, color: fg), const SizedBox(width: 6)],
             Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(size, FontWeight.w800, fg, size * 1.5))),
@@ -206,8 +227,8 @@ class _PurchaseLogState extends State<PurchaseLog> {
     ]);
   }
 
-  /// puCardHtml(r, undefined, true).
-  Widget _card(AppState s, PurData d, Json r) {
+  /// puCardHtml(r, undefined, true); [pay]: puCardHtml(r, «تسديد») of «المستحقات».
+  Widget _card(AppState s, PurData d, Json r, {VoidCallback? pay}) {
     final id = jsStr(r['id']), cancelled = truthy(r['cancelled']), rem = d.remaining(r), ret = puNum(r['returnAmt']);
     final on = _sel.contains(id);
     final tags = <Widget>[
@@ -245,7 +266,7 @@ class _PurchaseLogState extends State<PurchaseLog> {
             ),
             const SizedBox(width: 8),
           ],
-          Box(
+          if (pay == null) Box(
             key: Key('lg-seq-$id'),
             width: 30,
             height: 30,
@@ -254,7 +275,7 @@ class _PurchaseLogState extends State<PurchaseLog> {
             onTap: () => _seqEdit(s, d, r),
             child: Text(seq, style: css(12.8, FontWeight.w800, Colors.white, 19.2)),
           ),
-          const SizedBox(width: 12),
+          if (pay == null) const SizedBox(width: 12),
           Expanded(
             child: GestureDetector(
               key: Key('lg-open-$id'),
@@ -269,7 +290,9 @@ class _PurchaseLogState extends State<PurchaseLog> {
             Text('د.ع', style: css(12, FontWeight.w700, _mute, 18)),
           ]),
           const SizedBox(width: 8),
-          if (!cancelled)
+          if (pay != null)
+            _payBtn('تسديد', key: Key('dt-pay-$id'), onTap: pay)
+          else if (!cancelled)
             Box(
               key: Key('lg-stmt-$id'),
               width: 46,
@@ -474,6 +497,9 @@ class _PurchaseLogState extends State<PurchaseLog> {
   Future<void> _pay(AppState s, PurData d, Json r) async {
     final rem = d.remaining(r);
     if (rem <= 0) return webAlert(context, 'لا يوجد مبلغ متبقٍ', info: true);
+    // the app's own: asked before the amount, not after it is typed
+    final why = _payWhy(s);
+    if (why != null) return webAlert(context, why);
     final v = await webInput(context,
         title: 'تسديد للمذخر — ${str(r['no'])}',
         text: TextSpan(children: [const TextSpan(text: 'المتبقي: '), TextSpan(text: '${fmtNum(rem)} د.ع', style: const TextStyle(fontWeight: FontWeight.w700))]),
@@ -482,13 +508,29 @@ class _PurchaseLogState extends State<PurchaseLog> {
         keyPrefix: 'lg-payd');
     final amt = double.tryParse((v ?? '').trim()) ?? 0;
     if (v == null || !(amt > 0) || !mounted) return;
-    final why = s.listPay.blocked ?? (s.listPay.pending != null ? 'يوجد تسديد لم يتأكد بعد. تحقّق منه من شاشة المذاخر أولاً.' : null);
-    if (why != null) return webAlert(context, why);
-    final sent = await s.busy(() => s.payOneList(r, amt < rem ? amt : rem));
+    await _send(s, () => s.payOneList(r, amt < rem ? amt : rem));
+  }
+
+  /// Why no payment can start now, or null.
+  String? _payWhy(AppState s) =>
+      s.listPay.blocked ?? (s.listPay.sending ? 'يُرسَل تسديد الآن. انتظر حتى ينتهي.' : (s.listPay.pending != null ? 'يوجد تسديد لم يتأكد بعد. تحقّق منه من تبويب المستحقات أولاً.' : null));
+
+  /// Sends one payment, Back held until it is answered; the lists are read
+  /// again by the app itself once it is (list_edits.dart).
+  Future<void> _send(AppState s, Future<ListSent?> Function() pay) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    ListSent? sent;
+    try {
+      sent = await s.busy(pay);
+    } on StateError {
+      sent = null;
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
     if (!mounted) return;
     if (sent == null) return webAlert(context, 'تعذّر التسديد. أعد المحاولة.');
     await showListPayOutcome(context, sent);
-    if (mounted) await s.busy(() => s.purchases.refresh(soon: true));
   }
 
   /// puSetReturn.
@@ -1008,4 +1050,190 @@ Future<bool> puEditDraft(BuildContext context, AppState s, Json r) async {
   };
   await s.purchases.writeDraft(draft);
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// «المستحقات»: a copy of the web's #puPane-debt (purchase.js renderPuDebt,
+// puPay, puPaySupplier): what each supplier is still owed, its lists with
+// «تسديد», and «تسديد للمذخر» spread over them, the oldest first.
+
+class PurchaseDebt extends PurchaseLog {
+  const PurchaseDebt({super.key, super.onEdit, this.alerts = const []});
+
+  /// What is still unanswered from an earlier payment (the app's own, first).
+  final List<Widget> alerts;
+  @override
+  State<PurchaseLog> createState() => _PurchaseDebtState();
+}
+
+class _PurchaseDebtState extends _PurchaseLogState {
+  /// A payment on its way: Back waits for its answer.
+
+  /// renderPuDebt's groups: by supplier, the most owed first; lists by date.
+  static List<({String name, List<Json> list, double owed})> debtGroups(PurData d) {
+    final by = <String, ({String name, List<Json> list})>{};
+    for (final r in d.purchases) {
+      if (!(d.remaining(r) > 0)) continue;
+      by.putIfAbsent(puKey(r['supplier']), () => (name: str(r['supplier']), list: <Json>[])).list.add(r);
+    }
+    final out = [for (final g in by.values) (name: g.name, list: g.list, owed: g.list.fold(0.0, (t, r) => t + d.remaining(r)))];
+    // Array.sort is stable: equal ones keep their order
+    final ix = List.generate(out.length, (i) => i)..sort((a, b) {
+        final c = out[b].owed.compareTo(out[a].owed);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    // each supplier's lists in the order the money goes to them, the oldest first
+    return [for (final i in ix) (name: out[i].name, owed: out[i].owed, list: owingLists(d, puKey(out[i].name)))];
+  }
+
+  /// puPaySupplier.
+  Future<void> _paySupplier(AppState s, PurData d, String name) async {
+    final owed = owingLists(d, puKey(name)).fold(0.0, (t, r) => t + d.remaining(r));
+    if (owed <= 0) return;
+    final why = _payWhy(s);
+    if (why != null) return webAlert(context, why);
+    final v = await webInput(context,
+        title: 'تسديد للمذخر $name',
+        text: TextSpan(children: [
+          const TextSpan(text: 'إجمالي المستحق: '),
+          TextSpan(text: '${fmtNum(owed)} د.ع', style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+        // <br><small>: a block of its own (21.22 px), at the start edge
+        note: SizedBox(height: 21.22, child: Text('يُوزَّع المبلغ على الفواتير الأقدم أولاً', maxLines: 1, style: css(12.48, FontWeight.w600, _mute, 21.22))),
+        value: jsStr(tidy(owed)),
+        confirm: 'تسجيل',
+        keyPrefix: 'dt-payd');
+    final amt = double.tryParse((v ?? '').trim()) ?? 0;
+    if (v == null || !(amt > 0) || !mounted) return;
+    // one payment writes at most 100 lists (one transaction): more is asked for in parts
+    final lists = owingLists(d, puKey(name));
+    if (lists.length > maxPayLists) {
+      final room = lists.take(maxPayLists).fold(0.0, (t, r) => t + d.remaining(r));
+      if (amt > room + 1e-6) return webAlert(context, 'سدّد مبلغاً أصغر (بحدود $maxPayLists قائمة في المرة).');
+    }
+    await _send(s, () => s.paySupplierLists(name, amt < owed ? amt : owed));
+  }
+
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final d = s.purchases.data;
+    if (d == null) return super.build(context);
+    final groups = debtGroups(d);
+    final total = groups.fold(0.0, (t, g) => t + g.owed);
+    return PopScope(canPop: !_sending, child: ListView(
+      key: const Key('dt-list'),
+      padding: EdgeInsets.fromLTRB(10, 10, 10, 55.9 + MediaQuery.paddingOf(context).bottom),
+      children: [
+        for (final w in (widget as PurchaseDebt).alerts) w,
+        // .bill-sum-card: the words, the amount, the count pushed to the end
+        Container(
+          key: const Key('dt-sum'),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(color: _navy, borderRadius: BorderRadius.circular(16)),
+          child: _ShrinkRow([
+            ('إجمالي مستحقات المذاخر', css(16, FontWeight.w400, Colors.white, 24), null),
+            ('${fmtNum(total)} د.ع', css(22.4, FontWeight.w700, _payGold, 33.6), const Key('dt-total')),
+            ('${groups.length} مذخر', css(40 / 3, FontWeight.w400, Colors.white.withValues(alpha: .8), 20), null),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        if (groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(30),
+            child: Text.rich(
+              TextSpan(children: [
+                const TextSpan(text: 'لا توجد مستحقات للمذاخر '),
+                // 🎉, the web's icon in its place (1.2em)
+                const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsets.symmetric(horizontal: 1.28), child: WebIc('lu_party_popper', size: 19.2, color: _mute))),
+              ]),
+              key: const Key('dt-none'),
+              textAlign: TextAlign.center,
+              style: css(16, FontWeight.w700, _mute, 24),
+            ),
+          ),
+        for (final g in groups)
+          Padding(
+            key: Key('dt-group-${puKey(g.name)}'),
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(color: _navy, borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  Expanded(child: Text(g.name, style: css(16, FontWeight.w700, Colors.white, 24))),
+                  const SizedBox(width: 10),
+                  Text('${fmtNum(g.owed)} د.ع', style: css(16, FontWeight.w900, _payGold, 24)),
+                  const SizedBox(width: 10),
+                  _payBtn('تسديد للمذخر', key: Key('dt-paysup-${puKey(g.name)}'), onTap: () => _paySupplier(s, d, g.name)),
+                ]),
+              ),
+              for (final r in g.list) ...[const SizedBox(height: 6), _card(s, d, r, pay: () => _pay(s, d, r))],
+            ]),
+          ),
+      ],
+    ));
+  }
+}
+
+
+/// The web's .bill-sum-card row (flex, gap 12, baseline, the last pushed to the end
+/// by margin-inline-start: auto): where the three do not fit on one line (360 px),
+/// each shrinks by its share of its own width, as CSS's flex-shrink does, no less than
+/// its longest word, and its words go on to a second line as the web's do.
+class _ShrinkRow extends StatelessWidget {
+  const _ShrinkRow(this.parts);
+  final List<(String, TextStyle, Key?)> parts;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final dir = Directionality.of(context);
+        final scaler = MediaQuery.textScalerOf(context);
+        double measure(String t, TextStyle st) {
+          final tp = TextPainter(text: TextSpan(text: t, style: st), textDirection: dir, textScaler: scaler)..layout();
+          final w = tp.width;
+          tp.dispose();
+          return w;
+        }
+
+        final want = [for (final p in parts) measure(p.$1, p.$2)];
+        // no box narrower than its longest word: words are never cut
+        final least = [for (final p in parts) p.$1.split(' ').map((w) => measure(w, p.$2)).fold(0.0, (a, b) => a > b ? a : b).ceilToDouble()];
+        final room = c.maxWidth - 12.0 * (parts.length - 1);
+        // CSS's flex-shrink: the overflow taken from each by its share of its own width;
+        // one held at its longest word hands what is left of it to the others
+        final w = [...want];
+        final frozen = List.filled(parts.length, false);
+        final over = want.fold(0.0, (a, b) => a + b) - room;
+        for (var pass = 0; pass < parts.length && over > 0; pass++) {
+          final freeSum = [for (var i = 0; i < parts.length; i++) if (!frozen[i]) want[i]].fold(0.0, (a, b) => a + b);
+          final fixed = [for (var i = 0; i < parts.length; i++) if (frozen[i]) w[i]].fold(0.0, (a, b) => a + b);
+          final left = freeSum - (room - fixed);
+          var clamped = false;
+          for (var i = 0; i < parts.length; i++) {
+            if (frozen[i]) continue;
+            w[i] = want[i] - (freeSum > 0 ? left * want[i] / freeSum : 0);
+            if (w[i] < least[i]) {
+              w[i] = least[i];
+              frozen[i] = true;
+              clamped = true;
+            }
+          }
+          if (!clamped) break;
+        }
+        // even their longest words do not fit side by side (a very large text size):
+        // one under another, at the start, rather than past the card's edge
+        if (least.fold(0.0, (a, b) => a + b) > room) {
+          return Wrap(spacing: 12, children: [for (final p in parts) Text(p.$1, key: p.$3, style: p.$2)]);
+        }
+        // whole px where they fit (a fraction short would wrap a word that fits)
+        final up = [for (final x in w) x.ceilToDouble()].fold(0.0, (a, b) => a + b) <= room;
+        Widget cell(int i) => SizedBox(width: over > 0 ? (frozen[i] ? w[i] : w[i].floorToDouble()) : (up ? w[i].ceilToDouble() : w[i]), child: Text(parts[i].$1, key: parts[i].$3, style: parts[i].$2));
+        return Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          for (var i = 0; i < parts.length - 1; i++) ...[cell(i), const SizedBox(width: 12)],
+          const Spacer(),
+          cell(parts.length - 1),
+        ]);
+      });
 }

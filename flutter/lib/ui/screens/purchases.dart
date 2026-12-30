@@ -434,6 +434,20 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       final name = _puTabs.firstWhere((t) => t.$1 == tab).$4;
       return Scaffold(bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: _message('«$name» لم تُبنَ بعد في التطبيق الجديد.'))]));
     }
+    if (tab == PuTab.debt && d != null) {
+      // the app's own: a payment not yet answered, or gone from its list, first
+      final alerts = [
+        if (s.isOwner) ..._listAlerts(s, d),
+        if (s.isOwner && s.supplierPay.pending != null) _payBox(s),
+        // the app's own: amounts from a saved copy are said to be so
+        if (p.offline || p.failed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(p.offline ? 'لا يوجد اتصال. هذه نسخة محفوظة.' : 'تعذّر التحديث. قد لا تكون المبالغ الأخيرة.', key: const Key('pu-note'), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, FontWeight.w800, _red)),
+          ),
+      ];
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseDebt(alerts: alerts, onEdit: () => setState(() => _tab = PuTab.add)))]));
+    }
     if (tab == PuTab.log) {
       return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseLog(onEdit: () => setState(() => _tab = PuTab.add)))]));
     }

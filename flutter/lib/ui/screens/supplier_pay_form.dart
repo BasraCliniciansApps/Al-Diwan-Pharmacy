@@ -20,7 +20,7 @@ Future<void> showPayOutcome(BuildContext context, PaySent sent) async {
     case PaySent.notSent:
       await appNotice(context, title: 'لم يُرسل التسديد', text: 'لا يوجد اتصال بالإنترنت.');
     case PaySent.unclear:
-      await appNotice(context, title: 'لم يتأكد وصول التسديد', text: 'لا تسجّله مرة ثانية.\nتحقّق منه من شاشة المذاخر.');
+      await appNotice(context, title: 'لم يتأكد وصول التسديد', text: 'لا تسجّله مرة ثانية.\nتحقّق منه من تبويب المستحقات.');
     case PaySent.denied:
       await appNotice(context, title: 'رفض الخادم التسديد', text: 'لم يُحفظ شيء.');
   }

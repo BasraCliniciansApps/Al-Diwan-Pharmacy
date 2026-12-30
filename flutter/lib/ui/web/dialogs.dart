@@ -74,6 +74,7 @@ Future<String?> webInput(BuildContext context,
     {required String title,
     String? label,
     InlineSpan? text,
+    Widget? note,
     String value = '',
     required String confirm,
     String cancel = 'إلغاء',
@@ -114,6 +115,8 @@ Future<String?> webInput(BuildContext context,
             ] else if (text != null) ...[
               const SizedBox(height: 18),
               Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text.rich(text, textAlign: TextAlign.center, style: css(14, FontWeight.w400, wSub, 24.5))),
+              // a block of its own under the words (the web's <br><small>): at the start edge
+              if (note != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: note),
             ] else
               SizedBox(height: gap),
             Padding(

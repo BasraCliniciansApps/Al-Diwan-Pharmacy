@@ -31,7 +31,6 @@ module.exports = [
   { name: 'new_item_bottom', web: ["showView('stock')", 'openFormModal()'], scroll: true },
   { name: 'pu_debt', web: ["showView('purch'); puTab('debt')"] },
   { name: 'pu_suppliers', web: ["showView('purch'); puTab('sup')"] },
-  { name: 'pu_supplier_pay', web: ["showView('purch'); puTab('debt')", "lgPayForm('pay', null)"] },
   // the incoming section's «وارد جديد» (29/12/2026): the app has the section's
   // tabs at the bottom (Saad's one change), so gate.py moves the web's page up
   // by its strip of tabs. AT puts an element where the page's content begins.
@@ -260,6 +259,18 @@ module.exports = [
       { name: 'un_apply_none', web: [...two, 'unApply()', 'Swal.clickConfirm()', '0'] },
       { name: 'un_apply_new', web: [...two, 'unApply()', 'unMode(2)'] },
       { name: 'un_apply_new_none', web: [...two, 'unApply()', 'unMode(2)', val('unN', ''), 'Swal.clickConfirm()', '0'] },
+    ];
+  })(),
+  // «المستحقات» (30/12/2026): what each supplier is still owed, by its lists,
+  // with «تسديد» for one list and «تسديد للمذخر» for all its lists
+  ...(() => {
+    const go = "showView('purch'); puTab('debt')";
+    return [
+      { name: 'dt_list', web: [go] },
+      // no «dt_bottom»: the six lists fit on the phone's screen, nothing to scroll
+      { name: 'dt_pay', web: [go, "document.querySelector('#puDebtList .bill-card .bill-pay').click()"] },
+      { name: 'dt_pay_sup', web: [go, "document.querySelector('#puDebtList .pu-group-h .bill-pay').click()"] },
+      { name: 'dt_open', web: [go, "document.querySelector('#puDebtList .bill-card-main').click()"] },
     ];
   })(),
   // «الملخص المالي» (30/12/2026): the year's orders, receipts, write-offs and

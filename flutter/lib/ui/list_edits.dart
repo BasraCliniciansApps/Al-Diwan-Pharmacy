@@ -315,9 +315,26 @@ extension ListEdits on AppState {
 
   /// puPay: one list, as «تسديد» pays (list_pay.dart). Null: nothing sent.
   Future<ListSent?> payOneList(Json r, double amount) async {
-    if (listPay.blocked != null || listPay.pending != null) return null;
+    if (listPay.blocked != null || listPay.pending != null || listPay.sending) return null;
     final pay = buildListPay(pid: newPayPid(outbox.serverNow), today: today, supplier: str(r['supplier']), shares: [(id: jsStr(r['id']), no: str(r['no']), amount: amount)]);
-    return listPay.send(pay);
+    return _paid(await listPay.send(pay));
+  }
+
+  /// Once a payment is answered, the lists are read again here, whether or not
+  /// the screen that sent it is still open, so no old owed amount stays on view.
+  ListSent _paid(ListSent sent) {
+    unawaited(busy(() => purchases.refresh(soon: true)));
+    return sent;
+  }
+
+  /// puPaySupplier: [amount] over the supplier's lists that still owe, the
+  /// oldest first (list_pay.dart). Null: nothing sent.
+  Future<ListSent?> paySupplierLists(String name, double amount) async {
+    final d = purchases.data;
+    if (d == null || listPay.blocked != null || listPay.pending != null || listPay.sending) return null;
+    final shares = spreadPayment(d, owingLists(d, puKey(name)).take(maxPayLists).toList(), amount);
+    if (shares.isEmpty) return null;
+    return _paid(await listPay.send(buildListPay(pid: newPayPid(outbox.serverNow), today: today, supplier: name, shares: shares)));
   }
 
   /// Runs a plan that also changes the stock of [r]'s items, then reads

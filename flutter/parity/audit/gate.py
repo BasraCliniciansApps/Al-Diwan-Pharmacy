@@ -27,22 +27,23 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_)')
+GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
     ('.', r'^text:الفواتير$', 3, 'the page title in Aref Ruqaa: Flutter draws the word 2.5 px wider than Chrome, from the same left edge'),
     ('^bill_sync_item$', r'^text:(INV-1ABC-0001|السبب)', None, 'other data: the app lists only sales made on this phone, so the state is a fresh refused sale with its own number and reason'),
-    ('^lg_open', r'^text:مبلغ الاسترجاع$', 3, 'Chrome draws these two words in Tajawal 800 3.3 px wider than Flutter, from the same right edge (every other label in the sheet matches)'),
+    ('^(lg|dt)_open', r'^text:مبلغ الاسترجاع$', 3, 'Chrome draws these two words in Tajawal 800 3.3 px wider than Flutter, from the same right edge (every other label in the sheet matches)'),
     ('^rt_', r'^text:تسجيل مردود$', 5, 'the «＋» before the words is a wider glyph in Chrome\'s fallback font: the words sit a few px apart, the button the same'),
     ('^(xf|ex)_', r'^text:(مناقلة|صيدلية|تسجيل منتهي / تالف)$', 3, 'the «＋» before the words is a wider glyph in Chrome\'s fallback font: the words sit a few px apart, the button the same'),
-    ('^(xf|ex)_open$', r'^text:', 3, 'the item table in the pop-up: the app draws each row with a line of its own (Chrome\'s rows share theirs), and the popup sits in the middle: its rows and the note under them land up to 2.6 px apart'),
+    ('^(xf|ex|dt)_open$', r'^text:', 3, 'the item table in the pop-up: the app draws each row with a line of its own (Chrome\'s rows share theirs), and the popup sits in the middle: its rows and the note under them land up to 2.6 px apart'),
+    ('^dt_open$', r'^text:(\||30 \| Tablet)$', 12.5, 'at 400 px the item\'s name «Sample Retail 500mg | 30 | Tablet | SAMPLE» fills its column to a fraction of a px: Chrome breaks it before «30», Flutter (measuring the words a fraction narrower) after it; the same words over the same two lines'),
     ('^ex_open$', r'^text:FiSH baby Clean wipes Perfume Free$', None, 'that item name itself: two lines in Chrome at 360 px, one in Flutter (see the next line)'),
     ('^ex_open$', r'^(text|control):', 12.5, 'at 360 px the longest item name needs 0.2 px more than Chrome\'s column gives it, so Chrome breaks it over two lines; Flutter measures the same words a fraction narrower and keeps them on one line: the popup is a row (21 px) shorter, so all of it sits up to 12 px apart'),
     ('^un_(sel|selall)$', r'^(text|control):(\d+ محددة|توحيد المحدد|مسح)$', 70, 'the bar of the ticked rows is sticky at the bottom: the web\'s at the screen\'s bottom edge, the app\'s on its strip of tabs at the bottom (Saad\'s one change)'),
     ('^bl_', r'^control:button$', 17, 'the delete button is «🗑» on the web: the picture\'s browser has no emoji font and draws it empty (30 px); a phone draws the emoji, the app its trash icon (46 px)'),
     ('^(rt_edit|py_form|bn_req|bl_link|bl_change|un_apply|xf_pay)', r'^text:×$', None, 'the full page\'s close is the Lucide x icon in the app (the app\'s other full pages too), a «×» letter on the web'),
-    ('^((lg|rt)_(un_)?|py_|xf_|ex_)open', r'^text:×$', 2.5, 'the close «×» is drawn in Chrome\'s monospace font (24 px wide), here in Tajawal (20 px): the same middle, 2 px narrower each side'),
+    ('^((lg|rt)_(un_)?|py_|xf_|ex_|dt_)open', r'^text:×$', 2.5, 'the close «×» is drawn in Chrome\'s monospace font (24 px wide), here in Tajawal (20 px): the same middle, 2 px narrower each side'),
     ('^lg_open_more$', r'^text:(SAMPLE|لم يُحدَّث)$', None, 'at 400 px the web breaks the «لم يُحدَّث» tag itself over two lines after «SAMPLE»; the phone keeps the tag whole on the next line (Saad: no words split over lines)'),
     ('^bill_sync_item$', r'^text:بدون اسم$', 3, 'other data: the invoice number before the name has other digits, so another width'),
     ('^hb_month', r'^text:شهر • |^text:سنة كاملة • ', 10, 'the folded options\' summary is cut with «…» at its end: Chrome reports the whole run\'s width past its box, the phone only what is drawn'),
@@ -68,9 +69,9 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 # sticky search row still sits under the header. «dialog» states compare the
 # sheet alone, which covers the page the same on both.
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
-INCOMING = re.compile(r'^(in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm)_')
+INCOMING = re.compile(r'^(in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm|dt)_')
 BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_(un_)?bottom|py_bal_bottom|bn_(all_)?bottom|gf_(new_|edit_)?bottom|bl_all_bottom|un_(all|sel)_bottom|xf_all_bottom|ex_all_bottom|sm_(bottom|mid|fin_bottom))$')
-DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|py_(open_.*|form_.*|del)|bn_(line.*|req_.*|imp_del)|gf_(save_.*|to_normal|start_ask|edit_del|edit_cancel)|bl_(link.*|change|unlink|del)|un_apply.*|xf_(open.*|del.*|pharm.*|pay.*|new_none)|ex_(open|del.*|new_none)|sm_fin_commit|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
+DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|py_(open_.*|form_.*|del)|bn_(line.*|req_.*|imp_del)|gf_(save_.*|to_normal|start_ask|edit_del|edit_cancel)|bl_(link.*|change|unlink|del)|un_apply.*|xf_(open.*|del.*|pharm.*|pay.*|new_none)|ex_(open|del.*|new_none)|sm_fin_commit|dt_(pay.*|open)|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
 # a full sheet over the page (the web's .lg-ov .lg-card): compared as it is, unmoved
 SHEET = re.compile(r'^(rt_new(_list|_bottom|_qty|_bon|_search|_closed)?|xf_new(_line|_line_bottom|_search)?|ex_new(_exp|_line|_line_bottom|_search)?|ex_edit(_bottom)?)$')
 

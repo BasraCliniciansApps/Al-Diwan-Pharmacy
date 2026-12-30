@@ -24,7 +24,7 @@ Future<void> showListPayOutcome(BuildContext context, ListSent sent) async {
     case ListSent.notSent:
       await nothing('لم يُرسل التسديد', 'لا يوجد اتصال بالإنترنت.');
     case ListSent.unclear:
-      await nothing('لم يتأكد وصول التسديد', 'لا تسجّله مرة ثانية.\nتحقّق منه من شاشة المذاخر.');
+      await nothing('لم يتأكد وصول التسديد', 'لا تسجّله مرة ثانية.\nتحقّق منه من تبويب المستحقات.');
     case ListSent.denied:
       await nothing('رفض الخادم التسديد', 'لم يُحفظ شيء.');
     case ListSent.missing:
