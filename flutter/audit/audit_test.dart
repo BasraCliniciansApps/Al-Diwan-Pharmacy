@@ -1807,6 +1807,41 @@ void main() {
     'ie_s4': (t) => form(t, '2', 2800),
     'ie_bottom': (t) => form(t, '2', 99999),
     'ie_plain': (t) => form(t, '1', 0),
+    'ie_chip': (t) async {
+      await form(t, '2', 0);
+      await t.enterText(find.descendant(of: find.byKey(const Key('fBarcode')), matching: find.byType(EditableText)), '6291041500220');
+      await t.tap(find.byKey(const Key('bc-add')));
+      t.state<ScrollableState>(find.descendant(of: find.byKey(const Key('item-form')), matching: find.byType(Scrollable)).first).position.jumpTo(0);
+      await settle(t, 4);
+    },
+    // Not on the web (Saad 12-31): a scanned code goes in at once, or is named.
+    'ie_bcadd': (t) async {
+      await form(t, '2', 0);
+      await key(t, 'bc-scan');
+      await t.enterText(find.byKey(const Key('scan-code')), '6291041500220');
+      await t.tap(find.text('بحث'));
+      // the notice lasts 2.6 s, and the run waits 2 s before the picture
+      for (var i = 0; i < 2; i++) {
+        await t.pump(const Duration(milliseconds: 250));
+      }
+    },
+    'ie_bcsame': (t) async {
+      await form(t, '2', 0);
+      for (var n = 0; n < 2; n++) {
+        await key(t, 'bc-scan');
+        await t.enterText(find.byKey(const Key('scan-code')), '6291041500220');
+        await t.tap(find.text('بحث'));
+        for (var i = 0; i < (n == 0 ? 12 : 2); i++) {
+          await t.pump(const Duration(milliseconds: 250));
+        }
+      }
+    },
+    'ie_bcused': (t) async {
+      await form(t, '2', 0);
+      await key(t, 'bc-scan');
+      await t.enterText(find.byKey(const Key('scan-code')), '6291041500213');
+      await tap(t, find.text('بحث'));
+    },
     'im_sheet': (t) async {
       await purchases(t);
       await type(t, 'pe-supplier', 'Sample Store');

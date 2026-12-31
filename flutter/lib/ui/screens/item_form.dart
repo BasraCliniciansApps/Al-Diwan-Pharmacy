@@ -6,13 +6,13 @@ import '../../core/barcode.dart';
 import '../../core/display.dart';
 import '../../core/js.dart';
 import '../../core/new_item.dart';
-import '../../core/pricing.dart';
 import '../../core/purchases.dart' show puIsBonusOnly;
 import '../../core/stock.dart';
 import '../app_state.dart';
 import '../web/css.dart';
 import '../web/dialogs.dart';
 import '../web/header.dart';
+import '../web/overlays.dart';
 import '../web/tools.dart';
 import '../widgets/common.dart';
 import 'scanner.dart';
@@ -407,13 +407,27 @@ class _ItemFormState extends State<ItemFormScreen> {
     );
   }
 
-  void _addCode([String? code]) {
+  /// data.js addFormBarcode, with one change (Saad 12-31): a scanned code
+  /// is added at once with one notice and the camera closes; the web keeps
+  /// the camera open and first says «باركود غير مسجّل» for a new code.
+  Future<void> _addCode([String? code, bool fromScan = false]) async {
     final c = cleanBarcode(code ?? _code.text);
     if (c.isEmpty) return;
+    if (_codes.contains(c)) {
+      setState(_code.clear);
+      if (fromScan) webToast(context, 'الباركود مضاف أصلاً لهذه المادة', kind: SheetKind.info);
+      return;
+    }
+    final dup = AppScope.read(context).barcodes.find(c);
+    if (dup != null && '${dup['id']}' != '${widget.pid}') {
+      await webAlert(context, 'الباركود مستعمل', text: 'هذا الباركود مسجّل للصنف: ${dup['name'] ?? ''}');
+      return;
+    }
     setState(() {
-      if (!_codes.contains(c)) _codes.add(c);
+      _codes.add(c);
       _code.clear();
     });
+    if (fromScan) webToast(context, 'أُضيف الباركود (${_codes.length})', kind: SheetKind.info);
   }
 
   /// .fs-bcTop: the barcodes, folded when the item has some (formx.js fxBcInit).
@@ -444,7 +458,7 @@ class _ItemFormState extends State<ItemFormScreen> {
                   // the web's line is LTR: the first code at the left, «N باركود» after it
                   child: n == 0
                       ? Text(sum, maxLines: 1, style: css(12.48, FontWeight.w600, wMute, 14))
-                      : Text('${_codes.first} · $n ${n == 1 ? 'باركود' : 'باركودات'}', maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl, style: css(12.48, FontWeight.w600, wMute, 14)),
+                      : Text('$n ${n == 1 ? 'باركود' : 'باركودات'} · ${_codes.first}', maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl, style: css(12.48, FontWeight.w600, wMute, 14)),
                 ),
               ),
               SizedBox(width: 15.2, child: const Padding(padding: EdgeInsets.only(top: 2), child: WebIc('lu_chevron_down', size: 13.1, color: wMute))),
@@ -456,11 +470,11 @@ class _ItemFormState extends State<ItemFormScreen> {
           Row(children: [
             Expanded(child: _field(_code, 'fBarcode', hint: 'امسح أو اكتب الرقم', number: true, ltr: true, onChanged: (_) {})),
             const SizedBox(width: 8),
-            _btn('+', 'bc-add', _addCode, width: 44),
+            _btn('+', 'bc-add', () => _addCode(), width: 44),
             const SizedBox(width: 8),
             _btn('مسح', 'bc-scan', () async {
               final c = await scanCode(context);
-              if (c != null && mounted) _addCode(c);
+              if (c != null && mounted) await _addCode(c, true);
             }, icon: 'lu_scan_barcode'),
           ]),
           const SizedBox(height: 6),
@@ -474,14 +488,15 @@ class _ItemFormState extends State<ItemFormScreen> {
           if (_codes.isNotEmpty) ...[
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (var i = 0; i < _codes.length; i++)
+                // .bc-chip (dir=ltr): 5/6/5/10 padding, 6 gap, a 20 px round ✕
                 Container(
                   key: Key('bc-chip-$i'),
-                  height: 34,
-                  padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
-                  decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(99), border: Border.all(color: _fieldLine)),
+                  padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                  decoration: BoxDecoration(color: const Color(0xFFEEF2F8), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFD5DBE6))),
                   child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.ltr, children: [
-                    Text('${i == 0 ? '★ ' : ''}${_codes[i].length > 18 ? '${_codes[i].substring(0, 9)}…${_codes[i].substring(_codes[i].length - 6)}' : _codes[i]}', style: css(13, FontWeight.w700, wNavy, 18)),
-                    Box(width: 26, height: 26, label: 'حذف', onTap: () => setState(() => _codes.removeAt(i)), child: const WebIc('lu_x', size: 14, color: wMute)),
+                    Flexible(child: Text('${i == 0 ? '★ ' : ''}${_codes[i].length > 18 ? '${_codes[i].substring(0, 9)}…${_codes[i].substring(_codes[i].length - 6)}' : _codes[i]}', maxLines: 1, overflow: TextOverflow.clip, textDirection: TextDirection.ltr, style: css(12.8, FontWeight.w800, wNavy))),
+                    const SizedBox(width: 6),
+                    Box(width: 20, height: 20, radius: 10, color: const Color(0xFFCBD5E1), label: 'حذف', onTap: () => setState(() => _codes.removeAt(i)), child: Text('✕', style: css(12, FontWeight.w400, const Color(0xFF0F172A), 12))),
                   ]),
                 ),
             ]),

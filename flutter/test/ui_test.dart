@@ -18,6 +18,7 @@ import 'package:diwan_next/ui/screens/purchase_entry.dart';
 import 'package:diwan_next/ui/screens/list_pay_form.dart';
 import 'package:diwan_next/ui/screens/supplier_pay_form.dart';
 import 'package:diwan_next/ui/screens/calc.dart';
+import 'package:diwan_next/ui/screens/item_form.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/sale.dart';
 import 'package:diwan_next/ui/widgets/common.dart';
@@ -1792,6 +1793,37 @@ void main() {
     expect(writer.calls, 1);
     final added = server.col('pharmacy_products').values.singleWhere((p) => p['name'] == 'Sample New Syrup');
     expect([added['price'], added['subCount'], added['subType'], added['subPrice'], added['barcodes']], [5000, 3, '10', 1750, ['6291041500220']]);
+    await close(tester, state);
+  });
+
+  testWidgets('item form: a scanned code is added at once, or named as already there, and the camera closes', (tester) async {
+    ScannerScreen.camera = false;
+    addTearDown(() => ScannerScreen.camera = true);
+    final (state, _, _) = await stockPhone(tester);
+    final toasts = <String>[];
+    webToastSink = (text, _) {
+      toasts.add(text);
+      return true;
+    };
+    addTearDown(() => webToastSink = null);
+    unawaited(openItemForm(tester.element(find.byKey(const Key('tile-stock'), skipOffstage: false)), 99));
+    await longSettle(tester);
+    Future<void> scan(String code) async {
+      await tap(tester, find.byKey(const Key('bc-scan')));
+      await tester.enterText(find.byKey(const Key('scan-code')), code);
+      await tap(tester, find.text('بحث'));
+      expect(find.byKey(const Key('scan-code')), findsNothing);
+    }
+
+    await scan('6291041500220');
+    expect(toasts.last, 'أُضيف الباركود (1)');
+    expect(find.textContaining('6291041500220'), findsWidgets);
+    await scan('6291041500220');
+    expect(toasts.last, 'الباركود مضاف أصلاً لهذه المادة');
+    await scan('6291041500213');
+    expect(find.text('الباركود مستعمل'), findsOneWidget);
+    expect(find.textContaining('Panadol Extra 500mg'), findsWidgets);
+    expect(toasts, hasLength(2));
     await close(tester, state);
   });
 

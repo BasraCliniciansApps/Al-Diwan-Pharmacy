@@ -540,6 +540,7 @@ module.exports = [
       { name: 'ie_s4', web: [...ed(2), at(2800)] },
       { name: 'ie_bottom', web: [...ed(2), at(99999)] },
       { name: 'ie_plain', web: ed(1) },
+      { name: 'ie_chip', web: [...ed(2), "document.getElementById('fBarcode').value = '6291041500220'; addFormBarcode()"] },
     ];
   })(),
   { name: 'unsynced', web: ["showView('bill'); billTab('sync')"] },
