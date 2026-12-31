@@ -58,3 +58,68 @@ List<Map<String, dynamic>> Function(Map<String, Json?>) planSupplierSave(Supplie
             }
       ];
     };
+
+// ---- «استيراد فاتورة المذخر»: the supplier's memory (impui.js saveMap) ----
+
+/// The most entries a supplier's import memory keeps.
+const impMapMax = 3000;
+
+/// A memory key: the invoice line's name as ImpCore.keyOf gives it.
+bool impMapKeyOk(Object? k) => k is String && k.isNotEmpty && k.length <= 300;
+
+/// One entry: {pid, n, c, ts} and nothing else.
+bool impMapEntryOk(Object? v) {
+  if (v is! Map || v.length != 4) return false;
+  final pid = v['pid'], n = v['n'], c = v['c'], ts = v['ts'];
+  return pid is int && pid > 0 && n is String && n.length <= 200 && c is int && c >= 0 && ts is int && ts > 0;
+}
+
+/// A whole memory: at most [impMapMax] keys, each with its entry.
+bool impMapOk(Object? map) => map is Map && map.length <= impMapMax && map.entries.every((e) => impMapKeyOk(e.key) && impMapEntryOk(e.value));
+
+/// [v] as an entry of the shape above, or null when it names no item (what
+/// the web wrote with a missing name or count is mended, not lost).
+Json? impMapEntry(Object? v) {
+  if (v is! Map) return null;
+  final p = v['pid'];
+  final pid = p is num && p.isFinite && p == p.roundToDouble() ? p.toInt() : intOf(p);
+  if (pid <= 0) return null;
+  final n = str(v['n']), c = intOf(v['c']), ts = intOf(v['ts']);
+  return {'pid': pid, 'n': n.length > 200 ? n.substring(0, 200) : n, 'c': c < 0 ? 0 : c, 'ts': ts > 0 ? ts : 1};
+}
+
+/// The write of a memory save, decided on the server's copy of supplier [id]:
+/// its memory with [changes] (a key's new entry, or null: forgotten) and the
+/// newest [impMapMax] kept; where there is no record yet, the supplier made as
+/// puUpsertSupplier makes it ([name], an empty phone) with it.
+List<Map<String, dynamic>> Function(Map<String, Json?>) planImpMapSave(String id, String name, Map<String, Json?> changes) => (docs) {
+      final path = 'pharmacy_suppliers/$id', was = docs[path];
+      final map = <String, Json>{};
+      final old = was?['impMap'];
+      if (old is Map) {
+        for (final e in old.entries) {
+          final v = impMapEntry(e.value);
+          if (v != null && impMapKeyOk(e.key)) map[e.key as String] = v;
+        }
+      }
+      changes.forEach((k, v) {
+        final e = impMapEntry(v);
+        if (v == null || e == null) {
+          map.remove(k);
+        } else if (impMapKeyOk(k)) {
+          map[k] = e;
+        }
+      });
+      if (map.length > impMapMax) {
+        final ks = map.keys.toList()..sort((a, b) => (map[a]!['ts'] as int).compareTo(map[b]!['ts'] as int));
+        for (final k in ks.take(map.length - impMapMax)) {
+          map.remove(k);
+        }
+      }
+      return [
+        if (was != null)
+          {'m': 'update', 'path': path, 'data': {'impMap': map}}
+        else
+          {'m': 'set', 'path': path, 'data': {'id': id, 'name': name.trim(), 'phone': '', 'impMap': map}}
+      ];
+    };

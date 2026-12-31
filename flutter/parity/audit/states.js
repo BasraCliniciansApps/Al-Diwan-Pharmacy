@@ -448,6 +448,35 @@ module.exports = [
       { name: 'lg_edit_cancel', web: [go, "puEdit('pu000006')", 'puCancelEdit()'] },
     ];
   })(),
+  // «استيراد فاتورة المذخر» (31/12/2026): the sheet of «وارد جديد»'s import button,
+  // and the full page that reviews what was read. The reader is stubbed (NAT.ocr
+  // answers the synthetic words of data.js) and a picture is «chosen» from the
+  // gallery as impui.js's own file input would give it.
+  ...(() => {
+    const D = require('./data.js');
+    const go = "showView('purch'); puTab('new')";
+    const sup = "$b('puSupplier').value = 'Sample Store'; puChanged()";
+    const mem = `puSuppliers.find(s => s.name === 'Sample Store').impMap = ${JSON.stringify(D.impMap)}`;
+    const read = words => `(() => { window.NAT = Object.assign(window.NAT || {}, { ocrOk: () => true, ocr: () => Promise.resolve({ words: ${JSON.stringify(words)} }) });
+      const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+      c.toBlob(b => { const f = new File([b], 'inv.png', { type: 'image/png' }), ce = document.createElement;
+        document.createElement = function (t) { const e = ce.apply(document, arguments); if (String(t).toLowerCase() === 'input') { document.createElement = ce; e.click = () => { const dt = new DataTransfer(); dt.items.add(f); e.files = dt.files; e.onchange(); }; } return e; };
+        impOpen(); document.querySelector('#impOv [data-src=gal]').click(); }); })()`;
+    const review = [go, sup, mem, read(D.impWords), '0'];
+    const act = (cls, a) => `document.querySelector('#impList .imp-row.${cls} [data-act=${a}]').click()`;
+    const ready = "for (let i = 0; i < 5; i++) { const b = document.querySelector('#impList .imp-row.imp-y [data-act=ok]'); if (!b) break; b.click(); }";
+    return [
+      { name: 'im_sheet', web: [go, sup, 'impOpen()'] },
+      { name: 'im_nosup', web: [go, 'impOpen()'] },
+      { name: 'im_none', web: [go, sup, read(D.impNone), '0'] },
+      { name: 'im_review', web: [...review] },
+      { name: 'im_review_bottom', web: [...review, "$b('impList').scrollTop = 99999"] },
+      { name: 'im_ready', web: [...review, ready, act('imp-r', 'skip'), "$b('impList').scrollTop = 99999"] },
+      { name: 'im_close', web: [...review, "document.querySelector('#impOv .imp-hd [data-act=close]').click()"] },
+      { name: 'im_pick', web: [...review, act('imp-r', 'pick')] },
+      { name: 'im_pick_search', web: [...review, act('imp-r', 'pick'), "const q = $b('impQ'); q.value = 'sample'; q.dispatchEvent(new Event('input', { bubbles: true }))"] },
+    ];
+  })(),
   { name: 'unsynced', web: ["showView('bill'); billTab('sync')"] },
   // step C, batch 1: the invoices page's other tabs and dialogs, the header tools
   { name: 'bill_search', web: ["showView('bill')", "const q = document.getElementById('billListSearch'); q.value = 'retail'; renderIssuedList()"] },

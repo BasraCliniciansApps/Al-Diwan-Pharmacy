@@ -253,6 +253,8 @@ class FirestoreWriter implements CloudWriter {
             checkUnifyChange(by, writes, docs);
           } else if (listId == xferChange) {
             checkXferChange(by, writes, docs);
+          } else if (listId == impMapChange) {
+            checkImpMapChange(by, writes, docs);
           } else if (listId.isEmpty) {
             checkLedgerChange(by, writes, docs);
           } else {
@@ -264,7 +266,7 @@ class FirestoreWriter implements CloudWriter {
           return;
         }
         // the ledger's events (and the bonus register's) carry the server's time
-        final stamp = listId.isEmpty || listId == backfillChange || listId == supplierChange || listId == bonusChange || listId == unifyChange || listId == xferChange;
+        final stamp = listId.isEmpty || listId == backfillChange || listId == supplierChange || listId == bonusChange || listId == unifyChange || listId == xferChange || listId == impMapChange;
         for (final w in writes) {
           final ref = _db.doc(w['path'] as String);
           final data = _value(w['data']) as Map<String, dynamic>;

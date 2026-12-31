@@ -23,6 +23,7 @@ import 'purchase_pull.dart';
 import 'purchase_sup.dart';
 import 'purchase_entry.dart';
 import 'purchase_hub.dart';
+import 'purchase_import.dart' show ImportShare;
 import 'purchase_log.dart';
 import 'supplier_pay_form.dart';
 
@@ -129,7 +130,10 @@ const _puTabs = [
 ];
 
 class PurchasesScreen extends StatefulWidget {
-  const PurchasesScreen({super.key});
+  const PurchasesScreen({super.key, this.tab});
+
+  /// The tab it opens on (a shared invoice: «وارد جديد»); null: the usual one.
+  final PuTab? tab;
   @override
   State<PurchasesScreen> createState() => _PurchasesScreenState();
 }
@@ -145,6 +149,20 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   int _hubVisit = 0;
   String _monthPick = '';
   String? _supplier;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.tab;
+    ImportShare.screens++;
+    ImportShare.onScreen = () => mounted && (ModalRoute.of(context)?.isCurrent ?? false);
+    ImportShare.file.addListener(_shared);
+  }
+
+  /// A picture or PDF shared to the app: to «وارد جديد», which imports it.
+  void _shared() {
+    if (mounted && ImportShare.file.value != null && _tab != PuTab.add) setState(() => _tab = PuTab.add);
+  }
 
   @override
   void didChangeDependencies() {
@@ -163,6 +181,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   @override
   void dispose() {
+    ImportShare.file.removeListener(_shared);
+    ImportShare.screens--;
+    ImportShare.onScreen = null;
     _q.dispose();
     super.dispose();
   }

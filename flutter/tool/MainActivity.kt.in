@@ -43,6 +43,17 @@ import java.nio.ByteOrder
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 /** Only cache/share is visible through it (res/xml/share_paths.xml). */
 class ShareProvider : FileProvider()
@@ -55,6 +66,54 @@ class MainActivity : FlutterActivity() {
     private val saveRequest = 4711
 
     private fun uriOf(path: String) = FileProvider.getUriForFile(this, "$packageName.share", File(path))
+
+    private var importChannel: MethodChannel? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var sharedPath: String? = null
+    private var picking: MethodChannel.Result? = null
+    private val pickRequest = 4712
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        takeShared(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeShared(intent)
+        val path = sharedPath ?: return
+        importChannel?.let {
+            sharedPath = null
+            it.invokeMethod("shared", path)
+        }
+    }
+
+    /** A picture or a PDF shared to the app (or opened with it): copied into the
+     *  app's own cache, so it is read from there and nothing else of the sender. */
+    private fun takeShared(intent: Intent?) {
+        if (intent == null) return
+        val uri: Uri? = when (intent.action) {
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        }
+        if (uri == null) return
+        val type = contentResolver.getType(uri) ?: intent.type ?: ""
+        val pdf = type == "application/pdf" || uri.toString().lowercase().endsWith(".pdf")
+        if (!pdf && !type.startsWith("image/")) return
+        try {
+            val dir = File(cacheDir, "import").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val out = File(dir, "shared_" + System.currentTimeMillis() + if (pdf) ".pdf" else ".jpg")
+            contentResolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
+            sharedPath = out.path
+        } catch (e: Exception) {
+            sharedPath = null
+        }
+        // read once: a later return to the app is not a second share
+        intent.action = Intent.ACTION_MAIN
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -95,6 +154,40 @@ class MainActivity : FlutterActivity() {
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/thermal").setMethodCallHandler(thermal::handle)
+        // «استيراد فاتورة المذخر»: the words of a picture or a PDF, read on the phone
+        // (ML Kit, its model inside the app), and a file shared to the app
+        importChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/import").also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "image", "pdf" -> {
+                        val path = call.argument<String>("path")!!
+                        Thread {
+                            try {
+                                val words = if (call.method == "pdf") ImportReader.pdf(File(path)) else ImportReader.image(File(path))
+                                main.post { result.success(words) }
+                            } catch (e: Exception) {
+                                main.post { result.error("read", e.message, null) }
+                            }
+                        }.start()
+                    }
+                    "shared" -> {
+                        result.success(sharedPath)
+                        sharedPath = null
+                    }
+                    // the system's own file chooser (no permission): the PDF copied into the cache
+                    "pickPdf" -> {
+                        if (picking != null) {
+                            result.success(null)
+                        } else {
+                            picking = result
+                            val open = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                            startActivityForResult(open, pickRequest)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/beep").setMethodCallHandler { call, result ->
             if (call.method == "play") {
                 play(call.argument<String>("sound")!!, call.argument<List<Int>>("vibrate")!!)
@@ -111,6 +204,25 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == pickRequest) {
+            val result = picking ?: return
+            picking = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                result.success(null)
+                return
+            }
+            try {
+                val dir = File(cacheDir, "import").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val out = File(dir, "picked_" + System.currentTimeMillis() + ".pdf")
+                contentResolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
+                result.success(out.path)
+            } catch (e: Exception) {
+                result.error("pick", e.message, null)
+            }
+            return
+        }
         if (requestCode != saveRequest) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -444,5 +556,62 @@ class Thermal(private val activity: Activity) {
                 if (failed == null) result.success(null) else result.error(failed, detail, null)
             }
         }.start()
+    }
+}
+
+/** The words of an invoice with their boxes, as the web's NAT.ocr gives them:
+ *  {t, l, r, t0, b}. A PDF: up to 10 pages, each drawn (scale 3) and read, a page
+ *  3000 px under the one before (impui.js readPdf). */
+object ImportReader {
+    private val reader by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private const val PAGE = 3000.0
+
+    private fun words(bmp: Bitmap, dy: Double): List<Map<String, Any>> {
+        val text = Tasks.await(reader.process(InputImage.fromBitmap(bmp, 0)))
+        val out = ArrayList<Map<String, Any>>()
+        for (block in text.textBlocks) for (line in block.lines) for (el in line.elements) {
+            val b = el.boundingBox ?: continue
+            out.add(mapOf("t" to el.text, "l" to b.left.toDouble(), "r" to b.right.toDouble(), "t0" to b.top + dy, "b" to b.bottom + dy))
+        }
+        return out
+    }
+
+    /** At most 2400 px on its longer side (impui.js fileToCanvas), upright by its EXIF. */
+    fun image(file: File): List<Map<String, Any>> {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2400) sample *= 2
+        var bmp = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw IllegalArgumentException("not a picture")
+        val turn = when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        val k = minOf(1.0, 2400.0 / maxOf(bmp.width, bmp.height))
+        if (turn != 0f || k < 1.0) {
+            val m = Matrix().apply { postScale(k.toFloat(), k.toFloat()); postRotate(turn) }
+            bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        }
+        return words(bmp, 0.0)
+    }
+
+    fun pdf(file: File): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>()
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { pdf ->
+                for (n in 0 until minOf(pdf.pageCount, 10)) {
+                    pdf.openPage(n).use { page ->
+                        val bmp = Bitmap.createBitmap(page.width * 3, page.height * 3, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        out.addAll(words(bmp, n * PAGE))
+                        bmp.recycle()
+                    }
+                }
+            }
+        }
+        return out
     }
 }

@@ -42,7 +42,9 @@ Future<T?> _show<T>(BuildContext context, Widget Function(BuildContext) page) =>
 
 /// A swal with one «حسناً» (Swal.fire({icon, title, text})), in the middle of
 /// the screen as the web draws it. [info]: the blue «i», else the warning.
-Future<void> webAlert(BuildContext context, String title, {String? text, bool info = false}) => _show<void>(
+/// [measured]: the text as .dw-text is measured (14 px on 24.5, 18 px over
+/// the button); the other alerts keep the size they were approved with.
+Future<void> webAlert(BuildContext context, String title, {String? text, bool info = false, bool measured = false}) => _show<void>(
       context,
       (c) => webDialogFrame(
         c,
@@ -59,8 +61,8 @@ Future<void> webAlert(BuildContext context, String title, {String? text, bool in
           ),
           const SizedBox(height: 12),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(title, textAlign: TextAlign.center, style: css(16.8, FontWeight.w800, wPop, 25.2))),
-          if (text != null) Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(text, textAlign: TextAlign.center, style: css(14.4, FontWeight.w400, wSub, 25.2))),
-          const SizedBox(height: 24),
+          if (text != null) Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(text, textAlign: TextAlign.center, style: measured ? css(14, FontWeight.w400, wSub, 24.5) : css(14.4, FontWeight.w400, wSub, 25.2))),
+          SizedBox(height: measured && text != null ? 18 : 24),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: webDialogButton('حسناً', wPop, Colors.white, () => Navigator.pop(c), key: const Key('alert-ok'))),
           const SizedBox(height: 14),
         ]),

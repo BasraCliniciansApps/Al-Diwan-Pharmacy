@@ -57,6 +57,20 @@ const expLedger = [
 // and a stocktake kept for 2025 only, the old margin for all years 30
 const finLedger = [
   { id: 'finset', kind: 'finset', margin: 30, byYear: { 2025: { margin: 40, closing: 90000 } }, upd: at('2026-01-02'), _su: 60 }];
+// «استيراد فاتورة المذخر» (states im_*, 31/12/2026): the words a phone would
+// read from a photographed invoice (as tools/test-impcore.js mk()), one item
+// linked by the supplier's memory, and a page with no items
+const impMk = lines => { const w = []; lines.forEach((ln, i) => { let x = 10; ln.split('  ').forEach(t => { t.split(' ').forEach(tok => { w.push({ t: tok, l: x, r: x + tok.length * 8, t0: 100 + i * 30, b: 120 + i * 30 }); x += tok.length * 8 + 6; }); x += 30; }); }); return w; };
+const impWords = impMk(['Item  Company  Qty  Price  Value  Batch',
+  'FiSH baby Clean wipes Perfume Free * 1  Hikma  10  2,000  20,000  A1  2029/03',
+  'Sample Retail 500mg * 20 tab  Sawa  4  14,000  56,000  B2',
+  'Dates Syrup * 1  Sawa  3  3,000  9,000',
+  'Unknownol 99mg * 10 tab  Q  1  5,000  5,000  K',
+  'Label Price 1g * 1  Q  2  5,000  10,000  2028/06',
+  'Delivery 12 x',
+  'المجموع  20  100,000']);
+const impNone = impMk(['Page 1 of 1', 'Thank you']);
+const impMap = { 'dates syrup|1': { pid: 3, n: 'Sample Two Dates Syrup', c: 2, ts: 1766000000000 } };
 const suppliers = [{ id: 's1000000001', name: 'Sample Store', phone: '0000', _su: 1 }];
 const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, net: 2000, date: '2026-12-10', ts: at('2026-12-10'), by: 'المدير', _su: 2 },
   // «السجلات» (29/12): a general return with its credit note, an unrecovered one
@@ -81,9 +95,9 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'm3', kind: 'bimp', imp: true, name: 'FiSH baby Clean wipes Perfume Free', qty: 1, sale: 0, supplier: 'Sample Store', rep: '', linkRid: 'pu000001', linkNo: 'A-101', linkSup: 'Sample Store', date: '2026-12-21', createdTs: at('2026-12-21'), _su: 16 },
   { id: 'm4', kind: 'bimp', imp: true, name: 'Old Imported Bonus', qty: 6, sale: 0, supplier: 'مذخر تجريبي', rep: '', linkRid: '', linkNo: '', date: '', createdTs: at('2026-10-02'), _su: 17 },
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
-const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists, xferLedger, expLedger, finLedger,
+const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists, xferLedger, expLedger, finLedger, impWords, impNone, impMap,
   // w400 is pictured only for the states of the gate (names below)
-  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|pl_|sp_)' };
+  sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|pl_|sp_|im_)' };
 module.exports = data;
 // node data.js  →  data.json, read by the app's side
 if (require.main === module) require('fs').writeFileSync(__dirname + '/data.json', JSON.stringify(data, null, 1) + '\n');

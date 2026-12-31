@@ -15,6 +15,7 @@ import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/print/job.dart' show PrintSettings;
 import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
+import 'package:diwan_next/ui/screens/purchase_import.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
 import 'package:diwan_next/ui/widgets/payments.dart' show UnsyncedScreen;
 import 'package:flutter/material.dart';
@@ -390,6 +391,47 @@ void main() {
   Future<void> twoLines(WidgetTester t) async {
     await ptLine(t, 'FiSH', '1', qty: '12', bonus: '2', exp: '0329');
     await ptLine(t, 'Dates', '3', qty: '5');
+  }
+
+  /// impOpen with 'Sample Store' typed, its sheet's gallery choice ready to
+  /// give a picture that the mocked reader reads as [words].
+  Future<void> importRead(WidgetTester t, List words) async {
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(importChannel, (call) async => call.method == 'shared' ? null : words);
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(importChannel, null));
+    ImportFlow.picker = (src) async => '/tmp/audit-invoice.jpg';
+    await purchases(t);
+    await type(t, 'pe-supplier', 'Sample Store');
+    await top(t);
+    await key(t, 'pe-import');
+  }
+
+  Future<void> review(WidgetTester t) async {
+    await importRead(t, fx['impWords'] as List);
+    await key(t, 'imp-opt-gal');
+  }
+
+  /// The review's list scrolled to its end (the web's scrollTop = 99999).
+  Future<void> impEnd(WidgetTester t) async {
+    final list = find.descendant(of: find.byKey(const Key('imp-list')), matching: find.byType(Scrollable)).first;
+    final pos = t.state<ScrollableState>(list).position;
+    pos.jumpTo(pos.maxScrollExtent);
+    await settle(t, 2);
+    pos.jumpTo(pos.maxScrollExtent);
+    await settle(t, 2);
+  }
+
+  /// The first red row (the web's first .imp-r), built if below the fold.
+  Future<int> redRow(WidgetTester t) async {
+    final list = find.descendant(of: find.byKey(const Key('imp-list')), matching: find.byType(Scrollable)).first;
+    final pos = t.state<ScrollableState>(list).position;
+    for (final at in [pos.pixels, pos.maxScrollExtent]) {
+      pos.jumpTo(at);
+      await settle(t, 2);
+      for (var i = 0; i < 9; i++) {
+        if (find.byKey(Key('imp-link-$i')).evaluate().isNotEmpty) return i;
+      }
+    }
+    throw StateError('no red row');
   }
 
   Future<void> two(WidgetTester t) async {
@@ -1558,6 +1600,48 @@ void main() {
       await key(t, 'lg-do-edit');
       await key(t, 'pe-edit-cancel');
     },
+    // «استيراد فاتورة المذخر»: the same steps as parity/audit/states.js im_*; the
+    // phone's reader answers data.js's words, a picture «chosen» from the gallery
+    'im_sheet': (t) async {
+      await purchases(t);
+      await type(t, 'pe-supplier', 'Sample Store');
+      await top(t);
+      await key(t, 'pe-import');
+    },
+    'im_nosup': (t) async {
+      await purchases(t);
+      await key(t, 'pe-import');
+    },
+    'im_none': (t) async {
+      await importRead(t, fx['impNone'] as List);
+      await key(t, 'imp-opt-gal');
+    },
+    'im_review': (t) => review(t),
+    'im_review_bottom': (t) async {
+      await review(t);
+      await impEnd(t);
+    },
+    'im_ready': (t) async {
+      await review(t);
+      for (var i = 0; i < 5; i++) {
+        if (find.byKey(Key('imp-ok-$i')).evaluate().isNotEmpty) await key(t, 'imp-ok-$i');
+      }
+      await key(t, 'imp-skip-${await redRow(t)}');
+      await impEnd(t);
+    },
+    'im_close': (t) async {
+      await review(t);
+      await key(t, 'imp-close');
+    },
+    'im_pick': (t) async {
+      await review(t);
+      await key(t, 'imp-link-${await redRow(t)}');
+    },
+    'im_pick_search': (t) async {
+      await review(t);
+      await key(t, 'imp-link-${await redRow(t)}');
+      await type(t, 'imp-q', 'sample');
+    },
     // «وارد جديد»: the same steps as parity/audit/states.js in_*
     'in_new': purchases,
     'in_new_bottom': (t) async {
@@ -1800,7 +1884,7 @@ void main() {
           ('pharmacy_cost', fx['cost']),
           ('pharmacy_invoices', fx['invoices']),
           ('pharmacy_purchases', [...fx['purchases'] as List, if (state.startsWith('un_')) ...fx['unifyLists'] as List]),
-          ('pharmacy_suppliers', fx['suppliers']),
+          ('pharmacy_suppliers', [for (final x in fx['suppliers'] as List) state.startsWith('im_') && (x as Map)['name'] == 'Sample Store' ? {...x, 'impMap': fx['impMap']} : x]),
           ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List, if (state.startsWith('ex_') || state.startsWith('sm_')) ...fx['expLedger'] as List, if (state.startsWith('sm_')) ...fx['xferLedger'] as List, if (state.startsWith('sm_fin_')) ...fx['finLedger'] as List]),
         ]) {
           for (final e in byId(docs as Object).entries) {

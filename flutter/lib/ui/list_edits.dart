@@ -17,7 +17,7 @@ import '../core/list_stock.dart';
 import '../core/purchases.dart';
 import '../core/suppliers.dart';
 import '../core/list_pay.dart';
-import '../data/cloud_writer.dart' show backfillChange, bonusChange, supplierChange, unifyChange, xferChange;
+import '../data/cloud_writer.dart' show backfillChange, bonusChange, impMapChange, supplierChange, unifyChange, xferChange;
 import '../data/list_pay.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -77,6 +77,32 @@ extension ListEdits on AppState {
           .timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
     } on ListRefused catch (e) {
       return e.message;
+    } on RemoteError catch (e) {
+      return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
+    } catch (_) {
+      return 'تعذّر الحفظ';
+    }
+    unawaited(purchases.refresh(soon: true));
+    return null;
+  }
+
+  /// «استيراد فاتورة المذخر»'s memory (impui.js saveMap): [changes] to the
+  /// memory of [supplier] (a key's entry, or null: forgotten), on the server's
+  /// copy; a supplier not yet saved is made, as puUpsertSupplier does. Null
+  /// when written, else why not (the web ignores a failure: so may the caller).
+  Future<String?> impMapSave(String supplier, Map<String, Json?> changes) async {
+    final why = listEditBlocked;
+    if (why != null) return why;
+    final name = supplier.trim();
+    if (name.isEmpty || changes.isEmpty) return null;
+    final rec = purchases.data?.suppliers.where((x) => puKey(x['name']) == puKey(name)).firstOrNull;
+    // a record under an id of another shape is never written over, nor doubled
+    if (rec != null && !RegExp(r'^s\d{10,20}$').hasMatch(jsStr(rec['id']))) return 'تعذّر الحفظ';
+    final id = rec != null ? jsStr(rec['id']) : newSupplierId();
+    try {
+      await cloud
+          .commitListChange(role!, impMapChange, ['pharmacy_suppliers/$id'], planImpMapSave(id, name, changes))
+          .timeout(const Duration(seconds: 30), onTimeout: () => throw RemoteError('timeout'));
     } on RemoteError catch (e) {
       return e.isPermission ? 'رفض الخادم الحفظ.' : 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.';
     } catch (_) {

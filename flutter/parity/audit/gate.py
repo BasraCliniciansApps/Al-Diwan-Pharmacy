@@ -27,7 +27,7 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_|pl_)')
+GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_|pl_|im_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
@@ -75,7 +75,7 @@ DROPPED = {'bill_prev_empty': 'the phone has no «معاينة الفاتورة�
 TABS_TOP, TABS_BOTTOM, BAR = 95.19, 158.19, 66
 INCOMING = re.compile(r'^(in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm|dt|sp|pl)_')
 BOTTOM = re.compile(r'^(in_(new_bottom|table_bottom|totals|cash)|lg_(list|edit)_bottom|hb_(hub|month|month_year)_bottom|rt_(un_)?bottom|py_bal_bottom|bn_(all_)?bottom|gf_(new_|edit_)?bottom|bl_all_bottom|un_(all|sel)_bottom|xf_all_bottom|ex_all_bottom|sm_(bottom|mid|fin_bottom))$')
-DIALOG = re.compile(r'^(in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|py_(open_.*|form_.*|del)|bn_(line.*|req_.*|imp_del)|gf_(save_.*|to_normal|start_ask|edit_del|edit_cancel)|bl_(link.*|change|unlink|del)|un_apply.*|xf_(open.*|del.*|pharm.*|pay.*|new_none)|ex_(open|del.*|new_none)|sm_fin_commit|dt_(pay.*|open)|sp_(add.*|edit|close|backfill)|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
+DIALOG = re.compile(r'^(im_(nosup|none|close|pick.*)|in_(ret|del|clear|save_.*)|lg_(open.*|seq|return|pay.*|cancel|delete|apply|sel_out|edit_cancel)|hb_month_(close|seq)|py_(open_.*|form_.*|del)|bn_(line.*|req_.*|imp_del)|gf_(save_.*|to_normal|start_ask|edit_del|edit_cancel)|bl_(link.*|change|unlink|del)|un_apply.*|xf_(open.*|del.*|pharm.*|pay.*|new_none)|ex_(open|del.*|new_none)|sm_fin_commit|dt_(pay.*|open)|sp_(add.*|edit|close|backfill)|rt_(open.*|un_open|cn.*|deduct|edit.*|del.*|new_(nosup|noamt|over|short)))$')
 # a full sheet over the page (the web's .lg-ov .lg-card): compared as it is, unmoved
 SHEET = re.compile(r'^(rt_new(_list|_bottom|_qty|_bon|_search|_closed)?|xf_new(_line|_line_bottom|_search)?|ex_new(_exp|_line|_line_bottom|_search)?|ex_edit(_bottom)?)$')
 
@@ -92,6 +92,13 @@ def excepted(state, what, px, name=''):
 
 def placer(state, els, h):
     """How a web box lands on the phone: None when it is not compared."""
+    # «استيراد فاتورة المذخر»: its sheet over the page is compared alone; its
+    # review is a full page over everything (header and tabs too), unmoved
+    if state == 'im_sheet':
+        card = next((e['box'] for e in els if e.get('cls', '').split(' ')[0] == 'imp-sheet'), None)
+        if not card:
+            return lambda b: None
+        return lambda b: b if b[1] >= card[1] - 1 else None
     if SHEET.match(state):
         card = next((e['box'] for e in els if e.get('cls', '').split(' ')[0] == 'lg-card'), None)
         if not card:

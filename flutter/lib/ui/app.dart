@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'app_state.dart';
 import 'screens/home.dart';
 import 'screens/login.dart';
+import 'screens/purchase_import.dart' show ImportShare;
+import 'screens/purchases.dart' show PurchasesScreen, PuTab;
+import 'web/overlays.dart' show webToast;
 import 'theme.dart';
 
 class DiwanApp extends StatefulWidget {
@@ -27,6 +30,34 @@ class _DiwanAppState extends State<DiwanApp> with WidgetsBindingObserver {
     widget.state.addListener(_onState);
     _uid = widget.state.role?.uid;
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(widget.state.loadReference()));
+    // «استيراد فاتورة المذخر»: a picture or PDF shared to the app (WhatsApp, files)
+    ImportShare.listen(_sharedFile);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final p = await ImportShare.take();
+      if (p != null) _sharedFile(p);
+    });
+  }
+
+  void _sharedFile(String path) {
+    ImportShare.file.value = path;
+    _deliver();
+  }
+
+  /// The shared file to «وارد جديد»: the incoming section opened on it, or,
+  /// when it is open under another page, a word to go back to it. It waits
+  /// for a signed-in account that may see the incoming section.
+  void _deliver() {
+    final s = widget.state, nav = _nav.currentState;
+    if (ImportShare.file.value == null || nav == null || s.role == null || !s.can('purchases')) return;
+    if (ImportShare.screens > 0) {
+      // the open section turns to «وارد جديد» by itself
+      if (ImportShare.onScreen?.call() == false) {
+        final ctx = nav.overlay?.context;
+        if (ctx != null) webToast(ctx, 'وصلت فاتورة مشتركة: ارجع إلى «وارد جديد» لمراجعتها', ms: 3500);
+      }
+      return;
+    }
+    unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const PurchasesScreen(tab: PuTab.add))));
   }
 
   /// Signing out or changing account closes every open page and dialog.
@@ -35,6 +66,8 @@ class _DiwanAppState extends State<DiwanApp> with WidgetsBindingObserver {
     if (uid != _uid) {
       if (_uid != null) _nav.currentState?.popUntil((r) => r.isFirst);
       _uid = uid;
+      // signed in with a shared invoice waiting
+      if (uid != null && ImportShare.file.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _deliver());
     }
   }
 

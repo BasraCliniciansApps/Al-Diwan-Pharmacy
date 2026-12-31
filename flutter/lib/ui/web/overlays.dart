@@ -128,10 +128,11 @@ void _dropToast() {
 /// (data.js bcNote). It returns false to let one through.
 bool Function(String text, SheetKind kind)? webToastSink;
 
-void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.info, int ms = 2600}) {
+/// [sub]: the swal's text under its title (a long toast, .dw-t-long).
+void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.info, int ms = 2600, String? sub}) {
   _dropToast();
   if (webToastSink?.call(text, kind) ?? false) return;
-  final long = text.length > 34;
+  final long = text.length > 34 || sub != null;
   final (icon, ink) = switch (kind) {
     SheetKind.danger => ('lu_circle_x', wRed),
     SheetKind.warning => ('lu_triangle_alert', const Color(0xFFB45309)),
@@ -159,7 +160,14 @@ void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.inf
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 WebIc(icon, size: 24, color: ink),
                 const SizedBox(width: 8),
-                Flexible(child: Text(text, style: css(16.8, FontWeight.w700, wText, 25.2))),
+                Flexible(
+                  child: sub == null
+                      ? Text(text, style: css(16.8, FontWeight.w700, wText, 25.2))
+                      : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          Text(text, style: css(16.8, FontWeight.w700, wText, 25.2)),
+                          Text(sub, style: css(14.4, FontWeight.w400, wSub, 22)),
+                        ]),
+                ),
               ]),
             ),
           ),

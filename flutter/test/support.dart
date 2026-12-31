@@ -389,6 +389,8 @@ class FakeWriter implements CloudWriter {
       checkUnifyChange(by, writes, docs);
     } else if (listId == xferChange) {
       checkXferChange(by, writes, docs);
+    } else if (listId == impMapChange) {
+      checkImpMapChange(by, writes, docs);
     } else if (listId.isEmpty) {
       checkLedgerChange(by, writes, docs);
     } else {
@@ -401,7 +403,8 @@ class FakeWriter implements CloudWriter {
         continue;
       }
       final old = server.col(p[0])[p[1]];
-      final next = applyWrite(old ?? <String, dynamic>{}, w);
+      // Firestore's update replaces each named field whole (a map too)
+      final next = listId == impMapChange && w['m'] == 'update' ? <String, dynamic>{...?old, ...(w['data'] as Map).cast<String, dynamic>()} : applyWrite(old ?? <String, dynamic>{}, w);
       // the server's clock: after everything already there
       next['_su'] = server.col(p[0]).values.fold<int>(0, (m, d) => d['_su'] is int && (d['_su'] as int) > m ? d['_su'] as int : m) + 10000000;
       server.col(p[0])[p[1]] = next;

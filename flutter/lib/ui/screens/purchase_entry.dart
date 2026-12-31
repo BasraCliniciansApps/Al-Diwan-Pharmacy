@@ -4,6 +4,8 @@
 // is Saad's: the section's tabs sit at the bottom (purchases.dart), so the page
 // begins under the header. A list is saved online only, in one transaction;
 // the draft stays on the phone until the server has it.
+import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -32,6 +34,8 @@ import '../stock_changes.dart';
 import '../list_edits.dart';
 import '../web/tools.dart' show headerTools;
 import 'purchase_return_new.dart' show showReturnNew;
+import 'purchase_import.dart';
+import '../../core/imp_core.dart' show impApplyRows;
 
 /// Digits as typed (Arabic too) for the web's parsers.
 String _digits(String text) => String.fromCharCodes([
@@ -220,6 +224,11 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   String? _editId;
   Object? _paidWas;
 
+  /// «استيراد فاتورة المذخر»: the draft was read (a shared file waits for it),
+  /// and a shared file kept until a supplier is typed.
+  bool _draftRead = false;
+  String? _held;
+
   String _newUid() {
     final r = Random.secure();
     const abc = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -252,6 +261,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final app = AppScope.of(context);
+    // back on screen: a shared file may be waiting
+    if (_loaded && ImportShare.file.value != null) _shared();
     if (_loaded && app.savedList == 'pu$_uid') {
       // the answer came late, with this screen open: nothing of it is kept
       _fill(null);
@@ -262,15 +273,30 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     if (_loaded) return;
     _loaded = true;
     _fill(null);
+    ImportShare.file.addListener(_shared);
     final s = AppScope.read(context);
     s.purchases.readDraft().then((d) {
-      if (!mounted || d == null) return;
+      if (!mounted) return;
+      _draftRead = true;
       // saved after all (the answer was lost): nothing of it is kept
-      if (str(d['editId']).isEmpty && s.purchases.data?.list(purchaseId(d)) != null) {
+      if (d != null && str(d['editId']).isEmpty && s.purchases.data?.list(purchaseId(d)) != null) {
         s.purchases.writeDraft(null);
-        return;
+      } else if (d != null) {
+        setState(() => _fill(d));
       }
-      setState(() => _fill(d));
+      _shared();
+    });
+  }
+
+  /// A picture or PDF shared to the app: imported here once this page is on
+  /// screen with its draft read.
+  void _shared() {
+    if (!mounted || !_draftRead || ModalRoute.of(context)?.isCurrent == false) return;
+    final path = ImportShare.file.value;
+    if (path == null) return;
+    ImportShare.file.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _import(AppScope.read(context), file: path);
     });
   }
 
@@ -667,6 +693,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
 
   @override
   void dispose() {
+    ImportShare.file.removeListener(_shared);
     for (final c in [_supplier, _no, _paid, _notes, _find, _ret, _ptName, _ptBrand, _ptQty, _ptBonus, _ptCost, _ptExp]) {
       c.dispose();
     }
@@ -675,6 +702,58 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     }
     _items.dispose();
     super.dispose();
+  }
+
+  // ---- «استيراد فاتورة المذخر» (impui.js impOpen, apply) ----
+
+  /// impOpen: a gift list has no import; the supplier first (its memory is
+  /// its own). [file]: a picture or PDF shared to the app, read without the sheet.
+  Future<void> _import(AppState s, {String? file}) async {
+    if (_gift) return webAlert(context, 'غير متاح هنا', text: 'استيراد الفاتورة للوارد العادي فقط.', info: true, measured: true);
+    final sup = _supplier.text.trim();
+    if (sup.isEmpty) {
+      if (file != null) _held = file;
+      await webAlert(context, 'اختر المذخر أولاً', text: 'يحفظ التطبيق ما تعلّمه لكل مذخر على حدة، لذا اكتب اسم المذخر ثم استورد فاتورته.', info: true, measured: true);
+      if (mounted) _supplierFocus.requestFocus();
+      return;
+    }
+    file ??= _held;
+    _held = null;
+    FocusScope.of(context).unfocus();
+    final done = await importInvoice(context, supplier: sup, file: file);
+    if (done == null || !mounted) return;
+    _applyImport(s, sup, done);
+  }
+
+  /// apply(): the reviewed rows into the lines (core/imp_core.dart
+  /// impApplyRows), then what was linked by hand or by memory kept for the
+  /// supplier. An archived item leaves the archive when the list is saved
+  /// (buildPurchase), not before.
+  void _applyImport(AppState s, String supplier, ImportDone done) {
+    final items = [for (final l in _lines) l.toJson()];
+    final res = impApplyRows(items, done.map, done.rows, s.products, name: (p) => s.forms.dispName(p), hasRetail: hasRetail, now: s.outbox.serverNow.millisecondsSinceEpoch);
+    final out = [for (final x in res['items'] as List) (x as Map).cast<String, dynamic>()];
+    setState(() {
+      final next = <_Line>[];
+      for (final (i, it) in out.indexed) {
+        // a line the rows did not touch keeps its own boxes
+        next.add(i < _lines.length && jsonEncode(items[i]) == jsonEncode(it) ? _lines[i] : _Line(intOf(it['pid']), it));
+      }
+      _lines
+        ..clear()
+        ..addAll(next);
+    });
+    _changed();
+    webToast(context, 'أُضيفت ${res['added']} مادة إلى الوارد', sub: 'راجع البنود ثم احفظ الوارد كالمعتاد.', ms: 3500);
+    if (res['learned'] == true) {
+      final map = (res['map'] as Map).cast<String, dynamic>();
+      final changes = <String, Json?>{
+        for (final e in map.entries)
+          if (jsonEncode(done.map[e.key]) != jsonEncode(e.value)) e.key: (e.value as Map).cast<String, dynamic>()
+      };
+      // the memory is a help only: a failure changes nothing here (as the web's)
+      if (changes.isNotEmpty) unawaited(s.busy(() => s.impMapSave(supplier, changes)));
+    }
   }
 
   // ---- adding (puAddProduct, ptCommit) ----
@@ -1113,7 +1192,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       _label(_gift ? 'المذخر / المندوب' : 'المذخر المجهز', Row(children: [
         Expanded(child: supplier),
         if (!_gift) const SizedBox(width: 8),
-        if (!_gift) Box(key: const Key('pe-import'), width: 48, height: 48, color: Colors.white, border: wControl, radius: 12, label: 'استيراد فاتورة المذخر', onTap: () => webAlert(context, 'استيراد فاتورة المذخر', text: 'تُستورد ملفات المذاخر من الموقع حالياً.'), child: const WebIc('lu_file_text', size: 22, color: wNavy)),
+        if (!_gift) Box(key: const Key('pe-import'), width: 48, height: 48, color: Colors.white, border: wControl, radius: 12, label: 'استيراد فاتورة المذخر', onTap: () => _import(s), child: const WebIc('lu_file_text', size: 22, color: wNavy)),
       ])),
       const SizedBox(height: 10),
       _label(_gift ? 'رقم القائمة (اختياري)' : 'رقم فاتورة المذخر', _input(_no, 'pe-no', ltr: true)),

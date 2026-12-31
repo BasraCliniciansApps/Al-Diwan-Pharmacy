@@ -11,6 +11,7 @@ import '../core/new_item.dart' show partSizeCalc;
 import '../core/purchases.dart' show puKey;
 import '../core/pricing.dart' show subPriceCalc;
 import '../core/stock.dart' show getProductExpiryDates, subCountOf;
+import '../core/suppliers.dart' show impMapOk;
 import '../core/roles.dart';
 import '../core/sale/writes.dart' show deleteField;
 
@@ -471,6 +472,31 @@ void checkSupplierChange(Role by, List<Map<String, dynamic>> writes, Map<String,
     names.add(puKey(docs[p]!['supplier']));
   }
   if (names.length > 1) no('another supplier\'s list');
+}
+
+/// The id that sends a change to [checkImpMapChange] (no list has it).
+const impMapChange = 'impmap';
+
+/// «استيراد فاتورة المذخر»'s memory (impui.js saveMap): the impMap field of
+/// ONE supplier and nothing else — an update of that field alone on the record
+/// read in the same transaction, or, where there is none, the supplier made
+/// whole as puUpsertSupplier makes it (id, name, an empty phone) with its
+/// memory. The manager only.
+void checkImpMapChange(Role by, List<Map<String, dynamic>> writes, Map<String, Map<String, dynamic>?> docs) {
+  Never no(String what) => throw ArgumentError('write refused: import memory $what');
+  if (!by.owner || by.uid != ownerUid) no('by another account');
+  if (writes.length != 1) no('without exactly one write');
+  final w = writes.single, path = '${w['path']}';
+  final m = RegExp(r'^pharmacy_suppliers/(s\d{10,20})$').firstMatch(path);
+  if (m == null || !docs.containsKey(path) || w['data'] is! Map) no(path);
+  final data = (w['data'] as Map).cast<String, dynamic>(), was = docs[path];
+  if (was != null) {
+    if (w['m'] != 'update' || data.length != 1 || !data.containsKey('impMap')) no('another field');
+  } else {
+    final name = data['name'];
+    if (w['m'] != 'set' || data.length != 4 || data['id'] != m.group(1) || name is! String || name.trim().isEmpty || name.length > 200 || data['phone'] != '' || !data.containsKey('impMap')) no('new supplier');
+  }
+  if (!impMapOk(data['impMap'])) no('shape');
 }
 
 /// The id that sends a change to [checkBonusChange] (no list has it).

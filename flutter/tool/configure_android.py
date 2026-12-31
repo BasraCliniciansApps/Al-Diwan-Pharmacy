@@ -53,6 +53,19 @@ sub(manifest, r'^(\s*)<application', r'''\1<uses-permission android:name="androi
 # android:allowBackup off: stock and cost must not leave the phone in backups.
 sub(manifest, r'^(\s*)<application', r'\1<application\n\1    android:allowBackup="false"')
 sub(manifest, r'android:name="\.MainActivity"', 'android:name=".MainActivity"\n            android:screenOrientation="portrait"')
+# «استيراد فاتورة المذخر»: a picture or a PDF shared to the app (from WhatsApp, the files…)
+sub(manifest, r'^(\s*)</activity>', r'''\1    <intent-filter>
+\1        <action android:name="android.intent.action.SEND"/>
+\1        <category android:name="android.intent.category.DEFAULT"/>
+\1        <data android:mimeType="image/*"/>
+\1        <data android:mimeType="application/pdf"/>
+\1    </intent-filter>
+\1    <intent-filter>
+\1        <action android:name="android.intent.action.VIEW"/>
+\1        <category android:name="android.intent.category.DEFAULT"/>
+\1        <data android:mimeType="application/pdf"/>
+\1    </intent-filter>
+\1</activity>''')
 
 # Share and print: one FileProvider, limited to cache/share.
 sub(manifest, r'^(\s*)</application>', r'''\1    <provider android:name=".ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true">
@@ -62,7 +75,8 @@ sub(manifest, r'^(\s*)</application>', r'''\1    <provider android:name=".ShareP
 paths = android / 'app' / 'src' / 'main' / 'res' / 'xml'
 paths.mkdir(parents=True, exist_ok=True)
 (paths / 'share_paths.xml').write_text('<paths><cache-path name="share" path="share/"/></paths>\n')
-gradle.write_text(gradle.read_text() + '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n')
+# ML Kit's Latin text reader with its model inside the app (no download on the phone)
+gradle.write_text(gradle.read_text() + '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n    implementation("androidx.exifinterface:exifinterface:1.3.7")\n    implementation("com.google.mlkit:text-recognition:16.0.1")\n}\n')
 
 # Debug builds only: the Firebase emulators speak plain HTTP.
 debug = android / 'app' / 'src' / 'debug' / 'AndroidManifest.xml'
