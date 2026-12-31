@@ -1,11 +1,15 @@
 // Stock changes, as the screens see them: who may, and saving one.
+import 'dart:async';
 import 'dart:math';
 
 import '../core/barcode.dart';
+import '../core/item_merge.dart';
 import '../core/js.dart';
+import '../core/list_edits.dart' show listPath;
 import '../core/merge.dart';
 import '../core/new_item.dart';
 import '../core/stock_edit.dart';
+import '../data/cloud_writer.dart' show mergeChange;
 import '../data/item_delete.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
@@ -139,7 +143,7 @@ extension StockChanges on AppState {
       }
       final stock = await server('pharmacy_stock');
       final cost = isOwner ? await server('pharmacy_cost') : null;
-      await deleteItemForGood(writer: cloud, enabled: () => sellingOn, by: role!, product: mergeProduct(pub, stock, cost), now: outbox.serverNow, actor: actor().by)
+      await deleteItemForGood(writer: cloud, enabled: () => sellingOn, by: role!, product: mergeProduct(pub, stock, cost), now: outbox.serverNow, actor: actor().email.isEmpty ? 'غير معروف' : actor().email)
           .timeout(const Duration(seconds: 12), onTimeout: () => throw RemoteError('timeout'));
     } on RemoteError catch (e) {
       throw StockRefused(e.code == 'refused' || e.code == 'permission-denied' ? 'رفض الخادم الحذف' : 'الحذف يحتاج اتصالاً بالإنترنت');
@@ -147,6 +151,96 @@ extension StockChanges on AppState {
       throw StockRefused('الكتابة متوقفة على هذا الهاتف');
     }
     await engine.forget('$pid');
+    refresh();
+  }
+
+  /// «ضم لمادة أخرى» (core/item_merge.dart): [sid] goes into [did], in one
+  /// checked transaction on the server copies. Needs a connection. The
+  /// records this phone has that name [sid] (purchase lists, ledger records,
+  /// invoices) name [did] after it, as the web's.
+  Future<void> mergeItems(int sid, int did) async {
+    if (!canEditStock) throw StockRefused('لا تملك صلاحية ضم المواد من هذا الهاتف');
+    if (!ready) throw StockRefused('لم تكتمل المزامنة بعد');
+    for (final id in [sid, did]) {
+      final held = stockBlock(id);
+      if (held != null) throw StockRefused(held);
+    }
+    final me = actor(), at = outbox.serverNow;
+    final owner = isOwner, purchasesOk = owner || can('purchases');
+    // the records as this phone has them: their paths are read again on the server
+    final recs = <String>{
+      if (purchasesOk) ...[
+        for (final r in purchases.data?.purchases ?? const <Json>[]) if (namesItem(r, sid)) listPath(str(r['id'])),
+        for (final e in purchases.data?.ledger ?? const <Json>[]) if (e['kind'] != 'alias' && namesItem(e, sid)) 'pharmacy_ledger/${str(e['id'])}',
+      ],
+      for (final b in invoices.list)
+        if (namesItem(b, sid) && (owner || (str(b['byUid']) == me.uid && b['deleted'] != true))) 'pharmacy_invoices/${str(b['id'])}',
+    };
+    final linked = {
+      for (final x in products)
+        if (intOf(x['id']) != sid && intOf(x['id']) != did && ((x['link'] is Map && intOf((x['link'] as Map)['pid']) == sid) || (x['links'] is List && (x['links'] as List).any((l) => l is Map && intOf(l['pid']) == sid))))
+          'pharmacy_products/${intOf(x['id'])}',
+    };
+    final random = Random.secure();
+    const abc = '0123456789abcdefghijklmnopqrstuvwxyz';
+    final key = 'c${at.millisecondsSinceEpoch.toRadixString(36)}${[for (var i = 0; i < 5; i++) abc[random.nextInt(36)]].join()}';
+    final costSplit = owner && engine.cost.isNotEmpty;
+    final reads = [
+      'pharmacy_products/$sid', 'pharmacy_stock/$sid', 'pharmacy_products/$did', 'pharmacy_stock/$did',
+      if (costSplit) ...['pharmacy_cost/$sid', 'pharmacy_cost/$did'],
+      'pharmacy_moves/$key',
+      // the log may be read by the manager only
+      if (owner) ...['pharmacy_log/lm_${sid}_${at.millisecondsSinceEpoch}_d', 'pharmacy_log/lm_${sid}_${at.millisecondsSinceEpoch}_e'],
+      ...linked, ...recs,
+    ];
+    List<Map<String, dynamic>> plan(Map<String, Json?> docs) {
+      Json? doc(String p) => docs[p];
+      final sp = doc('pharmacy_products/$sid'), ss = doc('pharmacy_stock/$sid'), dp = doc('pharmacy_products/$did'), ds = doc('pharmacy_stock/$did');
+      if (sp == null || ss == null || dp == null || ds == null) throw StateError('المادة لم تعد موجودة');
+      Json item(Json pub, Json stock, Json? cost) => mergeProduct(pub, stock, cost);
+      final linkedNow = [
+        for (final p in linked)
+          if (doc(p) case final x?)
+            if ((x['link'] is Map && intOf((x['link'] as Map)['pid']) == sid) || (x['links'] is List && (x['links'] as List).any((l) => l is Map && intOf(l['pid']) == sid))) {...x, 'id': intOf(p.split('/')[1])}
+      ];
+      return planItemMerge(
+        src: item(sp, ss, costSplit ? doc('pharmacy_cost/$sid') : null),
+        dst: item(dp, ds, costSplit ? doc('pharmacy_cost/$did') : null),
+        dstPub: dp,
+        dstStock: ds,
+        linked: linkedNow,
+        records: {for (final p in recs) if (doc(p) case final r? when namesItem(r, sid)) p: r},
+        owner: owner,
+        costSplit: costSplit,
+        scan: this.scan,
+        now: at,
+        moveKey: key,
+        actor: me.by,
+        email: me.email.isEmpty ? 'غير معروف' : me.email,
+        uid: me.uid,
+        logId: 'lm_${sid}_${at.millisecondsSinceEpoch}',
+      ).writes;
+    }
+
+    if (!sellingOn) throw StockRefused('الكتابة متوقفة على هذا الهاتف');
+    try {
+      await cloud.commitListChange(role!, mergeChange, reads, plan).timeout(const Duration(seconds: 40), onTimeout: () => throw RemoteError('timeout'));
+    } on RemoteError catch (e) {
+      throw StockRefused(e.code == 'refused' || e.code == 'permission-denied' ? 'رفض الخادم الضم' : 'الضم يحتاج اتصالاً بالإنترنت');
+    } on StateError catch (e) {
+      throw StockRefused(e.message);
+    } on ArgumentError {
+      throw StockRefused('رفض التطبيق الضم: تغيّرت المادتان أو سجلاتهما');
+    }
+    // this phone at once: the item kept as the server has it, the other gone
+    try {
+      final a = await remote.getDoc('pharmacy_products', '$did'), b = await remote.getDoc('pharmacy_stock', '$did');
+      await engine.adopt({'pharmacy_products/$did': a, 'pharmacy_stock/$did': b});
+    } on RemoteError {
+      // the listener brings it
+    }
+    await engine.forget('$sid');
+    if (recs.isNotEmpty) unawaited(purchases.refresh(soon: true).catchError((Object _) {}));
     refresh();
   }
 

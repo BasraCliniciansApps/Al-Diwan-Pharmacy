@@ -19,6 +19,17 @@ class ImageStore {
     return '${h.toUnsigned(63).toRadixString(16)}_${s.length}';
   }
 
+  /// A picture this phone just sent (data/image_upload.dart): kept under its
+  /// address at once, as the web's ImgStore.localPut, so it shows offline too.
+  Future<void> put(String img, Uint8List bytes) async {
+    final url = Uri.parse(webBase).resolve(img);
+    if (url.scheme != 'https') return;
+    final file = File('${dir.path}/${_name(base64.encode(utf8.encode(url.toString())))}');
+    await dir.create(recursive: true);
+    await file.writeAsBytes(bytes);
+    _jobs[img] = Future.value(bytes);
+  }
+
   Future<Uint8List?> load(String img) => _jobs.putIfAbsent(img, () async {
         final r = await _load(img);
         if (r == null) _jobs.remove(img); // retry next time

@@ -1,7 +1,9 @@
 // The write side of the cloud, and what it is allowed to touch.
 import 'dart:convert';
 
+import '../core/barcode.dart' show barcodesOf;
 import '../core/customers.dart';
+import '../core/item_merge.dart' show repointed;
 import '../core/js.dart';
 import '../core/ledger_unify.dart' show unifyRefusal;
 import '../core/list_edits.dart';
@@ -522,6 +524,94 @@ const unifyChange = 'unify';
 
 /// The id that sends a change to [checkXferChange] (no list has it).
 const xferChange = 'xfer';
+
+/// The id that sends a change to [checkItemMerge] (no list has it).
+const mergeChange = 'merge';
+
+const _mergeFill = {'img', 'activeIngredient', 'details', 'brand', 'meta', 'subGid', 'price'};
+
+/// «ضم لمادة أخرى» (core/item_merge.dart planItemMerge): by the manager or
+/// «stockEdit». The item merged away is read, copied to the trash, logged and
+/// deleted; the item kept takes its quantity (by its own numbers), its
+/// barcodes and dates and only fills what it lacks; linked items change their
+/// link only; each record only names the item kept in place of the other;
+/// purchase lists and the ledger need «المشتريات», others' invoices the manager.
+void checkItemMerge(Role by, List<Map<String, dynamic>> writes, Map<String, Map<String, dynamic>?> docs) {
+  Never no(String what) => throw ArgumentError('write refused: merge $what');
+  if (!(by.owner || by.can('stockEdit'))) no('by this account');
+  final trash = writes.where((w) => '${w['path']}'.startsWith('pharmacy_trash/')).toList();
+  if (trash.length != 1) no('without one trash copy');
+  final sid = intOf((trash.single['data'] as Map)['id']);
+  final alias = RegExp(r'^pharmacy_ledger/alias-(\d+)$');
+  final kept = writes.where((w) => w['path'] != 'pharmacy_products/$sid' && '${w['path']}'.startsWith('pharmacy_products/') && ((w['data'] as Map).containsKey('keywords') || (w['data'] as Map).containsKey('barcodes'))).toList();
+  if (kept.length != 1) no('without the item kept');
+  final did = intOf('${kept.single['path']}'.split('/')[1]);
+  if (sid <= 0 || did <= 0 || sid == did) no('of $sid into $did');
+  final src = docs['pharmacy_products/$sid'], dst = docs['pharmacy_products/$did'];
+  if (src == null || dst == null || docs['pharmacy_stock/$sid'] == null || docs['pharmacy_stock/$did'] == null) no('of an item not there');
+  final srcStock = docs['pharmacy_stock/$sid']!, dstStock = docs['pharmacy_stock/$did']!;
+  String js(Object? x) => jsonEncode(x);
+  Map<String, dynamic> bare(Map m) => {for (final e in m.entries) if (!const {'_su', '_u', 'upd'}.contains(e.key)) '${e.key}': e.value};
+  var moves = 0;
+  final linkedIds = <String>{};
+  for (final w in writes) {
+    final path = '${w['path']}', m = w['m'], d = (w['data'] as Map).cast<String, dynamic>();
+    final parts = path.split('/');
+    final ok = switch (parts[0]) {
+      'pharmacy_products' when parts[1] == '$sid' => m == 'delete',
+      'pharmacy_stock' when parts[1] == '$sid' => m == 'delete',
+      'pharmacy_cost' when parts[1] == '$sid' => m == 'delete' && by.owner,
+      'pharmacy_products' when parts[1] == '$did' => m == 'setMerge' &&
+          d.entries.every((e) => switch (e.key) {
+                'mt' || 'dlim' || 'inStock' || '_su' || 'subType' || 'subManual' || 'subPrice' || 'keywords' || 'link' || 'links' || 'metaUpdatedAt' => true,
+                'barcodes' => e.value is List && barcodesOf(dst).every((b) => (e.value as List).contains(b)),
+                'barcode' => d['barcodes'] is List && (d['barcodes'] as List).isNotEmpty && e.value == (d['barcodes'] as List).first,
+                // only what the item kept lacks, from the one merged away
+                _ => _mergeFill.contains(e.key) && !(e.key == 'price' ? floatOf(dst['price']) > 0 : truthy(dst[e.key])) && js(e.value) == js(src[e.key]),
+              }),
+      'pharmacy_stock' when parts[1] == '$did' => m == 'setMerge' &&
+          '${d['id']}' == '$did' &&
+          d.keys.every(const {'id', 'qty', 'loose', 'expiryDates', 'expiryDate', 'bt', '_su'}.contains) &&
+          js(d['qty']) == js(intOf(srcStock['qty']) == 0 ? null : {r'$inc': intOf(srcStock['qty'])}) &&
+          js(d['loose']) == js(intOf(srcStock['loose']) == 0 ? null : {r'$inc': intOf(srcStock['loose'])}),
+      'pharmacy_cost' when parts[1] == '$did' => m == 'setMerge' && by.owner && '${d['id']}' == '$did' && d.keys.every(const {'id', 'costPrice', 'lastPurchase', 'markupPct', '_su'}.contains),
+      'pharmacy_products' => m == 'setMerge' && d.keys.every(const {'link', 'links', 'mt', 'metaUpdatedAt', '_su'}.contains) && () {
+          final x = docs[path];
+          final was = x != null && ((x['link'] is Map && intOf((x['link'] as Map)['pid']) == sid) || (x['links'] is List && (x['links'] as List).any((l) => l is Map && intOf(l['pid']) == sid)));
+          if (was) linkedIds.add(parts[1]);
+          return was;
+        }(),
+      'pharmacy_stock' || 'pharmacy_cost' => m == 'setMerge' && d.keys.every(const {'id', '_su'}.contains) && '${d['id']}' == parts[1] && (parts[0] == 'pharmacy_stock' || by.owner),
+      'pharmacy_moves' => m == 'set' && ++moves == 1 && docs.containsKey(path) && docs[path] == null && d['kind'] == 'count' && d['key'] == parts[1] &&
+          (d['lines'] as List?)?.length == 1 && intOf(((d['lines'] as List).single as Map)['p']) == did,
+      'pharmacy_trash' => m == 'set' && parts[1] == '$sid' && intOf(((d['product'] as Map?) ?? const {})['id']) == sid,
+      'pharmacy_tomb' => m == 'set' && parts[1] == '$sid' && d['c'] == 'products' && '${d['id']}' == '$sid',
+      'pharmacy_log' => m == 'set' && docs[path] == null && RegExp('^lm_${sid}_[0-9]{10,16}_[de]\$').hasMatch(parts[1]) && ((d['action'] == 'delete' && d['productId'] == sid) || (d['action'] == 'edit' && d['productId'] == did)) && d.keys.every(const {'at', 'by', 'action', 'productId', 'name', 'changes'}.contains),
+      'pharmacy_ledger' when alias.hasMatch(path) => m == 'set' && by.owner && d['from'] == sid && d['to'] == did && d['kind'] == 'alias' && d['id'] == 'alias-$sid',
+      // a record: only its lines of the one merged away name the one kept
+      'pharmacy_purchases' || 'pharmacy_ledger' || 'pharmacy_invoices' => m == 'set' &&
+          docs[path] != null &&
+          (parts[0] == 'pharmacy_invoices' ? (by.owner || (by.can('sell') && docs[path]!['byUid'] == by.uid && d['byUid'] == by.uid && docs[path]!['deleted'] != true)) : (by.owner || by.can('purchases'))) &&
+          js(bare(d)) == js(bare(repointed(docs[path]!, sid, did))) &&
+          js(bare(d)) != js(bare(docs[path]!)),
+      _ => false,
+    };
+    if (!ok) no('write $m $path');
+  }
+  for (final p in ['pharmacy_products/$sid', 'pharmacy_stock/$sid', 'pharmacy_products/$did', 'pharmacy_stock/$did', 'pharmacy_tomb/$sid']) {
+    if (!writes.any((w) => w['path'] == p)) no('without $p');
+  }
+  if (writes.where((w) => '${w['path']}'.startsWith('pharmacy_log/')).length != 2) no('without its two log lines');
+  if ((intOf(srcStock['qty']) != 0 || intOf(srcStock['loose']) != 0) && moves != 1) no('the stock without its move');
+  // the docs read: every item the merge rewrites was read
+  for (final w in writes) {
+    final pp = '${w['path']}'.split('/');
+    final linkedDoc = (pp[0] == 'pharmacy_stock' || pp[0] == 'pharmacy_cost') && linkedIds.contains(pp[1]);
+    if (!docs.containsKey(w['path']) && !linkedDoc && !'${w['path']}'.startsWith(RegExp('pharmacy_(trash|tomb|log|ledger/alias)'))) no('${w['path']} not read');
+  }
+  if (linkedIds.contains('$did') || linkedIds.contains('$sid')) no('a link of the items themselves');
+  if (dstStock['arch'] == true || srcStock['arch'] == true) no('of an archived item');
+}
 
 const _xferFields = {'id', 'kind', 'date', 'items', 'amount', 'note', 'stockApplied', 'createdTs', 'pharmacy', 'dir', 'mode', 'upd', '_u'};
 const _expFields = {'id', 'kind', 'date', 'items', 'amount', 'note', 'stockApplied', 'createdTs', 'reason', 'upd', '_u'};

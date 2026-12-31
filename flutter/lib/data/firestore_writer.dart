@@ -255,6 +255,8 @@ class FirestoreWriter implements CloudWriter {
             checkXferChange(by, writes, docs);
           } else if (listId == impMapChange) {
             checkImpMapChange(by, writes, docs);
+          } else if (listId == mergeChange) {
+            checkItemMerge(by, writes, docs);
           } else if (listId.isEmpty) {
             checkLedgerChange(by, writes, docs);
           } else {

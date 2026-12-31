@@ -110,6 +110,7 @@ String basisOf(Map intent, Map pub, Map stock) {
           if (edit.containsKey('price') || edit.containsKey('part')) ...{'price': pub['price'], 'subPrice': pub['subPrice'], 'subCount': pub['subCount'], 'pricing': pub['pricing'], 'dlim': pub['dlim']},
           if (edit.containsKey('barcode')) 'barcodes': barcodesOf(pub),
           if (edit.containsKey('minQty')) 'minQty': stock['minQty'],
+          if (edit.containsKey('img')) 'img': pub['img'],
         }
       : {'qty': intOf(stock['qty']), 'loose': intOf(stock['loose']), 'bt': stock['bt'], 'dates': getProductExpiryDates(stock), 'subCount': pub['subCount']}));
 }
@@ -186,6 +187,16 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
         stockData['minQty'] = v ?? deleteField;
       }
     }
+    // the item's picture (catalog.js quickImgUpload, sheetImgDelete): its address, or '' to take it off
+    if (edit.containsKey('img')) {
+      final url = str(edit['img']).trim();
+      if (url.isNotEmpty && !url.startsWith('https://')) throw StockBlocked('رابط الصورة غير صالح');
+      if (url != str(old['img']).trim()) {
+        p['img'] = url;
+        pubData['img'] = url;
+        changes.add({'f': 'الصورة', 'from': str(old['img']), 'to': url});
+      }
+    }
     if (pubData.isEmpty && stockData.isEmpty) throw StockBlocked(noChange);
   } else if (type == 'quick') {
     // data.js quickQty + flushQty: the card's −/+ change the packs by a
@@ -217,6 +228,26 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
     if (old['counted'] != true) stockData['counted'] = true;
     final inStock = intOf(p['qty']) > 0 || intOf(p['loose']) > 0;
     if (inStock != pub['inStock']) pubData['inStock'] = inStock;
+  } else if (type == 'date') {
+    // purchase.js puLastExpiry: the last receipt's expiry date onto the item
+    // (puExpiryPush, then btPrepare keeps it as a date without a count)
+    final e = str(intent['date']);
+    if (!RegExp(r'^\d{4}-\d{2}$').hasMatch(e)) throw StockBlocked('اختر الشهر');
+    final was = getProductExpiryDates(old);
+    if (was.contains(e)) throw StockBlocked('تاريخ النفاذ $e مضاف أصلاً');
+    final ds = [...was, e]..sort();
+    p['expiryDates'] = ds;
+    p['expiryDate'] = ds.first;
+    stockData['expiryDates'] = ds;
+    stockData['expiryDate'] = ds.first;
+    if (old['bt'] is Map) {
+      final arr = getBatches(p, surplusTo: e);
+      final keep = dateRows([...btDateOnly(p), e]).where((x) => !arr.any((a) => a['e'] == x['e']));
+      final out = btFromArr([...arr, ...keep]);
+      p['bt'] = out;
+      stockData['bt'] = _btWrite(out, stock['bt']);
+    }
+    changes.add({'f': 'تاريخ النفاذ', 'from': '', 'to': e});
   } else {
     final List<Map> rows;
     if (type == 'receive') {
@@ -336,7 +367,7 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
   } else {
     _diff(changes, 'الكمية', old['qty'], p['qty']);
   }
-  if (type != 'quick') {
+  if (type != 'quick' && type != 'date') {
   _diff(changes, 'السعر', old['price'], p['price']);
   _diff(changes, 'حد التنبيه', old['minQty'], p['minQty']);
   _diff(changes, 'الباركود', old['barcode'], p['barcode']);

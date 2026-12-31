@@ -870,6 +870,25 @@ void main() {
     expect(await server('pharmacy_cost/901'), isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('«ضم لمادة أخرى»: the rules take the manager\'s merge in one transaction: the count, the trash, the alias, the tombstone', () async {
+    for (final id in [903, 904]) {
+      await rest('PATCH', 'pharmacy_products/$id', {'id': id, 'name': 'Merge $id', 'price': 1000, 'inStock': true, 'barcode': '${id}000', 'barcodes': ['${id}000']});
+      await rest('PATCH', 'pharmacy_stock/$id', {'id': id, 'qty': id == 903 ? 2 : 5, 'loose': 0});
+    }
+    final app = await signIn('owner');
+    await app.setSelling(true);
+    await until(() async => app.product('903') != null && app.product('904') != null, 'items listed');
+    await app.mergeItems(903, 904);
+    expect(await server('pharmacy_products/903'), isNull);
+    expect(await server('pharmacy_stock/903'), isNull);
+    expect(intOf((await server('pharmacy_stock/904'))!['qty']), 7);
+    expect(((await server('pharmacy_products/904'))!['barcodes'] as List), containsAll(['904000', '903000']));
+    expect(intOf((await server('pharmacy_trash/903'))!['id']), 903);
+    expect(intOf((await server('pharmacy_ledger/alias-903'))!['to']), 904);
+    expect((await server('pharmacy_tomb/903'))?['c'], 'products');
+    expect(app.product('903'), isNull);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('new item: the rules accept the manager and «stockEdit», once', () async {
     for (final who in ['owner', 'editor']) {
       final app = await signIn(who);

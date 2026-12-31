@@ -224,6 +224,17 @@ if grep -rn "FirebaseAuth\b\|\b_auth\." lib | grep -v "^lib/data/firebase_source
 if grep -nE "\b_auth\.[a-zA-Z]+" lib/data/firebase_source.dart | grep -vE "_auth\.(authStateChanges|signInWithEmailAndPassword|signOut)\(|_auth\.currentUser\?\.email"; then fail "unexpected auth call"; fi
 # No other route to the cloud (REST, functions, storage, realtime database).
 if grep -rnE "package:(firebase_storage|cloud_functions|firebase_database|http)/|firestore\.googleapis|identitytoolkit" lib; then fail "another cloud route"; fi
+# The pictures: downloaded by image_store.dart (GET); a new one sent by
+# image_upload.dart to the web's own picture folder on GitHub (one PUT of one
+# new images/med_<time>.jpg). No other network use in the app.
+if grep -rnE "HttpClient|openUrl\(|Socket\b|RawSocket|WebSocket" lib | grep -vE "^lib/data/(image_store|image_upload)\.dart:"; then fail "network outside the picture files"; fi
+[ "$(grep -c 'openUrl(' lib/data/image_upload.dart)" = 1 ] || fail "one request in image_upload.dart"
+grep -qF "await http.openUrl('PUT', uri);" lib/data/image_upload.dart || fail "image_upload.dart only PUTs"
+grep -qF "final uri = Uri.https('api.github.com', '/repos/\$imageRepo/contents/\$path');" lib/data/image_upload.dart || fail "image_upload.dart writes the picture folder only"
+grep -qF "const imageRepo = 'BasraCliniciansApps/Al-Diwan-Pharmacy';" lib/data/image_upload.dart || fail "image_upload.dart names its repository once"
+grep -qF "if (!RegExp(r'^images/med_\d{10,16}\.jpg\$').hasMatch(path)) throw ArgumentError" lib/data/image_upload.dart || fail "image_upload.dart sends new pictures only"
+if grep -nE "\.(getUrl|postUrl|deleteUrl|patchUrl|putUrl|open)\(" lib/data/image_upload.dart; then fail "another request in image_upload.dart"; fi
+if grep -nE "\.(postUrl|putUrl|deleteUrl|patchUrl|openUrl|open)\(" lib/data/image_store.dart; then fail "image_store.dart only reads"; fi
 # emulator wiring belongs to the integration tests, the real project never does
 if grep -rn "useFirestoreEmulator\|useAuthEmulator" lib; then fail "emulator wiring in lib"; fi
 if [ -d integration_test ] && grep -rn "al-d1-pharmacy\|firebaseOptions" integration_test; then fail "integration tests must not name the real project"; fi

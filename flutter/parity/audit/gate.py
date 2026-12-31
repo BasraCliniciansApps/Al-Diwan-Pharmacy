@@ -31,8 +31,8 @@ GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|s
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
-    ('^it_(owner|bottom)$', r'^(text|control):(−|3 عبوة \+ 4 شريط)$', None, 'the count itself in Saad\'s packs-and-parts design: «3+4» in place of the words, so «−» sits next to the narrower count'),
-    ('^it_(owner|bottom)$', r'^(text|control):', 32, 'the pharmacist\'s count in Saad\'s packs-and-parts design (31/12/2026): «3+4» and its pencil take one line where the web\'s «3 عبوة + 4 شريط» takes two, so the control is narrower and all under it sits 30 px higher'),
+    ('^it_(owner|bottom)$', r'^(text|control):(−|\+|3 عبوة \+ 4 شريط)$', None, 'the count itself in Saad\'s packs-and-parts design: «3 عبوة» big and «+ 4 جزء» small on one line with the pencil, the − and + narrower'),
+    ('^it_(owner|bottom)$', r'^(text|control):', 32, 'the pharmacist\'s count in Saad\'s packs-and-parts design (31/12/2026): the count and its pencil take one line where the web\'s takes two, so all under it sits 30 px higher'),
     ('^it_(owner|seller)$', r'^text:(متوفر \(3 \+ 4\)|Tablet)$', None, 'packs and parts in Saad\'s design (31/12/2026, web-differences.md §1): «متوفر (3+4)» with the packs big and the parts small, a narrower tag, so the form\'s tag beside it sits a few px along'),
     ('^st_', r'^text:3\+4$', 3, 'packs and parts in Saad\'s design (31/12/2026, web-differences.md §1): the parts smaller, so «3+4» is a little narrower, centred where the web\'s is'),
     ('^w360_it_merge_search$', r'.', 3, 'at 360 px each result takes four lines of small text, each laid on whole pixels by Flutter: the third result sits up to 3 px higher'),

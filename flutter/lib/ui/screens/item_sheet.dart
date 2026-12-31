@@ -23,7 +23,7 @@ import '../widgets/selling.dart' show appNotice;
 import 'item_actions.dart';
 import 'purchase_return_new.dart';
 import 'purchase_xfer.dart';
-import 'stock.dart' show DotsPainter, QuickQty, packsLoose, packsLooseText;
+import 'stock.dart' show DotsPainter, QuickQty, packsLooseText, packsLooseWords;
 import 'stock_forms.dart';
 
 Future<void> showItemSheet(BuildContext context, String id) {
@@ -604,8 +604,8 @@ class _QtyControl extends StatelessWidget {
   const _QtyControl({required this.label, required this.retail, required this.onMinus, required this.onPlus, this.onCount, this.parts});
   final String label;
 
-  /// The item, when its count is packs and parts: «3+4» in [packsLoose]'s
-  /// style takes the words' place.
+  /// The item, when its count is packs and parts: its words with the parts
+  /// smaller and lighter ([packsLooseWords]).
   final Map? parts;
   final bool retail;
   final VoidCallback onMinus, onPlus;
@@ -614,20 +614,38 @@ class _QtyControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final style = css(20, FontWeight.w800, navy, 30);
-        final InlineSpan words0 = parts == null ? TextSpan(text: label) : packsLoose(parts!, css(21, FontWeight.w900, navy, 30));
+        InlineSpan words0 = parts == null ? TextSpan(text: label) : packsLooseWords(parts!, css(20, FontWeight.w800, navy, 30));
+        double widthOf(InlineSpan sp) {
+          final t = TextPainter(text: TextSpan(children: [sp], style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+          final w = t.width;
+          t.dispose();
+          return w;
+        }
+
+        var textW = widthOf(words0);
+        // packs and parts stay on one line with the pencil (Saad, 31/12/2026):
+        // on a narrow screen the − and + get narrower, then the words a
+        // little smaller, instead of the pencil going under them
+        var btnBase = 48.0;
+        if (parts != null && onCount != null) {
+          double fits() => box.maxWidth - 2 - 8 - 8 - 2 * btnBase - 6 - 24 - 6;
+          if (textW > fits()) btnBase = 40;
+          if (textW > fits()) {
+            final f = (fits() / textW).clamp(.7, 1.0);
+            words0 = packsLooseWords(parts!, css(20 * f, FontWeight.w800, navy, 30));
+            textW = widthOf(words0);
+          }
+        }
         final wordsLen = words0.toPlainText().length;
-        final tp = TextPainter(text: TextSpan(children: [words0], style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
-        final textW = tp.width;
-        tp.dispose();
         // the span's own width: the words, a space and the 24px pencil
         final space = onCount == null ? 0.0 : (TextPainter(text: TextSpan(text: ' ', style: style), textDirection: TextDirection.rtl)..layout()).width;
         final want = onCount == null ? (textW < 44 ? 44.0 : textW) : textW + space + 24;
         final room = box.maxWidth - 2 - 8 - 8;
-        var btn = 48.0, span = want;
-        if (want + 96 > room) {
+        var btn = btnBase, span = want;
+        if (want + 2 * btnBase > room) {
           // flex-shrink weighs each part by its own width
-          final over = want + 96 - room, total = want + 96;
-          btn = 48 - over * 48 / total;
+          final over = want + 2 * btnBase - room, total = want + 2 * btnBase;
+          btn = btnBase - over * btnBase / total;
           span = want - over * want / total;
         }
         Widget step(String t, String k, VoidCallback onTap) => Box(
@@ -746,7 +764,7 @@ class _LastPurchase extends StatelessWidget {
           color: has ? const Color(0xFFD1FAE5) : Colors.white,
           border: has ? const Color(0xFFA7F3D0) : const Color(0xFF10B981),
           padding: const EdgeInsets.symmetric(horizontal: 9),
-          onTap: () => lastExpiry(context, p),
+          onTap: () => lastExpiry(context, p, exp),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             WebIc(has ? 'lu_check' : 'lu_calendar_days', size: 16, color: has ? green : const Color(0xFF047857)),
             const SizedBox(width: 4),

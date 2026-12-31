@@ -3,14 +3,17 @@
 // catMergeConfirm), the picture (sheetImgTap), and the delete (data.js
 // deleteItem).
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/barcode.dart';
 import '../../core/display.dart';
 import '../../core/js.dart';
+import '../../data/image_upload.dart';
 import '../../core/stock.dart';
 import '../app_state.dart';
 import '../stock_changes.dart';
+import '../theme.dart' show navy;
 import '../web/css.dart';
 import '../web/dialogs.dart';
 import '../web/header.dart';
@@ -23,7 +26,6 @@ const _mute = Color(0xFF5B6B82);
 const _field = Color(0xFF718096);
 
 /// What the app does not do yet: said plainly, nothing is changed.
-Future<void> _notYet(BuildContext context) => webAlert(context, 'لم تكتمل هذه العملية في التطبيق بعد', text: 'استعمل الموقع لها حالياً.', info: true);
 
 // ---------------------------------------------------------------------------
 // «تعديل العدد»
@@ -342,7 +344,21 @@ Future<void> mergeConfirm(BuildContext context, Json s, Json d) async {
     cancel: 'إلغاء',
   );
   if (ok != 'ok' || !context.mounted) return;
-  await _notYet(context);
+  // «src»: the name kept is the other's, so the other is merged into this one
+  final gone = keep == 'src' ? d : s, stays = keep == 'src' ? s : d;
+  final nav = Navigator.of(context);
+  try {
+    await app.busy(() => app.mergeItems(intOf(gone['id']), intOf(stays['id'])));
+  } on StockRefused catch (e) {
+    if (context.mounted) webAlert(context, 'تعذر إكمال الضم', text: e.message);
+    return;
+  }
+  // the sheet of the item merged away closes (catMerge closeSheet)
+  final now = app.product(jsStr(stays['id']));
+  if (context.mounted) {
+    if (intOf(gone['id']) == intOf(s['id']) && nav.mounted) nav.pop();
+    await webAlert(nav.context, 'تم الضم', text: 'صارت الكمية في «${str(stays['name'])}»: ${stockLabel(now ?? stays)}', success: true);
+  }
 }
 
 class _MergePick extends StatefulWidget {
@@ -519,23 +535,156 @@ class _BcpRow extends StatelessWidget {
 /// catalog.js sheetImgTap: a picture is shown, none asks where to take one from.
 Future<void> sheetImgTap(BuildContext context, Json p) async {
   if (str(p['img']).trim().isNotEmpty) return zoomImage(context, p);
+  await sheetImgPick(context, p);
+}
+
+/// catalog.js sheetImgPick: from the phone, or found on the internet first.
+Future<void> sheetImgPick(BuildContext context, Json p) async {
   final r = await webSheet(context,
       kind: SheetKind.question, icon: false, title: 'صورة المادة', text: str(p['name']), confirm: 'اختيار من الجهاز', deny: 'بحث عن صورة في الإنترنت', cancel: 'إلغاء');
   if (r == null || !context.mounted) return;
-  await _notYet(context);
+  if (r == 'deny') {
+    // the web opens the image search itself; here it is the phone's browser
+    final go = await webSheet(context,
+        kind: SheetKind.info,
+        title: 'بعد حفظ الصورة',
+        text: 'ابحث عن صورة «${str(p['name'])}» في متصفح الهاتف، واضغط مطولاً على الصورة واختر «تنزيل الصورة»، ثم ارجع هنا واضغط «اختيار الصورة».',
+        confirm: 'اختيار الصورة',
+        cancel: 'إلغاء');
+    if (go != 'ok' || !context.mounted) return;
+  }
+  await _imgFile(context, p);
 }
 
-/// The picture, large.
-Future<void> zoomImage(BuildContext context, Json p) => showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'إغلاق',
-      barrierColor: const Color(0xE60A1428),
-      pageBuilder: (c, _, _) => GestureDetector(
-        onTap: () => Navigator.pop(c),
-        child: Center(child: InteractiveViewer(child: ProductImage(p['img'], placeholder: 90))),
-      ),
-    );
+const _keyName = 'diwan_gh_token';
 
-/// purchase.js puLastExpiry: the last receipt's expiry onto the item.
-Future<void> lastExpiry(BuildContext context, Json p) => _notYet(context);
+/// catalog.js quickImgUpload: the key once on this phone, the picture made
+/// small (600 px, JPEG), sent to the web's picture folder, then the item's
+/// address saved. Needs a connection.
+Future<void> _imgFile(BuildContext context, Json p) async {
+  final s = AppScope.read(context);
+  if (!s.canEditStock) return webToast(context, 'لا تملك صلاحية تعديل المخزون من هذا الهاتف', kind: SheetKind.warning);
+  var key = await s.db.getDevice(_keyName) ?? '';
+  if (!context.mounted) return;
+  if (key.isEmpty) {
+    final typed = await webInput(context,
+        title: 'مفتاح GitHub (لأول مرة فقط)',
+        text: const TextSpan(text: 'الصق المفتاح (يبدأ بـ ghp_) لحفظه في جهازك ورفع الصور:'),
+        hint: 'ghp_...',
+        number: false,
+        confirm: 'حفظ',
+        check: (v) => imageKeyLooksRight(v) ? null : 'المفتاح غير صحيح');
+    if (typed == null || !context.mounted) return;
+    key = typed.trim();
+    await s.db.setDevice(_keyName, key);
+  }
+  final XFile? f;
+  try {
+    f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 600, maxHeight: 600, imageQuality: 82);
+  } catch (_) {
+    if (context.mounted) webAlert(context, 'تعذر فتح الصور', text: 'اسمح للتطبيق بالوصول إلى الصور ثم أعد المحاولة.');
+    return;
+  }
+  if (f == null || !context.mounted) return;
+  final bytes = await f.readAsBytes();
+  if (!context.mounted) return;
+  final had = str(p['img']).trim().isNotEmpty;
+  String? problem;
+  var title = 'تعذر رفع الصورة';
+  await s.busy(() async {
+    try {
+      final url = await uploadImage(key: key, path: imagePath(s.outbox.serverNow), jpeg: bytes);
+      await s.images?.put(url, bytes);
+      await s.saveStock(pid: intOf(p['id']), type: 'edit', body: {'edit': {'img': url}});
+    } on ImageKeyRefused {
+      await s.db.setDevice(_keyName, '');
+      problem = 'مفتاح GitHub غير صالح، أعد إدخاله عند رفع صورة جديدة';
+    } on ImageUploadFailed catch (e) {
+      problem = e.offline ? 'رفع الصورة يحتاج اتصالاً بالإنترنت' : 'لم يقبل GitHub الصورة، أعد المحاولة';
+    } on StockRefused catch (e) {
+      title = 'لم يُحفظ رابط الصورة';
+      problem = e.message;
+    }
+  });
+  if (!context.mounted) return;
+  if (problem != null) return webAlert(context, title, text: problem);
+  webToast(context, had ? 'تم تبديل الصورة' : 'تمت إضافة الصورة', kind: SheetKind.info);
+}
+
+/// catalog.js sheetImgDelete: the item's picture taken off, after a question.
+Future<void> sheetImgDelete(BuildContext context, Json p) async {
+  final s = AppScope.read(context);
+  final ok = await webSheet(context,
+      kind: SheetKind.danger, title: 'حذف صورة المادة؟', text: 'ستُزال الصورة من «${str(p['name'])}» ويمكنك إضافة غيرها لاحقاً.', confirm: 'نعم، احذف', cancel: 'إلغاء');
+  if (ok != 'ok' || !context.mounted) return;
+  try {
+    await s.busy(() => s.saveStock(pid: intOf(p['id']), type: 'edit', body: {'edit': {'img': ''}}));
+  } on StockRefused catch (e) {
+    if (context.mounted) webAlert(context, 'تعذر حذف الصورة', text: e.message);
+  }
+}
+
+/// The picture, large; for whoever edits the stock, the web's bar under it:
+/// «تبديل الصورة», «حذف الصورة», «إغلاق».
+Future<void> zoomImage(BuildContext context, Json p) {
+  final editor = AppScope.read(context).canEditStock;
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'إغلاق',
+    barrierColor: const Color(0xE60A1428),
+    pageBuilder: (c, _, _) => GestureDetector(
+      onTap: () => Navigator.pop(c),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Flexible(child: InteractiveViewer(child: ProductImage(p['img'], placeholder: 90))),
+        if (editor) ...[
+          const SizedBox(height: 14),
+          GestureDetector(
+            onTap: () {},
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Box(key: const Key('zoom-swap'), height: 48, radius: 12, color: const Color(0xFFF5A623), padding: const EdgeInsets.symmetric(horizontal: 18), onTap: () {
+                Navigator.pop(c);
+                sheetImgPick(context, p);
+              }, child: Text('🔄 تبديل الصورة', style: css(15.2, FontWeight.w800, navy, 22.8))),
+              const SizedBox(width: 10),
+              Box(key: const Key('zoom-del'), height: 48, radius: 12, color: const Color(0xFFB91C1C), padding: const EdgeInsets.symmetric(horizontal: 18), onTap: () {
+                Navigator.pop(c);
+                sheetImgDelete(context, p);
+              }, child: Text('🗑️ حذف الصورة', style: css(15.2, FontWeight.w800, Colors.white, 22.8))),
+              const SizedBox(width: 10),
+              Box(height: 48, radius: 12, color: Colors.white.withValues(alpha: .18), padding: const EdgeInsets.symmetric(horizontal: 18), onTap: () => Navigator.pop(c), child: Text('إغلاق', style: css(15.2, FontWeight.w800, Colors.white, 22.8))),
+            ]),
+          ),
+        ],
+      ]),
+    ),
+  );
+}
+
+/// purchase.js puLastExpiry: the last receipt's expiry ([exp], or the month
+/// typed when the receipt has none) onto the item's dates.
+Future<void> lastExpiry(BuildContext context, Json p, String exp) async {
+  final s = AppScope.read(context);
+  if (!s.can('stockEdit') && !s.isOwner) return;
+  if (exp.isNotEmpty && getProductExpiryDates(p).contains(exp)) return webToast(context, 'تاريخ النفاذ $exp مضاف أصلاً', kind: SheetKind.info);
+  var e = exp;
+  if (e.isEmpty) {
+    final typed = await webInput(context,
+        title: 'تاريخ نفاذ آخر وارد',
+        text: TextSpan(text: str(p['name'])),
+        label: 'الشهر والسنة',
+        hint: '2027-06',
+        number: false,
+        confirm: 'إضافة',
+        check: (v) => RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(v.trim()) ? null : 'اختر الشهر');
+    if (typed == null || !context.mounted) return;
+    e = typed.trim();
+  }
+  try {
+    await s.busy(() => s.saveStock(pid: intOf(p['id']), type: 'date', body: {'date': e}));
+  } on StockRefused catch (x) {
+    if (context.mounted) webAlert(context, x.title, text: x.message);
+    return;
+  }
+  if (context.mounted) webToast(context, 'أُضيف تاريخ النفاذ $e', kind: SheetKind.info);
+}

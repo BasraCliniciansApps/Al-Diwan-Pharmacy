@@ -54,7 +54,7 @@ void main() {
     }
   }
 
-  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now, FakeRemote? server, Map<String, Json> stockOver = const {}}) async {
+  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now, FakeRemote? server, Map<String, Json> stockOver = const {}, Map<String, Json> pubOver = const {}}) async {
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
@@ -65,7 +65,7 @@ void main() {
     if (role == null) {
       state.booting = false;
     } else {
-      state.seed(role, pub: d.pub, stock: {...d.stock, ...stockOver}, cost: role.owner ? d.cost : const {});
+      state.seed(role, pub: {...d.pub, for (final e in pubOver.entries) e.key: {...?d.pub[e.key], ...e.value}}, stock: {...d.stock, ...stockOver}, cost: role.owner ? d.cost : const {});
     }
     await tester.pumpWidget(RepaintBoundary(key: shotKey, child: DiwanApp(state)));
     await settle(tester);
@@ -185,7 +185,7 @@ void main() {
     await tester.tap(find.text('Panadol Extra 500mg'));
     await settle(tester);
     expect(find.byKey(const Key('adminBox')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2+3', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2 عبوة + 3 جزء', findRichText: true)), findsOneWidget);
     await shot(tester, 'owner_sheet');
     await tester.ensureVisible(find.byKey(const Key('pricing')));
     await tester.tap(find.byKey(const Key('pricing')));
@@ -1365,16 +1365,16 @@ void main() {
 
 
   /// The owner with selling on, a fake server holding the same items.
-  Future<(TestState, FakeRemote, FakeWriter)> stockPhone(WidgetTester tester) async {
+  Future<(TestState, FakeRemote, FakeWriter)> stockPhone(WidgetTester tester, {Map<String, Json> pubExtra = const {}, Map<String, Json> stockExtra = const {}}) async {
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
     final server = FakeRemote();
     final d = sampleData();
     for (final id in d.pub.keys) {
-      server.put('pharmacy_products', id, d.pub[id]!);
-      server.put('pharmacy_stock', id, Map.of(d.stock[id]!));
+      server.put('pharmacy_products', id, {...d.pub[id]!, ...?pubExtra[id]});
+      server.put('pharmacy_stock', id, {...d.stock[id]!, ...?stockExtra[id]});
     }
     final writer = FakeWriter(server);
-    final state = await open(tester, owner, own: own, server: server, writer: writer);
+    final state = await open(tester, owner, own: own, server: server, writer: writer, pubOver: pubExtra, stockOver: {for (final e in stockExtra.entries) e.key: {...d.stock[e.key]!, ...e.value}});
     await tester.runAsync(() => state.outbox.setSelling(true));
     return (state, server, writer);
   }
@@ -1470,13 +1470,13 @@ void main() {
     final (state, server, _) = await stockPhone(tester);
     unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
     await longSettle(tester);
-    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2+3', findRichText: true)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2 عبوة + 3 جزء', findRichText: true)), findsOneWidget);
     // two presses of «+»: one difference of 2 packs
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.byKey(const Key('sheet-plus')));
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('4+3', findRichText: true)), findsOneWidget, reason: 'shown at once');
+    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('4 عبوة + 3 جزء', findRichText: true)), findsOneWidget, reason: 'shown at once');
     await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['qty']) == 4);
     expect(server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length, 1);
 
@@ -1504,6 +1504,44 @@ void main() {
     await tester.tap(find.text('إلغاء').last);
     await longSettle(tester);
     expect(server.data['pharmacy_products']!['100'], isNotNull);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('item sheet: the picture large with «حذف الصورة» after its question; «نفاذ» adds the last receipt month', (tester) async {
+    debugDisableShadows = false;
+    const url = 'https://raw.githubusercontent.com/BasraCliniciansApps/Al-Diwan-Pharmacy/main/images/med_1798700000000.jpg';
+    final (state, server, _) = await stockPhone(tester, pubExtra: {
+      '100': {'img': url},
+    });
+    state.engine.seedRole(owner);
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('sheet-img')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('zoom-swap')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('zoom-del')));
+    await longSettle(tester);
+    expect(find.text('حذف صورة المادة؟'), findsOneWidget, reason: 'every delete asks first');
+    await tester.tap(find.text('نعم، احذف'));
+    await waitFor(tester, () => server.data['pharmacy_products']!['100']!['img'] == '');
+    final log = server.data['pharmacy_log']!.values.where((l) => l['action'] == 'edit').single;
+    expect(log['changes'], [{'f': 'الصورة', 'from': url, 'to': ''}]);
+    await longSettle(tester);
+    Navigator.of(tester.element(find.byKey(const Key('item-sheet')))).pop();
+    await longSettle(tester);
+    // «📅 نفاذ»: the month joins the item's dates
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '99'));
+    await longSettle(tester);
+    await tester.dragUntilVisible(find.byKey(const Key('lp-exp')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('lp-exp')));
+    await longSettle(tester);
+    expect(find.text('تاريخ نفاذ آخر وارد'), findsOneWidget, reason: 'the receipt has no month: asked');
+    await tester.enterText(find.byKey(const Key('input-input')), '2028-04');
+    await tester.tap(find.byKey(const Key('input-ok')));
+    await waitFor(tester, () => (server.data['pharmacy_stock']!['99']!['expiryDates'] as List?)?.contains('2028-04') ?? false);
+    await longSettle(tester);
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });
@@ -1550,6 +1588,39 @@ void main() {
     await longSettle(tester);
     expect(find.text('الحذف يحتاج اتصالاً بالإنترنت'), findsOneWidget);
     expect(server.data['pharmacy_products']!['99'], isNotNull);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('item sheet: «ضم لمادة أخرى»: the item merged away goes to the trash, the one kept takes its count and barcode', (tester) async {
+    debugDisableShadows = false;
+    final (state, server, _) = await stockPhone(tester);
+    state.engine.seedRole(owner);
+    server.data['pharmacy_products']!['100']!['barcodes'] = ['6291041500213'];
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('sheet-merge')));
+    await longSettle(tester);
+    await tester.enterText(find.byKey(const Key('merge-search')), 'Augmentin');
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('merge-row-99')));
+    await longSettle(tester);
+    expect(find.text('تأكيد الضم'), findsOneWidget);
+    await tester.tap(find.text('نعم، ضمّ'));
+    await waitFor(tester, () => find.text('تم الضم').evaluate().isNotEmpty);
+    expect(server.data['pharmacy_products']!['100'], isNull);
+    expect(server.data['pharmacy_stock']!['100'], isNull);
+    expect(server.data['pharmacy_trash']!['100']!['id'], 100);
+    expect(server.data['pharmacy_ledger']!['alias-100']!['to'], 99);
+    expect(server.data['pharmacy_tomb']!['100'], isNotNull);
+    expect(intOf(server.data['pharmacy_stock']!['99']!['qty']), 2 + intOf(sampleData().stock['99']!['qty']));
+    expect((server.data['pharmacy_products']!['99']!['barcodes'] as List), contains('6291041500213'));
+    final logs = server.data['pharmacy_log']!.values.where((l) => l['productId'] == 100 || l['productId'] == 99).map((l) => l['action']).toSet();
+    expect(logs, {'delete', 'edit'});
+    await tester.tap(find.byKey(const Key('alert-ok')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('item-sheet')), findsNothing, reason: 'the sheet of the item merged away closes');
+    await waitFor(tester, () => state.product('100') == null);
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });

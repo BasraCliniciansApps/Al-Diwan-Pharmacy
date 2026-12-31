@@ -7,7 +7,8 @@ import '../core/roles.dart';
 import 'cloud_writer.dart';
 
 /// The trash copy and the log line of [product] (the item as merged from its
-/// documents), and the log line's id.
+/// documents), and the log line's id. [actor] is the account's email, as the
+/// web's actorName.
 ({Json entry, Json log, String logId}) itemDeletePlan({required Json product, required DateTime now, required String actor}) {
   final pid = intOf(product['id']);
   final at = '${now.toUtc().toIso8601String().substring(0, 23)}Z';

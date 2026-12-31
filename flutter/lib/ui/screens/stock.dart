@@ -651,6 +651,16 @@ TextSpan packsLoose(Map p, TextStyle big) {
   return TextSpan(children: [TextSpan(text: '$q', style: big), TextSpan(text: '+$l', style: small)], style: big);
 }
 
+/// The item card's count between − and + (Saad, 31/12/2026): the words kept,
+/// «3 عبوة» in [big], «+ 4 جزء» smaller and lighter, as [packsLoose]: the word
+/// «جزء» for every item (Saad), not the item's own part name.
+TextSpan packsLooseWords(Map p, TextStyle big) {
+  final q = intOf(p['qty']), l = intOf(p['loose']);
+  if (!(hasRetail(p) && l > 0)) return TextSpan(text: '$q', style: big);
+  final small = big.copyWith(fontSize: (big.fontSize ?? 14) * .82, fontWeight: FontWeight.w700, color: (big.color ?? navy).withValues(alpha: .7));
+  return TextSpan(children: [TextSpan(text: '$q عبوة', style: big), TextSpan(text: ' + $l جزء', style: small)], style: big);
+}
+
 /// [packsLoose] as one piece, left to right, inside Arabic words; [brackets]
 /// in the same piece, so the count reads «(3+4)» whatever the line's direction.
 Widget packsLooseText(Map p, TextStyle big, {Key? key, TextStyle? brackets}) => Directionality(

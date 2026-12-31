@@ -66,6 +66,7 @@ const cases = [
       };
       const FV = { increment: n => ({ $inc: n }), delete: () => ({ $del: 1 }), serverTimestamp: () => ({ $serverTs: 1 }), arrayUnion: (...a) => ({ $union: a }), arrayRemove: (...a) => ({ $remove: a }) };
       fv = () => FV;
+      window.firebase = { firestore: Object.assign(() => db, { FieldValue: FV }) };
       Swal = { fire: async () => ({ isConfirmed: true }), isVisible: () => false, close: () => {} };
       db = fake; isFirebaseReady = true; currentUser = { uid: 'VrZUN6AMvTPMklvhlZcwKlqJciY2', email: 'owner@demo.invalid' };
       userRole = 'owner'; userPerms = {}; userName = 'المدير'; costSplitOn = true;
@@ -83,7 +84,7 @@ const cases = [
     out.push({ ...sc, web: web.writes, ok: web.ok });
     await ctx.close();
   }
-  fs.writeFileSync(path.join(OUT, 'merge.json'), JSON.stringify({ now: NOW, cases: out }, null, 1) + '\n');
+  fs.writeFileSync(path.join(OUT, 'item_merge.json'), JSON.stringify({ now: NOW, cases: out }, null, 1) + '\n');
   console.log('merge golden cases:', out.length);
   await browser.close(); server.close();
 })().catch(e => { console.error(e); process.exit(1); });

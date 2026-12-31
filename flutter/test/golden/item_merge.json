@@ -1,0 +1,1402 @@
+{
+ "now": "2026-12-26T09:00:00Z",
+ "cases": [
+  {
+   "name": "plain",
+   "items": [
+    {
+     "pub": {
+      "id": 1,
+      "name": "Item 1",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "111",
+      "barcodes": [
+       "111"
+      ]
+     },
+     "stock": {
+      "id": 1,
+      "qty": 3,
+      "loose": 0,
+      "counted": true,
+      "bt": {
+       "2027_03": {
+        "q": 3,
+        "l": 0
+       }
+      },
+      "expiryDates": [
+       "2027-03"
+      ],
+      "expiryDate": "2027-03"
+     },
+     "cost": {
+      "id": 1,
+      "costPrice": 3000
+     }
+    },
+    {
+     "pub": {
+      "id": 2,
+      "name": "Item 2",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "222",
+      "barcodes": [
+       "222"
+      ]
+     },
+     "stock": {
+      "id": 2,
+      "qty": 2,
+      "loose": 0,
+      "counted": true,
+      "bt": {
+       "2028_01": {
+        "q": 2,
+        "l": 0
+       }
+      },
+      "expiryDates": [
+       "2028-01"
+      ],
+      "expiryDate": "2028-01"
+     },
+     "cost": {
+      "id": 2,
+      "costPrice": 3200
+     }
+    }
+   ],
+   "s": 1,
+   "d": 2,
+   "web": [
+    {
+     "m": "setMerge",
+     "path": "pharmacy_products/2",
+     "data": {
+      "barcodes": [
+       "222",
+       "111"
+      ],
+      "keywords": "Item 1",
+      "mt": 1798275600000,
+      "dlim": 30
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_cost/2",
+     "data": {
+      "id": 2,
+      "costPrice": 3200
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_stock/2",
+     "data": {
+      "id": 2,
+      "qty": {
+       "$inc": 3
+      },
+      "expiryDates": [
+       "2027-03",
+       "2028-01"
+      ],
+      "expiryDate": "2027-03",
+      "bt": {
+       "2027_03": {
+        "q": 3,
+        "l": 0,
+        "d": {
+         "$del": 1
+        },
+        "pr": {
+         "$del": 1
+        }
+       },
+       "2028_01": {
+        "q": 2,
+        "l": 0,
+        "d": {
+         "$del": 1
+        },
+        "pr": {
+         "$del": 1
+        }
+       }
+      }
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_moves/KEY",
+     "data": {
+      "key": "KEY",
+      "kind": "count",
+      "inv": "",
+      "no": "",
+      "by": "المدير",
+      "uid": "VrZUN6AMvTPMklvhlZcwKlqJciY2",
+      "ts": "2026-12-26T09:00:00.000Z",
+      "lines": [
+       {
+        "p": 2,
+        "dq": 3,
+        "dl": 0,
+        "q": 5,
+        "l": 0,
+        "countedQty": 5,
+        "systemQtyAtCount": 2
+       }
+      ]
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_ledger/alias-1",
+     "data": {
+      "id": "alias-1",
+      "kind": "alias",
+      "from": 1,
+      "to": 2,
+      "date": "2026-12-26",
+      "createdTs": "2026-12-26T09:00:00.000Z",
+      "upd": "2026-12-26T09:00:00.000Z"
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_trash/1",
+     "data": {
+      "id": 1,
+      "product": {
+       "id": 1,
+       "name": "Item 1",
+       "brand": "SAMPLE",
+       "department": "Sample",
+       "category": "Sample",
+       "meta": "30 | Tablet",
+       "details": "",
+       "price": 5000,
+       "pricing": "manual",
+       "inStock": true,
+       "barcode": "111",
+       "barcodes": [
+        "111"
+       ],
+       "qty": 3,
+       "loose": 0,
+       "counted": true,
+       "bt": {
+        "2027_03": {
+         "q": 3,
+         "l": 0
+        }
+       },
+       "expiryDates": [
+        "2027-03"
+       ],
+       "expiryDate": "2027-03",
+       "costPrice": 3000
+      },
+      "deletedAt": "2026-12-26T09:00:00.000Z",
+      "deletedBy": "owner@demo.invalid"
+     }
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "delete",
+      "productId": 1,
+      "name": "Item 1",
+      "changes": [
+       {
+        "f": "ضم إلى",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_products/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_stock/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_cost/1"
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "edit",
+      "productId": 2,
+      "name": "Item 2",
+      "changes": [
+       {
+        "f": "ضم مادة",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    }
+   ],
+   "ok": true
+  },
+  {
+   "name": "same_date_and_code",
+   "items": [
+    {
+     "pub": {
+      "id": 1,
+      "name": "Item 1",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "111",
+      "barcodes": [
+       "111"
+      ],
+      "keywords": "panadol"
+     },
+     "stock": {
+      "id": 1,
+      "qty": 1,
+      "loose": 0,
+      "counted": true,
+      "bt": {
+       "2027_03": {
+        "q": 1,
+        "l": 0
+       }
+      },
+      "expiryDates": [
+       "2027-03"
+      ],
+      "expiryDate": "2027-03"
+     },
+     "cost": null
+    },
+    {
+     "pub": {
+      "id": 2,
+      "name": "Item 2",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "111",
+      "barcodes": [
+       "111",
+       "333"
+      ]
+     },
+     "stock": {
+      "id": 2,
+      "qty": 4,
+      "loose": 0,
+      "counted": true,
+      "bt": {
+       "2027_03": {
+        "q": 4,
+        "l": 0
+       }
+      },
+      "expiryDates": [
+       "2027-03"
+      ],
+      "expiryDate": "2027-03"
+     },
+     "cost": null
+    }
+   ],
+   "s": 1,
+   "d": 2,
+   "web": [
+    {
+     "m": "setMerge",
+     "path": "pharmacy_products/2",
+     "data": {
+      "keywords": "Item 1, panadol",
+      "mt": 1798275600000
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_cost/2",
+     "data": {
+      "id": 2
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_stock/2",
+     "data": {
+      "id": 2,
+      "qty": {
+       "$inc": 1
+      },
+      "expiryDates": [
+       "2027-03"
+      ],
+      "expiryDate": "2027-03",
+      "bt": {
+       "2027_03": {
+        "q": 5,
+        "l": 0,
+        "d": {
+         "$del": 1
+        },
+        "pr": {
+         "$del": 1
+        }
+       }
+      }
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_moves/KEY",
+     "data": {
+      "key": "KEY",
+      "kind": "count",
+      "inv": "",
+      "no": "",
+      "by": "المدير",
+      "uid": "VrZUN6AMvTPMklvhlZcwKlqJciY2",
+      "ts": "2026-12-26T09:00:00.000Z",
+      "lines": [
+       {
+        "p": 2,
+        "dq": 1,
+        "dl": 0,
+        "q": 5,
+        "l": 0,
+        "countedQty": 5,
+        "systemQtyAtCount": 4
+       }
+      ]
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_ledger/alias-1",
+     "data": {
+      "id": "alias-1",
+      "kind": "alias",
+      "from": 1,
+      "to": 2,
+      "date": "2026-12-26",
+      "createdTs": "2026-12-26T09:00:00.000Z",
+      "upd": "2026-12-26T09:00:00.000Z"
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_trash/1",
+     "data": {
+      "id": 1,
+      "product": {
+       "id": 1,
+       "name": "Item 1",
+       "brand": "SAMPLE",
+       "department": "Sample",
+       "category": "Sample",
+       "meta": "30 | Tablet",
+       "details": "",
+       "price": 5000,
+       "pricing": "manual",
+       "inStock": true,
+       "barcode": "111",
+       "barcodes": [
+        "111"
+       ],
+       "keywords": "panadol",
+       "qty": 1,
+       "loose": 0,
+       "counted": true,
+       "bt": {
+        "2027_03": {
+         "q": 1,
+         "l": 0
+        }
+       },
+       "expiryDates": [
+        "2027-03"
+       ],
+       "expiryDate": "2027-03"
+      },
+      "deletedAt": "2026-12-26T09:00:00.000Z",
+      "deletedBy": "owner@demo.invalid"
+     }
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "delete",
+      "productId": 1,
+      "name": "Item 1",
+      "changes": [
+       {
+        "f": "ضم إلى",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_products/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_stock/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_cost/1"
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "edit",
+      "productId": 2,
+      "name": "Item 2",
+      "changes": [
+       {
+        "f": "ضم مادة",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    }
+   ],
+   "ok": true
+  },
+  {
+   "name": "retail_parts",
+   "items": [
+    {
+     "pub": {
+      "id": 1,
+      "name": "Item 1",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "",
+      "barcodes": [],
+      "subCount": 10,
+      "subType": "Strip",
+      "subPrice": 500,
+      "subManual": false,
+      "sellPri": "pack"
+     },
+     "stock": {
+      "id": 1,
+      "qty": 1,
+      "loose": 4,
+      "counted": true,
+      "bt": {
+       "2027_03": {
+        "q": 1,
+        "l": 4
+       }
+      },
+      "expiryDates": [
+       "2027-03"
+      ],
+      "expiryDate": "2027-03"
+     },
+     "cost": null
+    },
+    {
+     "pub": {
+      "id": 2,
+      "name": "Item 2",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "",
+      "barcodes": [],
+      "subCount": 10,
+      "subType": "Strip",
+      "subPrice": 500,
+      "subManual": false,
+      "sellPri": "pack"
+     },
+     "stock": {
+      "id": 2,
+      "qty": 2,
+      "loose": 3,
+      "counted": true,
+      "bt": {
+       "2027_09": {
+        "q": 2,
+        "l": 3
+       }
+      },
+      "expiryDates": [
+       "2027-09"
+      ],
+      "expiryDate": "2027-09"
+     },
+     "cost": null
+    }
+   ],
+   "s": 1,
+   "d": 2,
+   "web": [
+    {
+     "m": "setMerge",
+     "path": "pharmacy_products/2",
+     "data": {
+      "subType": "3",
+      "keywords": "Item 1",
+      "mt": 1798275600000
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_cost/2",
+     "data": {
+      "id": 2
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_stock/2",
+     "data": {
+      "id": 2,
+      "qty": {
+       "$inc": 1
+      },
+      "loose": {
+       "$inc": 4
+      },
+      "expiryDates": [
+       "2027-03",
+       "2027-09"
+      ],
+      "expiryDate": "2027-03",
+      "bt": {
+       "2027_03": {
+        "q": 1,
+        "l": 4,
+        "d": {
+         "$del": 1
+        },
+        "pr": {
+         "$del": 1
+        }
+       },
+       "2027_09": {
+        "q": 2,
+        "l": 3,
+        "d": {
+         "$del": 1
+        },
+        "pr": {
+         "$del": 1
+        }
+       }
+      }
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_moves/KEY",
+     "data": {
+      "key": "KEY",
+      "kind": "count",
+      "inv": "",
+      "no": "",
+      "by": "المدير",
+      "uid": "VrZUN6AMvTPMklvhlZcwKlqJciY2",
+      "ts": "2026-12-26T09:00:00.000Z",
+      "lines": [
+       {
+        "p": 2,
+        "dq": 1,
+        "dl": 4,
+        "q": 3,
+        "l": 7,
+        "countedQty": 3,
+        "systemQtyAtCount": 2
+       }
+      ]
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_ledger/alias-1",
+     "data": {
+      "id": "alias-1",
+      "kind": "alias",
+      "from": 1,
+      "to": 2,
+      "date": "2026-12-26",
+      "createdTs": "2026-12-26T09:00:00.000Z",
+      "upd": "2026-12-26T09:00:00.000Z"
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_trash/1",
+     "data": {
+      "id": 1,
+      "product": {
+       "id": 1,
+       "name": "Item 1",
+       "brand": "SAMPLE",
+       "department": "Sample",
+       "category": "Sample",
+       "meta": "30 | Tablet",
+       "details": "",
+       "price": 5000,
+       "pricing": "manual",
+       "inStock": true,
+       "barcode": "",
+       "barcodes": [],
+       "subCount": 10,
+       "subType": "Strip",
+       "subPrice": 500,
+       "subManual": false,
+       "sellPri": "pack",
+       "qty": 1,
+       "loose": 4,
+       "counted": true,
+       "bt": {
+        "2027_03": {
+         "q": 1,
+         "l": 4
+        }
+       },
+       "expiryDates": [
+        "2027-03"
+       ],
+       "expiryDate": "2027-03"
+      },
+      "deletedAt": "2026-12-26T09:00:00.000Z",
+      "deletedBy": "owner@demo.invalid"
+     }
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "delete",
+      "productId": 1,
+      "name": "Item 1",
+      "changes": [
+       {
+        "f": "ضم إلى",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_products/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_stock/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_cost/1"
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "edit",
+      "productId": 2,
+      "name": "Item 2",
+      "changes": [
+       {
+        "f": "ضم مادة",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    }
+   ],
+   "ok": true
+  },
+  {
+   "name": "fills_missing",
+   "items": [
+    {
+     "pub": {
+      "id": 1,
+      "name": "Item 1",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "Pain",
+      "price": 6000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "",
+      "barcodes": [],
+      "activeIngredient": "Paracetamol",
+      "img": "https://example.invalid/a.jpg"
+     },
+     "stock": {
+      "id": 1,
+      "qty": 2,
+      "loose": 0,
+      "counted": true,
+      "lastPurchase": {
+       "date": "2026-12-01",
+       "supplier": "S",
+       "cost": 2500
+      }
+     },
+     "cost": {
+      "id": 1,
+      "costPrice": 2500
+     }
+    },
+    {
+     "pub": {
+      "id": 2,
+      "name": "Item 2",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 0,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "",
+      "barcodes": [],
+      "activeIngredient": ""
+     },
+     "stock": {
+      "id": 2,
+      "qty": 0,
+      "loose": 0,
+      "counted": true,
+      "lastPurchase": {
+       "date": "2026-11-01",
+       "supplier": "T",
+       "cost": 2000
+      }
+     },
+     "cost": null
+    }
+   ],
+   "s": 1,
+   "d": 2,
+   "web": [
+    {
+     "m": "setMerge",
+     "path": "pharmacy_products/2",
+     "data": {
+      "details": "Pain",
+      "price": 6000,
+      "activeIngredient": "Paracetamol",
+      "keywords": "Item 1",
+      "img": "https://example.invalid/a.jpg",
+      "mt": 1798275600000,
+      "dlim": 50
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_cost/2",
+     "data": {
+      "id": 2,
+      "lastPurchase": {
+       "date": "2026-12-01",
+       "supplier": "S",
+       "cost": 2500
+      },
+      "costPrice": 2500
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_stock/2",
+     "data": {
+      "id": 2,
+      "qty": {
+       "$inc": 2
+      }
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_moves/KEY",
+     "data": {
+      "key": "KEY",
+      "kind": "count",
+      "inv": "",
+      "no": "",
+      "by": "المدير",
+      "uid": "VrZUN6AMvTPMklvhlZcwKlqJciY2",
+      "ts": "2026-12-26T09:00:00.000Z",
+      "lines": [
+       {
+        "p": 2,
+        "dq": 2,
+        "dl": 0,
+        "q": 2,
+        "l": 0,
+        "countedQty": 2,
+        "systemQtyAtCount": 0
+       }
+      ]
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_ledger/alias-1",
+     "data": {
+      "id": "alias-1",
+      "kind": "alias",
+      "from": 1,
+      "to": 2,
+      "date": "2026-12-26",
+      "createdTs": "2026-12-26T09:00:00.000Z",
+      "upd": "2026-12-26T09:00:00.000Z"
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_trash/1",
+     "data": {
+      "id": 1,
+      "product": {
+       "id": 1,
+       "name": "Item 1",
+       "brand": "SAMPLE",
+       "department": "Sample",
+       "category": "Sample",
+       "meta": "30 | Tablet",
+       "details": "Pain",
+       "price": 6000,
+       "pricing": "manual",
+       "inStock": true,
+       "barcode": "",
+       "barcodes": [],
+       "activeIngredient": "Paracetamol",
+       "img": "https://example.invalid/a.jpg",
+       "qty": 2,
+       "loose": 0,
+       "counted": true,
+       "lastPurchase": {
+        "date": "2026-12-01",
+        "supplier": "S",
+        "cost": 2500
+       },
+       "costPrice": 2500
+      },
+      "deletedAt": "2026-12-26T09:00:00.000Z",
+      "deletedBy": "owner@demo.invalid"
+     }
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "delete",
+      "productId": 1,
+      "name": "Item 1",
+      "changes": [
+       {
+        "f": "ضم إلى",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_products/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_stock/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_cost/1"
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "edit",
+      "productId": 2,
+      "name": "Item 2",
+      "changes": [
+       {
+        "f": "ضم مادة",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    }
+   ],
+   "ok": true
+  },
+  {
+   "name": "records",
+   "items": [
+    {
+     "pub": {
+      "id": 1,
+      "name": "Item 1",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "",
+      "barcodes": []
+     },
+     "stock": {
+      "id": 1,
+      "qty": 2,
+      "loose": 0,
+      "counted": true
+     },
+     "cost": null
+    },
+    {
+     "pub": {
+      "id": 2,
+      "name": "Item 2",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "",
+      "barcodes": []
+     },
+     "stock": {
+      "id": 2,
+      "qty": 1,
+      "loose": 0,
+      "counted": true
+     },
+     "cost": null
+    },
+    {
+     "pub": {
+      "id": 3,
+      "name": "Item 3",
+      "brand": "SAMPLE",
+      "department": "Sample",
+      "category": "Sample",
+      "meta": "30 | Tablet",
+      "details": "",
+      "price": 5000,
+      "pricing": "manual",
+      "inStock": true,
+      "barcode": "",
+      "barcodes": [],
+      "link": {
+       "pid": 1,
+       "qty": 1
+      },
+      "links": [
+       {
+        "pid": 1,
+        "qty": 1
+       }
+      ]
+     },
+     "stock": {
+      "id": 3,
+      "qty": 5,
+      "loose": 0,
+      "counted": true
+     },
+     "cost": null
+    }
+   ],
+   "s": 1,
+   "d": 2,
+   "pu": [
+    {
+     "id": "p1",
+     "no": "7",
+     "supplier": "S",
+     "date": "2026-12-01",
+     "items": [
+      {
+       "pid": 1,
+       "name": "Item 1",
+       "qty": 2,
+       "cost": 2500
+      },
+      {
+       "pid": 9,
+       "name": "Other",
+       "qty": 1,
+       "cost": 100
+      }
+     ]
+    }
+   ],
+   "lg": [
+    {
+     "id": "r1",
+     "kind": "ret",
+     "date": "2026-12-02",
+     "supplier": "S",
+     "items": [
+      {
+       "pid": 1,
+       "name": "Item 1",
+       "qty": 1,
+       "cost": 2500
+      }
+     ]
+    },
+    {
+     "id": "x1",
+     "kind": "xfer",
+     "date": "2026-12-03",
+     "items": [
+      {
+       "pid": 2,
+       "name": "Item 2",
+       "qty": 1
+      }
+     ]
+    }
+   ],
+   "bills": [
+    {
+     "id": "INV-1",
+     "date": "2026-12-04",
+     "items": [
+      {
+       "pid": 1,
+       "name": "Item 1",
+       "qty": 1,
+       "price": 5000
+      }
+     ]
+    }
+   ],
+   "web": [
+    {
+     "m": "setMerge",
+     "path": "pharmacy_products/2",
+     "data": {
+      "keywords": "Item 1",
+      "mt": 1798275600000
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_cost/2",
+     "data": {
+      "id": 2
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_stock/2",
+     "data": {
+      "id": 2,
+      "qty": {
+       "$inc": 2
+      }
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_moves/KEY",
+     "data": {
+      "key": "KEY",
+      "kind": "count",
+      "inv": "",
+      "no": "",
+      "by": "المدير",
+      "uid": "VrZUN6AMvTPMklvhlZcwKlqJciY2",
+      "ts": "2026-12-26T09:00:00.000Z",
+      "lines": [
+       {
+        "p": 2,
+        "dq": 2,
+        "dl": 0,
+        "q": 3,
+        "l": 0,
+        "countedQty": 3,
+        "systemQtyAtCount": 1
+       }
+      ]
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_products/3",
+     "data": {
+      "link": {
+       "pid": 2,
+       "qty": 1
+      },
+      "links": [
+       {
+        "pid": 2,
+        "qty": 1
+       }
+      ],
+      "mt": 1798275600000,
+      "metaUpdatedAt": 1798275600000
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_cost/3",
+     "data": {
+      "id": 3
+     }
+    },
+    {
+     "m": "setMerge",
+     "path": "pharmacy_stock/3",
+     "data": {
+      "id": 3
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_ledger/r1",
+     "data": {
+      "id": "r1",
+      "kind": "ret",
+      "date": "2026-12-02",
+      "supplier": "S",
+      "items": [
+       {
+        "pid": 2,
+        "name": "Item 1",
+        "qty": 1,
+        "cost": 2500
+       }
+      ],
+      "upd": "2026-12-26T09:00:00.000Z"
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_invoices/INV-1",
+     "data": {
+      "id": "INV-1",
+      "date": "2026-12-04",
+      "items": [
+       {
+        "pid": 2,
+        "name": "Item 1",
+        "qty": 1,
+        "price": 5000
+       }
+      ],
+      "total": 5000,
+      "byUid": "VrZUN6AMvTPMklvhlZcwKlqJciY2",
+      "by": "المدير"
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_purchases/p1",
+     "data": {
+      "id": "p1",
+      "no": "7",
+      "supplier": "S",
+      "date": "2026-12-01",
+      "items": [
+       {
+        "pid": 2,
+        "name": "Item 1",
+        "qty": 2,
+        "cost": 2500
+       },
+       {
+        "pid": 9,
+        "name": "Other",
+        "qty": 1,
+        "cost": 100
+       }
+      ],
+      "_u": "2026-12-26T09:00:00.000Z",
+      "_su": {
+       "$serverTs": 1
+      }
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_ledger/alias-1",
+     "data": {
+      "id": "alias-1",
+      "kind": "alias",
+      "from": 1,
+      "to": 2,
+      "date": "2026-12-26",
+      "createdTs": "2026-12-26T09:00:00.000Z",
+      "upd": "2026-12-26T09:00:00.000Z"
+     }
+    },
+    {
+     "m": "set",
+     "path": "pharmacy_trash/1",
+     "data": {
+      "id": 1,
+      "product": {
+       "id": 1,
+       "name": "Item 1",
+       "brand": "SAMPLE",
+       "department": "Sample",
+       "category": "Sample",
+       "meta": "30 | Tablet",
+       "details": "",
+       "price": 5000,
+       "pricing": "manual",
+       "inStock": true,
+       "barcode": "",
+       "barcodes": [],
+       "qty": 2,
+       "loose": 0,
+       "counted": true
+      },
+      "deletedAt": "2026-12-26T09:00:00.000Z",
+      "deletedBy": "owner@demo.invalid"
+     }
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "delete",
+      "productId": 1,
+      "name": "Item 1",
+      "changes": [
+       {
+        "f": "ضم إلى",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_products/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_stock/1"
+    },
+    {
+     "m": "delete",
+     "path": "pharmacy_cost/1"
+    },
+    {
+     "m": "add",
+     "path": "pharmacy_log",
+     "data": {
+      "at": "2026-12-26T09:00:00.000Z",
+      "by": "owner@demo.invalid",
+      "action": "edit",
+      "productId": 2,
+      "name": "Item 2",
+      "changes": [
+       {
+        "f": "ضم مادة",
+        "from": "Item 1",
+        "to": "Item 2"
+       }
+      ]
+     }
+    }
+   ],
+   "ok": true
+  }
+ ]
+}
