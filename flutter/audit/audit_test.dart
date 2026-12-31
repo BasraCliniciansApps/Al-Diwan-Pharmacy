@@ -1747,6 +1747,7 @@ void main() {
     'it_img': (t) async {
       await sheet(t);
       await key(t, 'sheet-img');
+      await top(t);
     },
     'im_sheet': (t) async {
       await purchases(t);

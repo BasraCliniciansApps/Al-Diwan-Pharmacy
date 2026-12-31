@@ -42,12 +42,17 @@ Future<void> showItemSheet(BuildContext context, String id) {
     ),
     pageBuilder: (c, _, _) => Align(
       alignment: Alignment.bottomCenter,
-      child: Material(
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-        child: DecoratedBox(
-          decoration: BoxDecoration(boxShadow: [cssShadow(const Color(0x400A1428), 0, -12, 36)]),
+      // the shadow sits behind the white sheet (inside it, a shadow with no
+      // fill of its own greys the whole sheet)
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [cssShadow(const Color(0x400A1428), 0, -12, 36)],
+        ),
+        child: Material(
+          color: Colors.white,
+          clipBehavior: Clip.antiAlias,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
           child: ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .9, maxWidth: 650), child: _SheetBody(id)),
         ),
       ),

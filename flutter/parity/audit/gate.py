@@ -220,9 +220,35 @@ def geometry(els, app, w, h, header_only=False, place=lambda b: b):
     return off
 
 
+# the colour check (added 31/12/2026, after a greyed sheet passed the gate)
+TILE, TINT, TINT_SHARE = 24, 24, 2
+# held to it from «بطاقة المادة» on; the screens Saad approved before it differ
+# in colour where he chose so (the strip of tabs at the bottom, the invoices'
+# own design) and are not yet listed square by square
+COLOUR = re.compile(r'^it_')
+TINTS = {
+    # the navy title's star pattern is drawn from its own corner in each: the
+    # stars sit a few px apart over the whole strip
+    'it_count_plain': 3,
+}
+
+
+def tinted(web, app, tile):
+    """% of the tile×tile squares whose mean colour differs by more than TINT
+    in some channel."""
+    cols, rows = web.width // tile, web.height // tile
+    a = web.crop((0, 0, cols * tile, rows * tile)).resize((cols, rows), Image.BOX)
+    b = app.crop((0, 0, cols * tile, rows * tile)).resize((cols, rows), Image.BOX)
+    d = ImageChops.difference(a, b)
+    r, g, bl = d.split()
+    m = ImageChops.lighter(ImageChops.lighter(r, g), bl)
+    over = sum(1 for v in m.tobytes() if v > TINT)
+    return round(100 * over / max(1, cols * rows), 2)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    failures, lines = [], ['| state | controls+texts off | header % | tabs % | body % |', '|---|---|---|---|---|']
+    failures, lines = [], ['| state | controls+texts off | header % | tabs % | body % | colour squares % |', '|---|---|---|---|---|---|']
     names = sorted(f[:-4] for f in os.listdir(WEB) if f.endswith('.png') and GATED.match(f.split('_', 1)[1]))
     for size in SIZES:
         if not any(n.startswith(size) for n in names):
@@ -265,7 +291,14 @@ def main():
             most = LIMITS.get((state, region), LIMITS.get(region, 100))
             if share > most:
                 failures.append(f'{name}: {region} differs in {share}% of its pixels (limit {most})')
-        lines.append(f'| {name} | {len(bad)} | {shares[0]} | {shares[1]} | {shares[2]} |')
+        # colour: the mean colour of each TILE×TILE px square of the page; a
+        # square whose mean differs by more than TINT (a sheet greyed, a white
+        # card shaded) counts. Text a px aside moves the mean a little only.
+        tiles = tinted(web, app, round(TILE * dpr))
+        most = TINTS.get(state, TINT_SHARE)
+        if COLOUR.match(state) and tiles > most:
+            failures.append(f'{name}: colour differs in {tiles}% of its {TILE} px squares (limit {most})')
+        lines.append(f'| {name} | {len(bad)} | {shares[0]} | {shares[1]} | {shares[2]} | {tiles} |')
     lines += ['', 'Allowed to differ:'] + [f'- {st} {pat}' + (f' (up to {most} px)' if most else '') + f': {why}' for st, pat, most, why in EXCEPT]
     open(os.path.join(OUT, 'report.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     open(os.path.join(OUT, 'failures.txt'), 'w', encoding='utf-8').write('\n'.join(failures) + '\n')
