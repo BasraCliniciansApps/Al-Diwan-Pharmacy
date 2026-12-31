@@ -185,7 +185,7 @@ void main() {
     await tester.tap(find.text('Panadol Extra 500mg'));
     await settle(tester);
     expect(find.byKey(const Key('adminBox')), findsOneWidget);
-    expect(find.textContaining('2 عبوة + 3 حبة', findRichText: true), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2+3', findRichText: true)), findsOneWidget);
     await shot(tester, 'owner_sheet');
     await tester.ensureVisible(find.byKey(const Key('pricing')));
     await tester.tap(find.byKey(const Key('pricing')));
@@ -1470,13 +1470,13 @@ void main() {
     final (state, server, _) = await stockPhone(tester);
     unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
     await longSettle(tester);
-    expect(find.textContaining('2 عبوة + 3 حبة', findRichText: true), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2+3', findRichText: true)), findsOneWidget);
     // two presses of «+»: one difference of 2 packs
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.byKey(const Key('sheet-plus')));
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.textContaining('4 عبوة + 3 حبة', findRichText: true), findsOneWidget, reason: 'shown at once');
+    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('4+3', findRichText: true)), findsOneWidget, reason: 'shown at once');
     await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['qty']) == 4);
     expect(server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length, 1);
 

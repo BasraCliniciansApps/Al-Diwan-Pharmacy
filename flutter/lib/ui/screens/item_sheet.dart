@@ -23,7 +23,7 @@ import '../widgets/selling.dart' show appNotice;
 import 'item_actions.dart';
 import 'purchase_return_new.dart';
 import 'purchase_xfer.dart';
-import 'stock.dart' show DotsPainter, QuickQty, packsLooseText;
+import 'stock.dart' show DotsPainter, QuickQty, packsLoose, packsLooseText;
 import 'stock_forms.dart';
 
 Future<void> showItemSheet(BuildContext context, String id) {
@@ -517,6 +517,8 @@ class _AdminBox extends StatelessWidget {
                   alignment: AlignmentDirectional.centerEnd,
                   child: _QtyControl(
                     label: label,
+                    // packs and parts: the packs big, the parts small (Saad's design)
+                    parts: retail && intOf(shown['loose']) > 0 ? shown : null,
                     retail: retail,
                     onMinus: () => quick.press(context, p, -1),
                     onPlus: () => quick.press(context, p, 1),
@@ -599,8 +601,12 @@ class _AdminBox extends StatelessWidget {
 /// .qty-control-lg: −, the count (dotted and «✎» when it opens the count
 /// window), +. Its parts shrink as the web's flex row does when the count is long.
 class _QtyControl extends StatelessWidget {
-  const _QtyControl({required this.label, required this.retail, required this.onMinus, required this.onPlus, this.onCount});
+  const _QtyControl({required this.label, required this.retail, required this.onMinus, required this.onPlus, this.onCount, this.parts});
   final String label;
+
+  /// The item, when its count is packs and parts: «3+4» in [packsLoose]'s
+  /// style takes the words' place.
+  final Map? parts;
   final bool retail;
   final VoidCallback onMinus, onPlus;
   final VoidCallback? onCount;
@@ -608,7 +614,9 @@ class _QtyControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final style = css(20, FontWeight.w800, navy, 30);
-        final tp = TextPainter(text: TextSpan(text: label, style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+        final InlineSpan words0 = parts == null ? TextSpan(text: label) : packsLoose(parts!, css(21, FontWeight.w900, navy, 30));
+        final wordsLen = words0.toPlainText().length;
+        final tp = TextPainter(text: TextSpan(children: [words0], style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
         final textW = tp.width;
         tp.dispose();
         // the span's own width: the words, a space and the 24px pencil
@@ -636,7 +644,7 @@ class _QtyControl extends StatelessWidget {
         // with the dotted line under every line of the words
         const pencil = PlaceholderDimensions(size: Size(24, 28.9), alignment: PlaceholderAlignment.middle);
         final rich = TextSpan(children: [
-          TextSpan(text: label),
+          words0,
           if (onCount != null) ...[
             const TextSpan(text: ' '),
             const WidgetSpan(alignment: PlaceholderAlignment.middle, child: SizedBox(width: 24, height: 28.9, child: Align(alignment: Alignment.topCenter, child: WebIc('lu_pencil', size: 24)))),
@@ -648,7 +656,7 @@ class _QtyControl extends StatelessWidget {
         final n = tpw.computeLineMetrics().length;
         // the web's lines: 30 px, the last one 31.2 with the pencil in it
         final spanH = n <= 1 ? 30.0 : 30.0 * (n - 1) + 31.2;
-        final lines = tpw.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: label.length));
+        final lines = tpw.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: wordsLen));
         tpw.dispose();
         final words = onCount == null
             ? Text(label, key: const Key('qtyLabel'), textAlign: TextAlign.center, style: style)
