@@ -248,12 +248,16 @@ class _GoldLine extends CustomPainter {
 /// The head of a full page of the web (swal-skin.js .dw-page): 97px, the brand
 /// row with the header buttons, then the title and ✕.
 class WebPageHeader extends StatelessWidget {
-  const WebPageHeader({super.key, required this.title, required this.onClose, this.actions = const [], this.titleTop = 60});
+  const WebPageHeader({super.key, required this.title, required this.onClose, this.actions = const [], this.titleTop = 60, this.icon});
   final String title;
+
+  /// The title's icon (the item form's ✏️); a page with none has only words.
+  final Widget? icon;
 
   /// Where the title's line starts under the brand row (a swal's h2 sits a little higher).
   final double titleTop;
-  final VoidCallback onClose;
+  /// Null: a page with no ✕ (the item form closes from its own «إلغاء»).
+  final VoidCallback? onClose;
   final List<Widget> actions;
 
   @override
@@ -292,8 +296,16 @@ class WebPageHeader extends StatelessWidget {
                 ),
               ]),
             ),
-            Positioned(right: 19, left: 60, top: top + titleTop, child: Text(title, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: cssRuqaa(16.8, wTitle, 23.52))),
             Positioned(
+              right: 19,
+              left: onClose == null ? 19 : 60,
+              top: top + titleTop,
+              child: Row(children: [
+                if (icon != null) ...[icon!, const SizedBox(width: 6)],
+                Flexible(child: Text(title, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: cssRuqaa(16.8, wTitle, 23.52))),
+              ]),
+            ),
+            if (onClose != null) Positioned(
               left: 12,
               top: top + 55,
               child: Box(width: 44, height: 44, color: const Color(0x24FFFFFF), radius: 12, label: 'إغلاق', onTap: onClose, child: const WebIc('lu_x', size: 22, color: Colors.white)),

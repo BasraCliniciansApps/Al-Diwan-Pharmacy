@@ -527,6 +527,21 @@ module.exports = [
       { name: 'it_img', web: [...sh(2), 'sheetImgTap(2)'] },
     ];
   })(),
+  // تعديل الصنف (31/12/2026): the item's full form, top to bottom
+  ...(() => {
+    const ed = id => ["showView('stock')", `openFormModal(${id})`];
+    // the form's own scroller, else the page
+    const at = f => `{ const m = document.getElementById('formModal'); const sc = [m, ...m.querySelectorAll('*')].find(e => e.scrollHeight > e.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (sc) sc.scrollTop = ${f}; else window.scrollTo(0, ${f}); }`;
+    return [
+      { name: 'ie_top', web: ed(2) },
+      { name: 'ie_s1', web: [...ed(2), at(700)] },
+      { name: 'ie_s2', web: [...ed(2), at(1400)] },
+      { name: 'ie_s3', web: [...ed(2), at(2100)] },
+      { name: 'ie_s4', web: [...ed(2), at(2800)] },
+      { name: 'ie_bottom', web: [...ed(2), at(99999)] },
+      { name: 'ie_plain', web: ed(1) },
+    ];
+  })(),
   { name: 'unsynced', web: ["showView('bill'); billTab('sync')"] },
   // step C, batch 1: the invoices page's other tabs and dialogs, the header tools
   { name: 'bill_search', web: ["showView('bill')", "const q = document.getElementById('billListSearch'); q.value = 'retail'; renderIssuedList()"] },

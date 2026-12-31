@@ -17,6 +17,7 @@ import 'package:diwan_next/ui/app_state.dart' show AppScope;
 import 'package:diwan_next/ui/screens/stock.dart' show QuickQty;
 import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_actions.dart';
+import 'package:diwan_next/ui/screens/item_form.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/purchase_import.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
@@ -94,6 +95,16 @@ void main() {
   }
 
   Future<void> sheet(WidgetTester t) => sheetOf(t, '2');
+
+  /// The item's form, scrolled as the web's card (scrollTop).
+  Future<void> form(WidgetTester t, String id, double y) async {
+    await stock(t);
+    unawaited(openItemForm(ctx(t), int.parse(id)));
+    await settle(t, 8);
+    final sc = t.state<ScrollableState>(find.descendant(of: find.byKey(const Key('item-form')), matching: find.byType(Scrollable)).first);
+    sc.position.jumpTo(y.clamp(0, sc.position.maxScrollExtent));
+    await settle(t, 8);
+  }
 
   Future<void> purchases(WidgetTester t) => key(t, 'tile-purch');
   ScrollPosition tester(WidgetTester t, String k) {
@@ -1788,6 +1799,14 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump(const Duration(milliseconds: 100));
     },
+    // تعديل الصنف (31/12/2026): the item's form at the web's scroll offsets
+    'ie_top': (t) => form(t, '2', 0),
+    'ie_s1': (t) => form(t, '2', 700),
+    'ie_s2': (t) => form(t, '2', 1400),
+    'ie_s3': (t) => form(t, '2', 2100),
+    'ie_s4': (t) => form(t, '2', 2800),
+    'ie_bottom': (t) => form(t, '2', 99999),
+    'ie_plain': (t) => form(t, '1', 0),
     'im_sheet': (t) async {
       await purchases(t);
       await type(t, 'pe-supplier', 'Sample Store');

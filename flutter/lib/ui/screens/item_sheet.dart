@@ -584,6 +584,7 @@ class _AdminBox extends StatelessWidget {
     final s = AppScope.read(context);
     final held = s.stockBlock(pid);
     if (held != null) return appNotice(context, title: 'انتظر', text: held);
+    // the web's full form (item_form.dart) takes over once its saves are built
     await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => EditItemScreen(pid)));
   }
 
