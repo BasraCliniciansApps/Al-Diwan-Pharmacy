@@ -566,7 +566,7 @@ class ProductCard extends StatelessWidget {
                       onTap: retail ? () => openCountDialog(context, p) : null,
                       child: Center(
                         child: Stack(clipBehavior: Clip.none, children: [
-                          Text(qtyShort(shownItem), textAlign: TextAlign.center, maxLines: 1, style: ts(16.8, FontWeight.w900, navy, 1.5)),
+                          packsLooseText(shownItem, ts(16.8, FontWeight.w900, navy, 1.5), key: const Key('qtyText')),
                           // the web's dotted underline of a count in packs and parts
                           if (retail) const Positioned(left: 0, right: 0, bottom: 7.4, height: 1.6, child: CustomPaint(painter: DotsPainter())),
                         ]),
@@ -639,3 +639,20 @@ class _ClosedSheetShadow extends StatelessWidget {
     );
   }
 }
+
+
+/// A count in packs and parts (Saad, 31/12/2026: one cannot tell which is
+/// which in «3+4»): the packs in [big], the parts beside them smaller and
+/// lighter, no words. Left to right, the packs first, as the card's «3+4».
+TextSpan packsLoose(Map p, TextStyle big) {
+  final q = intOf(p['qty']), l = intOf(p['loose']);
+  if (!(hasRetail(p) && l > 0)) return TextSpan(text: '$q', style: big);
+  final small = big.copyWith(fontSize: (big.fontSize ?? 14) * .7, fontWeight: FontWeight.w600, color: (big.color ?? navy).withValues(alpha: .55));
+  return TextSpan(children: [TextSpan(text: '$q', style: big), TextSpan(text: '+$l', style: small)], style: big);
+}
+
+/// [packsLoose] as one piece, left to right, inside Arabic words.
+Widget packsLooseText(Map p, TextStyle big, {Key? key}) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text.rich(packsLoose(p, big), key: key, maxLines: 1, textAlign: TextAlign.center),
+    );

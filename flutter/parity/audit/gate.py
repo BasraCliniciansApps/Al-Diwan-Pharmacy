@@ -31,6 +31,8 @@ GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|s
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
+    ('^it_(owner|seller)$', r'^text:(متوفر \(3 \+ 4\)|Tablet)$', None, 'packs and parts in Saad\'s design (31/12/2026, web-differences.md §1): «متوفر (3+4)» with the packs big and the parts small, a narrower tag, so the form\'s tag beside it sits a few px along'),
+    ('^st_', r'^text:3\+4$', 3, 'packs and parts in Saad\'s design (31/12/2026, web-differences.md §1): the parts smaller, so «3+4» is a little narrower, centred where the web\'s is'),
     ('^w360_it_merge_search$', r'.', 3, 'at 360 px each result takes four lines of small text, each laid on whole pixels by Flutter: the third result sits up to 3 px higher'),
     ('^w360_it_', r'^(control|text):(تعديل الصنف|منتهي / تالف|مناقلة|إرجاع لمذخر|حذف الصنف)$', 19, 'at 360 px the web\'s four action buttons and «حذف الصنف» are wider than the pharmacist box and stick out 18 px past its edge; the app keeps them inside the box (web-differences.md)'),
     ('^it_plain$', r'^(control|text):نفاذ$', 36, 'the last receipt\'s first line fills its box to within 2 px: Chrome sends «2,000» to the second line, Flutter keeps it on the first, so the small «نفاذ» button sits one word further along'),

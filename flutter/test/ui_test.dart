@@ -1444,7 +1444,7 @@ void main() {
       await tester.tap(find.byKey(const Key('qtyup-100')));
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('5+3')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('5+3', findRichText: true)), findsOneWidget);
     await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['qty']) == 5);
     final moves = server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').toList();
     expect(moves.length, 1);
@@ -1459,7 +1459,7 @@ void main() {
       await tester.tap(find.byKey(const Key('qtydown-100')));
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('0+3')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('0+3', findRichText: true)), findsOneWidget);
     await waitFor(tester, () => server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length == 2);
     expect(tester.takeException(), isNull);
     await close(tester, state);

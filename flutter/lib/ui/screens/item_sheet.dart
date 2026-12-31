@@ -23,7 +23,7 @@ import '../widgets/selling.dart' show appNotice;
 import 'item_actions.dart';
 import 'purchase_return_new.dart';
 import 'purchase_xfer.dart';
-import 'stock.dart' show DotsPainter, QuickQty;
+import 'stock.dart' show DotsPainter, QuickQty, packsLooseText;
 import 'stock_forms.dart';
 
 Future<void> showItemSheet(BuildContext context, String id) {
@@ -102,8 +102,10 @@ class ItemCard extends StatelessWidget {
     final badge = s.forms.badge(p);
     final (badgeBg, badgeFg) = badgeColors(badge.cls);
     final inStock = isInStock(p);
-    final count = intOf(p['loose']) > 0 && hasRetail(p) ? '${intOf(p['qty'])} + ${intOf(p['loose'])}' : (truthy(p['qty']) ? jsStr(p['qty']) : '0');
-    final tag = !s.seesStock ? (inStock ? 'متوفر' : 'غير متوفر') : (inStock ? 'متوفر ($count)' : 'نافذ (0)');
+    // packs and parts: the packs big, the parts small and light beside them
+    // (stock.dart packsLoose, Saad's design); packs alone as the web writes them
+    final counted = s.seesStock && inStock && intOf(p['loose']) > 0 && hasRetail(p);
+    final tag = !s.seesStock ? (inStock ? 'متوفر' : 'غير متوفر') : (inStock ? (counted ? 'متوفر' : 'متوفر (${truthy(p['qty']) ? jsStr(p['qty']) : '0'})') : 'نافذ (0)');
     final pack = s.forms.packLine(p);
     final alts = getAlternatives(p, s.products);
     final editor = s.isOwner || s.can('stockEdit');
@@ -193,7 +195,7 @@ class ItemCard extends StatelessWidget {
               ]),
               const SizedBox(height: 8),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                _Badge(tag, hex(inStock ? '#dcfce7' : '#fee2e2'), hex(inStock ? '#15803d' : '#b91c1c')),
+                _Badge(tag, hex(inStock ? '#dcfce7' : '#fee2e2'), hex(inStock ? '#15803d' : '#b91c1c'), count: counted ? p : null),
                 if (badge.txt.isNotEmpty) _Badge(badge.txt, badgeBg, badgeFg),
               ]),
             ]),
@@ -242,15 +244,31 @@ class ItemCard extends StatelessWidget {
 }
 
 class _Badge extends StatelessWidget {
-  const _Badge(this.text, this.bg, this.fg);
+  const _Badge(this.text, this.bg, this.fg, {this.count});
   final String text;
   final Color bg, fg;
+
+  /// The item whose count follows the words: «متوفر (3+4)».
+  final Map? count;
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-        child: Text(text, maxLines: 1, style: css(12.8, FontWeight.w800, fg, 19.2)),
-      );
+  Widget build(BuildContext context) {
+    final style = css(12.8, FontWeight.w800, fg, 19.2);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: count == null
+          ? Text(text, maxLines: 1, style: style)
+          : Text.rich(
+              key: const Key('stockTag'),
+              TextSpan(style: style, children: [
+                TextSpan(text: '$text ('),
+                WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: packsLooseText(count!, css(13.6, FontWeight.w900, fg, 19.2))),
+                const TextSpan(text: ')'),
+              ]),
+              maxLines: 1,
+            ),
+    );
+  }
 }
 
 class _ImgTag extends StatelessWidget {
