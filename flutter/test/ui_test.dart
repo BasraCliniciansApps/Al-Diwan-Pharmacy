@@ -2370,6 +2370,10 @@ void main() {
     await tap(tester, find.byKey(const Key('pu-tab-lists')));
     await longSettle(tester);
     await openList();
+    // every line already in the stock: «تحديث المخزن» greyed out, nothing on a press
+    expect(tester.widget<Opacity>(find.ancestor(of: find.byKey(const Key('lg-do-apply')), matching: find.byType(Opacity)).first).opacity, .45);
+    await tap(tester, find.byKey(const Key('lg-do-apply')));
+    expect(find.byKey(const Key('lg-do-apply')), findsOneWidget);
     await doIt('edit');
     // «وارد جديد» with the list in it, and the bar that says so
     expect(find.byKey(const Key('pe-editbar')), findsOneWidget);

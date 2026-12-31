@@ -596,6 +596,11 @@ class _PurchaseLogState extends State<PurchaseLog> {
   }
 }
 
+/// A line of [r] not yet in the stock (not applied, not covered by another list):
+/// «تحديث المخزن» has something to show; one whose item is missing from the stock
+/// list still counts, as the window says why it cannot be added.
+bool canApply(AppState s, Json r) => puLines(r).any((l) => l['applied'] == false && !truthy(l['covered']));
+
 /// puLineTag: why a line is not in the stock.
 String lineTag(AppState s, Json l) {
   if (truthy(l['covered'])) return 'مشمول بالجرد';
@@ -651,17 +656,21 @@ class _ListSheet extends StatelessWidget {
         child: child,
       );
 
-  Widget _button(BuildContext c, String label, String icon, String what, {Color bg = Colors.white, Color fg = _navy, Color border = _line}) => Box(
-        key: Key('lg-do-$what'),
-        height: 48,
-        color: bg,
-        radius: 12,
-        border: border,
-        onTap: () => Navigator.pop(c, what),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          if (icon.isNotEmpty) ...[WebIc(icon, size: 16.3, color: fg), const SizedBox(width: 6)],
-          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(13.6, FontWeight.w800, fg, 20.4))),
-        ]),
+  Widget _button(BuildContext c, String label, String icon, String what, {Color bg = Colors.white, Color fg = _navy, Color border = _line, bool enabled = true}) => Opacity(
+        // greyed out and not pressable when there is nothing for it to do
+        opacity: enabled ? 1 : .45,
+        child: Box(
+          key: Key('lg-do-$what'),
+          height: 48,
+          color: bg,
+          radius: 12,
+          border: border,
+          onTap: enabled ? () => Navigator.pop(c, what) : null,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon.isNotEmpty) ...[WebIc(icon, size: 16.3, color: fg), const SizedBox(width: 6)],
+            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(13.6, FontWeight.w800, fg, 20.4))),
+          ]),
+        ),
       );
 
   @override
@@ -733,7 +742,8 @@ class _ListSheet extends StatelessWidget {
             _button(context, 'طباعة', 'lu_printer', 'print'),
             _button(context, 'Excel', 'lu_download', 'csv'),
             _button(context, 'تعديل الفاتورة', 'lu_pencil', 'edit'),
-            _button(context, 'تحديث المخزن', 'lu_package', 'apply'),
+            // Saad (31/12/2026): greyed out once every line is in the stock (none left to apply)
+            _button(context, 'تحديث المخزن', 'lu_package', 'apply', enabled: canApply(s, r)),
             _button(context, 'تسديد', 'lu_credit_card', 'pay', bg: const Color(0xFFF4B73F), border: const Color(0xFFF4B73F)),
             _button(context, 'إرجاع مواد', 'lu_package', 'goods'),
             _button(context, 'مبلغ الاسترجاع', 'lu_undo_2', 'return'),
