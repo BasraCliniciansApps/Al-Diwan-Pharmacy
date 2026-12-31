@@ -113,7 +113,7 @@ const webBrandHeight = 50.0;
 const webTitleHeight = 45.19;
 
 class WebHeader extends StatelessWidget {
-  const WebHeader({super.key, required this.title, required this.icon, this.brand = true, this.actions = const [], this.below, this.trailing, this.close});
+  const WebHeader({super.key, required this.title, required this.icon, this.brand = true, this.actions = const [], this.below, this.trailing, this.close, this.brandExtra = 0, this.gap = 5, this.belowSide = 18, this.belowTop = 0, this.belowBottom = 0});
   final String title;
 
   /// A web icon name (web_icons.g.dart), or a widget given by the screen.
@@ -125,11 +125,21 @@ class WebHeader extends StatelessWidget {
   /// The ✕, «←» or «‹ رجوع» of a page that has one, over the left of the title bar.
   final HeaderClose? close;
 
+  /// A brand row made taller by its buttons (the stock bar's «+» is 40 px).
+  final double brandExtra;
+
+  /// Between the brand row's buttons.
+  final double gap;
+
+  /// Where [below] sits: its side margins, and more room over and under it
+  /// (the stock bar's search row is 16 px from the edges).
+  final double belowSide, belowTop, belowBottom;
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final top = MediaQuery.paddingOf(context).top;
-    final barHeight = top + (brand ? webBrandHeight : 0.0);
+    final barHeight = top + (brand ? webBrandHeight + brandExtra : 0.0);
     final bar = Container(
       color: wNavy,
       height: barHeight,
@@ -156,7 +166,7 @@ class WebHeader extends StatelessWidget {
                       child: Text('صيدلية الديوان', maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: cssRuqaa(20.8, wGold, 31.2)),
                     ),
                   ),
-                  for (var i = 0; i < actions.length; i++) Padding(padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : 5, top: 2), child: actions[i]),
+                  for (var i = 0; i < actions.length; i++) Padding(padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : gap, top: 2), child: actions[i]),
                 ]),
               ),
       ),
@@ -172,17 +182,20 @@ class WebHeader extends StatelessWidget {
           child: DecoratedBox(
             decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000F1C38), Color(0x990F1C38)])),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(18, 6, 18, below == null ? 14 : 10),
+              padding: EdgeInsets.only(top: 6, bottom: below == null ? 14 : 10 + belowBottom),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                  height: 25.19,
-                  child: Row(children: [
-                    Padding(padding: const EdgeInsets.symmetric(horizontal: 1.344), child: icon),
-                    Expanded(child: Text(' $title', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: cssRuqaa(16.8, wTitle, 25.2))),
-                    if (trailing != null) trailing!,
-                  ]),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: SizedBox(
+                    height: 25.19,
+                    child: Row(children: [
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 1.344), child: icon),
+                      Expanded(child: Text(' $title', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: cssRuqaa(16.8, wTitle, 25.2))),
+                      if (trailing != null) trailing!,
+                    ]),
+                  ),
                 ),
-                if (below != null) ...[const SizedBox(height: 8), below!, const SizedBox(height: 4)],
+                if (below != null) ...[SizedBox(height: 8 + belowTop), Padding(padding: EdgeInsets.symmetric(horizontal: belowSide), child: below!), const SizedBox(height: 4)],
               ]),
             ),
           ),

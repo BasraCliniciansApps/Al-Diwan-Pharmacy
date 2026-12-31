@@ -25,6 +25,14 @@ pick('p2_eye', /title="معاينة الفاتورة">(<svg.*?<\/svg>)/);
 pick('p2_auto', /title="فتح الكاميرا تلقائياً">(<svg.*?<\/svg>)/);
 pick('p2_cam', /aria-label="مسح بالكاميرا">(<svg.*?<\/svg>)/);
 
+// the stock list: its sort and filter buttons, and the sort sheet's check
+const adm = read('admin.html'), dj = read('data.js');
+out.st_sort = clean(must(/onclick="openSortSheet\(\)"[^>]*>\s*(<svg.*?<\/svg>)/s.exec(adm), 'st_sort')[1]);
+out.st_filter = clean(must(/onclick="openFilterSheet\(\)"[^>]*>\s*(<svg.*?<\/svg>)/s.exec(adm), 'st_filter')[1]);
+out.st_check = clean(must(/const chk = '(<svg.*?<\/svg>)';/.exec(dj), 'st_check')[1]);
+// the card's picture when the item has none (productCardHtml's onerror)
+out.st_noimg = clean(must(/class="bento-img-wrap">[\s\S]*?onerror="this\.src='data:image\/svg\+xml;utf8,(<svg.*?<\/svg>)'"/.exec(dj), 'st_noimg')[1].replace(/%22/g, '"').replace('%23', '#').replace(/ xmlns="[^"]*"/, '').replace(/ stroke="#94a3b8"/, ' stroke="#000000"'));
+
 // the lucide icons the web puts in place of its symbols
 global.window = {}; global.document = { readyState: 'loading', addEventListener() {}, createElement: () => ({}) }; global.MutationObserver = class { observe() {} };
 require(path.join(root, 'icons.js'));

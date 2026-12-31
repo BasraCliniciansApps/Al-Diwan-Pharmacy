@@ -1507,5 +1507,5 @@
    "dpr": 2.625
   }
  ],
- "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|pl_|sp_|im_)"
+ "gated": "^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|pl_|sp_|im_|st_)"
 }

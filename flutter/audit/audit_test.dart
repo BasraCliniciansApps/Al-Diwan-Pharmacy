@@ -13,6 +13,7 @@ import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/print/job.dart' show PrintSettings;
+import 'package:diwan_next/ui/screens/stock.dart' show QuickQty;
 import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/purchase_import.dart';
@@ -1602,6 +1603,98 @@ void main() {
     },
     // «استيراد فاتورة المذخر»: the same steps as parity/audit/states.js im_*; the
     // phone's reader answers data.js's words, a picture «chosen» from the gallery
+    // المخزن (31/12/2026)
+    'st_list': stock,
+    'st_bottom': (t) async {
+      await stock(t);
+      await down(t);
+    },
+    'st_seller': stock,
+    'st_search': (t) async {
+      await stock(t);
+      await type(t, 'search', 'sample');
+    },
+    'st_search_none': (t) async {
+      await stock(t);
+      await type(t, 'search', 'zzzz');
+    },
+    'st_sort': (t) async {
+      await stock(t);
+      await key(t, 'sort-btn');
+    },
+    'st_sort_on': (t) async {
+      await stock(t);
+      await key(t, 'sort-btn');
+      await key(t, 'sort-priceHigh');
+      await key(t, 'sort-btn');
+    },
+    'st_sorted': (t) async {
+      await stock(t);
+      await key(t, 'sort-btn');
+      await key(t, 'sort-priceHigh');
+    },
+    'st_filter': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+    },
+    'st_filter_form': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+      await key(t, 'dd-form');
+    },
+    'st_filter_tree': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+      await key(t, 'dd-tree');
+    },
+    'st_filter_brand': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+      await key(t, 'dd-brand');
+    },
+    'st_filter_on': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+      await key(t, 'fs-instock');
+      await key(t, 'dd-form');
+      await key(t, 'dd-row-form-Tablet');
+      await top(t);
+    },
+    'st_filter_seller': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+    },
+    'st_chips': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+      await key(t, 'fs-instock');
+      await key(t, 'dd-form');
+      await key(t, 'dd-row-form-Tablet');
+      await key(t, 'dd-form');
+      await key(t, 'dd-brand');
+      await key(t, 'dd-row-brand-SAMPLE');
+      await key(t, 'fs-apply');
+    },
+    'st_filter_none': (t) async {
+      await stock(t);
+      await key(t, 'filter-btn');
+      await key(t, 'dd-form');
+      await key(t, 'dd-row-form-كريم (Cream)');
+      await key(t, 'dd-form');
+      await key(t, 'dd-brand');
+      await key(t, 'dd-row-brand-SAMPLE');
+      await key(t, 'fs-apply');
+    },
+    'st_qty': (t) async {
+      // the presses as shown before they are saved (the web's state stubs its save)
+      QuickQty.delay = const Duration(hours: 1);
+      addTearDown(() => QuickQty.delay = const Duration(milliseconds: 900));
+      await stock(t);
+      await key(t, 'qtyup-5');
+      await key(t, 'qtyup-5');
+      await key(t, 'qtydown-4');
+      await top(t);
+    },
     'im_sheet': (t) async {
       await purchases(t);
       await type(t, 'pe-supplier', 'Sample Store');

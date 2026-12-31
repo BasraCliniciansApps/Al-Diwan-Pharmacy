@@ -28,7 +28,9 @@ extension StockChanges on AppState {
 
   /// Saves one change of one item. [body] is the intent's own part, [shown]
   /// what the screen was opened on. True when the server has it.
-  Future<bool> saveStock({required int pid, required String type, required Json body, String? shown}) async {
+  /// [onQueued] runs once the change is stored on the phone (its effect is in
+  /// the stock the screens show from then on).
+  Future<bool> saveStock({required int pid, required String type, required Json body, String? shown, void Function()? onQueued}) async {
     if (!canEditStock) throw StockRefused('لا تملك صلاحية تعديل المخزون من هذا الهاتف');
     if (!ready) throw StockRefused('لم تكتمل المزامنة بعد');
     final held = stockBlock(pid);
@@ -100,6 +102,7 @@ extension StockChanges on AppState {
     } on StateError {
       throw StockRefused(stockBlock(pid) ?? 'تعذّر الحفظ، أعد المحاولة');
     }
+    onQueued?.call();
     refresh();
     await outbox.settle(op, const Duration(seconds: 6));
     if (op.failed) throw StockRefused('رفض الخادم التعديل، وهو محفوظ ضمن ما لم يتزامن. عالجه من هناك.');

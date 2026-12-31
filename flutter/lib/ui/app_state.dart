@@ -22,6 +22,7 @@ import '../core/sale/cart.dart';
 import '../core/search.dart';
 import '../core/sort.dart';
 import '../core/stock.dart';
+import '../core/stock_filter.dart';
 import '../data/cloud_writer.dart';
 import '../data/image_store.dart';
 import '../data/invoice_repo.dart';
@@ -648,7 +649,11 @@ class AppState extends ChangeNotifier {
 
   /// data.js getFiltered: non-archived, by score while searching, else by sort.
   /// [archived]: the archived items too (the web's searches over every product, as lgrSearchInput).
-  List<Json> search(String query, {StockFilter filter = StockFilter.all, String sort = '', bool archived = false}) {
+  /// The stock list's filters: they stay while the app is open (data.js keeps
+  /// them while its page is).
+  final stockFilters = StockFilters();
+
+  List<Json> search(String query, {StockFilter filter = StockFilter.all, String sort = '', bool archived = false, bool Function(Json p)? where}) {
     final qNorm = normSearch(query);
     final qTokens = qNorm.isEmpty ? const <String>[] : qNorm.split(' ');
     final t = today;
@@ -658,6 +663,7 @@ class AppState extends ChangeNotifier {
       if (filter == StockFilter.out && isInStock(p)) continue;
       if (filter == StockFilter.low && !isLowStock(p, lowThreshold)) continue;
       if (filter == StockFilter.expiring && alertKinds(p, alertMonths, lowThreshold, t)['m6'] != true) continue;
+      if (where != null && !where(p)) continue;
       final s = qTokens.isEmpty ? 1 : searchScore(indexOf(p), qNorm, qTokens);
       if (s > 0) scored.add((p, s));
     }

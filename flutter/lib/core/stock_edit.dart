@@ -5,9 +5,9 @@
 // Cost fields are never read: the merge gets no cost document.
 //
 // An intent, stored with the operation:
-//   {type: 'receive'|'count'|'edit'|'card', pid, key, ts, mt, by, uid, email,
+//   {type: 'receive'|'count'|'edit'|'card'|'quick', pid, key, ts, mt, by, uid, email,
 //    card (the stock window of the sales card, pos.js posStockOpen): rows, price, dlim?
-//    receive: {q, l, e, pr} | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
+//    receive: {q, l, e, pr} | quick: dq (packs, + or −) | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
 import 'dart:convert';
 
 import 'barcode.dart';
@@ -187,6 +187,29 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
       }
     }
     if (pubData.isEmpty && stockData.isEmpty) throw StockBlocked(noChange);
+  } else if (type == 'quick') {
+    // data.js quickQty + flushQty: the card's −/+ change the packs by a
+    // difference; the batches follow (btPrepare without a date), parts stay
+    final want = intOf(old['qty']) + intOf(intent['dq']);
+    p['qty'] = want < 0 ? 0 : want;
+    dq = intOf(p['qty']) - intOf(old['qty']);
+    if (dq == 0) throw StockBlocked(noChange);
+    if (old['bt'] is Map) {
+      final arr = getBatches(p);
+      final keep = dateRows(btDateOnly(p)).where((x) => !arr.any((a) => a['e'] == x['e']));
+      final out = btFromArr([...arr, ...keep]);
+      p['bt'] = out;
+      final ds = {for (final k in out.keys) if (btDate(k).isNotEmpty) btDate(k)}.toList()..sort();
+      p['expiryDates'] = ds;
+      p['expiryDate'] = ds.isEmpty ? '' : ds.first;
+      stockData['expiryDates'] = ds;
+      stockData['expiryDate'] = p['expiryDate'];
+      stockData['bt'] = _btWrite(out, stock['bt']);
+    }
+    stockData['qty'] = increment(dq);
+    if (old['counted'] != true) stockData['counted'] = true;
+    final inStock = intOf(p['qty']) > 0 || intOf(p['loose']) > 0;
+    if (inStock != pub['inStock']) pubData['inStock'] = inStock;
   } else {
     final List<Map> rows;
     if (type == 'receive') {
@@ -291,30 +314,14 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
       stockData['expiryDates'] = p['expiryDates'];
       stockData['expiryDate'] = p['expiryDate'];
     }
-    if (btOut) {
-      final bm = <String, dynamic>{
-        for (final x in (p['bt'] as Map).entries)
-          '${x.key}': {
-            'q': (x.value as Map)['q'],
-            'l': (x.value as Map)['l'],
-            'd': truthy((x.value as Map)['d']) ? 1 : deleteField,
-            'pr': num0((x.value as Map)['pr']) > 0 ? (x.value as Map)['pr'] : deleteField,
-          }
-      };
-      final cur = stock['bt'];
-      if (cur is Map) {
-        for (final k in cur.keys) {
-          if (!bm.containsKey(k)) bm['$k'] = deleteField;
-        }
-      }
-      stockData['bt'] = bm;
-    }
+    if (btOut) stockData['bt'] = _btWrite(p['bt'] as Map, stock['bt']);
     final inStock = !truthy(old['arch']) && (total.q > 0 || total.l > 0);
     if (inStock != pub['inStock']) pubData['inStock'] = inStock;
   }
 
-  // the web's LOG_FIELDS order
+  // the web's LOG_FIELDS order (flushQty logs the quantity alone)
   _diff(changes, 'الكمية', old['qty'], p['qty']);
+  if (type != 'quick') {
   _diff(changes, 'السعر', old['price'], p['price']);
   _diff(changes, 'حد التنبيه', old['minQty'], p['minQty']);
   _diff(changes, 'الباركود', old['barcode'], p['barcode']);
@@ -322,6 +329,7 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
   if (hasRetail(old)) _diff(changes, 'أجزاء مفتوحة', intOf(old['loose']), intOf(p['loose']));
   _diff(changes, 'النفاذ', getProductExpiryDates(old).join(', '), getProductExpiryDates(p).join(', '));
   if (pubData.containsKey('barcodes') && !pubData.containsKey('barcode')) changes.add({'f': 'باركود', 'from': '', 'to': (pubData['barcodes'] as List).last});
+  }
 
   final key = str(intent['key']), nowIso = str(intent['ts']), email = str(intent['email']);
   final writes = <Write>[
@@ -356,6 +364,25 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
     }));
   }
   return Chunk(move, writes);
+}
+
+/// The batches as written: each one whole, the ones gone deleted.
+Json _btWrite(Map bt, Object? cur) {
+  final bm = <String, dynamic>{
+    for (final x in bt.entries)
+      '${x.key}': {
+        'q': (x.value as Map)['q'],
+        'l': (x.value as Map)['l'],
+        'd': truthy((x.value as Map)['d']) ? 1 : deleteField,
+        'pr': num0((x.value as Map)['pr']) > 0 ? (x.value as Map)['pr'] : deleteField,
+      }
+  };
+  if (cur is Map) {
+    for (final k in cur.keys) {
+      if (!bm.containsKey(k)) bm['$k'] = deleteField;
+    }
+  }
+  return bm;
 }
 
 /// invoice.js stockTxt.

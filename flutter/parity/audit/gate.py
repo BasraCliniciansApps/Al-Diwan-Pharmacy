@@ -27,10 +27,13 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_|pl_|im_)')
+GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_|pl_|im_|st_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
+    ('^st_', r'^text:Sample ', 3, 'the card\'s Latin item name: the phone\'s Tajawal Latin letters are a little wider than Chrome\'s; the app takes back most of it (letter spacing), so the name breaks into the same lines; within 3 px'),
+    ('^w411_st_(filter|search)_none$', r'^control:مسح (الفلاتر|البحث)$', 2.5, 'at 411 px the page\'s middle falls on a half pixel: the button sits 2 px aside, its size the same'),
+    ('^st_', r'^text:FiSH baby Clean wipes Perfume Free$', None, 'a name longer than two lines: Chrome reports the clipped third line too, the phone the two it draws (with «…»)'),
     ('^pl_', r'^(control:button$|text:FiSH baby)', 6, 'the report\'s narrow close button, and a long name cut at its end: within 6 px'),
     ('^pl_report$', r'مسحوبات', None, 'the app names this tab and its report «حركات المواد», the owner\'s wish'),
     ('.', r'^text:الفواتير$', 3, 'the page title in Aref Ruqaa: Flutter draws the word 2.5 px wider than Chrome, from the same left edge'),

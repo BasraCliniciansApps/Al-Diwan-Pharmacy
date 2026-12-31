@@ -477,6 +477,33 @@ module.exports = [
       { name: 'im_pick_search', web: [...review, act('imp-r', 'pick'), "const q = $b('impQ'); q.value = 'sample'; q.dispatchEvent(new Event('input', { bubbles: true }))"] },
     ];
   })(),
+  // المخزن (31/12/2026): the list page, its sort and filter sheets, the chips
+  // of the active filters, the empty states and the card's quick −/+.
+  ...(() => {
+    const go = "showView('stock')";
+    const q = v => `const q = document.getElementById('searchInput'); q.value = '${v}'; q.dispatchEvent(new Event('input', { bubbles: true }))`;
+    const dd = k => `openFilterSheet(); toggleDD('${k}')`;
+    return [
+      { name: 'st_list', web: [go] },
+      { name: 'st_bottom', web: [go, 'window.scrollTo(0, 99999)'] },
+      { name: 'st_seller', seller: true, web: [go] },
+      { name: 'st_search', web: [go, q('sample')] },
+      { name: 'st_search_none', web: [go, q('zzzz')] },
+      { name: 'st_sort', web: [go, 'openSortSheet()'] },
+      { name: 'st_sort_on', web: [go, "setStockSort('priceHigh')", 'openSortSheet()'] },
+      { name: 'st_sorted', web: [go, "setStockSort('priceHigh')"] },
+      { name: 'st_filter', web: [go, 'openFilterSheet()'] },
+      { name: 'st_filter_form', web: [go, dd('form')] },
+      { name: 'st_filter_tree', web: [go, dd('tree')] },
+      { name: 'st_filter_brand', web: [go, dd('brand')] },
+      { name: 'st_filter_on', web: [go, 'openFilterSheet()', 'toggleInStockFilter()', "toggleDD('form')", "toggleFilter('form', 'Tablet')"] },
+      { name: 'st_filter_seller', seller: true, web: [go, 'openFilterSheet()'] },
+      { name: 'st_chips', web: [go, "filInStock = true; filForms.add('Tablet'); filBrands.add('SAMPLE'); renderAll()"] },
+      { name: 'st_filter_none', web: [go, "filForms.add('كريم (Cream)'); filBrands.add('SAMPLE'); renderAll()"] },
+      // the save itself is the app's own (a guarded write): the web's waits 900 ms
+      { name: 'st_qty', web: [go, 'window.flushQty = async () => {}', 'quickQty(5, 1)', 'quickQty(5, 1)', 'quickQty(4, -1)'] },
+    ];
+  })(),
   { name: 'unsynced', web: ["showView('bill'); billTab('sync')"] },
   // step C, batch 1: the invoices page's other tabs and dialogs, the header tools
   { name: 'bill_search', web: ["showView('bill')", "const q = document.getElementById('billListSearch'); q.value = 'retail'; renderIssuedList()"] },

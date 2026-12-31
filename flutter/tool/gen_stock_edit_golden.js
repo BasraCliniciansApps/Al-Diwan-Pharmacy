@@ -65,7 +65,12 @@ const cases = [
   S('card_all_rows_removed', P(1, {}, two), { type: 'card', rows: [], price: 5000, plain: true, q: 4 }),
   S('card_computed_price', P(1, { pricing: 'syndicate' }, two), card([row('2027-03', 1), row('2027-08', 2)], 5250)),
   // the card's +/− buttons: the same quantity added as an undated receive
-  S('quick_qty', P(1, {}, { qty: 5, counted: false }), receive(3, ''), { quick: 3 }),
+  S('quick_qty', P(1, {}, { qty: 5, counted: false }), { type: 'quick', dq: 3 }, { quick: 3 }),
+  // with batches (the stock list, 31/12/2026): the batches follow the new count
+  S('quick_down_batches', P(1, {}, two), { type: 'quick', dq: -2 }, { quick: -2 }),
+  S('quick_up_batches', P(1, {}, two), { type: 'quick', dq: 2 }, { quick: 2 }),
+  S('quick_to_zero', P(1, {}, two), { type: 'quick', dq: -5 }, { quick: -5 }),
+  S('quick_retail', P(2, retail, split), { type: 'quick', dq: -1 }, { quick: -1 }),
 ];
 
 (async () => {

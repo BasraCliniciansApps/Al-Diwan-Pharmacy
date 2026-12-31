@@ -167,6 +167,10 @@ String stockAsked(OutboxOp o) {
     return 'المستلم: ${intOf(r['q'])} علبة$parts';
   }
   if (i['type'] == 'card') return 'مخزن المادة من بطاقة البيع';
+  if (i['type'] == 'quick') {
+    final d = intOf(i['dq']);
+    return d > 0 ? 'زيادة $d علبة' : 'إنقاص ${-d} علبة';
+  }
   if (i['type'] == 'count') return 'تصحيح الرصيد (${(i['rows'] as List).length} دفعة)';
   final e = i['edit'] as Map;
   return [
@@ -193,7 +197,7 @@ class ProblemCard extends StatelessWidget {
   /// «لم تُزامن» of the invoices page draws a sale the web's way.
   final bool web;
 
-  String get _stockName => switch (op.intent['type']) { 'new' => 'إضافة مادة', 'receive' => 'استلام كمية', 'count' || 'card' => 'تصحيح رصيد', _ => 'تعديل مادة' };
+  String get _stockName => switch (op.intent['type']) { 'new' => 'إضافة مادة', 'receive' => 'استلام كمية', 'count' || 'card' || 'quick' => 'تصحيح رصيد', _ => 'تعديل مادة' };
 
   String _title() => switch (op.kind) {
         'stock' => '$_stockName: ${str(op.data['name'])}',
@@ -232,6 +236,7 @@ class ProblemCard extends StatelessWidget {
       };
     }
     if (!stale) return 'بانتظار الإرسال';
+    if (op.intent['type'] == 'quick') return 'مرّ عليه أكثر من يوم دون إرسال. عند إرساله يُطبَّق التغيير على الرصيد الحالي.';
     return op.isReceive ? 'مرّ عليه أكثر من يوم دون إرسال. عند إرساله تُضاف الكمية على الرصيد الحالي.' : 'مرّ عليه أكثر من يوم دون إرسال، فلن يُرسل. احذفه وأعده على الرصيد الحالي.';
   }
 

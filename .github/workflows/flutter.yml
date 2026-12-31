@@ -134,7 +134,8 @@ jobs:
           script: bash flutter/tool/emulator/run.sh
   parity:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # the gated states grew past 45 minutes (31/12/2026): the apk waits on this job
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -174,7 +175,7 @@ jobs:
           ONLY=$(cd flutter/parity/audit && node -e "console.log(require('./states.js').map(s=>s.name).filter(n=>new RegExp(require('./data.js').gated).test(n)).join(','))") \
             NODE_PATH="$RUNNER_TEMP/pw/node_modules" node flutter/parity/audit/extract.js flutter/build/gate/web
           cd flutter
-          flutter test audit/audit_test.dart --name '_(bill|head|in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm|dt|sp|pl|im)_'
+          flutter test audit/audit_test.dart --name '_(bill|head|in|lg|hb|rt|py|bn|gf|bl|un|xf|ex|sm|dt|sp|pl|im|st)_'
           mkdir -p build/gate && mv build/audit/flutter build/gate/flutter
       - name: Gate the invoices page, the incoming list and the header
         run: /usr/bin/python3 flutter/parity/audit/gate.py flutter/build/gate/web flutter/build/gate/flutter flutter/build/gate/diff
@@ -199,7 +200,7 @@ jobs:
   # judges nothing, gates nothing (apk does not need it) and may fail alone.
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

@@ -89,9 +89,9 @@ class OutboxOp {
   Json get intent => (data['intent'] as Map).cast<String, dynamic>();
   int get pid => intOf(intent['pid']);
 
-  /// A received quantity is added onto whatever the stock is by then. A count
-  /// or an edit is about one state of the item and is never sent onto another.
-  bool get isReceive => isStock && intent['type'] == 'receive';
+  /// A received quantity, or the card's −/+, is added onto whatever the stock
+  /// is by then. A count or an edit is about one state of the item and is never sent onto another.
+  bool get isReceive => isStock && (intent['type'] == 'receive' || intent['type'] == 'quick');
   bool get isFinalOnce => isStock && !isReceive && !isNew;
 
   /// A new item: nothing of it is on the server until the whole batch is.

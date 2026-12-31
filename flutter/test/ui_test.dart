@@ -9,6 +9,7 @@ import 'package:diwan_next/ui/web/overlays.dart';
 import 'package:diwan_next/core/discount.dart';
 import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
+import 'package:diwan_next/core/stock.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/ui/app.dart';
@@ -1426,6 +1427,72 @@ void main() {
     await longSettle(tester);
     await tester.enterText(find.byKey(const Key('receive-packs')), '1');
     await saveHeld(const Key('receive-note'));
+    await close(tester, state);
+  });
+
+  testWidgets('stock list: the card\'s −/+ show at once and save one difference', (tester) async {
+    debugDisableShadows = false;
+    final (state, server, _) = await stockPhone(tester);
+    await tap(tester, find.byKey(const Key('tile-stock')));
+    // three presses close together: 2 → 5 packs on the card at once
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('qtyup-100')));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('5+3')), findsOneWidget);
+    await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['qty']) == 5);
+    final moves = server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').toList();
+    expect(moves.length, 1);
+    expect(((moves.single['lines'] as List).single as Map)['dq'], 3);
+    // the batches follow: the new packs have no date
+    final bt = server.data['pharmacy_stock']!['100']!['bt'] as Map;
+    expect((bt['none'] as Map)['q'], 3);
+    expect(bt.values.fold<int>(0, (n, b) => n + intOf((b as Map)['q'])), 5);
+    // presses under zero stop at zero (this test's phone shows the stock it
+    // was seeded with: the server's listener is not part of it)
+    for (var i = 0; i < 7; i++) {
+      await tester.tap(find.byKey(const Key('qtydown-100')));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('0+3')), findsOneWidget);
+    await waitFor(tester, () => server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length == 2);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('stock list: the filter sheet narrows the list, its chips and badge', (tester) async {
+    debugDisableShadows = false;
+    final state = await open(tester, owner);
+    await openStock(tester);
+    final all = state.search('').length;
+    await tester.tap(find.byKey(const Key('filter-btn')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('fs-instock')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('fs-apply')));
+    await settle(tester);
+    final inStock = state.search('').where(isInStock).length;
+    expect(find.text('${fmtNum(inStock)} صنف'), findsOneWidget);
+    expect(find.byKey(const Key('filter-count')), findsOneWidget);
+    expect(find.byKey(const Key('chip-stock')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chip-clear')));
+    await settle(tester);
+    expect(find.text('${fmtNum(all)} صنف'), findsOneWidget);
+    expect(find.byKey(const Key('filter-count')), findsNothing);
+    // the order is kept, and the sheet shows it
+    await tester.tap(find.byKey(const Key('sort-btn')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('sort-priceHigh')));
+    await settle(tester);
+    final prices = [for (final e in find.byKey(const Key('price')).evaluate()) (e.widget as Text).data!];
+    expect(prices.first, '${fmtNum(state.search('', sort: 'priceHigh').first['price'])} د.ع');
+    await tester.enterText(find.byType(TextField).first, 'zzzz');
+    await settle(tester);
+    expect(find.text('لا توجد نتائج لـ «zzzz»'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('empty-btn')));
+    await settle(tester);
+    expect(find.byKey(const Key('stock-empty')), findsNothing);
+    expect(tester.takeException(), isNull);
     await close(tester, state);
   });
 

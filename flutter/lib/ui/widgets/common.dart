@@ -151,16 +151,17 @@ class SyncDot extends StatelessWidget {
 
 /// The header of every page: the brand bar with the tools, then the title.
 class AppHeader extends StatelessWidget {
-  const AppHeader({super.key, required this.title, required this.icon, this.actions, this.below, this.trailing, this.close});
+  const AppHeader({super.key, required this.title, required this.icon, this.actions, this.below, this.trailing, this.close, this.brandExtra = 0, this.gap = 5, this.belowSide = 18, this.belowTop = 0, this.belowBottom = 0});
   final String title, icon;
 
   /// Null: the four tools of hdtools.js.
   final List<Widget>? actions;
   final Widget? below, trailing;
   final HeaderClose? close;
+  final double brandExtra, gap, belowSide, belowTop, belowBottom;
 
   @override
-  Widget build(BuildContext context) => WebHeader(title: title, icon: Ic(icon, size: 20.16, color: titleGrey), actions: actions ?? headerTools(context), below: below, trailing: trailing, close: close);
+  Widget build(BuildContext context) => WebHeader(title: title, icon: Ic(icon, size: 20.16, color: titleGrey), actions: actions ?? headerTools(context), below: below, trailing: trailing, close: close, brandExtra: brandExtra, gap: gap, belowSide: belowSide, belowTop: belowTop, belowBottom: belowBottom);
 }
 
 class Pill extends StatelessWidget {
@@ -236,15 +237,18 @@ void appToast(BuildContext context, String text) => ScaffoldMessenger.of(context
 
 /// Product picture, downloaded once; a neutral placeholder otherwise.
 class ProductImage extends StatelessWidget {
-  const ProductImage(this.img, {super.key, this.fit = BoxFit.contain, this.placeholder = 90});
+  const ProductImage(this.img, {super.key, this.fit = BoxFit.contain, this.placeholder = 90, this.blank});
   final Object? img;
   final BoxFit fit;
   final double placeholder;
 
+  /// What stands for a missing picture, in place of the image icon.
+  final Widget? blank;
+
   @override
   Widget build(BuildContext context) {
     final store = AppScope.read(context).images;
-    final ph = Center(child: Ic('lu_image', size: placeholder, color: const Color(0xFF94A3B8)));
+    final ph = blank ?? Center(child: Ic('lu_image', size: placeholder, color: const Color(0xFF94A3B8)));
     final src = img;
     if (store == null || src is! String || src.isEmpty) return ph;
     return FutureBuilder<Uint8List?>(
