@@ -572,6 +572,7 @@ Future<void> _imgFile(BuildContext context, Json p) async {
         text: const TextSpan(text: 'الصق المفتاح (يبدأ بـ ghp_) لحفظه في جهازك ورفع الصور:'),
         hint: 'ghp_...',
         number: false,
+        dir: TextDirection.ltr,
         confirm: 'حفظ',
         check: (v) => imageKeyLooksRight(v) ? null : 'المفتاح غير صحيح');
     if (typed == null || !context.mounted) return;
@@ -635,28 +636,28 @@ Future<void> zoomImage(BuildContext context, Json p) {
     barrierColor: const Color(0xE60A1428),
     pageBuilder: (c, _, _) => GestureDetector(
       onTap: () => Navigator.pop(c),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      child: SafeArea(minimum: const EdgeInsets.symmetric(vertical: 24), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Flexible(child: InteractiveViewer(child: ProductImage(p['img'], placeholder: 90))),
         if (editor) ...[
           const SizedBox(height: 14),
           GestureDetector(
             onTap: () {},
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Box(key: const Key('zoom-swap'), height: 48, radius: 12, color: const Color(0xFFF5A623), padding: const EdgeInsets.symmetric(horizontal: 18), onTap: () {
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Box(key: const Key('zoom-swap'), height: 48, radius: 12, color: const Color(0xFFF5A623), padding: const EdgeInsets.symmetric(horizontal: 14), onTap: () {
                 Navigator.pop(c);
                 sheetImgPick(context, p);
-              }, child: Text('🔄 تبديل الصورة', style: css(15.2, FontWeight.w800, navy, 22.8))),
+              }, child: Row(mainAxisSize: MainAxisSize.min, children: [const WebIc('lu_refresh_cw', size: 17, color: navy), const SizedBox(width: 6), Text('تبديل الصورة', style: css(15.2, FontWeight.w800, navy, 22.8))])),
               const SizedBox(width: 10),
-              Box(key: const Key('zoom-del'), height: 48, radius: 12, color: const Color(0xFFB91C1C), padding: const EdgeInsets.symmetric(horizontal: 18), onTap: () {
+              Box(key: const Key('zoom-del'), height: 48, radius: 12, color: const Color(0xFFB91C1C), padding: const EdgeInsets.symmetric(horizontal: 14), onTap: () {
                 Navigator.pop(c);
                 sheetImgDelete(context, p);
-              }, child: Text('🗑️ حذف الصورة', style: css(15.2, FontWeight.w800, Colors.white, 22.8))),
+              }, child: Row(mainAxisSize: MainAxisSize.min, children: [const WebIc('lu_trash', size: 17, color: Colors.white), const SizedBox(width: 6), Text('حذف الصورة', style: css(15.2, FontWeight.w800, Colors.white, 22.8))])),
               const SizedBox(width: 10),
-              Box(height: 48, radius: 12, color: Colors.white.withValues(alpha: .18), padding: const EdgeInsets.symmetric(horizontal: 18), onTap: () => Navigator.pop(c), child: Text('إغلاق', style: css(15.2, FontWeight.w800, Colors.white, 22.8))),
-            ]),
+              Box(height: 48, radius: 12, color: Colors.white.withValues(alpha: .18), padding: const EdgeInsets.symmetric(horizontal: 14), onTap: () => Navigator.pop(c), child: Text('إغلاق', style: css(15.2, FontWeight.w800, Colors.white, 22.8))),
+            ]))),
           ),
         ],
-      ]),
+      ])),
     ),
   );
 }
@@ -675,6 +676,7 @@ Future<void> lastExpiry(BuildContext context, Json p, String exp) async {
         label: 'الشهر والسنة',
         hint: '2027-06',
         number: false,
+        dir: TextDirection.ltr,
         confirm: 'إضافة',
         check: (v) => RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(v.trim()) ? null : 'اختر الشهر');
     if (typed == null || !context.mounted) return;

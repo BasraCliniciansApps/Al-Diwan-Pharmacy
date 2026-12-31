@@ -1749,6 +1749,27 @@ void main() {
       await key(t, 'sheet-img');
       await top(t);
     },
+    'it_key': (t) async {
+      await sheet(t);
+      unawaited(sheetImgPick(ctx(t), AppScope.read(ctx(t)).product('2')!));
+      await settle(t, 8);
+      await tap(t, find.text('اختيار من الجهاز'));
+    },
+    'it_zoom': (t) async {
+      await sheet(t);
+      unawaited(zoomImage(ctx(t), {...AppScope.read(ctx(t)).product('2')!, 'img': 'https://raw.githubusercontent.com/x/images/med_1.jpg'}));
+      await settle(t, 8);
+    },
+    'it_zoom_del': (t) async {
+      await sheet(t);
+      unawaited(sheetImgDelete(ctx(t), AppScope.read(ctx(t)).product('2')!));
+      await settle(t, 8);
+    },
+    'it_month': (t) async {
+      await sheet(t);
+      unawaited(lastExpiry(ctx(t), AppScope.read(ctx(t)).product('2')!, ''));
+      await settle(t, 8);
+    },
     'im_sheet': (t) async {
       await purchases(t);
       await type(t, 'pe-supplier', 'Sample Store');
