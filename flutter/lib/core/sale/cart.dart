@@ -142,6 +142,15 @@ class Alloc {
   final bool over;
 }
 
+/// Two batches of one expiry date: the one at its own (older ministry) price
+/// first, then the one at the item's current price (pr 0). App only (Saad,
+/// 31/12/2026; flutter/parity/web-differences.md): the web sells the current
+/// price first. The old boxes reached the shelf first and carry the old price.
+int oldPriceFirst(num a, num b) {
+  final c = (a > 0 ? 0 : 1) - (b > 0 ? 0 : 1);
+  return c != 0 ? c : a.compareTo(b);
+}
+
 /// The preferred batch first, then nearest expiry; expired is never sold.
 List<Alloc> billAllocate(List<UnitBatch> bat, Map p, String unit, num n, DateTime today, {String prefer = '', num preferPr = 0}) {
   final per = unit == 'part' ? 1 : btSc(p);
@@ -150,7 +159,7 @@ List<Alloc> billAllocate(List<UnitBatch> bat, Map p, String unit, num n, DateTim
     var c = rank(a) - rank(b);
     if (c != 0) return c;
     c = a.e.compareTo(b.e);
-    return c != 0 ? c : a.pr.compareTo(b.pr);
+    return c != 0 ? c : oldPriceFirst(a.pr, b.pr);
   });
   final out = <Alloc>[];
   var need = n;
@@ -542,7 +551,7 @@ class Cart {
       var c = (a.e.isNotEmpty ? 0 : 1) - (b.e.isNotEmpty ? 0 : 1);
       if (c != 0) return c;
       c = a.e.compareTo(b.e);
-      return c != 0 ? c : a.pr.compareTo(b.pr);
+      return c != 0 ? c : oldPriceFirst(a.pr, b.pr);
     });
   }
 

@@ -8,6 +8,7 @@ import 'package:diwan_next/core/merge.dart';
 import 'package:diwan_next/core/pricing.dart';
 import 'package:diwan_next/core/purchase_entry.dart';
 import 'package:diwan_next/core/sale/apply.dart';
+import 'package:diwan_next/core/sale/cart.dart';
 import 'package:diwan_next/core/sale/writes.dart';
 import 'package:diwan_next/core/stock.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -240,5 +241,16 @@ void main() {
     final bt = s.docs['pharmacy_stock/1']!['bt'] as Map;
     expect(bt.values.any((b) => num0((b as Map)['pr']) > 0), isFalse);
     _see((s.qty(1), s.batches(1)), (9, {'2028-01': 5, '2029-03': 4}));
+  });
+
+  test('selling from one date at two prices: the old price first, then the new (app only)', () {
+    // 5 old boxes at 5000 and 4 new at the item's price, all 2028-01; another date later
+    List<UnitBatch> bat() => [UnitBatch('2028-01', 0, 4), UnitBatch('2028-01', 5000, 5), UnitBatch('2029-03', 0, 3)];
+    final p = {'subCount': 1};
+    String take(num n) => billAllocate(bat(), p, 'box', n, DateTime(2026, 12, 31)).map((a) => '${a.n}@${a.e}/${a.pr}').join(' ');
+    expect(take(3), '3@2028-01/5000');
+    expect(take(7), '5@2028-01/5000 2@2028-01/0');
+    // the nearest date still goes first, whatever its price
+    expect(take(10), '5@2028-01/5000 4@2028-01/0 1@2029-03/0');
   });
 }
