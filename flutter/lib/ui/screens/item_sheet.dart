@@ -261,9 +261,8 @@ class _Badge extends StatelessWidget {
           : Text.rich(
               key: const Key('stockTag'),
               TextSpan(style: style, children: [
-                TextSpan(text: '$text ('),
-                WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: packsLooseText(count!, css(13.6, FontWeight.w900, fg, 19.2))),
-                const TextSpan(text: ')'),
+                TextSpan(text: '$text '),
+                WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: packsLooseText(count!, css(13.6, FontWeight.w900, fg, 19.2), brackets: style)),
               ]),
               maxLines: 1,
             ),

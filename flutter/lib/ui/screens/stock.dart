@@ -647,12 +647,18 @@ class _ClosedSheetShadow extends StatelessWidget {
 TextSpan packsLoose(Map p, TextStyle big) {
   final q = intOf(p['qty']), l = intOf(p['loose']);
   if (!(hasRetail(p) && l > 0)) return TextSpan(text: '$q', style: big);
-  final small = big.copyWith(fontSize: (big.fontSize ?? 14) * .7, fontWeight: FontWeight.w600, color: (big.color ?? navy).withValues(alpha: .55));
+  final small = big.copyWith(fontSize: (big.fontSize ?? 14) * .82, fontWeight: FontWeight.w700, color: (big.color ?? navy).withValues(alpha: .7));
   return TextSpan(children: [TextSpan(text: '$q', style: big), TextSpan(text: '+$l', style: small)], style: big);
 }
 
-/// [packsLoose] as one piece, left to right, inside Arabic words.
-Widget packsLooseText(Map p, TextStyle big, {Key? key}) => Directionality(
+/// [packsLoose] as one piece, left to right, inside Arabic words; [brackets]
+/// in the same piece, so the count reads «(3+4)» whatever the line's direction.
+Widget packsLooseText(Map p, TextStyle big, {Key? key, TextStyle? brackets}) => Directionality(
       textDirection: TextDirection.ltr,
-      child: Text.rich(packsLoose(p, big), key: key, maxLines: 1, textAlign: TextAlign.center),
+      child: Text.rich(
+        brackets == null ? packsLoose(p, big) : TextSpan(children: [TextSpan(text: '(', style: brackets), packsLoose(p, big), TextSpan(text: ')', style: brackets)]),
+        key: key,
+        maxLines: 1,
+        textAlign: TextAlign.center,
+      ),
     );
