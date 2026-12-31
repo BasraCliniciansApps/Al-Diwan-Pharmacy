@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:diwan_next/ui/web/overlays.dart';
@@ -24,6 +25,9 @@ import 'package:diwan_next/ui/selling.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:diwan_next/data/image_store.dart';
+import 'package:diwan_next/data/image_upload.dart';
+import 'package:diwan_next/ui/image_queue.dart';
 
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/ui/screens/stock_forms.dart';
@@ -54,13 +58,13 @@ void main() {
     }
   }
 
-  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now, FakeRemote? server, Map<String, Json> stockOver = const {}, Map<String, Json> pubOver = const {}}) async {
+  Future<TestState> open(WidgetTester tester, Role? role, {LocalDb? own, CloudWriter? writer, DateTime Function()? now, FakeRemote? server, Map<String, Json> stockOver = const {}, Map<String, Json> pubOver = const {}, ImageStore? images}) async {
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2;
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    final state = TestState(own ?? db, writer: writer, now: now, server: server);
+    final state = TestState(own ?? db, writer: writer, now: now, server: server, images: images);
     final d = sampleData();
     if (role == null) {
       state.booting = false;
@@ -1365,7 +1369,7 @@ void main() {
 
 
   /// The owner with selling on, a fake server holding the same items.
-  Future<(TestState, FakeRemote, FakeWriter)> stockPhone(WidgetTester tester, {Map<String, Json> pubExtra = const {}, Map<String, Json> stockExtra = const {}}) async {
+  Future<(TestState, FakeRemote, FakeWriter)> stockPhone(WidgetTester tester, {Map<String, Json> pubExtra = const {}, Map<String, Json> stockExtra = const {}, ImageStore? images}) async {
     final own = (await tester.runAsync(() => tempDb(noIsolate: true)))!;
     final server = FakeRemote();
     final d = sampleData();
@@ -1374,7 +1378,7 @@ void main() {
       server.put('pharmacy_stock', id, {...d.stock[id]!, ...?stockExtra[id]});
     }
     final writer = FakeWriter(server);
-    final state = await open(tester, owner, own: own, server: server, writer: writer, pubOver: pubExtra, stockOver: {for (final e in stockExtra.entries) e.key: {...d.stock[e.key]!, ...e.value}});
+    final state = await open(tester, owner, own: own, server: server, writer: writer, images: images, pubOver: pubExtra, stockOver: {for (final e in stockExtra.entries) e.key: {...d.stock[e.key]!, ...e.value}});
     await tester.runAsync(() => state.outbox.setSelling(true));
     return (state, server, writer);
   }
@@ -1541,6 +1545,44 @@ void main() {
     await tester.enterText(find.byKey(const Key('input-input')), '2028-04');
     await tester.tap(find.byKey(const Key('input-ok')));
     await waitFor(tester, () => (server.data['pharmacy_stock']!['99']!['expiryDates'] as List?)?.contains('2028-04') ?? false);
+    await longSettle(tester);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('item sheet: a new picture shows on the item at once; sent now, or when the internet is back', (tester) async {
+    debugDisableShadows = false;
+    final (state, server, _) = await stockPhone(tester, images: _PhoneImages());
+    state.engine.seedRole(owner);
+    await tester.runAsync(() => state.db.setDevice(imgKeyName, 'ghp_abcdefghijklmnopqrstuvwxyz0123'));
+    final sent = <String>[];
+    var online = false;
+    imageSender = ({required key, required path, required jpeg}) async {
+      if (!online) throw ImageUploadFailed(true);
+      sent.add(path);
+      return '$imageRaw$path';
+    };
+    addTearDown(() => imageSender = ({required key, required path, required jpeg}) => uploadImage(key: key, path: path, jpeg: jpeg));
+    // no internet: on the item at once, kept for later, nothing on the server
+    unawaited(state.queueImage(100, Uint8List.fromList([1, 2, 3])));
+    await waitFor(tester, () => state.pendingImg.isNotEmpty);
+    final url = str(state.product('100')!['img']);
+    expect(url, startsWith('${imageRaw}images/med_'));
+    expect(state.pendingImg.keys, ['100']);
+    expect(server.data['pharmacy_products']!['100']!['img'], isNull);
+    expect((state.images! as _PhoneImages).kept[url], [1, 2, 3], reason: 'shown from this phone');
+    // kept across a restart of the app
+    state.pendingImg.clear();
+    unawaited(state.loadImages());
+    await waitFor(tester, () => state.pendingImg.isNotEmpty);
+    expect(state.pendingImg.keys, ['100']);
+    // the internet is back: sent, then its address saved on the item
+    online = true;
+    unawaited(state.sendImages());
+    await waitFor(tester, () => server.data['pharmacy_products']!['100']!['img'] == url);
+    expect(sent.single, url.substring(imageRaw.length));
+    expect(state.pendingImg, isEmpty);
+    expect(str(state.product('100')!['img']), url);
     await longSettle(tester);
     expect(tester.takeException(), isNull);
     await close(tester, state);
@@ -3695,4 +3737,14 @@ void main() {
     expect(find.byKey(const Key('sm-commit')), findsNothing);
     expect((fin()!['byYear'] as Map)['2026'], {'incDisc': true, 'margin': 25, 'closing': 1000}, reason: 'the other year as it was');
   });
+}
+
+/// Pictures kept on this phone only: nothing is downloaded in a test.
+class _PhoneImages extends ImageStore {
+  _PhoneImages() : super(Directory.systemTemp);
+  final kept = <String, Uint8List>{};
+  @override
+  Future<void> put(String img, Uint8List bytes) async => kept[img] = bytes;
+  @override
+  Future<Uint8List?> load(String img) async => kept[img];
 }

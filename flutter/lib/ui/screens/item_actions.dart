@@ -12,6 +12,7 @@ import '../../core/js.dart';
 import '../../data/image_upload.dart';
 import '../../core/stock.dart';
 import '../app_state.dart';
+import '../image_queue.dart';
 import '../stock_changes.dart';
 import '../theme.dart' show navy;
 import '../web/css.dart';
@@ -556,7 +557,6 @@ Future<void> sheetImgPick(BuildContext context, Json p) async {
   await _imgFile(context, p);
 }
 
-const _keyName = 'diwan_gh_token';
 
 /// catalog.js quickImgUpload: the key once on this phone, the picture made
 /// small (600 px, JPEG), sent to the web's picture folder, then the item's
@@ -564,7 +564,7 @@ const _keyName = 'diwan_gh_token';
 Future<void> _imgFile(BuildContext context, Json p) async {
   final s = AppScope.read(context);
   if (!s.canEditStock) return webToast(context, 'لا تملك صلاحية تعديل المخزون من هذا الهاتف', kind: SheetKind.warning);
-  var key = await s.db.getDevice(_keyName) ?? '';
+  var key = await s.db.getDevice(imgKeyName) ?? '';
   if (!context.mounted) return;
   if (key.isEmpty) {
     final typed = await webInput(context,
@@ -577,7 +577,7 @@ Future<void> _imgFile(BuildContext context, Json p) async {
         check: (v) => imageKeyLooksRight(v) ? null : 'المفتاح غير صحيح');
     if (typed == null || !context.mounted) return;
     key = typed.trim();
-    await s.db.setDevice(_keyName, key);
+    await s.db.setDevice(imgKeyName, key);
   }
   final XFile? f;
   try {
@@ -590,26 +590,9 @@ Future<void> _imgFile(BuildContext context, Json p) async {
   final bytes = await f.readAsBytes();
   if (!context.mounted) return;
   final had = str(p['img']).trim().isNotEmpty;
-  String? problem;
-  var title = 'تعذر رفع الصورة';
-  await s.busy(() async {
-    try {
-      final url = await uploadImage(key: key, path: imagePath(s.outbox.serverNow), jpeg: bytes);
-      await s.images?.put(url, bytes);
-      await s.saveStock(pid: intOf(p['id']), type: 'edit', body: {'edit': {'img': url}});
-    } on ImageKeyRefused {
-      await s.db.setDevice(_keyName, '');
-      problem = 'مفتاح GitHub غير صالح، أعد إدخاله عند رفع صورة جديدة';
-    } on ImageUploadFailed catch (e) {
-      problem = e.offline ? 'رفع الصورة يحتاج اتصالاً بالإنترنت' : 'لم يقبل GitHub الصورة، أعد المحاولة';
-    } on StockRefused catch (e) {
-      title = 'لم يُحفظ رابط الصورة';
-      problem = e.message;
-    }
-  });
-  if (!context.mounted) return;
-  if (problem != null) return webAlert(context, title, text: problem);
-  webToast(context, had ? 'تم تبديل الصورة' : 'تمت إضافة الصورة', kind: SheetKind.info);
+  // kept and shown at once; sent now, or when the internet is back
+  await s.busy(() => s.queueImage(intOf(p['id']), bytes));
+  if (context.mounted) webToast(context, had ? 'تم تبديل الصورة' : 'تمت إضافة الصورة', kind: SheetKind.info);
 }
 
 /// catalog.js sheetImgDelete: the item's picture taken off, after a question.
@@ -618,8 +601,17 @@ Future<void> sheetImgDelete(BuildContext context, Json p) async {
   final ok = await webSheet(context,
       kind: SheetKind.danger, title: 'حذف صورة المادة؟', text: 'ستُزال الصورة من «${str(p['name'])}» ويمكنك إضافة غيرها لاحقاً.', confirm: 'نعم، احذف', cancel: 'إلغاء');
   if (ok != 'ok' || !context.mounted) return;
+  final pid = intOf(p['id']);
+  if (s.pendingImg.containsKey('$pid') && str(s.engine.pub['$pid']?['img']).isEmpty) {
+    // only here so far: nothing to take off the server
+    await s.dropImage(pid);
+    return;
+  }
   try {
-    await s.busy(() => s.saveStock(pid: intOf(p['id']), type: 'edit', body: {'edit': {'img': ''}}));
+    await s.busy(() async {
+      await s.dropImage(pid);
+      await s.saveStock(pid: pid, type: 'edit', body: {'edit': {'img': ''}});
+    });
   } on StockRefused catch (e) {
     if (context.mounted) webAlert(context, 'تعذر حذف الصورة', text: e.message);
   }

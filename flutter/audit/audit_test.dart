@@ -22,6 +22,10 @@ import 'package:diwan_next/ui/screens/purchase_import.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
 import 'package:diwan_next/ui/screens/stock_forms.dart' show ReceiveScreen;
 import 'package:diwan_next/ui/widgets/payments.dart' show UnsyncedScreen;
+import 'package:diwan_next/ui/image_queue.dart';
+import 'package:diwan_next/data/image_store.dart';
+import 'package:diwan_next/ui/web/overlays.dart';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1770,6 +1774,20 @@ void main() {
       unawaited(lastExpiry(ctx(t), AppScope.read(ctx(t)).product('2')!, ''));
       await settle(t, 8);
     },
+    'it_added': (t) async {
+      await sheet(t);
+      final bytes = (await t.runAsync(() => File('../images/med_1792508823714.jpg').readAsBytes()))!;
+      unawaited(AppScope.read(ctx(t)).queueImage(2, bytes));
+      for (var i = 0; i < 20 && AppScope.read(ctx(t)).pendingImg.isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      webToast(ctx(t), 'تمت إضافة الصورة', kind: SheetKind.info);
+      await settle(t, 8);
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(milliseconds: 100));
+    },
     'im_sheet': (t) async {
       await purchases(t);
       await type(t, 'pe-supplier', 'Sample Store');
@@ -2060,7 +2078,7 @@ void main() {
           }
         }
         currentWriter = FakeWriter(server);
-        final app = TestState(db, server: server, writer: currentWriter);
+        final app = TestState(db, server: server, writer: currentWriter, images: state == 'it_added' ? _MemImages() : null);
         current = app;
         if (state == 'login') {
           app.booting = false;
@@ -2112,4 +2130,14 @@ void main() {
       });
     }
   }
+}
+
+/// Pictures kept on this phone only: nothing is downloaded in a shot.
+class _MemImages extends ImageStore {
+  _MemImages() : super(Directory.systemTemp);
+  final kept = <String, Uint8List>{};
+  @override
+  Future<void> put(String img, Uint8List bytes) async => kept[img] = bytes;
+  @override
+  Future<Uint8List?> load(String img) async => kept[img];
 }

@@ -481,7 +481,7 @@ class FakeWriter implements CloudWriter {
 
 /// State for widget tests: preferences live in memory.
 class TestState extends AppState {
-  TestState(LocalDb db, {CloudWriter? writer, FakeRemote? server, DateTime Function()? now})
+  TestState(LocalDb db, {CloudWriter? writer, FakeRemote? server, DateTime Function()? now, super.images})
       : super(db: db, remote: server ?? FakeRemote(), auth: FakeAuth(), writer: writer, now: now ?? () => DateTime(2026, 12, 26, 12), version: 'test');
   final _prefs = <String, String>{};
   @override

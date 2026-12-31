@@ -34,6 +34,7 @@ import '../data/purchase_repo.dart';
 import '../data/supplier_pay.dart';
 import '../data/remote_source.dart';
 import '../data/sync_engine.dart';
+import 'image_queue.dart';
 import 'selling.dart';
 
 enum StockFilter { all, out, low, expiring }
@@ -158,7 +159,15 @@ class AppState extends ChangeNotifier {
   /// «تسديد» on purchase lists (manager only).
   late final ListPayments listPay;
   Map<String, Json> _stockNow = const {};
-  int _seenOutbox = -1;
+  int _seenOutbox = -1, _seenImgRev = -1;
+
+  /// Pictures waiting to be sent (ui/image_queue.dart), by item, and a count
+  /// that changes with them.
+  final Map<String, Json> pendingImg = {};
+  int imgRev = 0;
+  bool imgSending = false;
+  Timer? imgTimer;
+  bool get isDisposed => _disposed;
 
   /// The stock document as it will be once the unsent sales arrive.
   Json? rawStock(int id) => _stockNow['$id'];
@@ -284,7 +293,7 @@ class AppState extends ChangeNotifier {
   }
 
   void start() {
-    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => loadImages()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -512,6 +521,7 @@ class AppState extends ChangeNotifier {
       alertMonths = m is List && m.length == 3 ? [for (final x in m) intOf(x)] : const [1, 3, 6];
     }
     final dataChanged = outbox.revision != _seenOutbox ||
+        imgRev != _seenImgRev ||
         !identical(engine.pub, _seenPub) ||
         !identical(engine.stock, _seenStock) ||
         !identical(engine.cost, _seenCost) ||
@@ -524,11 +534,19 @@ class AppState extends ChangeNotifier {
       _seenCost = engine.cost;
       _seenReady = engine.ready;
       _seenOutbox = outbox.revision;
+      _seenImgRev = imgRev;
       // unsent sales are counted on top of the cache, never written into it
       final pub = outbox.overlay(engine.pub, 'pharmacy_products');
       _stockNow = outbox.overlay(engine.stock, 'pharmacy_stock');
       // Never show partial quantities.
       products = engine.ready ? mergeProducts(pub, _stockNow, engine.cost) : const [];
+      // a picture taken on this phone shows at once, before it is sent (catalog.js localPut)
+      if (pendingImg.isNotEmpty) {
+        products = [
+          for (final p in products)
+            if (pendingImg[jsStr(p['id'])] case final e? when str(p['img']) != str(e['url'])) {...p, 'img': e['url']} else p,
+        ];
+      }
       _byId
         ..clear()
         ..addAll({for (final p in products) jsStr(p['id']): p});
@@ -695,6 +713,7 @@ class AppState extends ChangeNotifier {
     _rebuildTimer?.cancel();
     _roleTimer?.cancel();
     _hourly?.cancel();
+    imgTimer?.cancel();
     _warmTimer?.cancel();
     outbox.close();
     unawaited(invoices.stop());
