@@ -27,10 +27,16 @@ WEB, APP, OUT = sys.argv[1:4]
 MAX_PX = 2
 THRESHOLD = 40
 SIZES = ('w360', 'w400', 'w411')
-GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_|pl_|im_|st_)')
+GATED = re.compile(r'^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|sp_|pl_|im_|st_|it_)')
 
 # (state pattern, pattern over «kind:words», most px off (None: any, or missing), why)
 EXCEPT = [
+    ('^w360_it_merge_search$', r'.', 3, 'at 360 px each result takes four lines of small text, each laid on whole pixels by Flutter: the third result sits up to 3 px higher'),
+    ('^w360_it_', r'^(control|text):(تعديل الصنف|منتهي / تالف|مناقلة|إرجاع لمذخر|حذف الصنف)$', 19, 'at 360 px the web\'s four action buttons and «حذف الصنف» are wider than the pharmacist box and stick out 18 px past its edge; the app keeps them inside the box (web-differences.md)'),
+    ('^it_plain$', r'^(control|text):نفاذ$', 36, 'the last receipt\'s first line fills its box to within 2 px: Chrome sends «2,000» to the second line, Flutter keeps it on the first, so the small «نفاذ» button sits one word further along'),
+    ('^it_', r'^text:تُباع بالتجزئة: بسعر$', 9, 'the web\'s words around its two bold parts are one box from «تُباع» to «بسعر»; the app\'s line is one text, its words where the web\'s are (side by side)'),
+    ('^it_', r'^text:إرجاع لمذخر$', 3.7, 'the web keeps the emoji\'s variation selector (U+FE0F) before the words, which Chrome draws 3.6 px wide; the words themselves sit where the web\'s do'),
+    ('^it_merge_confirm$', r'^text:', 2.6, 'Flutter lays each line on whole pixels (21.2 px lines are 21): the three boxes of the confirmation end 2 px shorter, so the sheet starts 2 px lower'),
     ('^st_', r'^text:Sample ', 3, 'the card\'s Latin item name: the phone\'s Tajawal Latin letters are a little wider than Chrome\'s; the app takes back most of it (letter spacing), so the name breaks into the same lines; within 3 px'),
     ('^w411_st_(filter|search)_none$', r'^control:مسح (الفلاتر|البحث)$', 2.5, 'at 411 px the page\'s middle falls on a half pixel: the button sits 2 px aside, its size the same'),
     ('^st_', r'^text:FiSH baby Clean wipes Perfume Free$', None, 'a name longer than two lines: Chrome reports the clipped third line too, the phone the two it draws (with «…»)'),
@@ -49,7 +55,7 @@ EXCEPT = [
     ('^un_(sel|selall)$', r'^(text|control):(\d+ محددة|توحيد المحدد|مسح)$', 70, 'the bar of the ticked rows is sticky at the bottom: the web\'s at the screen\'s bottom edge, the app\'s on its strip of tabs at the bottom (Saad\'s one change)'),
     ('^bl_', r'^control:button$', 17, 'the delete button is «🗑» on the web: the picture\'s browser has no emoji font and draws it empty (30 px); a phone draws the emoji, the app its trash icon (46 px)'),
     ('^sp_backfill$', r'^text:• :', None, 'the web\'s list box as one text without its bold names; the app draws one line per item, each compared by its name'),
-    ('^(rt_edit|py_form|sp_add|sp_add_none|sp_edit|bn_req|bl_link|bl_change|un_apply|xf_pay)', r'^text:×$', None, 'the full page\'s close is the Lucide x icon in the app (the app\'s other full pages too), a «×» letter on the web'),
+    ('^(rt_edit|py_form|sp_add|sp_add_none|sp_edit|bn_req|bl_link|bl_change|un_apply|xf_pay|it_count$)', r'^text:×$', None, 'the full page\'s close is the Lucide x icon in the app (the app\'s other full pages too), a «×» letter on the web'),
     ('^((lg|rt)_(un_)?|py_|xf_|ex_|dt_)open', r'^text:×$', 2.5, 'the close «×» is drawn in Chrome\'s monospace font (24 px wide), here in Tajawal (20 px): the same middle, 2 px narrower each side'),
     ('^lg_open_more$', r'^text:(SAMPLE|لم يُحدَّث)$', None, 'at 400 px the web breaks the «لم يُحدَّث» tag itself over two lines after «SAMPLE»; the phone keeps the tag whole on the next line (Saad: no words split over lines)'),
     ('^bill_sync_item$', r'^text:بدون اسم$', 3, 'other data: the invoice number before the name has other digits, so another width'),

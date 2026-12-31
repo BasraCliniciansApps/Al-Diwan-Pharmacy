@@ -504,6 +504,29 @@ module.exports = [
       { name: 'st_qty', web: [go, 'window.flushQty = async () => {}', 'quickQty(5, 1)', 'quickQty(5, 1)', 'quickQty(4, -1)'] },
     ];
   })(),
+  // بطاقة المادة (31/12/2026): the item's sheet, its count dialog, delete,
+  // merge and picture dialogs.
+  ...(() => {
+    const go = "showView('stock')";
+    const sh = id => [go, `openSheet(${id})`];
+    return [
+      { name: 'it_owner', web: sh(2) },
+      { name: 'it_bottom', web: [...sh(2), "document.getElementById('bottomSheet').scrollTop = 99999"] },
+      { name: 'it_dates', web: sh(3) },
+      { name: 'it_expired', web: sh(4) },
+      { name: 'it_label', web: sh(5) },
+      { name: 'it_plain', web: sh(1) },
+      { name: 'it_pricing', web: [...sh(2), "document.querySelector('#bottomSheet details.pcd').open = true", "document.getElementById('bottomSheet').scrollTop = 99999"] },
+      { name: 'it_seller', seller: true, web: sh(2) },
+      { name: 'it_count', web: [...sh(2), 'openCountDialog(2)'] },
+      { name: 'it_count_plain', web: [...sh(3), 'openCountDialog(3)'] },
+      { name: 'it_del', web: [...sh(2), 'deleteItem(2)'] },
+      { name: 'it_merge', web: [...sh(2), 'catMergeStart(2)'] },
+      { name: 'it_merge_search', web: [...sh(2), 'catMergeStart(2)', "const q = document.getElementById('catMgSearch'); q.value = 'sample'; q.dispatchEvent(new Event('input', { bubbles: true }))"] },
+      { name: 'it_merge_confirm', web: [...sh(2), 'catMergeStart(2)', 'catMergeConfirm(3)'] },
+      { name: 'it_img', web: [...sh(2), 'sheetImgTap(2)'] },
+    ];
+  })(),
   { name: 'unsynced', web: ["showView('bill'); billTab('sync')"] },
   // step C, batch 1: the invoices page's other tabs and dialogs, the header tools
   { name: 'bill_search', web: ["showView('bill')", "const q = document.getElementById('billListSearch'); q.value = 'retail'; renderIssuedList()"] },

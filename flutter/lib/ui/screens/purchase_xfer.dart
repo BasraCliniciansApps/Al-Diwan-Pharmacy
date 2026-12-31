@@ -634,22 +634,25 @@ class _XL {
 
 /// Opens the sheet ([kind] 'xfer', or 'exp' for an item written off, [edit]
 /// that record); true when it was saved.
-Future<bool> showLgxSheet(BuildContext context, {String kind = 'xfer', String pharmacy = '', Json? edit}) async {
+Future<bool> showLgxSheet(BuildContext context, {String kind = 'xfer', String pharmacy = '', Json? edit, int pid = 0}) async {
   final saved = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: false,
     barrierLabel: 'إغلاق',
     barrierColor: const Color(0x66000000),
     transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (c, _, _) => _Lgx(kind: kind, pharmacy: pharmacy, edit: edit),
+    pageBuilder: (c, _, _) => _Lgx(kind: kind, pharmacy: pharmacy, edit: edit, pid: pid),
   );
   return saved == true;
 }
 
 class _Lgx extends StatefulWidget {
-  const _Lgx({required this.kind, required this.pharmacy, this.edit});
+  const _Lgx({required this.kind, required this.pharmacy, this.edit, this.pid = 0});
   final String kind, pharmacy;
   final Json? edit;
+
+  /// lgxOpen(kind, {pid}): opened from the item's sheet with its line.
+  final int pid;
   @override
   State<_Lgx> createState() => _LgxState();
 }
@@ -684,6 +687,8 @@ class _LgxState extends State<_Lgx> {
       _reason = str(e['reason']).isNotEmpty ? str(e['reason']) : lgExpReasons.first;
       _stock = false;
     }
+    final p = widget.pid > 0 ? _s.product('${widget.pid}') : null;
+    if (p != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _addProd(p) : null);
   }
 
   @override

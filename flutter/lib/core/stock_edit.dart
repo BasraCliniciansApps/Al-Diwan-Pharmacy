@@ -7,14 +7,14 @@
 // An intent, stored with the operation:
 //   {type: 'receive'|'count'|'edit'|'card'|'quick', pid, key, ts, mt, by, uid, email,
 //    card (the stock window of the sales card, pos.js posStockOpen): rows, price, dlim?
-//    receive: {q, l, e, pr} | quick: dq (packs, + or −) | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
+//    receive: {q, l, e, pr} | quick: dq (packs, + or −), dl (parts) | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
 import 'dart:convert';
 
 import 'barcode.dart';
 import 'discount.dart';
 import 'js.dart';
 import 'merge.dart';
-import 'pricing.dart';
+import 'new_item.dart' show partSizeCalc;
 import 'pricing.dart';
 import 'sale/writes.dart';
 import 'stock.dart';
@@ -190,10 +190,16 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
   } else if (type == 'quick') {
     // data.js quickQty + flushQty: the card's −/+ change the packs by a
     // difference; the batches follow (btPrepare without a date), parts stay
+    // the count window (catalog.js openCountDialog) changes the parts too
     final want = intOf(old['qty']) + intOf(intent['dq']);
     p['qty'] = want < 0 ? 0 : want;
     dq = intOf(p['qty']) - intOf(old['qty']);
-    if (dq == 0) throw StockBlocked(noChange);
+    if (hasRetail(old) && intOf(intent['dl']) != 0) {
+      final wl = intOf(old['loose']) + intOf(intent['dl']);
+      p['loose'] = wl < 0 ? 0 : wl;
+      dl = intOf(p['loose']) - intOf(old['loose']);
+    }
+    if (dq == 0 && dl == 0) throw StockBlocked(noChange);
     if (old['bt'] is Map) {
       final arr = getBatches(p);
       final keep = dateRows(btDateOnly(p)).where((x) => !arr.any((a) => a['e'] == x['e']));
@@ -206,7 +212,8 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
       stockData['expiryDate'] = p['expiryDate'];
       stockData['bt'] = _btWrite(out, stock['bt']);
     }
-    stockData['qty'] = increment(dq);
+    if (dq != 0) stockData['qty'] = increment(dq);
+    if (dl != 0) stockData['loose'] = increment(dl);
     if (old['counted'] != true) stockData['counted'] = true;
     final inStock = intOf(p['qty']) > 0 || intOf(p['loose']) > 0;
     if (inStock != pub['inStock']) pubData['inStock'] = inStock;
@@ -320,7 +327,15 @@ Chunk buildStockChunk({required Json pub, required Json stock, required Map inte
   }
 
   // the web's LOG_FIELDS order (flushQty logs the quantity alone)
-  _diff(changes, 'الكمية', old['qty'], p['qty']);
+  if (type == 'quick' && intent['win'] == true) {
+    // the count window logs the labels (openCountDialog), even when equal
+    // the web names the parts after its partNorm (a size typed as a number reads «جزء»)
+    final cur = str(p['subType']).trim(), size = partSizeCalc(str(p['meta']), subCountOf(p));
+    final named = hasRetail(p) && size.isNotEmpty && !RegExp(r'^\d+(\.\d+)?$').hasMatch(cur) ? {...p, 'subType': size} : p;
+    changes.add({'f': 'الكمية', 'from': stockLabel(old), 'to': stockLabel(named)});
+  } else {
+    _diff(changes, 'الكمية', old['qty'], p['qty']);
+  }
   if (type != 'quick') {
   _diff(changes, 'السعر', old['price'], p['price']);
   _diff(changes, 'حد التنبيه', old['minQty'], p['minQty']);

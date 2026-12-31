@@ -13,11 +13,14 @@ import 'package:diwan_next/core/js.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/ui/app.dart';
 import 'package:diwan_next/ui/print/job.dart' show PrintSettings;
+import 'package:diwan_next/ui/app_state.dart' show AppScope;
 import 'package:diwan_next/ui/screens/stock.dart' show QuickQty;
 import 'package:diwan_next/ui/screens/inspector.dart';
+import 'package:diwan_next/ui/screens/item_actions.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
 import 'package:diwan_next/ui/screens/purchase_import.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
+import 'package:diwan_next/ui/screens/stock_forms.dart' show ReceiveScreen;
 import 'package:diwan_next/ui/widgets/payments.dart' show UnsyncedScreen;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -80,11 +83,13 @@ void main() {
   }
 
   Future<void> stock(WidgetTester t) => key(t, 'tile-stock');
-  Future<void> sheet(WidgetTester t) async {
+  Future<void> sheetOf(WidgetTester t, String id) async {
     await stock(t);
-    unawaited(showItemSheet(ctx(t), '2'));
+    unawaited(showItemSheet(ctx(t), id));
     await settle(t, 8);
   }
+
+  Future<void> sheet(WidgetTester t) => sheetOf(t, '2');
 
   Future<void> purchases(WidgetTester t) => key(t, 'tile-purch');
   ScrollPosition tester(WidgetTester t, String k) {
@@ -606,17 +611,14 @@ void main() {
     },
     'item_edit': (t) async {
       await sheet(t);
-      await key(t, 'stock-edit');
+      await key(t, 'act-edit');
     },
     'item_count': (t) async {
       await sheet(t);
-      await key(t, 'stock-count');
+      await key(t, 'qty-count');
     },
     // the app's own screen: the web has none like it
-    'item_receive': (t) async {
-      await sheet(t);
-      await key(t, 'stock-receive');
-    },
+    'item_receive': (t) => push(t, const ReceiveScreen(2)),
     'new_item': (t) async {
       await stock(t);
       await key(t, 'new-item');
@@ -1694,6 +1696,57 @@ void main() {
       await key(t, 'qtyup-5');
       await key(t, 'qtydown-4');
       await top(t);
+    },
+    // بطاقة المادة (31/12/2026)
+    'it_owner': sheet,
+    'it_bottom': (t) async {
+      await sheet(t);
+      await down(t);
+    },
+    'it_dates': (t) => sheetOf(t, '3'),
+    'it_expired': (t) => sheetOf(t, '4'),
+    'it_label': (t) => sheetOf(t, '5'),
+    'it_plain': (t) => sheetOf(t, '1'),
+    'it_pricing': (t) async {
+      await sheet(t);
+      await key(t, 'pricing');
+      await down(t);
+    },
+    'it_seller': sheet,
+    'it_count': (t) async {
+      await sheet(t);
+      await key(t, 'qty-count');
+    },
+    'it_count_plain': (t) async {
+      await sheetOf(t, '3');
+      unawaited(openCountDialog(ctx(t), AppScope.read(ctx(t)).product('3')!));
+      await settle(t, 8);
+    },
+    'it_del': (t) async {
+      await sheet(t);
+      await key(t, 'act-del');
+      await top(t);
+    },
+    'it_merge': (t) async {
+      await sheet(t);
+      await key(t, 'sheet-merge');
+      await top(t);
+    },
+    'it_merge_search': (t) async {
+      await sheet(t);
+      await key(t, 'sheet-merge');
+      await type(t, 'merge-search', 'sample');
+      await top(t);
+    },
+    'it_merge_confirm': (t) async {
+      await sheet(t);
+      final c = ctx(t), s = AppScope.read(c);
+      unawaited(mergeConfirm(c, s.product('2')!, s.product('3')!));
+      await settle(t, 8);
+    },
+    'it_img': (t) async {
+      await sheet(t);
+      await key(t, 'sheet-img');
     },
     'im_sheet': (t) async {
       await purchases(t);

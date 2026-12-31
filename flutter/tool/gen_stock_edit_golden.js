@@ -71,6 +71,12 @@ const cases = [
   S('quick_up_batches', P(1, {}, two), { type: 'quick', dq: 2 }, { quick: 2 }),
   S('quick_to_zero', P(1, {}, two), { type: 'quick', dq: -5 }, { quick: -5 }),
   S('quick_retail', P(2, retail, split), { type: 'quick', dq: -1 }, { quick: -1 }),
+  // the item sheet's count window (catalog.js openCountDialog): packs and parts
+  S('win_parts', P(2, { ...retail, subType: 'شريط' }, split), { type: 'quick', dq: 1, dl: 4, win: true }, { win: { q: 3, l: 7 } }),
+  S('win_parts_carry', P(2, { ...retail, subType: 'شريط' }, split), { type: 'quick', dq: -1, dl: 6, win: true }, { win: { q: 1, l: 9 } }),
+  S('win_parts_down', P(2, { ...retail, subType: 'شريط' }, split), { type: 'quick', dq: -2, dl: -3, win: true }, { win: { q: 0, l: 0 } }),
+  S('win_plain', P(1, {}, two), { type: 'quick', dq: 4, dl: 0, win: true }, { win: { q: 7, l: 0 } }),
+  S('win_first_count', P(1, {}, { ...two, counted: false }), { type: 'quick', dq: 1, dl: 0, win: true }, { win: { q: 4, l: 0 } }),
 ];
 
 (async () => {
@@ -127,6 +133,11 @@ const cases = [
         }, isVisible: () => false, close: () => {}, showValidationMessage: m => { throw new Error(m); } };
         bill = emptyInvoice();   // the window re-allocates the lines of the open bill afterwards
         await posStockOpen(id);
+      } else if (sc.win) {
+        // the window's own preConfirm is skipped: its value is the boxes and parts typed
+        let first = true;
+        Swal = { fire: async o => { if (first) { first = false; return { isConfirmed: true, value: sc.win }; } return {}; }, isVisible: () => false, close: () => {} };
+        await openCountDialog(id);
       } else if (sc.quick) {
         quickQty(id, sc.quick); clearTimeout(qtyTimers[id]); await flushQty(id);
       } else {

@@ -69,7 +69,7 @@ void main() {
       } else if (name == 'quick_qty') {
         expect(myStock!['qty'], webStock!['qty']);
         expect(myStock['counted'], webStock['counted']);
-      } else if (name.startsWith('quick_')) {
+      } else if (name.startsWith('quick_') || name.startsWith('win_')) {
         // the batches the web writes; `counted` only when it changes
         expect(canon(myStock), canon({...webStock!}..remove(webStock['counted'] == stock['counted'] ? 'counted' : '')));
       } else {
@@ -93,7 +93,7 @@ void main() {
         expect(canon(myPub[k]), canon(k == 'mt' ? mt : webPub[k]), reason: 'product $k');
       }
       for (final k in ['price', 'barcode', 'barcodes', 'inStock', if (hasRetail(pub)) ...['subPrice', 'subManual']]) {
-        if (!name.startsWith('quick_') && webPub.containsKey(k) && canon(webPub[k]) != canon(pub[k])) expect(myPub.containsKey(k), isTrue, reason: 'the web changes $k');
+        if (!name.startsWith('quick_') && !name.startsWith('win_') && webPub.containsKey(k) && canon(webPub[k]) != canon(pub[k])) expect(myPub.containsKey(k), isTrue, reason: 'the web changes $k');
       }
 
       // the log: the same labels and values

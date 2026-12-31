@@ -185,7 +185,7 @@ void main() {
     await tester.tap(find.text('Panadol Extra 500mg'));
     await settle(tester);
     expect(find.byKey(const Key('adminBox')), findsOneWidget);
-    expect(find.text('2 عبوة + 3 حبة'), findsOneWidget);
+    expect(find.textContaining('2 عبوة + 3 حبة', findRichText: true), findsOneWidget);
     await shot(tester, 'owner_sheet');
     await tester.ensureVisible(find.byKey(const Key('pricing')));
     await tester.tap(find.byKey(const Key('pricing')));
@@ -211,7 +211,8 @@ void main() {
     expect(find.text('سعر الشراء'), findsNothing);
     expect(find.text('سعر الشراء الحالي'), findsNothing);
     expect(find.text('الربح'), findsNothing);
-    expect(find.textContaining('آخر وارد'), findsNothing);
+    // as the web: whoever edits the stock sees the last receipt line
+    expect(find.text('آخر وارد'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await shot(tester, 'staff_sheet');
     await close(tester, state);
@@ -1290,7 +1291,7 @@ void main() {
     await tester.runAsync(() => state.outbox.setSelling(true));
     unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
     await longSettle(tester);
-    expect(find.byKey(const Key('stock-receive')), findsNothing, reason: 'a seller');
+    expect(find.byKey(const Key('adminBox')), findsNothing, reason: 'a seller');
     await close(tester, state);
 
     await tester.runAsync(() => state.db.setDevice('selling', '0'));
@@ -1298,13 +1299,13 @@ void main() {
     state = await open(tester, owner, own: own, server: server, writer: writer);
     unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
     await longSettle(tester);
-    expect(find.byKey(const Key('stock-receive')), findsNothing, reason: 'the switch is off');
+    expect(find.byKey(const Key('adminBox')), findsOneWidget, reason: 'the web shows the box to whoever edits the stock');
     await tester.runAsync(() => state.outbox.setSelling(true));
     await longSettle(tester);
-    expect(find.byKey(const Key('stock-receive')), findsOneWidget);
+    expect(find.byKey(const Key('act-edit')), findsOneWidget);
     await shot(tester, 'stock_card');
 
-    await tester.tap(find.byKey(const Key('stock-receive')));
+    unawaited(Navigator.push(tester.element(find.byKey(const Key('item-sheet'))), MaterialPageRoute<void>(builder: (_) => const ReceiveScreen(100))));
     await longSettle(tester);
     expect(find.text(receiveNote), findsOneWidget);
     await tester.enterText(find.byKey(const Key('receive-packs')), '٣');
@@ -1319,7 +1320,7 @@ void main() {
     await waitFor(tester, () => intOf(server.col('pharmacy_stock')['100']!['qty']) == 5);
     expect(find.text(receiveNote), findsNothing, reason: 'no confirmation, no popup: the screen closes');
 
-    await tester.tap(find.byKey(const Key('stock-count')));
+    unawaited(Navigator.push(tester.element(find.byKey(const Key('item-sheet'))), MaterialPageRoute<void>(builder: (_) => const CountScreen(100))));
     await longSettle(tester);
     expect(find.text(countNote), findsOneWidget);
     // the fake engine keeps the old copy: the screen is opened on it, so the
@@ -1345,7 +1346,9 @@ void main() {
     Navigator.pop(tester.element(find.text(countNote)));
     await longSettle(tester);
 
-    await tester.tap(find.byKey(const Key('stock-edit')));
+    await tester.dragUntilVisible(find.byKey(const Key('act-edit')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('act-edit')));
     await longSettle(tester);
     await shot(tester, 'stock_edit');
     await tester.enterText(find.byKey(const Key('edit-min')), '7');
@@ -1353,7 +1356,7 @@ void main() {
     await tester.tap(find.byKey(const Key('stock-save')));
     await waitFor(tester, () => state.outbox.pendingCount == 1 && find.byKey(const Key('edit-min')).evaluate().isEmpty);
     // the pending change is listed by item
-    Navigator.push(tester.element(find.byKey(const Key('stock-edit'))), MaterialPageRoute<void>(builder: (_) => const UnsyncedScreen()));
+    Navigator.push(tester.element(find.byKey(const Key('item-sheet'))), MaterialPageRoute<void>(builder: (_) => const UnsyncedScreen()));
     await longSettle(tester);
     expect(find.textContaining('تعديل مادة: '), findsOneWidget);
     await shot(tester, 'stock_unsynced');
@@ -1401,12 +1404,14 @@ void main() {
       await waitFor(tester, () => find.byKey(screen).evaluate().isEmpty);
     }
 
-    await tester.tap(find.byKey(const Key('stock-count')));
+    unawaited(Navigator.push(tester.element(find.byKey(const Key('item-sheet'))), MaterialPageRoute<void>(builder: (_) => const CountScreen(100))));
     await longSettle(tester);
     await tester.enterText(find.byKey(const Key('row-packs-0')), '4');
     await saveHeld(const Key('count-note'), confirm: true);
 
-    await tester.tap(find.byKey(const Key('stock-edit')));
+    await tester.dragUntilVisible(find.byKey(const Key('act-edit')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('act-edit')));
     await longSettle(tester);
     final before = part();
     await tester.enterText(find.byKey(const Key('edit-price')), '7000');
@@ -1423,7 +1428,7 @@ void main() {
     final pub = server.col('pharmacy_products')['100']!;
     expect([pub['price'], pub['subPrice'], pub['subManual']], [8000, 900, 8000]);
 
-    await tester.tap(find.byKey(const Key('stock-receive')));
+    unawaited(Navigator.push(tester.element(find.byKey(const Key('item-sheet'))), MaterialPageRoute<void>(builder: (_) => const ReceiveScreen(100))));
     await longSettle(tester);
     await tester.enterText(find.byKey(const Key('receive-packs')), '1');
     await saveHeld(const Key('receive-note'));
@@ -1456,6 +1461,49 @@ void main() {
     }
     expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('0+3')), findsOneWidget);
     await waitFor(tester, () => server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length == 2);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
+  testWidgets('item sheet: −/+ and the count window save one difference each; delete asks first', (tester) async {
+    debugDisableShadows = false;
+    final (state, server, _) = await stockPhone(tester);
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
+    await longSettle(tester);
+    expect(find.textContaining('2 عبوة + 3 حبة', findRichText: true), findsOneWidget);
+    // two presses of «+»: one difference of 2 packs
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byKey(const Key('sheet-plus')));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining('4 عبوة + 3 حبة', findRichText: true), findsOneWidget, reason: 'shown at once');
+    await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['qty']) == 4);
+    expect(server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length, 1);
+
+    // the count window (packs and parts): the total in parts moves both
+    await tester.tap(find.byKey(const Key('qty-count')));
+    await longSettle(tester);
+    expect(find.byKey(const Key('count-page')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('ct-total')), '47');
+    await longSettle(tester);
+    expect(find.text('= 4 عبوة + 7 حبة'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ct-save')));
+    // the phone still shows the stock it was seeded with (2 + 3): the
+    // difference is 2 packs and 4 parts, on the server's 4 + 3
+    await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['loose']) == 7);
+    expect(intOf(server.data['pharmacy_stock']!['100']!['qty']), 6);
+    final logs = server.data['pharmacy_log']!.values.where((l) => l['action'] == 'qty').toList();
+    expect(logs.any((l) => jsonEncode(l['changes']).contains('6 عبوة + 7')), isTrue, reason: jsonEncode([for (final l in logs) l['changes']]));
+
+    // delete: the question first; «إلغاء» leaves the item
+    await tester.dragUntilVisible(find.byKey(const Key('act-del')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('act-del')));
+    await longSettle(tester);
+    expect(find.text('هل أنت متأكد؟'), findsOneWidget);
+    await tester.tap(find.text('إلغاء').last);
+    await longSettle(tester);
+    expect(server.data['pharmacy_products']!['100'], isNotNull);
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });

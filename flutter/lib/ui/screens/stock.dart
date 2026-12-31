@@ -18,6 +18,7 @@ import '../web/header.dart';
 import '../web/overlays.dart';
 import '../web/tools.dart';
 import '../widgets/common.dart';
+import 'item_actions.dart' show openCountDialog;
 import 'item_sheet.dart';
 import 'scanner.dart';
 import 'stock_forms.dart';
@@ -549,12 +550,12 @@ class ProductCard extends StatelessWidget {
                   Expanded(
                     child: GestureDetector(
                       key: Key('qs-${p['id']}'),
-                      onTap: retail ? () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CountScreen(intOf(p['id'])))) : null,
+                      onTap: retail ? () => openCountDialog(context, p) : null,
                       child: Center(
                         child: Stack(clipBehavior: Clip.none, children: [
                           Text(qtyShort(shownItem), textAlign: TextAlign.center, maxLines: 1, style: ts(16.8, FontWeight.w900, navy, 1.5)),
                           // the web's dotted underline of a count in packs and parts
-                          if (retail) const Positioned(left: 0, right: 0, bottom: 7.4, height: 1.6, child: CustomPaint(painter: _Dots())),
+                          if (retail) const Positioned(left: 0, right: 0, bottom: 7.4, height: 1.6, child: CustomPaint(painter: DotsPainter())),
                         ]),
                       ),
                     ),
@@ -583,8 +584,8 @@ class ProductCard extends StatelessWidget {
 }
 
 /// A dotted line across the box (text-decoration: underline dotted).
-class _Dots extends CustomPainter {
-  const _Dots();
+class DotsPainter extends CustomPainter {
+  const DotsPainter();
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = navy;
@@ -595,5 +596,5 @@ class _Dots extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Dots old) => false;
+  bool shouldRepaint(DotsPainter old) => false;
 }
