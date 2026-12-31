@@ -141,6 +141,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   /// The register «السجلات» opens on (a gift list saved: «البونص»).
   String? _hubReg;
+  /// Counts the taps on «السجلات»: each one starts at the list of registers.
+  int _hubVisit = 0;
   String _monthPick = '';
   String? _supplier;
 
@@ -422,6 +424,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final bar = BottomTabBar<PuTab>(tabs: tabs, on: tab, onTap: (t) => setState(() {
           _tab = t;
           _hubReg = null;
+          if (t == PuTab.hub) _hubVisit++;
         }));
     if (tab == PuTab.add) {
       return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseEntryScreen(embedded: true, onEdited: () => setState(() => _tab = PuTab.log), onGift: () => setState(() {
@@ -430,7 +433,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 })))]));
     }
     if (tab == PuTab.hub) {
-      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseHub(initial: _hubReg, onEdit: () => setState(() => _tab = PuTab.add)))]));
+      return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, Expanded(child: PurchaseHub(key: ValueKey(_hubVisit), initial: _hubReg, onEdit: () => setState(() => _tab = PuTab.add)))]));
     }
     if (tab == PuTab.sup && d != null) {
       return Scaffold(backgroundColor: const Color(0xFFF2F4F8), bottomNavigationBar: bar, body: Column(children: [header, const Expanded(child: PurchaseSuppliers())]));

@@ -22,8 +22,7 @@ import 'purchase_month.dart';
 const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _line = Color(0xFFCBD5E1), _field = Color(0xFF718096), _slate = Color(0xFF475569), _sub = Color(0xFF5B6578);
 
 class PurchaseBlink extends StatefulWidget {
-  const PurchaseBlink({super.key, required this.onBack});
-  final VoidCallback onBack;
+  const PurchaseBlink({super.key});
 
   @override
   State<PurchaseBlink> createState() => _PurchaseBlinkState();
@@ -246,7 +245,7 @@ class _PurchaseBlinkState extends State<PurchaseBlink> {
       key: const Key('bl-list'),
       padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        regHead('سجل ربط البونص', 'ربط البونص المستلم بقوائمه', widget.onBack),
+        regHead('سجل ربط البونص', 'ربط البونص المستلم بقوائمه'),
         const SizedBox(height: 10),
         RegOpts(open: _open, summary: _summary(d), onToggle: () => setState(() => _open = !_open), child: _filters(d)),
         const SizedBox(height: 10),

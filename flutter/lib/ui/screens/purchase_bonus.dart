@@ -34,8 +34,7 @@ String _iso(DateTime d) => '${d.year}-${lgPad(d.month)}-${lgPad(d.day)}';
 String monthText(String m) => m.length == 7 ? '${_monthNames[((int.tryParse(m.substring(5)) ?? 1) - 1).clamp(0, 11)]} ${m.substring(0, 4)}' : '--------- ----';
 
 class PurchaseBonus extends StatefulWidget {
-  const PurchaseBonus({super.key, required this.onBack, this.onEdit});
-  final VoidCallback onBack;
+  const PurchaseBonus({super.key, this.onEdit});
 
   /// lgBonusOpenInv: «وارد جديد» with the list in it.
   final VoidCallback? onEdit;
@@ -353,7 +352,7 @@ class _PurchaseBonusState extends State<PurchaseBonus> {
     Widget pad(Widget w) => SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 10), sliver: SliverToBoxAdapter(child: w));
     return CustomScrollView(key: const Key('bn-list'), slivers: [
       const SliverToBoxAdapter(child: SizedBox(height: 14)),
-      pad(regHead('البونص', 'المواد المجانية وربحها', widget.onBack)),
+      pad(regHead('البونص', 'المواد المجانية وربحها')),
       const SliverToBoxAdapter(child: SizedBox(height: 10)),
       pad(RegOpts(open: _open, summary: _summary(d), onToggle: () => setState(() => _open = !_open), child: _filters(d))),
       const SliverToBoxAdapter(child: SizedBox(height: 10)),

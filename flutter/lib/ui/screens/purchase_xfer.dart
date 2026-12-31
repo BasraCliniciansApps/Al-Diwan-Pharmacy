@@ -38,8 +38,7 @@ const _red = Color(0xFFB91C1C), _line = Color(0xFFCBD5E1), _slate = Color(0xFF47
 String _iso(DateTime d) => '${d.year}-${lgPad(d.month)}-${lgPad(d.day)}';
 
 class PurchaseXfer extends StatefulWidget {
-  const PurchaseXfer({super.key, required this.onBack});
-  final VoidCallback onBack;
+  const PurchaseXfer({super.key});
 
   @override
   State<PurchaseXfer> createState() => _PurchaseXferState();
@@ -276,7 +275,7 @@ class _PurchaseXferState extends State<PurchaseXfer> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              regHead('المناقلة بين الصيدليات', 'كشف لكل صيدلية', widget.onBack),
+              regHead('المناقلة بين الصيدليات', 'كشف لكل صيدلية'),
               const SizedBox(height: 10),
               RegOpts(open: _open, summary: _summary(d), onToggle: () => setState(() => _open = !_open), child: _filters(d)),
               const SizedBox(height: 10),

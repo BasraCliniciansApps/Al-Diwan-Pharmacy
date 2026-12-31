@@ -129,8 +129,17 @@ class _PurchaseHubState extends State<PurchaseHub> {
     );
   }
 
+  /// Android's back goes from a register to the list of registers.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: _reg == null,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) setState(() => _reg = null);
+        },
+        child: _page(context),
+      );
+
+  Widget _page(BuildContext context) {
     final s = AppScope.of(context);
     final d = s.purchases.data;
     if (d == null) {
@@ -138,15 +147,15 @@ class _PurchaseHubState extends State<PurchaseHub> {
       final text = p.denied ? 'رفض الخادم القراءة.' : (p.offline ? 'لا يوجد اتصال بالإنترنت.' : (p.failed ? 'تعذّرت القراءة.' : 'جاري التحميل'));
       return Center(child: Text(text, style: css(16, FontWeight.w700, _mute, 24)));
     }
-    if (_reg == 'month') return PurchaseMonth(onBack: () => setState(() => _reg = null));
-    if (_reg == 'pay') return PurchasePay(onBack: () => setState(() => _reg = null));
-    if (_reg == 'blink') return PurchaseBlink(onBack: () => setState(() => _reg = null));
-    if (_reg == 'unify') return PurchaseUnify(onBack: () => setState(() => _reg = null));
-    if (_reg == 'xfer') return PurchaseXfer(onBack: () => setState(() => _reg = null));
-    if (_reg == 'exp') return PurchaseExp(onBack: () => setState(() => _reg = null));
-    if (_reg == 'sum') return PurchaseSum(onBack: () => setState(() => _reg = null));
-    if (_reg == 'bonus') return PurchaseBonus(onBack: () => setState(() => _reg = null), onEdit: widget.onEdit);
-    if (_reg == 'ret' || _reg == 'unrec') return PurchaseReturns(key: ValueKey(_reg), kind: _reg!, onBack: () => setState(() => _reg = null));
+    if (_reg == 'month') return PurchaseMonth();
+    if (_reg == 'pay') return PurchasePay();
+    if (_reg == 'blink') return PurchaseBlink();
+    if (_reg == 'unify') return PurchaseUnify();
+    if (_reg == 'xfer') return PurchaseXfer();
+    if (_reg == 'exp') return PurchaseExp();
+    if (_reg == 'sum') return PurchaseSum();
+    if (_reg == 'bonus') return PurchaseBonus(onEdit: widget.onEdit);
+    if (_reg == 'ret' || _reg == 'unrec') return PurchaseReturns(key: ValueKey(_reg), kind: _reg!, );
     final b = hubBadges(d, now: s.today, days: _days, hasProduct: (id) => s.product(id) != null);
     return ListView(
       key: const Key('hb-list'),

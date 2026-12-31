@@ -33,8 +33,7 @@ String? _invFrom;
 int _invAt = 0;
 
 class PurchaseSum extends StatefulWidget {
-  const PurchaseSum({super.key, required this.onBack});
-  final VoidCallback onBack;
+  const PurchaseSum({super.key});
 
   @override
   State<PurchaseSum> createState() => _PurchaseSumState();
@@ -537,7 +536,7 @@ class _PurchaseSumState extends State<PurchaseSum> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              regHead('الملخص المالي', 'الربح والنمو والحساب الختامي', widget.onBack),
+              regHead('الملخص المالي', 'الربح والنمو والحساب الختامي'),
               const SizedBox(height: 10),
               RegOpts(open: _open, summary: _summary, onToggle: () => setState(() => _open = !_open), child: _filters(s, year, fin, c.y)),
               const SizedBox(height: 10),

@@ -26,8 +26,7 @@ const _red = Color(0xFFB91C1C), _line = Color(0xFFCBD5E1), _slate = Color(0xFF47
 const _monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 class PurchaseReturns extends StatefulWidget {
-  const PurchaseReturns({super.key, required this.onBack, this.kind = 'ret'});
-  final VoidCallback onBack;
+  const PurchaseReturns({super.key, this.kind = 'ret'});
 
   /// 'ret': every return; 'unrec': those not taken off a statement.
   final String kind;
@@ -347,7 +346,7 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         child: Padding(
       padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _unrec ? regHead('المردود غير المقطوع', 'ما لم يُقتطع من الكشوف', widget.onBack) : regHead('المردود للمذاخر', 'متابعة فواتير المردود', widget.onBack),
+        _unrec ? regHead('المردود غير المقطوع', 'ما لم يُقتطع من الكشوف') : regHead('المردود للمذاخر', 'متابعة فواتير المردود'),
         const SizedBox(height: 10),
         RegOpts(open: _open, summary: _summary(), onToggle: () => setState(() => _open = !_open), child: _filters(d)),
         const SizedBox(height: 10),

@@ -1,6 +1,7 @@
 // «سجل الطلبيات» of the incoming «السجلات» tab: a copy of the web's
 // #puPane-month (ledger.js puInitMonth, renderPuMonth, lgRenderCloseBar,
 // lgToggleClose, lgToggleStmt; ledger5.js lgSeqMove; ledger4.js lgOptWrap).
+import 'purchase_hub.dart' show hubRegisters;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -179,17 +180,24 @@ Widget regCheck(String label, bool on, VoidCallback onTap, {Key? key}) => Box(
       ]),
     );
 
-/// The header of a register (lg-head): its name and «‹ كل السجلات».
-Widget regHead(String title, String sub, VoidCallback onBack) => SizedBox(
+/// The header of a register, the app's own for a phone (Saad, 31/12): its icon
+/// and its name large at the right. The way back is the «السجلات» tab.
+Widget regHead(String title, String sub) => SizedBox(
       height: 44,
       child: Row(children: [
-        Box(key: const Key('reg-back'), height: 44, radius: 12, color: const Color(0xFFEEF2F8), onTap: onBack, padding: const EdgeInsets.symmetric(horizontal: 14), child: Text('‹ كل السجلات', style: css(13.12, FontWeight.w800, _navy, 19.7))),
-        const SizedBox(width: 10),
+        Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: _navy, borderRadius: BorderRadius.circular(12), border: const Border.fromBorderSide(BorderSide(color: Color(0xFFD4A93C), width: 1.5))),
+          child: WebIc(hubRegisters.firstWhere((r) => r.$3 == title).$2, size: 23, color: const Color(0xFFF4B73F)),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: css(16, FontWeight.w800, _navy, 24)),
-            const SizedBox(height: 2),
-            Text(sub, maxLines: 1, style: css(12, FontWeight.w400, _mute, 18)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: css(19.2, FontWeight.w900, _navy, 25))),
+            const SizedBox(height: 1),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(12, FontWeight.w600, _mute, 17)),
           ]),
         ),
       ]),
@@ -305,8 +313,7 @@ Future<String?> regPickMonth(BuildContext context, String now, {bool clear = fal
 
 
 class PurchaseMonth extends StatefulWidget {
-  const PurchaseMonth({super.key, required this.onBack});
-  final VoidCallback onBack;
+  const PurchaseMonth({super.key});
 
   @override
   State<PurchaseMonth> createState() => _PurchaseMonthState();
@@ -671,7 +678,7 @@ class _PurchaseMonthState extends State<PurchaseMonth> {
       key: const Key('pm-list'),
       padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
       children: [
-        regHead('سجل الطلبيات', 'الكشف الشهري والسنوي للحسابات', widget.onBack),
+        regHead('سجل الطلبيات', 'الكشف الشهري والسنوي للحسابات'),
         const SizedBox(height: 10),
         RegOpts(open: _open, summary: _summary(s), onToggle: () => setState(() => _open = !_open), child: _filters(s, d)),
         const SizedBox(height: 10),

@@ -26,8 +26,7 @@ const _red = Color(0xFFB91C1C), _line = Color(0xFFCBD5E1), _slate = Color(0xFF47
 const _monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 class PurchasePay extends StatefulWidget {
-  const PurchasePay({super.key, required this.onBack});
-  final VoidCallback onBack;
+  const PurchasePay({super.key});
 
   @override
   State<PurchasePay> createState() => _PurchasePayState();
@@ -353,7 +352,7 @@ class _PurchasePayState extends State<PurchasePay> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              regHead('التسديد والحسابات', 'المقبوض والمسدَّد والخصم والأرصدة', widget.onBack),
+              regHead('التسديد والحسابات', 'المقبوض والمسدَّد والخصم والأرصدة'),
               const SizedBox(height: 10),
               _segs(),
               if (_seg != 'bal') ...[

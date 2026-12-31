@@ -28,8 +28,7 @@ const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _ink = Color(0xFF0F1
 final _unSel = Expando<Set<String>>();
 
 class PurchaseUnify extends StatefulWidget {
-  const PurchaseUnify({super.key, required this.onBack});
-  final VoidCallback onBack;
+  const PurchaseUnify({super.key});
 
   @override
   State<PurchaseUnify> createState() => _PurchaseUnifyState();
@@ -293,7 +292,7 @@ class _PurchaseUnifyState extends State<PurchaseUnify> {
         },
         child: CustomScrollView(key: const Key('un-list'), controller: _scroll, slivers: [
           const SliverToBoxAdapter(child: SizedBox(height: 14)),
-          pad(regHead('سجل توحيد الوارد', 'توحيد أسماء مواد الوارد وربطها بالمخزن', widget.onBack)),
+          pad(regHead('سجل توحيد الوارد', 'توحيد أسماء مواد الوارد وربطها بالمخزن')),
           const SliverToBoxAdapter(child: SizedBox(height: 10)),
           pad(RegOpts(open: _open, summary: _summary(), onToggle: () => setState(() => _open = !_open), child: _filters())),
           const SliverToBoxAdapter(child: SizedBox(height: 10)),

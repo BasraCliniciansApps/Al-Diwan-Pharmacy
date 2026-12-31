@@ -27,8 +27,7 @@ const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _ink = Color(0xFF111
 const _red = Color(0xFFB91C1C), _line = Color(0xFFCBD5E1), _slate = Color(0xFF475569), _sub = Color(0xFF5B6578);
 
 class PurchaseExp extends StatefulWidget {
-  const PurchaseExp({super.key, required this.onBack});
-  final VoidCallback onBack;
+  const PurchaseExp({super.key});
 
   @override
   State<PurchaseExp> createState() => _PurchaseExpState();
@@ -250,7 +249,7 @@ class _PurchaseExpState extends State<PurchaseExp> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              regHead('المنتهي والتالف', 'خسارة ما لم يُبَع', widget.onBack),
+              regHead('المنتهي والتالف', 'خسارة ما لم يُبَع'),
               const SizedBox(height: 10),
               RegOpts(open: _open, summary: _summary, onToggle: () => setState(() => _open = !_open), child: _filters()),
               const SizedBox(height: 10),
