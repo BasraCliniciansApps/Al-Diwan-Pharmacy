@@ -1,4 +1,5 @@
 // Fakes for tests. Nothing here starts Firebase.
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -426,6 +427,29 @@ class FakeWriter implements CloudWriter {
     checkInvoiceDelete(by, {...doc, 'id': invId});
     if (by.owner || by.can('stockEdit')) server.col('pharmacy_trash')['invoice_$invId'] = {'id': 'invoice_$invId', 'kind': 'invoice', 'data': {...doc, 'id': invId}, 'deletedAt': marks['deletedAt']};
     server.col('pharmacy_invoices')[invId] = {...doc, ...marks};
+  }
+
+  @override
+  Future<void> commitItemDelete(Role by, int pid, Json entry, Json log, String logId) async {
+    calls++;
+    onCommit?.call();
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    if (m == Mode.hang) return Completer<void>().future;
+    if (server.col('pharmacy_products')['$pid'] == null) return;
+    final withCost = by.owner && server.col('pharmacy_cost')['$pid'] != null;
+    try {
+      checkItemDelete(by, pid, entry, log, logId, cost: withCost);
+    } on Error catch (e) {
+      throw RemoteError('refused', '$e');
+    }
+    server.col('pharmacy_trash')['$pid'] = jsonDecode(jsonEncode(entry)) as Map<String, dynamic>;
+    server.col('pharmacy_tomb')['$pid'] = {'id': '$pid', 'c': 'products', 'at': log['at']};
+    server.col('pharmacy_log')[logId] = jsonDecode(jsonEncode(log)) as Map<String, dynamic>;
+    server.col('pharmacy_products').remove('$pid');
+    server.col('pharmacy_stock').remove('$pid');
+    if (withCost) server.col('pharmacy_cost').remove('$pid');
   }
 
   @override

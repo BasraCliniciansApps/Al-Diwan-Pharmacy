@@ -297,38 +297,7 @@ class _StockScreenState extends State<StockScreen> {
     final editor = s.can('stockEdit');
     final kpiLabel = switch (_filter) { StockFilter.low => 'كمية قليلة', StockFilter.expiring => 'قريب الانتهاء', StockFilter.out => 'غير متوفر', _ => null };
     final extent = editor ? 341.3 : 287.3;
-    return Scaffold(
-      body: Column(children: [
-        WebHeader(
-          title: 'المخزن',
-          // the stock bar's title (.stk-pg) has its icon a little further off
-          icon: const Padding(padding: EdgeInsetsDirectional.only(end: 3.5), child: Ic('lu_warehouse', size: 20.16, color: titleGrey)),
-          brandExtra: 2,
-          gap: 4,
-          belowSide: 16,
-          belowTop: 2,
-          belowBottom: 4,
-          // the stock bar: the bell, «⋯» and «إضافة صنف»
-          actions: [
-            ...headerTools(context).where((w) => w is WebHeaderButton && (w.icon == 'hd_bell' || w.icon == 'hd_more')),
-            Transform.translate(
-              offset: const Offset(0, -2),
-              child: Box(
-                key: const Key('new-item'),
-                width: 38,
-                height: 40,
-                radius: 12,
-                color: Colors.white.withValues(alpha: .08),
-                border: Colors.white.withValues(alpha: .14),
-                label: 'إضافة صنف',
-                onTap: _add,
-                child: const WebIc('lu_plus', size: 20, color: Colors.white),
-              ),
-            ),
-          ],
-          below: Column(children: [_searchRow(s), if (s.stockFilters.hasChips) _chips(s)]),
-        ),
-        Padding(
+    final Widget countRow = Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
           child: SizedBox(
             height: 22,
@@ -358,21 +327,65 @@ class _StockScreenState extends State<StockScreen> {
                 ),
             ]),
           ),
+        );
+    return Scaffold(
+      body: Stack(clipBehavior: Clip.none, children: [Column(children: [
+        WebHeader(
+          title: 'المخزن',
+          // the stock bar's title (.stk-pg) has its icon a little further off
+          icon: const Padding(padding: EdgeInsetsDirectional.only(end: 3.5), child: Ic('lu_warehouse', size: 20.16, color: titleGrey)),
+          brandExtra: 2,
+          gap: 4,
+          belowSide: 16,
+          belowTop: 2,
+          belowBottom: 4,
+          // the stock bar: the bell, «⋯» and «إضافة صنف»
+          actions: [
+            ...headerTools(context).where((w) => w is WebHeaderButton && (w.icon == 'hd_bell' || w.icon == 'hd_more')),
+            Transform.translate(
+              offset: const Offset(0, -2),
+              child: Box(
+                key: const Key('new-item'),
+                width: 38,
+                height: 40,
+                radius: 12,
+                color: Colors.white.withValues(alpha: .08),
+                border: Colors.white.withValues(alpha: .14),
+                label: 'إضافة صنف',
+                onTap: _add,
+                child: const WebIc('lu_plus', size: 20, color: Colors.white),
+              ),
+            ),
+          ],
+          below: Column(children: [_searchRow(s), if (s.stockFilters.hasChips) _chips(s)]),
         ),
         Expanded(
           child: !s.ready
-              ? _Loading(count: s.engine.loaded, failed: s.engine.errors.isNotEmpty)
+              ? Column(children: [countRow, Expanded(child: _Loading(count: s.engine.loaded, failed: s.engine.errors.isNotEmpty))])
               : items.isEmpty
-                  ? SingleChildScrollView(child: _empty(s))
-                  : GridView.builder(
+                  ? SingleChildScrollView(child: Column(children: [countRow, _empty(s)]))
+                  // the line «كل الأقسام • N صنف» scrolls away with the cards (web)
+                  : CustomScrollView(
                       controller: _scroll,
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: extent, mainAxisSpacing: 12, crossAxisSpacing: 12),
-                      itemCount: items.length,
-                      itemBuilder: (c, i) => ProductCard(items[i], quick: _quick, key: ValueKey(items[i]['id'])),
+                      slivers: [
+                        SliverToBoxAdapter(child: countRow),
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                          sliver: SliverGrid.builder(
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: extent, mainAxisSpacing: 12, crossAxisSpacing: 12),
+                            itemCount: items.length,
+                            itemBuilder: (c, i) => ProductCard(items[i], quick: _quick, key: ValueKey(items[i]['id'])),
+                          ),
+                        ),
+                      ],
                     ),
         ),
+      ]),
+        // the web's item sheet waits closed under the screen's bottom edge,
+        // and its shadow shows over the list's bottom (Saad wants it too,
+        // 31/12/2026)
+        const _ClosedSheetShadow(),
       ]),
     );
   }
@@ -597,4 +610,32 @@ class DotsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DotsPainter old) => false;
+}
+
+
+/// The shadow of the web's closed item sheet (`.bottom-sheet`: 0 -12px 36px
+/// rgba(10,20,40,.25), at most 650 px wide, 28 px corners), the sheet itself
+/// just under the screen's bottom edge.
+class _ClosedSheetShadow extends StatelessWidget {
+  const _ClosedSheetShadow();
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final sheetW = w < 650 ? w : 650.0;
+    return Positioned(
+      left: (w - sheetW) / 2,
+      width: sheetW,
+      bottom: -200,
+      height: 200,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            boxShadow: [cssShadow(const Color(0x400A1428), 0, -12, 36)],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -49,6 +49,8 @@ class _NoWriter implements CloudWriter {
   @override
   Future<void> commitInvoiceDelete(Role by, String invId, Json marks) async => throw RemoteError('unavailable');
   @override
+  Future<void> commitItemDelete(Role by, int pid, Json entry, Json log, String logId) async => throw RemoteError('unavailable');
+  @override
   Future<void> commit(List<Map<String, dynamic>> writes) async => throw RemoteError('unavailable');
 
   @override

@@ -1508,6 +1508,52 @@ void main() {
     await close(tester, state);
   });
 
+  testWidgets('item sheet: «حذف الصنف» after its question: the copy in the trash, the item gone here and on the server', (tester) async {
+    debugDisableShadows = false;
+    final (state, server, writer) = await stockPhone(tester);
+    state.engine.seedRole(owner);
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
+    await longSettle(tester);
+    await tester.dragUntilVisible(find.byKey(const Key('act-del')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('act-del')));
+    await longSettle(tester);
+    await tester.tap(find.text('نعم، احذف!'));
+    var toast = false;
+    for (var i = 0; i < 40 && !toast; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+      toast = find.text('تم الحذف بنجاح').evaluate().isNotEmpty;
+    }
+    expect(toast, isTrue, reason: 'the web says so at the bottom');
+    await longSettle(tester);
+    expect(find.byKey(const Key('item-sheet')), findsNothing, reason: 'the sheet closes');
+    expect(server.data['pharmacy_products']!['100'], isNull);
+    expect(server.data['pharmacy_stock']!['100'], isNull);
+    final bin = server.data['pharmacy_trash']!['100']!;
+    expect(bin['id'], 100);
+    expect((bin['product'] as Map)['qty'], 2);
+    expect(server.data['pharmacy_tomb']!['100']!['c'], 'products');
+    final log = server.data['pharmacy_log']!.values.where((l) => l['action'] == 'delete').single;
+    expect(log['productId'], 100);
+    expect(log['changes'], isEmpty);
+    await waitFor(tester, () => state.product('100') == null);
+    // offline: refused, nothing sent
+    writer.mode = Mode.offline;
+    unawaited(showItemSheet(tester.element(find.text('مخزن')), '99'));
+    await longSettle(tester);
+    await tester.dragUntilVisible(find.byKey(const Key('act-del')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('act-del')));
+    await longSettle(tester);
+    await tester.tap(find.text('نعم، احذف!'));
+    await longSettle(tester);
+    expect(find.text('الحذف يحتاج اتصالاً بالإنترنت'), findsOneWidget);
+    expect(server.data['pharmacy_products']!['99'], isNotNull);
+    expect(tester.takeException(), isNull);
+    await close(tester, state);
+  });
+
   testWidgets('stock list: the filter sheet narrows the list, its chips and badge', (tester) async {
     debugDisableShadows = false;
     final state = await open(tester, owner);

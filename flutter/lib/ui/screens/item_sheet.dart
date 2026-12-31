@@ -642,7 +642,10 @@ class _QtyControl extends StatelessWidget {
                 child: Stack(clipBehavior: Clip.none, children: [
                   Text.rich(rich, key: const Key('qtyLabel'), textAlign: TextAlign.center),
                   for (final b in lines)
-                    Positioned(left: b.left, width: b.right - b.left, top: b.bottom - 8.8 - 1.9, height: 1.9, child: const CustomPaint(painter: DotsPainter())),
+                    // the web draws the dots at the letters' baseline, where Arabic
+                  // letters reach below it and seem to strike the words; here
+                  // they sit under the lowest letters (Saad, 31/12/2026)
+                  Positioned(left: b.left, width: b.right - b.left, top: b.bottom - 3.4, height: 1.9, child: const CustomPaint(painter: DotsPainter())),
                 ]),
               );
         return Container(

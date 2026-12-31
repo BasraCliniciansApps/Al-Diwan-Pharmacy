@@ -56,7 +56,11 @@ shared=$(grep -n 'Future<Json> commitShared(' "$writer" | cut -d: -f1)
 noround=$(grep -n 'Future<void> commitNoRound(' "$writer" | cut -d: -f1)
 [ -n "$shared" ] && [ -n "$noround" ] || fail "commitShared or commitNoRound is missing"
 [ "$wipe" -lt "$shared" ] && [ "$shared" -lt "$noround" ] && [ "$noround" -lt "$missed" ] || fail "commitShared and commitNoRound sit before commitMissed"
-wipepart=$(sed -n "${wipe},$((shared - 1))p" "$writer")
+itemdel=$(grep -n 'Future<void> commitItemDelete(' "$writer" | cut -d: -f1)
+[ -n "$itemdel" ] || fail "commitItemDelete is missing"
+[ "$wipe" -lt "$itemdel" ] && [ "$itemdel" -lt "$shared" ] || fail "commitItemDelete sits between commitInvoiceDelete and commitShared"
+wipepart=$(sed -n "${wipe},$((itemdel - 1))p" "$writer")
+itempart=$(sed -n "${itemdel},$((shared - 1))p" "$writer")
 sharedpart=$(sed -n "${shared},$((noround - 1))p" "$writer")
 noroundpart=$(sed -n "${noround},$((missed - 1))p" "$writer")
 missedpart=$(tail -n +"$missed" "$writer")
@@ -128,9 +132,31 @@ wipefields=$(grep 't\.update(' <<<"$wipepart" | grep -oE "'[A-Za-z_]+':" | tr -d
 for word in 'arrayUnion' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
   if grep -nF -- "$word" <<<"$wipepart"; then fail "forbidden in commitInvoiceDelete: $word"; fi
 done
-[ "$(grep -c 'pharmacy_trash' "$writer")" = 1 ] || fail "the trash is named once in the writer"
+[ "$(grep -c 'pharmacy_trash' "$writer")" = 2 ] || fail "the trash is named twice in the writer (an invoice, an item)"
+[ "$(grep -c 'pharmacy_trash' <<<"$wipepart")" = 1 ] || fail "one trash path in commitInvoiceDelete"
 [ "$(grep -c 'Future<' <<<"$wipepart")" = 1 ] || fail "nothing else between the last transactions"
 if grep -rn "\.commitInvoiceDelete(" lib | grep -v "^lib/data/invoice_delete.dart"; then fail "deletion sent elsewhere"; fi
+# «حذف الصنف»: one transaction that reads the item, checks the plan, keeps a
+# copy, a tombstone and a log line, then deletes its two (three) documents
+[ "$(grep -o 'runTransaction' <<<"$itempart" | wc -l)" = 1 ] || fail "one transaction in commitItemDelete"
+grep -q 'checkItemDelete(by, pid, entry, log, logId, cost: withCost);' <<<"$itempart" || fail "the item deletion must be checked"
+for doc in "doc('pharmacy_products/\$pid')" "doc('pharmacy_stock/\$pid')" "doc('pharmacy_cost/\$pid')" "doc('pharmacy_trash/\$pid')" "doc('pharmacy_tomb/\$pid')" "doc('pharmacy_log/\$logId')"; do
+  [ "$(grep -cF "$doc" <<<"$itempart")" = 1 ] || fail "commitItemDelete names $doc once"
+done
+[ "$(grep -c "_db\.doc(" <<<"$itempart")" = 6 ] || fail "commitItemDelete writes six documents at most"
+[ "$(grep -o 't\.set(' <<<"$itempart" | wc -l)" = 3 ] || fail "a copy, a tombstone and a log line"
+itemsets=$(grep -oE 't\.set\([a-z]+,' <<<"$itempart" | tr '\n' ' ')
+[ "$itemsets" = "t.set(bin, t.set(tomb, t.set(line, " ] || fail "commitItemDelete creates the copy, the tombstone and the log line only: $itemsets"
+itemdels=$(grep -oE 't\.delete\([a-z]+\)' <<<"$itempart" | tr '\n' ' ')
+[ "$itemdels" = "t.delete(pub) t.delete(stock) t.delete(cost) " ] || fail "commitItemDelete deletes the item's own documents only: $itemdels"
+grep -qF 'if (withCost) t.delete(cost);' <<<"$itempart" || fail "the cost goes only with the manager"
+grep -qF 'final withCost = by.owner && (await t.get(cost)).exists;' <<<"$itempart" || fail "the cost is the manager's"
+for word in 'arrayUnion' '.update(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
+  if grep -nF -- "$word" <<<"$itempart"; then fail "forbidden in commitItemDelete: $word"; fi
+done
+[ "$(grep -c 'Future<' <<<"$itempart")" = 1 ] || fail "nothing else between the last transactions"
+[ "$(grep -c 'pharmacy_tomb' "$writer")" = 1 ] || fail "the tombstones are named once in the writer"
+if grep -rn "\.commitItemDelete(" lib | grep -v "^lib/data/item_delete.dart"; then fail "item deletion sent elsewhere"; fi
 # the shared settings: one transaction that replaces one checked map of one document
 [ "$(grep -o 'runTransaction' <<<"$sharedpart" | wc -l)" = 1 ] || fail "one transaction in commitShared"
 grep -q 'checkShared(by, field, changes);' <<<"$sharedpart" || fail "the setting must be checked"
@@ -173,7 +199,11 @@ if grep -rn "\.commitPayment(" lib | grep -v "^lib/data/outbox.dart"; then fail 
 if grep -rn "\.commitEdit(" lib | grep -v "^lib/data/outbox.dart"; then fail "edit sent outside the outbox"; fi
 # documents are never deleted, but for a cancelled purchase list deleted for
 # good from «الفواتير» (puDeletePermanently), whose path checkListChange holds
-dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' || true)
+dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' | grep -vE "^[0-9]+: +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" || true)
+[ "$(grep -cE "^ +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" "$writer")" = 3 ] || fail "the item's three deletions, in commitItemDelete only"
+for n in $(grep -nE "^ +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" "$writer" | cut -d: -f1); do
+  [ "$n" -gt "$itemdel" ] && [ "$n" -lt "$shared" ] || fail "an item deletion outside commitItemDelete (line $n)"
+done
 [ "$(grep -c . <<<"$dels")" -le 1 ] || fail "forbidden delete in $writer: $dels"
 if [ -n "$dels" ]; then
   n=$(cut -d: -f1 <<<"$dels")
@@ -187,7 +217,7 @@ others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "
 [ "$(grep -c 'FirestoreWriter()' lib/main.dart)" = 1 ] || fail "main.dart must build the writer once"
 # only the outbox commits
 if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart"; then fail "commit outside the outbox"; fi
-if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi
+if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/item_delete.dart:.*writer\.commitItemDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi
 
 # Firebase Auth: sign in, sign out, the state stream and the signed-in user.
 if grep -rn "FirebaseAuth\b\|\b_auth\." lib | grep -v "^lib/data/firebase_source.dart"; then fail "Firebase Auth used outside firebase_source.dart"; fi

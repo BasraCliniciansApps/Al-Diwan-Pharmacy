@@ -37,6 +37,21 @@ void checkInvoiceDelete(Role by, Json invoice) {
   if (invoice['cancelled'] != true) throw StateError('not cancelled');
 }
 
+/// data.js deleteItem (and moveToTrash, logAction): by the manager or
+/// «stockEdit»; a copy of the item in the trash, its catalogue and stock
+/// documents (and, for the manager, its cost) deleted, the tombstone
+/// susync.js adds to every deletion, and one log line.
+void checkItemDelete(Role by, int pid, Json entry, Json log, String logId, {required bool cost}) {
+  Never no(String what) => throw ArgumentError('write refused: item delete $what');
+  if (!(by.owner || by.can('stockEdit'))) no('by this account');
+  if (pid <= 0) no('of id $pid');
+  if (cost && !by.owner) no('of the cost');
+  final product = entry['product'];
+  if (entry.length != 4 || entry['id'] != pid || product is! Map || intOf(product['id']) != pid || entry['deletedAt'] is! String || entry['deletedBy'] is! String) no('copy');
+  if (log.length != 6 || log['action'] != 'delete' || log['productId'] != pid || log['at'] != entry['deletedAt'] || log['by'] is! String || log['name'] is! String || log['changes'] is! List || (log['changes'] as List).isNotEmpty) no('log line');
+  if (!RegExp('^ld_${pid}_[0-9]{10,16}\$').hasMatch(logId)) no('log id $logId');
+}
+
 const _sharedFields = {
   'invMeta': {'addr', 'phone', 'lic', 'exp', 'cl', 'ret', 'foot'},
   'scan': {'posCount'},
@@ -905,6 +920,11 @@ abstract class CloudWriter {
   /// first: [marks] on it, and a copy in the trash for whoever may write there.
   /// Throws RemoteError.
   Future<void> commitInvoiceDelete(Role by, String invId, Json marks);
+
+  /// Deletes one item (data.js deleteItem) in ONE transaction that reads it
+  /// first: the copy [entry] in the trash, the log line [log], the tombstone,
+  /// and its documents. Nothing when it is already gone. Throws RemoteError.
+  Future<void> commitItemDelete(Role by, int pid, Json entry, Json log, String logId);
 
   /// One WriteBatch. Completes when the server has accepted it, which may be
   /// long after the call when there is no network. Throws RemoteError.

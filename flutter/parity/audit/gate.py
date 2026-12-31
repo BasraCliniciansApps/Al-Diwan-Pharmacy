@@ -225,7 +225,7 @@ TILE, TINT, TINT_SHARE = 24, 24, 2
 # held to it from «بطاقة المادة» on; the screens Saad approved before it differ
 # in colour where he chose so (the strip of tabs at the bottom, the invoices'
 # own design) and are not yet listed square by square
-COLOUR = re.compile(r'^it_')
+COLOUR = re.compile(r'^(st|it)_')
 TINTS = {
     # the navy title's star pattern is drawn from its own corner in each: the
     # stars sit a few px apart over the whole strip

@@ -422,6 +422,17 @@ class SyncEngine {
         if (changed) onChanged();
       });
 
+  /// An item the server has just deleted (as its tombstone does), without
+  /// waiting for the listener.
+  Future<void> forget(String id) => _locked(() async {
+        if (_role == null) return;
+        await db.commit(remove: {for (final k in ['pub', 'stock', 'cost', 'pub#new', 'stock#new', 'cost#new']) k: [id]});
+        pub = Map.of(pub)..remove(id);
+        stock = Map.of(stock)..remove(id);
+        cost = Map.of(cost)..remove(id);
+        onChanged();
+      });
+
   /// One settings map as the server just took it, without waiting for the listener.
   Future<void> adoptSetting(String field, Json value) => _locked(() async {
         settings = {...settings, field: value};

@@ -243,7 +243,17 @@ Future<void> deleteItem(BuildContext context, Json p) async {
       confirm: 'نعم، احذف!',
       cancel: 'إلغاء');
   if (ok != 'ok' || !context.mounted) return;
-  await _notYet(context);
+  final s = AppScope.read(context);
+  final nav = Navigator.of(context);
+  try {
+    await s.busy(() => s.deleteItem(intOf(p['id'])));
+  } on StockRefused catch (e) {
+    if (context.mounted) webAlert(context, e.title == 'لم يُحفظ التعديل' ? 'لم يُحذف الصنف' : e.title, text: e.message);
+    return;
+  }
+  // the web closes the sheet and says so (the toast is the screen's, not the sheet's)
+  if (context.mounted) webToast(context, 'تم الحذف بنجاح', kind: SheetKind.info);
+  if (nav.mounted) nav.pop();
 }
 
 // ---------------------------------------------------------------------------

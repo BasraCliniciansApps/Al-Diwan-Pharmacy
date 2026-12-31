@@ -25,6 +25,7 @@ import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/firebase_source.dart' show FirebaseAuthSource;
 import 'package:diwan_next/data/firestore_source.dart';
 import 'package:diwan_next/data/firestore_writer.dart';
+import 'package:diwan_next/data/item_delete.dart';
 import 'package:diwan_next/data/invoice_delete.dart';
 import 'package:diwan_next/data/invoice_repo.dart';
 import 'package:diwan_next/data/list_pay.dart';
@@ -132,6 +133,8 @@ class Recorder implements CloudWriter {
   Future<void> commitMissed(Role by, Json request) => _real.commitMissed(by, request);
   @override
   Future<void> commitInvoiceDelete(Role by, String invId, Json marks) => _real.commitInvoiceDelete(by, invId, marks);
+  @override
+  Future<void> commitItemDelete(Role by, int pid, Json entry, Json log, String logId) => _real.commitItemDelete(by, pid, entry, log, logId);
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) => _real.commitSupplierPay(by, pay);
   @override
@@ -833,6 +836,39 @@ void main() {
         ],
       };
   int freshId(AppState app) => app.outbox.serverNow.millisecondsSinceEpoch;
+
+  test('«حذف الصنف»: the rules take the manager\'s and «stockEdit»\'s deletion with its copy, tombstone and log line; a seller is refused', () async {
+    Future<void> seed(int id) async {
+      await rest('PATCH', 'pharmacy_products/$id', {'id': id, 'name': 'Doomed $id', 'price': 1000, 'inStock': true});
+      await rest('PATCH', 'pharmacy_stock/$id', {'id': id, 'qty': 2, 'loose': 0});
+    }
+    await seed(901);
+    await rest('PATCH', 'pharmacy_cost/901', {'id': 901, 'costPrice': 700});
+    await seed(902);
+    // a seller signed in, with a role that claims the manager's: the rules say no
+    final seller = await signIn('seller');
+    final fake = Role(uid: seller.role!.uid, owner: true);
+    final plan = itemDeletePlan(product: {'id': 902, 'name': 'Doomed 902'}, now: DateTime.now(), actor: 'test');
+    await expectLater(FirestoreWriter().commitItemDelete(fake, 902, plan.entry, plan.log, plan.logId), throwsA(isA<RemoteError>().having((e) => e.code, 'code', 'permission-denied')));
+    expect(await server('pharmacy_products/902'), isNotNull);
+    await expectLater(seller.deleteItem(902), throwsA(isA<StockRefused>()));
+    for (final (who, id) in [('owner', 901), ('editor', 902)]) {
+      final app = await signIn(who);
+      if (who == 'owner') await app.setSelling(true);
+      await app.deleteItem(id);
+      expect(await server('pharmacy_products/$id'), isNull, reason: who);
+      expect(await server('pharmacy_stock/$id'), isNull, reason: who);
+      final bin = (await server('pharmacy_trash/$id'))!;
+      expect(intOf(bin['id']), id);
+      expect((bin['product'] as Map)['name'], 'Doomed $id');
+      expect(intOf((bin['product'] as Map)['qty']), 2);
+      expect((await server('pharmacy_tomb/$id'))?['c'], 'products');
+      expect(app.product('$id'), isNull);
+      // once more: nothing left to delete, nothing written
+      await app.deleteItem(id);
+    }
+    expect(await server('pharmacy_cost/901'), isNull);
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('new item: the rules accept the manager and «stockEdit», once', () async {
     for (final who in ['owner', 'editor']) {

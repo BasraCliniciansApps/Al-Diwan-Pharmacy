@@ -319,6 +319,41 @@ class FirestoreWriter implements CloudWriter {
   }
 
   @override
+  Future<void> commitItemDelete(Role by, int pid, Json entry, Json log, String logId) async {
+    final pub = _db.doc('pharmacy_products/$pid');
+    final stock = _db.doc('pharmacy_stock/$pid');
+    final cost = _db.doc('pharmacy_cost/$pid');
+    final bin = _db.doc('pharmacy_trash/$pid');
+    final tomb = _db.doc('pharmacy_tomb/$pid');
+    final line = _db.doc('pharmacy_log/$logId');
+    String? refused;
+    try {
+      await _db.runTransaction((t) async {
+        refused = null;
+        // already deleted (another phone, or this one before an answer was lost)
+        if (!(await t.get(pub)).exists) return;
+        // the cost has its own document once the manager split it (data.js costSplitOn)
+        final withCost = by.owner && (await t.get(cost)).exists;
+        try {
+          checkItemDelete(by, pid, entry, log, logId, cost: withCost);
+        } on Error catch (e) {
+          refused = '$e';
+          return;
+        }
+        t.set(bin, entry);
+        t.set(tomb, {'id': '$pid', 'c': 'products', 'at': log['at'], '_su': FieldValue.serverTimestamp()});
+        t.set(line, log);
+        t.delete(pub);
+        t.delete(stock);
+        if (withCost) t.delete(cost);
+      });
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    if (refused != null) throw RemoteError('refused', refused!);
+  }
+
+  @override
   Future<Json> commitShared(Role by, String field, Json changes) async {
     checkShared(by, field, changes);
     final ref = _db.doc('pharmacy/metadata');

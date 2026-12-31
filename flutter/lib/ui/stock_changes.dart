@@ -6,6 +6,7 @@ import '../core/js.dart';
 import '../core/merge.dart';
 import '../core/new_item.dart';
 import '../core/stock_edit.dart';
+import '../data/item_delete.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
@@ -119,6 +120,34 @@ extension StockChanges on AppState {
       }
     }
     return sent;
+  }
+
+  /// «حذف الصنف» (data/item_delete.dart): needs a connection. The item as the
+  /// server has it goes to the trash, then it leaves this phone at once.
+  Future<void> deleteItem(int pid) async {
+    if (!canEditStock) throw StockRefused('لا تملك صلاحية حذف المواد من هذا الهاتف');
+    if (!ready) throw StockRefused('لم تكتمل المزامنة بعد');
+    final held = stockBlock(pid);
+    if (held != null) throw StockRefused(held);
+    Future<Json?> server(String c) => remote.getDoc(c, '$pid').timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+    try {
+      final pub = await server('pharmacy_products');
+      if (pub == null) {
+        await engine.forget('$pid');
+        refresh();
+        return;
+      }
+      final stock = await server('pharmacy_stock');
+      final cost = isOwner ? await server('pharmacy_cost') : null;
+      await deleteItemForGood(writer: cloud, enabled: () => sellingOn, by: role!, product: mergeProduct(pub, stock, cost), now: outbox.serverNow, actor: actor().by)
+          .timeout(const Duration(seconds: 12), onTimeout: () => throw RemoteError('timeout'));
+    } on RemoteError catch (e) {
+      throw StockRefused(e.code == 'refused' || e.code == 'permission-denied' ? 'رفض الخادم الحذف' : 'الحذف يحتاج اتصالاً بالإنترنت');
+    } on StateError {
+      throw StockRefused('الكتابة متوقفة على هذا الهاتف');
+    }
+    await engine.forget('$pid');
+    refresh();
   }
 
   /// A barcode of a new item that has not arrived is taken too.

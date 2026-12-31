@@ -4,6 +4,7 @@ import 'package:diwan_next/core/reports.dart';
 import 'package:diwan_next/core/roles.dart';
 import 'package:diwan_next/data/cloud_writer.dart';
 import 'package:diwan_next/data/invoice_delete.dart';
+import 'package:diwan_next/data/item_delete.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -50,5 +51,24 @@ void main() {
     // no «stockEdit»: no copy in the trash, as the rules would refuse it
     expect(server.col('pharmacy_trash'), isEmpty);
     expect(() => checkInvoiceDelete(author, {'id': '_x', 'cancelled': true, 'byUid': 's'}), throwsArgumentError);
+  });
+
+  test('«حذف الصنف»: the plan is the web\'s; only the manager or «stockEdit», the cost only the manager\'s', () {
+    final now = DateTime.utc(2026, 12, 31, 7, 1, 2, 345);
+    final p = itemDeletePlan(product: {'id': 7, 'name': 'Item', 'qty': 3}, now: now, actor: 'سعد');
+    expect(p.entry, {'id': 7, 'product': {'id': 7, 'name': 'Item', 'qty': 3}, 'deletedAt': '2026-12-31T07:01:02.345Z', 'deletedBy': 'سعد'});
+    expect(p.log, {'at': '2026-12-31T07:01:02.345Z', 'by': 'سعد', 'action': 'delete', 'productId': 7, 'name': 'Item', 'changes': <Object>[]});
+    expect(p.logId, 'ld_7_${now.millisecondsSinceEpoch}');
+    final owner = Role.owner('o');
+    const editor = Role(uid: 'e', perms: {'stockEdit': true});
+    const seller = Role(uid: 's', perms: {'sell': true});
+    checkItemDelete(owner, 7, p.entry, p.log, p.logId, cost: true);
+    checkItemDelete(editor, 7, p.entry, p.log, p.logId, cost: false);
+    expect(() => checkItemDelete(editor, 7, p.entry, p.log, p.logId, cost: true), throwsArgumentError);
+    expect(() => checkItemDelete(seller, 7, p.entry, p.log, p.logId, cost: false), throwsArgumentError);
+    expect(() => checkItemDelete(owner, 8, p.entry, p.log, p.logId, cost: false), throwsArgumentError);
+    expect(() => checkItemDelete(owner, 7, {...p.entry, 'more': 1}, p.log, p.logId, cost: false), throwsArgumentError);
+    expect(() => checkItemDelete(owner, 7, p.entry, {...p.log, 'changes': [1]}, p.logId, cost: false), throwsArgumentError);
+    expect(() => checkItemDelete(owner, 7, p.entry, p.log, 'pharmacy_x', cost: false), throwsArgumentError);
   });
 }
