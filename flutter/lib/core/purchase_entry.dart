@@ -634,8 +634,7 @@ List<Write> _edited(String id, Json change, List<Write> writes, List<Json> moveL
   if (p['bt'] is Map || hints.isNotEmpty) {
     if (p['bt'] is! Map) {
       final cur = {'qty': stock['qty'], 'loose': stock['loose'], 'subCount': p['subCount'], 'expiryDates': stock['expiryDates'], 'expiryDate': stock['expiryDate']};
-      final base = getBatches(cur);
-      p['bt'] = btFromArr([...base, if (base.isEmpty) ...dateRows(getProductExpiryDates(cur))]);
+      p['bt'] = btFromArr(btSeed(cur));
     }
     final sc = btSc(p);
     final bt = <String, dynamic>{for (final x in (p['bt'] as Map).entries) '${x.key}': x.value is Map ? Map<String, dynamic>.from(x.value as Map) : <String, dynamic>{}};

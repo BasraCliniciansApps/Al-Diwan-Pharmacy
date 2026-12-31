@@ -62,6 +62,17 @@ void main() {
         dispName: (p) => Forms().dispName(p),
       );
       final theirs = (web['writes'] as List).cast<Map>();
+      // the one deliberate difference (Saad, 31/12/2026; flutter/parity/web-differences.md):
+      // an old item with two dates and no batches keeps its dates, as dates without a count
+      if (name == 'legacy_dates') {
+        for (final w in theirs) {
+          if (w['path'] != 'pharmacy_stock/1') continue;
+          final d = w['data'] as Map;
+          d['bt'] = {'2027_02': {'q': 0, 'l': 0, 'd': 1, 'pr': deleteField}, '2027_11': {'q': 0, 'l': 0, 'd': 1, 'pr': deleteField}, ...(d['bt'] as Map)};
+          d['expiryDates'] = ['2027-02', '2027-11', '2028-01'];
+          d['expiryDate'] = '2027-02';
+        }
+      }
 
       /// Documents of one collection by path, several writes to one merged.
       Map<String, Json> of(Iterable<Map> from, String collection) {

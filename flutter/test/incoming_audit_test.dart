@@ -212,10 +212,33 @@ void main() {
     s.whole(1);
   });
 
-  test('FOUND: an old item with two dates and no batches: its dates are dropped at the first list', () {
-    // the web does the same (test/golden/entry.json, legacy_dates)
+  test('an old item with two dates and no batches: its dates stay, its old count undated (app only)', () {
+    // the web drops the two dates (test/golden/entry.json, legacy_dates); Saad
+    // chose to keep them in the app (31/12/2026)
     final s = _Shop()..item(1, {'qty': 5, 'expiryDates': ['2027-02', '2027-11'], 'expiryDate': '2027-02'});
     s.save([_line(1, 4)]);
-    _see((s.qty(1), s.batches(1), s.dates(1)), (9, {'2028-01': 4, '': 5}, ['2028-01']));
+    _see((s.qty(1), s.batches(1), s.dates(1)), (9, {'2028-01': 4, '': 5}, ['2027-02', '2027-11', '2028-01']));
+    s.whole(1);
+  });
+
+  test('a new ministry price: «إبقاء القديم» keeps the old boxes at their price, the same date or another', () {
+    // old: 5 at 2028-01, sold at the item's price (5000); a list at 6000
+    for (final exp in ['2028-01', '2029-03']) {
+      final s = _Shop()..item(1, {'qty': 5, 'bt': {'2028_01': {'q': 5, 'l': 0}}, 'expiryDates': ['2028-01'], 'expiryDate': '2028-01'});
+      s.save([{..._line(1, 4, expiry: exp), 'pprice': '6000'}]);
+      final bt = (s.docs['pharmacy_stock/1']!['bt'] as Map).map((k, v) => MapEntry('$k', '${(v as Map)['q']}@${v['pr'] ?? 'item'}'));
+      // the old 5 carry 5000; the new 4 the item's price, now 6000
+      _see((s.qty(1), intOf(s.docs['pharmacy_products/1']!['price']), bt['2028_01~5000'] ?? bt['2028_01'], bt[exp.replaceAll('-', '_')]), (9, 6000, '5@5000', exp == '2028-01' ? '4@item' : '4@item'));
+      s.whole(1);
+    }
+  });
+
+  test('a new ministry price, «استبدال بالجديد»: every box at the new price', () {
+    final s = _Shop()..item(1, {'qty': 5, 'bt': {'2028_01': {'q': 5, 'l': 0}}, 'expiryDates': ['2028-01'], 'expiryDate': '2028-01'});
+    final draft = {'uid': 'r1', 'supplier': 'Sample Store', 'no': '1', 'date': '2026-12-20', 'cash': false, 'paid': '', 'items': [{..._line(1, 4, expiry: '2029-03'), 'pprice': '6000'}]};
+    s._apply(buildPurchase(draft: draft, docs: s.docs, keepOrReplace: const {1: 'replace'}, seq: 1, supplierId: null, createdTs: '2026-12-26T09:00:00.000Z', mt: 1, actor: _actor, dispName: (p) => str(p['name'])));
+    final bt = s.docs['pharmacy_stock/1']!['bt'] as Map;
+    expect(bt.values.any((b) => num0((b as Map)['pr']) > 0), isFalse);
+    _see((s.qty(1), s.batches(1)), (9, {'2028-01': 5, '2029-03': 4}));
   });
 }

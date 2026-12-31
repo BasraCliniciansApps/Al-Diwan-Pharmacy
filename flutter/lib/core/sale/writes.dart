@@ -155,6 +155,17 @@ Map<String, Json> btFromArr(Iterable<Map> arr) {
 
 List<Map> dateRows(Iterable<String> dates) => [for (final e in dates) if (e.isNotEmpty) {'e': e, 'q': 0, 'l': 0, 'd': 1}];
 
+/// The first batches of an item that has none yet (data.js btPrepare), from its
+/// stock [cur]. App only (Saad, 31/12/2026; the web differs, see
+/// flutter/parity/web-differences.md): an old item with two dates or more and
+/// no batches keeps its dates (as dates without a count), its count undated, as
+/// nobody knows how it splits; the web drops those dates.
+List<Map> btSeed(Map cur) {
+  final base = getBatches(cur);
+  final legacy = base.isEmpty ? getProductExpiryDates(cur) : [for (final b in base) if (b['legacy'] is List) for (final d in b['legacy'] as List) str(d)];
+  return [...base, ...dateRows(legacy)];
+}
+
 /// data.js btPrepare: updates the batches of [e] for the new quantities.
 void _btPrepare(_Entry e, Json cur) {
   final p = e.p;
@@ -163,8 +174,7 @@ void _btPrepare(_Entry e, Json cur) {
   p['loose'] = e.toL;
   if (p['bt'] is! Map) {
     final old = {'qty': cur['qty'], 'loose': cur['loose'], 'subCount': p['subCount'], 'expiryDates': cur['expiryDates'], 'expiryDate': cur['expiryDate']};
-    final base = getBatches(old);
-    p['bt'] = btFromArr([...base, if (base.isEmpty) ...dateRows(getProductExpiryDates(old))]);
+    p['bt'] = btFromArr(btSeed(old));
   }
   // deep copy: the cached product must not change
   final bt = <String, dynamic>{for (final x in (p['bt'] as Map).entries) '${x.key}': x.value is Map ? Map<String, dynamic>.from(x.value as Map) : <String, dynamic>{}};
