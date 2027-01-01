@@ -240,6 +240,10 @@ Future<void> summaryFor(BuildContext context, List<Block> doc, int year) =>
 Future<void> finalFor(BuildContext context, List<Block> doc, int year) =>
     _open(context, 'الحسابات الختامية السنوية', 'final-accounts-$year', 'الحسابات الختامية السنوية $year', (_) => renderSummary(doc));
 
+/// «طباعة» of a register: A4 sheets; [name] is the file's.
+Future<void> reportFor(BuildContext context, List<Block> doc, {required String title, required String name}) =>
+    _open(context, title, name, title, (_) => renderReport(doc));
+
 /// billprev.js: the receipt of an issued invoice on the page itself, with the
 /// web's two buttons.
 class InvoicePreview extends StatefulWidget {

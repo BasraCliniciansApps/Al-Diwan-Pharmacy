@@ -216,7 +216,7 @@ List<FinalSection> finalSections(int year, FinalAccounts f, {required bool invoi
   final start = f.from == 1 ? 'من سنة ${year - 1}' : 'من قبل شهر ${f.from}';
   final all = <FinalSection>[
     (key: 'fa-sales', title: 'الإيرادات (بالدينار)', rows: [
-      _line('المقبوض من الحسابات', _money(f.cash), note: '(تأكد أن هذا المبلغ المسجل لن تحدث عليه أي تغييرات)'),
+      _line('المقبوض من الحسابات', _money(f.cash)),
       _line('+ قوائم الشراء النقدي (دُفعت من فلوس البيع)', _money(f.cashBuys)),
       _line('+ ذمم الزبائن غير المحصّلة $end', _money(f.debtClose), badge: incomplete),
       _line('− ذمم الزبائن المرحّلة $start', _money(f.debtOpen), badge: incomplete),

@@ -321,6 +321,7 @@ void main() {
     expect(find.text('اختر التاريخ أولاً'), findsOneWidget);
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('bill-older-from')));
+    await shot(tester, 'date_card');
     await tap(tester, find.text('تعيين'));
     await tester.tap(find.byKey(const Key('bill-older-load')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));

@@ -188,8 +188,7 @@ class _InfoPageState extends State<_InfoPage> {
 
   Future<void> _pickDate() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final d = await showDatePicker(context: context, initialDate: DateTime.parse(_date), firstDate: DateTime(2020), lastDate: DateTime(widget.today.year + 1, 12, 31), helpText: 'التاريخ', cancelText: 'إلغاء', confirmText: 'تعيين',
-        builder: (c, child) => Localizations.override(context: c, locale: const Locale('ar'), delegates: GlobalMaterialLocalizations.delegates, child: child!));
+    final d = await regPickDate(context, initial: DateTime.parse(_date), first: DateTime(2020), last: DateTime(widget.today.year + 1, 12, 31));
     if (d == null || !mounted) return;
     setState(() => _date = dateIso(d));
   }

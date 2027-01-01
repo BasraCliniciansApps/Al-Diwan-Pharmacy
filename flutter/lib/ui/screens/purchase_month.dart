@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
 import '../../core/ledger.dart';
+import '../../core/print/reports.dart';
 import '../../core/print/words.dart';
 import '../../core/purchases.dart';
 import '../../data/local_db.dart';
@@ -21,6 +22,7 @@ import '../web/dialogs.dart';
 import '../web/overlays.dart';
 import '../web/switch.dart';
 import '../web/table.dart';
+import 'print.dart' show reportFor;
 import 'purchase_log.dart' show dmy;
 
 const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _field = Color(0xFF718096), _ink = Color(0xFF111111);
@@ -213,7 +215,7 @@ Widget regActions(BuildContext context, {Widget? lead, List<Widget> row = const 
           radius: 12,
           color: Colors.white,
           border: const Color(0xFFCBD5E1),
-          onTap: onTap ?? () => webAlert(context, 'الطباعة وملف Excel لم يُبنيا بعد في التطبيق الجديد', info: true),
+          onTap: onTap ?? () => webAlert(context, '${label == 'Excel' ? 'ملف Excel لم يُبنَ' : 'الطباعة لم تُبنَ'} بعد في التطبيق الجديد', info: true),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             WebIc(icon, size: 15, color: _navy),
             const SizedBox(width: 7),
@@ -674,7 +676,9 @@ class _PurchaseMonthState extends State<PurchaseMonth> {
         const SizedBox(height: 10),
         RegOpts(open: _open, summary: _summary(s), onToggle: () => setState(() => _open = !_open), child: _filters(s, d)),
         const SizedBox(height: 10),
-        regActions(context),
+        regActions(context,
+            onPrint: () => reportFor(context, monthLogDoc(s.invMeta, rows, year: r.year, label: r.label, sup: _sup, group: _group, detail: _detail, closed: d.closed),
+                title: r.year ? 'سجل الطلبيات السنوي' : 'سجل الطلبيات الشهري', name: 'purchase-log-${r.year ? r.label : r.month}')),
         const SizedBox(height: 10),
         if (!r.year) _closeBar(s, d, r.month!),
         regSheet(sheet, key: const Key('pm-sheet')),

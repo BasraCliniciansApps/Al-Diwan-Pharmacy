@@ -2,6 +2,7 @@
 // #puPane-xfer (ledger3.js lgInitXfer, lgRenderXfer, lgAddPharmacy,
 // lgXpayForm, lgXferOpen, lgDelEvent; ledger4.js lgOptWrap) and its #lgX
 // sheet (lgxOpen, lgxRender, lgxSearchInput, lgxAddProd, lgxSave_).
+import '../web/date_pick.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import '../../core/ledger.dart';
 import '../../core/ledger_pay.dart';
 import '../../core/ledger_xfer.dart';
 import '../../core/list_stock.dart' show XLine, xferTwice;
+import '../../core/print/reports.dart';
 import '../../core/purchases.dart';
 import '../../core/stock.dart' show stockLabel, subCountOf, getBatches, expiryDaysOf, getProductExpiryDates;
 import '../app_state.dart';
@@ -24,6 +26,7 @@ import '../web/switch.dart';
 import '../web/table.dart';
 import '../web/tools.dart' show headerTools;
 import 'purchase_bonus.dart' show monthText;
+import 'print.dart' show reportFor;
 import 'purchase_entry.dart' show pickRow;
 import 'purchase_log.dart' show dmy;
 import 'purchase_month.dart';
@@ -175,6 +178,10 @@ class _PurchaseXferState extends State<PurchaseXfer> {
 
   /// «＋ مناقلة», «＋ صيدلية», «💵 دفعة», then Excel and print.
   Widget _actions(AppState s, PurData d) => regActions(context,
+      onPrint: () {
+        final ph = _phIn(d), rg = _range(s);
+        reportFor(context, transfersDoc(s.invMeta, xferData(d, rg, ph: ph), ph: ph, label: rg.label), title: 'كشف المناقلة بين الصيدليات', name: 'transfers-${s.today.year}-${lgPad(s.today.month)}-${lgPad(s.today.day)}');
+      },
       lead: _tbButton('مناقلة', key: const Key('xf-new'), plus: true, primary: true, onTap: () => _new(s, d)),
       row: [
         _tbButton('صيدلية', key: const Key('xf-pharm'), plus: true, onTap: () => _addPharm(s, d)),
@@ -516,7 +523,7 @@ class _XpayPageState extends State<_XpayPage> {
       border: _line,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       onTap: () async {
-        final v = await showDatePicker(context: context, initialDate: d ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+        final v = await regPickDate(context, initial: d ?? DateTime.now(), first: DateTime(2000), last: DateTime(2100));
         if (v != null) setState(() => _date = _iso(v));
       },
       child: Row(children: [
@@ -729,7 +736,7 @@ class _LgxState extends State<_Lgx> {
         border: _field,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         onTap: () async {
-          final v = await showDatePicker(context: context, initialDate: DateTime.tryParse(_date) ?? _s.today, firstDate: DateTime(2000), lastDate: DateTime(2100));
+          final v = await regPickDate(context, initial: DateTime.tryParse(_date) ?? _s.today, first: DateTime(2000), last: DateTime(2100));
           if (v != null) setState(() => _date = _iso(v));
         },
         child: Row(textDirection: TextDirection.ltr, children: [

@@ -190,6 +190,14 @@ Future<Rendered> renderSummary(List<Block> doc) async {
   return Rendered(preview: p.pages, images: images, pages: sheetPages(images), clipped: p.clipped, paperMm: null);
 }
 
+Future<Rendered> renderReport(List<Block> doc) async {
+  final logo = await _decode(await _logoBytes());
+  final p = await paintReport(doc, logo: logo);
+  logo.dispose();
+  final images = [for (final r in p.pages) _rgb(r)];
+  return Rendered(preview: p.pages, images: images, pages: sheetPages(images), clipped: p.clipped, paperMm: null);
+}
+
 /// Android's share sheet, print service, «save as» and the two thermal
 /// printer links (tool/MainActivity.kt.in).
 class PrintPlatform {

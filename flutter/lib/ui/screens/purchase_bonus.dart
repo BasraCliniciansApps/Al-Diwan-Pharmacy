@@ -1,6 +1,7 @@
 // «البونص» of the incoming «السجلات» tab: a copy of the web's #puPane-bonus
 // (ledger3.js lgInitBonus, lgRenderBonus, lgBonusLine, lgBonusOpenInv;
 // ledger5.js lgBreqAdd, lgBreqDel, lgBreqDelImported, lgbScan; ledger4.js lgOptWrap).
+import '../web/date_pick.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -798,7 +799,7 @@ class _BreqPageState extends State<_BreqPage> {
       _label('المذخر', _auto(_sup, _supFocus, 'bn-f-sup', widget.sups)),
       _label('رقم القائمة', _input(_listNo, 'bn-f-list', ltr: true)),
       _label('التاريخ', _box('bn-f-date', d == null ? 'mm/dd/yyyy' : '${lgPad(d.month)}/${lgPad(d.day)}/${d.year}', 'lu_calendar_days', () async {
-        final v = await showDatePicker(context: context, initialDate: d ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+        final v = await regPickDate(context, initial: d ?? DateTime.now(), first: DateTime(2000), last: DateTime(2100));
         if (v != null) setState(() => _date = _iso(v));
       })),
       _label('المندوب', _input(_rep, 'bn-f-rep', bidi: true, onChanged: (_) => setState(() {}))),

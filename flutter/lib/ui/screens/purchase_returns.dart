@@ -2,12 +2,14 @@
 // a copy of the web's #puPane-ret and #puPane-unrec (ledger.js lgRenderRet(kind),
 // lgRetFiltered, lgRetChips, lgRetOpen, lgSetCn,
 // lgSetDeduct, lgEditRet, lgDelRet, lgToggleStmt; ledger4.js lgOptWrap).
+import '../web/date_pick.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
 import '../../core/ledger.dart';
+import '../../core/print/reports.dart';
 import '../../core/purchases.dart';
 import '../app_state.dart';
 import '../list_edits.dart';
@@ -17,6 +19,7 @@ import '../web/header.dart';
 import '../web/overlays.dart';
 import '../web/table.dart';
 import '../web/tools.dart' show headerTools;
+import 'print.dart' show reportFor;
 import 'purchase_log.dart' show dmy;
 import 'purchase_month.dart';
 import 'purchase_return_new.dart';
@@ -190,7 +193,11 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
   }
 
   /// «＋ تسجيل مردود», then «⬇️ Excel» and «🖨️ طباعة».
-  Widget _actions() => regActions(context,
+  Widget _actions(AppState s, List<Json> arr) => regActions(context,
+      onPrint: () {
+        final title = _unrec ? 'المردود غير المقطوع' : 'سجل المردود إلى المذاخر';
+        reportFor(context, returnsDoc(s.invMeta, arr, unrec: _unrec, sup: _sup), title: title, name: '${_unrec ? 'unrecovered-returns' : 'returns'}-${_iso(s.today)}');
+      },
       lead: _unrec ? null : Box(
         key: const Key('rt-new'),
         height: 44,
@@ -350,7 +357,7 @@ class _PurchaseReturnsState extends State<PurchaseReturns> {
         const SizedBox(height: 10),
         RegOpts(open: _open, summary: _summary(), onToggle: () => setState(() => _open = !_open), child: _filters(d)),
         const SizedBox(height: 10),
-        _actions(),
+        _actions(s, arr),
         const SizedBox(height: 10),
         _unrec ? _unrecSum(arr) : _sum(arr, s.today),
         if (arr.isEmpty)
@@ -762,7 +769,7 @@ Widget swDate(BuildContext context, String iso, {Key? key, required ValueChanged
     border: _line,
     padding: const EdgeInsets.symmetric(horizontal: 12),
     onTap: () async {
-      final v = await showDatePicker(context: context, initialDate: d ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+      final v = await regPickDate(context, initial: d ?? DateTime.now(), first: DateTime(2000), last: DateTime(2100));
       if (v != null) onPicked(_iso(v));
     },
     child: Row(textDirection: TextDirection.ltr, children: [

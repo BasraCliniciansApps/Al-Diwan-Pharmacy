@@ -244,11 +244,10 @@ void main() {
     await tap(tester, find.byKey(const Key('issue-print')));
     await tap(tester, find.byKey(const Key('info-date')));
     // the picker's own button, not the one of the page behind it
-    expect(find.descendant(of: find.byType(DatePickerDialog), matching: find.text('إلغاء')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('dp-card')), matching: find.text('إلغاء')), findsOneWidget);
     final today = state.today;
     final day = today.day == 1 ? 2 : 1;
-    final arabic = '$day'.replaceAllMapped(RegExp(r'\d'), (m) => '٠١٢٣٤٥٦٧٨٩'[int.parse(m[0]!)]);
-    await tap(tester, find.byWidgetPredicate((w) => w is Text && (w.data == '$day' || w.data == arabic)).first);
+    await tap(tester, find.byKey(Key('dp-${today.year}-${today.month}-$day')));
     await tap(tester, find.text('تعيين'));
     expect(find.text('${today.month}/$day/${today.year}'), findsOneWidget);
     await tap(tester, find.byKey(const Key('info-ok')));

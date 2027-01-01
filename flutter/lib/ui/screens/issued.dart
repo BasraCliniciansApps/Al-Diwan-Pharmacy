@@ -2,6 +2,7 @@
 // a bar at the bottom (الفواتير · الآجل · التقارير · الإعدادات), the state of
 // each invoice on its card, and the receipt in a framed pop-up. The web keeps
 // its tabs «معاينة الفاتورة» and «لم تُزامن»; the phone has neither.
+import '../web/date_pick.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -265,7 +266,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
   Future<void> _pickFrom() async {
     final s = AppScope.read(context);
     final today = s.today.toLocal();
-    final d = await showDatePicker(context: context, initialDate: _picked == null ? today : DateTime.parse(_picked!), firstDate: DateTime(2020), lastDate: today, cancelText: 'إلغاء', confirmText: 'تعيين');
+    final d = await regPickDate(context, initial: _picked == null ? today : DateTime.parse(_picked!), first: DateTime(2020), last: today);
     if (d != null && mounted) setState(() => _picked = _iso(d));
   }
 

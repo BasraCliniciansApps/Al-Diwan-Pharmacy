@@ -8,6 +8,7 @@ import '../../core/missed.dart';
 import '../../core/stock.dart';
 import '../app_state.dart';
 import '../web/css.dart';
+import '../web/date_pick.dart';
 import '../web/header.dart';
 import '../web/switch.dart';
 import '../widgets/common.dart';
@@ -60,7 +61,7 @@ class _MissedPageState extends State<MissedPage> {
   Future<void> _pickDate() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final today = AppScope.read(context).today;
-    final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(_date ?? '') ?? today, firstDate: DateTime(today.year - 2), lastDate: today, locale: const Locale('ar'));
+    final d = await regPickDate(context, initial: DateTime.tryParse(_date ?? '') ?? today, first: DateTime(today.year - 2), last: today);
     if (d != null && mounted) setState(() => _date = _day(d));
   }
 

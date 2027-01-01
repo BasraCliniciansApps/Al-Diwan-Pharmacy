@@ -231,10 +231,10 @@ Future<Painted> paintStatement(List<Block> doc, {required ui.Image logo}) async 
   double measure(Block row) {
     var h = 0.0;
     final width = row == total ? edges[0] - edges[2] : edges[1] - edges[2];
-    final p = s.text(TextSpan(text: row.cell(row == total ? 0 : 1), style: _t(12.8, FontWeight.w700)), width: width - 10);
+    final p = s.text(TextSpan(text: row.cell(row == total ? 0 : 1), style: _t(12.8, FontWeight.w400)), width: width - 10);
     h = p.height;
     p.dispose();
-    return math.max(31.0, h + 12);
+    return math.max(34.0, h + 12);
   }
 
   void cells(List<double> xs, double height) {
@@ -249,7 +249,7 @@ Future<Painted> paintStatement(List<Block> doc, {required ui.Image logo}) async 
   void drawRow(Block row, double height, {bool head = false, bool foot = false}) {
     if (head) s.canvas.drawRect(Rect.fromLTWH(0, s.y, sheetWidth, height), Paint()..color = _navy);
     if (foot) s.canvas.drawRect(Rect.fromLTWH(0, s.y, sheetWidth, height), Paint()..color = const Color(0xFFEEF2F8));
-    final style = _t(12.8, head || foot ? FontWeight.w800 : FontWeight.w600, head ? _white : _navy);
+    final style = _t(12.8, head || foot ? FontWeight.w800 : FontWeight.w400, head ? _white : _navy);
     // the totals label spans the date and description columns
     final xs = foot ? [edges[0], ...edges.sublist(2)] : edges;
     for (var i = 0; i < xs.length - 1; i++) {
@@ -308,7 +308,7 @@ Future<Painted> paintSummary(List<Block> doc, {required ui.Image logo}) async {
   }
 
   /// A row of cells from the right; [xs] are its edges.
-  void row(List<String> cells, List<double> xs, double height, {Color? fill, Color color = _text, FontWeight weight = FontWeight.w600, TextAlign align = TextAlign.center}) {
+  void row(List<String> cells, List<double> xs, double height, {Color? fill, Color color = _text, FontWeight weight = FontWeight.w400, TextAlign align = TextAlign.center}) {
     if (fill != null) s.canvas.drawRect(Rect.fromLTWH(xs.last, s.y, xs.first - xs.last, height), Paint()..color = fill);
     for (var i = 0; i < cells.length; i++) {
       // one line always: a long word or number is set smaller, and a minus stays at its left
@@ -329,7 +329,8 @@ Future<Painted> paintSummary(List<Block> doc, {required ui.Image logo}) async {
     for (final x in xs) {
       s.canvas.drawLine(Offset(x, s.y), Offset(x, s.y + height), _stroke(_cell, 1));
     }
-    s.rule(xs.last, xs.first, s.y, color: _cell);
+    // on the line of the row above, so the two make one
+    s.rule(xs.last, xs.first, s.y - 1, color: _cell);
     s.rule(xs.last, xs.first, s.y + height - 1, color: _cell);
     s.y += height;
   }
@@ -340,17 +341,20 @@ Future<Painted> paintSummary(List<Block> doc, {required ui.Image logo}) async {
   // the months' table; «الحسابات الختامية» has none
   for (final head in all('head')) {
     final n = head.cells.length;
-    final months = [for (var i = 0; i <= n; i++) sheetWidth - sheetWidth * i / n];
-    row(head.cells, months, 30, fill: _navy, color: _white, weight: FontWeight.w800);
+    // the web's widths for its three columns: the month narrow, the orders wide
+    final months = n == 3 ? const [sheetWidth, sheetWidth * .753, sheetWidth * .317, 0.0] : [for (var i = 0; i <= n; i++) sheetWidth - sheetWidth * i / n];
+    row(head.cells, months, 36, fill: _navy, color: _white, weight: FontWeight.w800);
     for (final b in all('month')) {
-      row(b.cells, months, 28);
+      row(b.cells, months, 34);
     }
-    row(one('foot').cells, months, 30, fill: const Color(0xFFEEF2F8), weight: FontWeight.w800);
+    row(one('foot').cells, months, 34, fill: const Color(0xFFEEF2F8), weight: FontWeight.w800);
   }
 
   // in the order of [doc]; the small tables go two to a line, the first at the right
   const half = (sheetWidth - 12) / 2;
-  const pairs = [sheetWidth, 220.0, 0.0];
+  const pairs = [sheetWidth, sheetWidth * .2, 0.0];
+  // the lines the web sets in bold
+  const strong = {'كلفة البضاعة المباعة', 'صافي مبيعات الصيدلية', 'صافي الربح'};
   var cap = '', side = 0, top = 0.0;
   for (final b in doc) {
     if (b.kind != 'box') side = 0;
@@ -361,8 +365,8 @@ Future<Painted> paintSummary(List<Block> doc, {required ui.Image logo}) async {
       s.y += 10;
       row([b.cell(0)], const [sheetWidth, 0], 28, fill: const Color(0xFFE2E8F0), color: _navy, weight: FontWeight.w800);
       for (var i = 2; i + 1 < b.cells.length; i += 2) {
-        if (await room(29)) row([b.cell(0)], const [sheetWidth, 0], 28, fill: const Color(0xFFE2E8F0), color: _navy, weight: FontWeight.w800);
-        row([b.cell(i), b.cell(i + 1)], cols, 29);
+        if (await room(34)) row([b.cell(0)], const [sheetWidth, 0], 28, fill: const Color(0xFFE2E8F0), color: _navy, weight: FontWeight.w800);
+        row([b.cell(i), b.cell(i + 1)], cols, 34);
       }
       row(['المجموع', b.cell(1)], cols, 30, weight: FontWeight.w800);
     } else if (b.kind == 'box') {
@@ -374,7 +378,7 @@ Future<Painted> paintSummary(List<Block> doc, {required ui.Image logo}) async {
       final xs = side == 0 ? [sheetWidth, sheetWidth - half] : [half, 0.0];
       s.y = top;
       row([b.cell(0)], xs, 28, fill: const Color(0xFFE2E8F0), color: _navy, weight: FontWeight.w800);
-      row([b.cell(1)], xs, 30, weight: FontWeight.w800);
+      row([b.cell(1)], xs, 34, weight: FontWeight.w800);
       side = 1 - side;
     } else if (b.kind == 'cap') {
       cap = b.cell(0);
@@ -382,12 +386,181 @@ Future<Painted> paintSummary(List<Block> doc, {required ui.Image logo}) async {
       s.y += 14;
       row([cap], const [sheetWidth, 0], 30, fill: _navy, color: _white, weight: FontWeight.w800);
     } else if (b.kind == 'pair') {
-      if (await room(29)) row([cap], const [sheetWidth, 0], 30, fill: _navy, color: _white, weight: FontWeight.w800);
-      row([b.cell(0), b.cell(1)], pairs, 29, align: TextAlign.right);
+      if (await room(34)) row([cap], const [sheetWidth, 0], 30, fill: _navy, color: _white, weight: FontWeight.w800);
+      row([b.cell(0), b.cell(1)], pairs, 34, weight: strong.any((x) => b.cell(0) == x || b.cell(0).startsWith('$x ')) || b.cell(0) == 'الربح' ? FontWeight.w800 : FontWeight.w400);
     } else if (b.kind == 'verdict') {
       await room(56);
       s.y += 14;
       row([b.cell(0)], const [sheetWidth, 0], 40, color: _navy, weight: FontWeight.w800);
+    }
+  }
+  pages.add(await s.finish(height: sheetPageHeight));
+  clipped.addAll(s.clipped);
+  return Painted(pages, clipped);
+}
+
+/// The web's registers (reports.dart): every table's columns as wide as their
+/// cells need and then share the sheet, its head again on a new page.
+Future<Painted> paintReport(List<Block> doc, {required ui.Image logo}) async {
+  Block? one(String kind) => doc.where((b) => b.kind == kind).firstOrNull;
+  final pages = <Raster>[];
+  final clipped = <String>[];
+  var s = Sheet(sheetWidth, scale: 2);
+  const rowKinds = {'tr', 'grp', 'adj', 'sub', 'tfoot'};
+
+  Future<void> newPage() async {
+    pages.add(await s.finish(height: sheetPageHeight));
+    clipped.addAll(s.clipped);
+    s = Sheet(sheetWidth, scale: 2);
+  }
+
+  TextStyle style(String kind, bool seq) => switch (kind) {
+        'thead' => _t(12.8, FontWeight.w700, _white),
+        'grp' || 'tfoot' => _t(12.8, FontWeight.w800, _navy),
+        'sub' => _t(12, FontWeight.w400, _muted),
+        _ => _t(12.8, seq ? FontWeight.w700 : FontWeight.w400),
+      };
+
+  /// How many columns the cell at [i] takes.
+  int span(Block b, int i) {
+    var n = 1;
+    while (i + n < b.cells.length && b.cells[i + n] == '\u0000') {
+      n++;
+    }
+    return n;
+  }
+
+  double natural(String text, TextStyle st) {
+    final p = TextPainter(text: TextSpan(text: text, style: st), textDirection: TextDirection.rtl)..layout();
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
+
+  List<double> edgesOf(List<Block> table) {
+    final n = table.first.cells.length;
+    final want = List<double>.filled(n, 22);
+    for (final b in table) {
+      for (var i = 0; i < n && i < b.cells.length; i++) {
+        if (b.cells[i] == '\u0000' || span(b, i) > 1) continue;
+        want[i] = math.max(want[i], natural(b.cells[i], style(b.kind, i == 0 && table.first.cells[0] == '#')) + 14);
+      }
+    }
+    final total = want.fold(0.0, (a, b) => a + b);
+    if (total <= sheetWidth) {
+      for (var i = 0; i < n; i++) {
+        want[i] *= sheetWidth / total;
+      }
+    } else {
+      // too wide: the widest columns give way and their words wrap
+      var lo = 0.0, hi = sheetWidth;
+      for (var k = 0; k < 40; k++) {
+        final cap = (lo + hi) / 2;
+        want.fold(0.0, (a, w) => a + math.min(w, cap)) > sheetWidth ? hi = cap : lo = cap;
+      }
+      for (var i = 0; i < n; i++) {
+        want[i] = math.min(want[i], lo);
+      }
+    }
+    final xs = [sheetWidth];
+    for (final w in want) {
+      xs.add(xs.last - w);
+    }
+    xs[n] = 0;
+    return xs;
+  }
+
+  /// The height of the row, or (with [draw]) the row itself.
+  double row(Block b, List<double> xs, bool numbered, {bool draw = false}) {
+    final texts = <(TextPainter, double, double, bool)>[];
+    var tallest = 0.0;
+    for (var i = 0; i < b.cells.length && i < xs.length - 1; i++) {
+      if (b.cells[i] == '\u0000') continue;
+      final n = span(b, i);
+      final left = xs[math.min(i + n, xs.length - 1)];
+      final width = xs[i] - left - 10;
+      final tick = b.cells[i] == '✓';
+      final t = b.cells[i].startsWith('-') ? '\u200E${b.cells[i]}' : b.cells[i];
+      final p = s.text(TextSpan(text: tick ? '' : t, style: style(b.kind, i == 0 && numbered)), width: width, align: TextAlign.center);
+      tallest = math.max(tallest, p.height);
+      texts.add((p, left, xs[i] - left, tick));
+    }
+    final head = b.kind == 'thead';
+    final height = math.max(head ? 38.0 : 37.0, tallest + 14);
+    if (!draw) {
+      for (final (p, _, _, _) in texts) {
+        p.dispose();
+      }
+      return height;
+    }
+    final fill = switch (b.kind) { 'thead' => _navy, 'grp' || 'tfoot' => const Color(0xFFEEF2F8), 'adj' => const Color(0xFFFFF7ED), 'sub' => const Color(0xFFFAFBFD), _ => null };
+    if (fill != null) s.canvas.drawRect(Rect.fromLTWH(0, s.y, sheetWidth, height), Paint()..color = fill);
+    for (final (p, left, width, tick) in texts) {
+      if (tick) {
+        // the font has no ✓
+        final mid = Offset(left + width / 2, s.y + height / 2);
+        final path = Path()
+          ..moveTo(mid.dx - 5, mid.dy)
+          ..lineTo(mid.dx - 1.5, mid.dy + 3.5)
+          ..lineTo(mid.dx + 5, mid.dy - 4);
+        s.canvas.drawPath(path, _stroke(head ? _white : const Color(0xFF047857), 1.6));
+        p.dispose();
+      } else {
+        final h = p.height;
+        s.put(p, left + 5, s.y + (height - h) / 2);
+      }
+      for (final x in [left, left + width]) {
+        final at = x < 1 ? .5 : (x > sheetWidth - 1 ? sheetWidth - .5 : x);
+        s.canvas.drawLine(Offset(at, s.y), Offset(at, s.y + height), _stroke(head ? _navy : _cell, 1));
+      }
+    }
+    s.rule(0, sheetWidth, s.y + height - .5, color: head ? _navy : _cell);
+    s.y += height;
+    return height;
+  }
+
+  _letterhead(s, logo, one('shop')!.cell(0), [for (final b in doc) if (b.kind == 'line') b.cell(0)], one('title')!.cell(0), one('date')!.cell(0));
+  s.y += 6;
+
+  for (var at = 0; at < doc.length; at++) {
+    final b = doc[at];
+    switch (b.kind) {
+      case 'thead':
+        final table = [b, ...doc.skip(at + 1).takeWhile((x) => rowKinds.contains(x.kind))];
+        final xs = edgesOf(table);
+        final numbered = b.cells[0] == '#';
+        // a head is never the last thing on a page
+        if (s.y + 38 + (table.length > 1 ? row(table[1], xs, numbered) : 0) > sheetPageHeight) await newPage();
+        row(b, xs, numbered, draw: true);
+        for (final r in table.skip(1)) {
+          if (s.y + row(r, xs, numbered) > sheetPageHeight) {
+            await newPage();
+            row(b, xs, numbered, draw: true);
+          }
+          row(r, xs, numbered, draw: true);
+        }
+        at += table.length - 1;
+        s.y += 8;
+      case 'h':
+        if (s.y + 110 > sheetPageHeight) await newPage();
+        s.y += 4;
+        s.line(b.cell(0), _t(14.4, FontWeight.w700, _navy), align: TextAlign.right);
+        s.y += 4;
+      case 'grand':
+        if (s.y + 90 > sheetPageHeight) await newPage();
+        s.y += 6;
+        const left = sheetWidth - 330;
+        s.canvas.drawRRect(RRect.fromLTRBR(left, s.y, sheetWidth, s.y + 40, const Radius.circular(8)), Paint()..color = _navy);
+        final label = s.text(TextSpan(text: b.cell(0), style: _t(16.8, FontWeight.w800, _white)), width: 180, shrink: true);
+        final lw = label.width, lh = label.height;
+        s.put(label, sheetWidth - 12 - lw, s.y + (40 - lh) / 2);
+        final value = s.text(TextSpan(text: b.cell(1), style: _t(16.8, FontWeight.w800, _white)), width: 170, shrink: true);
+        s.put(value, left + 12, s.y + (40 - lh) / 2);
+        s.y += 40;
+      case 'words':
+        if (s.y + 50 > sheetPageHeight) await newPage();
+        s.y += 10;
+        s.line(b.cell(0), _t(13.6, FontWeight.w700, const Color(0xFF334155)), align: TextAlign.right);
     }
   }
   pages.add(await s.finish(height: sheetPageHeight));

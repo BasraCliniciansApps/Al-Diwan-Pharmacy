@@ -1,6 +1,7 @@
 // «التسديد والحسابات» of the incoming «السجلات» tab: a copy of the web's
 // #puPane-pay (ledger2.js lgPaySegSet, lgPayRender, lgRenderBalances,
 // lgPayOpen, lgPayForm, lgPayToggle, lgPayDel; ledger4.js lgOptWrap).
+import '../web/date_pick.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../core/js.dart';
 import '../../core/ledger.dart';
 import '../../core/ledger_pay.dart';
+import '../../core/print/reports.dart';
 import '../../core/purchases.dart';
 import '../app_state.dart';
 import '../list_edits.dart';
@@ -17,6 +19,7 @@ import '../web/header.dart';
 import '../web/overlays.dart';
 import '../web/switch.dart';
 import '../web/tools.dart' show headerTools;
+import 'print.dart' show reportFor;
 import 'purchase_log.dart' show dmy;
 import 'purchase_month.dart';
 import 'purchase_return_new.dart' show bidiDir;
@@ -176,7 +179,24 @@ class _PurchasePayState extends State<PurchasePay> {
   }
 
   /// «＋ تسجيل …» (not with the balances), then «⬇️ Excel» and «🖨️ طباعة».
-  Widget _actions(AppState s) => regActions(context,
+  void _print(AppState s, PurData d) {
+    final today = _iso(s.today);
+    if (_seg == 'bal') {
+      reportFor(context, balancesDoc(s.invMeta, payBalances(d), today: today), title: 'أرصدة المذاخر (تقديرية)', name: 'supplier-balances-$today');
+      return;
+    }
+    final rg = _range(s), sup = _supIn(d);
+    final arr = payFiltered(d, _seg, rg, sup: sup);
+    final months = rg.year || _type == 'all';
+    if (_seg == 'recv') {
+      reportFor(context, receiptsDoc(s.invMeta, arr, label: rg.label, months: months), title: 'وصولات التسديد المقبوضة', name: 'receipts-$today');
+    } else {
+      reportFor(context, paymentsDoc(s.invMeta, arr, label: rg.label, sup: sup, months: months), title: 'التسديد للمذاخر والخصومات', name: 'supplier-payments-$today');
+    }
+  }
+
+  Widget _actions(AppState s, PurData d) => regActions(context,
+      onPrint: () => _print(s, d),
       lead: _seg == 'bal'
           ? null
           : Box(
@@ -360,7 +380,7 @@ class _PurchasePayState extends State<PurchasePay> {
                 RegOpts(open: _open, summary: _summary(d), onToggle: () => setState(() => _open = !_open), child: _filters(d)),
               ],
               const SizedBox(height: 10),
-              _actions(s),
+              _actions(s, d),
               const SizedBox(height: 10),
               ..._body(s, d),
             ]),
@@ -620,7 +640,7 @@ class _PayFormPageState extends State<_PayFormPage> {
       border: _line,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       onTap: () async {
-        final v = await showDatePicker(context: context, initialDate: d ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+        final v = await regPickDate(context, initial: d ?? DateTime.now(), first: DateTime(2000), last: DateTime(2100));
         if (v != null) setState(() => _date = _iso(v));
       },
       // an input type=date in a right-to-left page: the value at the right,

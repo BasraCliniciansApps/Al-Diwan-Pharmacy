@@ -2,6 +2,7 @@
 // «إصدار». The rules live in core/sale; this file shows and asks. The sizes,
 // colours and texts are the web's: parity/spec holds what was measured there,
 // and parity/diff.py compares the two pictures.
+import '../web/date_pick.dart';
 import '../web/drop_list.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -9,7 +10,6 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/barcode.dart';

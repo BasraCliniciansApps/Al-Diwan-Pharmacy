@@ -4,6 +4,7 @@
 // is Saad's: the section's tabs sit at the bottom (purchases.dart), so the page
 // begins under the header. A list is saved online only, in one transaction;
 // the draft stays on the phone until the server has it.
+import '../web/date_pick.dart';
 import '../web/drop_list.dart';
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
@@ -1125,7 +1126,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   Future<void> _pickDate(AppState s) async {
     FocusScope.of(context).unfocus();
     final today = s.today.toLocal();
-    final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(_date) ?? today, firstDate: DateTime(today.year - 2), lastDate: DateTime(today.year + 1, 12, 31), cancelText: 'إلغاء', confirmText: 'تعيين');
+    final d = await regPickDate(context, initial: DateTime.tryParse(_date) ?? today, first: DateTime(today.year - 2), last: DateTime(today.year + 1, 12, 31));
     if (d == null || !mounted) return;
     _date = '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
     _changed();

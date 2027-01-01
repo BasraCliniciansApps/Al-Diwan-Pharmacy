@@ -1,6 +1,7 @@
 // «＋ تسجيل مردود»: a copy of the web's #lgRet sheet (ledger.js lgOpenReturn,
 // lgrFillLists, lgrLoadListLines, lgrAutoMode, lgrHint, lgrRender, lgrBonTog,
 // lgrSearchInput, lgrAddProd, lgrSave_).
+import '../web/date_pick.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
@@ -209,7 +210,7 @@ class _ReturnNewState extends State<_ReturnNew> {
         border: _field,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         onTap: () async {
-          final v = await showDatePicker(context: context, initialDate: DateTime.tryParse(iso) ?? _s.today, firstDate: DateTime(2000), lastDate: DateTime(2100));
+          final v = await regPickDate(context, initial: DateTime.tryParse(iso) ?? _s.today, first: DateTime(2000), last: DateTime(2100));
           if (v != null) onPicked(_iso(v));
         },
         child: Row(textDirection: TextDirection.ltr, children: [
