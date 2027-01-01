@@ -1,0 +1,149 @@
+// The app's drop-down (Saad 1/1/2027): it opens from the field that was tapped,
+// joined to it and as wide as it; over the field when there is no room under it.
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'css.dart';
+
+const _edge = Color(0xFF0F1C38), _line = Color(0xFFE2E8F0), _chosen = Color(0xFFDCE4F2);
+const _row = 46.0;
+
+BuildContext? _anchor;
+
+/// A field says where it is before it opens its list.
+void dropFrom(BuildContext context) => _anchor = context;
+
+Rect? _anchorRect(BuildContext overlay) {
+  final a = _anchor;
+  if (a == null || !a.mounted) return null;
+  final box = a.findRenderObject(), over = overlay.findRenderObject();
+  if (box is! RenderBox || over is! RenderBox || !box.attached || !box.hasSize) return null;
+  return box.localToGlobal(Offset.zero, ancestor: over) & box.size;
+}
+
+/// The frame of the drop-down around what [builder] gives; [wanted] is the
+/// height it would take with room enough.
+Future<T?> dropPanel<T>(BuildContext context, {required double wanted, required WidgetBuilder builder}) {
+  final nav = Navigator.of(context);
+  final field = _anchorRect(nav.overlay!.context);
+  FocusManager.instance.primaryFocus?.unfocus();
+  return nav.push<T>(RawDialogRoute<T>(
+    barrierDismissible: true,
+    barrierLabel: 'إغلاق القائمة',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 90),
+    pageBuilder: (c, _, _) => LayoutBuilder(builder: (c, size) {
+      final media = MediaQuery.of(c);
+      final top = media.padding.top + 4;
+      final bottom = size.maxHeight - math.max(media.padding.bottom, media.viewInsets.bottom) - 4;
+      // a narrow button gets a list wide enough to read
+      final at = field ?? Rect.fromLTWH(16, size.maxHeight * .3, size.maxWidth - 32, 0);
+      final width = math.min(math.max(at.width, 220.0), size.maxWidth - 16);
+      final left = (at.center.dx - width / 2).clamp(8.0, size.maxWidth - 8 - width);
+      final under = bottom - at.bottom, over = at.top - top;
+      final down = under >= math.min(wanted, 240) || under >= over;
+      final room = math.max(down ? under : over, 120.0);
+      final joined = field != null && width == at.width;
+      const r = Radius.circular(12);
+      final shape = BorderRadius.vertical(top: joined && down ? Radius.zero : r, bottom: joined && !down ? Radius.zero : r);
+      return Stack(children: [
+        if (joined)
+          // squares the field's corners on the side the list is joined to
+          Positioned(
+            left: at.left,
+            width: at.width,
+            top: down ? at.bottom - 12 : at.top,
+            height: 12,
+            child: const IgnorePointer(
+              child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, border: Border.symmetric(vertical: BorderSide(color: _edge, width: 2)))),
+            ),
+          ),
+        if (joined)
+          Positioned.fromRect(
+            rect: at,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: _edge, width: 2),
+                  borderRadius: BorderRadius.vertical(top: down ? r : Radius.zero, bottom: down ? Radius.zero : r),
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          left: left,
+          width: width,
+          top: down ? math.min(at.bottom - 2, bottom - 120) : null,
+          bottom: down ? null : size.maxHeight - at.top - 2,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: math.min(room, 420)),
+            child: Container(
+              key: const Key('drop-panel'),
+              foregroundDecoration: BoxDecoration(border: Border.all(color: _edge, width: 2), borderRadius: shape),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: shape, boxShadow: const [BoxShadow(color: Color(0x330F1C38), blurRadius: 14, offset: Offset(0, 5))]),
+              clipBehavior: Clip.antiAlias,
+              child: Material(type: MaterialType.transparency, child: Padding(padding: const EdgeInsets.all(2), child: builder(c))),
+            ),
+          ),
+        ),
+      ]);
+    }),
+  ));
+}
+
+/// One value from [options]; null when closed without choosing. Each row has the
+/// key «[keyPrefix]-value».
+Future<(T,)?> dropList<T>(BuildContext context, List<(T, String)> options, T now, String keyPrefix) {
+  final search = options.length > 10;
+  return dropPanel<(T,)>(context, wanted: options.length * _row + (search ? 52 : 4), builder: (c) {
+    var q = '';
+    var shown = false;
+    return StatefulBuilder(builder: (c, set) {
+      final rows = [for (final o in options) if (q.isEmpty || o.$2.toLowerCase().contains(q)) o];
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (search)
+          Padding(
+            padding: const EdgeInsets.all(6),
+            child: TextField(
+              key: const Key('drop-search'),
+              style: css(14.4, FontWeight.w400, _edge, 22),
+              onChanged: (v) => set(() => q = v.trim().toLowerCase()),
+              decoration: const InputDecoration(isDense: true, hintText: 'بحث', border: OutlineInputBorder()),
+            ),
+          ),
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (rows.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text('لا يوجد', textAlign: TextAlign.center, style: css(13.6, FontWeight.w400, _edge, 20))),
+              for (final (k, label) in rows)
+                Builder(builder: (row) {
+                  final on = k == now;
+                  // a long list opens on what is chosen
+                  if (on && !shown) {
+                    shown = true;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (row.mounted) Scrollable.ensureVisible(row, alignment: .5);
+                    });
+                  }
+                  return InkWell(
+                    key: Key('$keyPrefix-$k'),
+                    onTap: () => Navigator.pop(c, (k,)),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: _row),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(color: on ? _chosen : null, border: const Border(top: BorderSide(color: _line))),
+                      child: Row(children: [
+                        Expanded(child: Text(label, style: css(15, on ? FontWeight.w800 : FontWeight.w400, _edge, 22))),
+                        if (on) const WebIc('lu_check', size: 18, color: _edge),
+                      ]),
+                    ),
+                  );
+                }),
+            ]),
+          ),
+        ),
+      ]);
+    });
+  });
+}

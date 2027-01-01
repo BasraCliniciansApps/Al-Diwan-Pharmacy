@@ -6,10 +6,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../core/count_cost.dart';
 import '../../core/final_accounts.dart';
 import '../../core/js.dart';
-import '../../core/ledger_sum.dart' show stockSaleValue;
+import '../../core/ledger_sum.dart' show finOf, stockSaleValue, sumCalc, sumData;
 import '../../core/print/final.dart';
+import '../../data/count_lists.dart';
 import '../app_state.dart';
 import '../web/css.dart';
 import '../web/dialogs.dart';
@@ -34,6 +36,16 @@ class _PurchaseFinalState extends State<PurchaseFinal> {
   int _year = 0;
   bool _consignNow = false;
   int _from = 1, _to = 12;
+  SavedCounts _counts = (lists: const [], snaps: const [], fresh: false);
+
+  /// «fa_count_<year>»: '' estimate, 'stock', 'list:<id>', 'snap:<id>';
+  /// not chosen: the saved count nearest the year's end.
+  final _chosen = <int, String>{};
+
+  /// «fa_margin_<year>»: the estimate's profit share in percent, for this
+  /// statement only; not chosen: the one of «جداول الملخص المالي».
+  final _percent = <int, int>{};
+  bool _open = false;
 
   bool get _whole => _from == 1 && _to == 12;
   String get _title => _whole ? 'الحسابات الختامية السنوية' : 'حسابات الفترة';
@@ -94,8 +106,194 @@ class _PurchaseFinalState extends State<PurchaseFinal> {
         _year = s.today.year;
       });
       unawaited(s.expenses.refresh());
+      for (var y = s.today.year - 6; y <= s.today.year; y++) {
+        final v = await s.db.getDevice('fa_count_$y');
+        if (v != null) _chosen[y] = v;
+        final m = int.tryParse(await s.db.getDevice('fa_margin_$y') ?? '');
+        if (m != null) _percent[y] = m;
+      }
+      _counts = await cachedCounts(s.db);
+      if (mounted) setState(() {});
+      final got = await readCounts(s.db, s.remote);
+      if (mounted) setState(() => _counts = got);
     });
   }
+
+  String _pick(int year) => _chosen[year] ?? yearEndCount(year, _counts.snaps, _counts.lists) ?? '';
+
+  String _name(Json x) {
+    final d = str(x['date']);
+    final n = str(x['label']).isNotEmpty ? str(x['label']) : str(x['name']);
+    return d.isEmpty || n.contains(d) ? n : '$n • $d';
+  }
+
+  /// Saved lists or snapshots, the newest first.
+  List<Json> _saved(String kind) => [...kind == 'list' ? _counts.lists : _counts.snaps]..sort((a, b) => str(b['date']).compareTo(str(a['date'])));
+
+  CountBasis? _basis(AppState s, int year, double margin) {
+    final pick = _pick(year);
+    Json? find(List<Json> all) => all.where((x) => 'list:${jsStr(x['id'])}' == pick || 'snap:${jsStr(x['id'])}' == pick).firstOrNull;
+    final CountCost c;
+    final String from;
+    if (pick == 'stock') {
+      c = stockCost(s.products, margin);
+      from = 'المخزن الحالي';
+    } else if (pick.startsWith('snap:')) {
+      final x = find(_counts.snaps);
+      if (x == null) return null;
+      c = snapCost(x, margin);
+      from = 'لقطة ${_name(x)}';
+    } else if (pick.startsWith('list:')) {
+      final x = find(_counts.lists);
+      if (x == null) return null;
+      c = listCost(x['rows'] is List ? x['rows'] as List : const [], (pid) => s.product('$pid'), margin);
+      from = 'قائمة ${_name(x)}';
+    } else {
+      return null;
+    }
+    final rest = c.noCost == 0 ? '' : ' • ${c.noCost} مادة بلا سعر شراء (${fmtNum(jsRound(c.guessed))} تقديري)';
+    return (value: c.value, label: 'فعلية: $from$rest');
+  }
+
+  void _choose(int year, String pick) {
+    setState(() => _chosen[year] = pick);
+    unawaited(AppScope.read(context).db.setDevice('fa_count_$year', pick));
+  }
+
+  /// A compact field of the settings: its name, then the chosen words.
+  Widget _field(String label, String value, String key, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(children: [
+          SizedBox(width: 92, child: Text(label, style: css(12.48, FontWeight.w700, _mute, 19))),
+          Expanded(child: _pill(value, key, onTap)),
+        ]),
+      );
+
+  Widget _pill(String value, String key, VoidCallback onTap) => Box(
+        key: Key(key),
+        height: 38,
+        radius: 10,
+        color: Colors.white,
+        border: const Color(0xFFCBD5E1),
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(children: [
+          Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(13.12, FontWeight.w700, _navy, 20))),
+          const WebIc('lu_chevron_down', size: 14, color: _mute),
+        ]),
+      );
+
+  Widget _caption(String t) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Container(
+          padding: const EdgeInsets.only(top: 8),
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFE2E8F0)))),
+          child: Text(t, style: css(12.8, FontWeight.w900, _navy, 19)),
+        ),
+      );
+
+  /// How the count that ends [year] is priced, and what that way still asks.
+  List<Widget> _countFields(int year, int saved) {
+    final pick = _pick(year);
+    final kind = pick.split(':').first;
+    final methods = [
+      ('list', 'قائمة جرد'),
+      if (_counts.snaps.isNotEmpty) ('snap', 'لقطة مخزن'),
+      ('stock', 'المخزن الحالي'),
+      ('', 'تقديرية'),
+    ];
+    final percent = _percent[year] ?? saved;
+    return [
+      _field('الاحتساب', methods.where((m) => m.$1 == kind).firstOrNull?.$2 ?? 'تقديرية', 'fa-method-$year', () async {
+        final v = await regChoose<String>(context, methods, kind, 'fa-method-$year');
+        if (v == null || !mounted || v == kind) return;
+        if (v != 'list' && v != 'snap') return _choose(year, v);
+        // the one of that year's end, else the newest
+        final near = yearEndCount(year, v == 'snap' ? _counts.snaps : const [], v == 'list' ? _counts.lists : const []);
+        final first = _saved(v).firstOrNull;
+        _choose(year, near ?? (first == null ? '$v:' : '$v:${jsStr(first['id'])}'));
+      }),
+      if (kind == 'list' || kind == 'snap')
+        () {
+          final all = [for (final x in _saved(kind)) ('$kind:${jsStr(x['id'])}', _name(x))];
+          final word = kind == 'list' ? 'القائمة' : 'اللقطة';
+          return _field(word, all.where((x) => x.$1 == pick).firstOrNull?.$2 ?? (all.isEmpty ? 'لا توجد محفوظة' : 'اختر'), 'fa-pick-$year', () async {
+            if (all.isEmpty) return;
+            final v = await regChoose<String>(context, all, pick, 'fa-pick-$year');
+            if (v != null && mounted) _choose(year, v);
+          });
+        }(),
+      if (kind == '')
+        _field('نسبة الربح', '$percent%', 'fa-pct-$year', () async {
+          final all = {for (var n = 10; n <= 60; n += 5) n, saved, percent}.toList()..sort();
+          final v = await regChoose<int>(context, [for (final n in all) (n, '$n%')], percent, 'fa-pct-$year');
+          if (v == null || !mounted) return;
+          setState(() => _percent[year] = v);
+          unawaited(AppScope.read(context).db.setDevice('fa_margin_$year', '$v'));
+        }),
+    ];
+  }
+
+  /// «إعدادات الحسابات الختامية»: every choice of the statement, folded away.
+  Widget _settings(AppState s, int saved) => Container(
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFCBD5E1))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Box(
+            key: const Key('fa-settings'),
+            alignment: null,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            onTap: () => setState(() => _open = !_open),
+            child: Row(children: [
+              const WebIc('lu_settings', size: 17, color: _navy),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('إعدادات الحسابات الختامية', style: css(13.6, FontWeight.w800, _navy, 21)),
+                  if (!_open) Text(_whole ? 'سنة $_year' : _period, style: css(11.5, FontWeight.w700, _mute, 17)),
+                ]),
+              ),
+              WebIc(_open ? 'lu_chevron_up' : 'lu_chevron_down', size: 16, color: _navy),
+            ]),
+          ),
+          if (_open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _field('السنة', '$_year', 'fa-year', () async {
+                  final v = await regChoose<int>(context, [for (var y = s.today.year; y >= s.today.year - 5; y--) (y, '$y')], _year, 'fa-year');
+                  if (v != null && mounted) setState(() => _year = v);
+                }),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    SizedBox(width: 92, child: Text('الفترة', style: css(12.48, FontWeight.w700, _mute, 19))),
+                    Expanded(child: _pill('من شهر $_from', 'fa-from', () => _month(true))),
+                    const SizedBox(width: 6),
+                    Expanded(child: _pill('إلى شهر $_to', 'fa-to', () => _month(false))),
+                  ]),
+                ),
+                _caption('جرد ${_year - 1} (أول المدة)'),
+                ..._countFields(_year - 1, saved),
+                _caption('جرد $_year (آخر المدة)'),
+                ..._countFields(_year, saved),
+                _caption('المناقلة'),
+                const SizedBox(height: 4),
+                Row(children: [
+                  Expanded(child: Text(consignLabel, style: css(12.48, FontWeight.w700, _mute, 19))),
+                  const SizedBox(width: 10),
+                  WebSwitch(
+                    key: const Key('fa-consign'),
+                    on: _consignNow,
+                    onTap: () {
+                      setState(() => _consignNow = !_consignNow);
+                      unawaited(s.db.setDevice('fa_consign', _consignNow ? '1' : '0'));
+                    },
+                  ),
+                ]),
+              ]),
+            ),
+        ]),
+      );
 
   Widget _badge(String t) => Container(
         margin: const EdgeInsets.only(top: 2),
@@ -162,45 +360,25 @@ class _PurchaseFinalState extends State<PurchaseFinal> {
     final s = AppScope.of(context);
     final d = s.purchases.data;
     if (s.role?.owner != true || d == null || _year == 0) return const SizedBox();
-    final f = finalAccounts(_year, d, s.invoices.list, s.expenses.records ?? const <Json>[], stockSaleValue(s.products), consignNow: _consignNow, from: _from, to: _to, now: s.today);
+    final margin = sumCalc(_year, sumData(d, _year, s.invoices.list, now: s.today), finOf(d), 0).m;
+    double share(int year) => _percent[year] == null ? margin : _percent[year]! / 100;
+    final f = finalAccounts(_year, d, s.invoices.list, s.expenses.records ?? const <Json>[], stockSaleValue(s.products),
+        consignNow: _consignNow, from: _from, to: _to, now: s.today, openCount: _basis(s, _year - 1, share(_year - 1)),
+        closeCount: _basis(s, _year, share(_year)),
+        openMargin: share(_year - 1),
+        closeMargin: share(_year));
     final sections = finalSections(_year, f, invoicesComplete: s.invoices.complete);
     final missing = _missing(s, f);
     return ListView(
       key: const Key('fa-list'),
       padding: EdgeInsets.fromLTRB(10, 12, 10, 40 + MediaQuery.paddingOf(context).bottom),
       children: [
-        regSelect('سنة $_year', key: const Key('fa-year'), onTap: () async {
-          final v = await regChoose<int>(context, [for (var y = s.today.year; y >= s.today.year - 5; y--) (y, '$y')], _year, 'fa-year');
-          if (v != null && mounted) setState(() => _year = v);
-        }),
-        const SizedBox(height: 10),
-        Row(children: [
-          Expanded(child: regSelect('من شهر $_from', key: const Key('fa-from'), onTap: () => _month(true))),
-          const SizedBox(width: 8),
-          Expanded(child: regSelect('إلى شهر $_to', key: const Key('fa-to'), onTap: () => _month(false))),
-        ]),
+        _settings(s, (margin * 100).round()),
         if (!_whole)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text('صافي الربح يُحسب للسنة الكاملة فقط، لأن الجرد سنوي.', key: const Key('fa-part-note'), textAlign: TextAlign.center, style: css(12.48, FontWeight.w700, _mute, 19)),
           ),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF718096))),
-          child: Row(children: [
-            Expanded(child: Text(consignLabel, style: css(13.12, FontWeight.w700, _navy, 20))),
-            const SizedBox(width: 10),
-            WebSwitch(
-              key: const Key('fa-consign'),
-              on: _consignNow,
-              onTap: () {
-                setState(() => _consignNow = !_consignNow);
-                unawaited(s.db.setDevice('fa_consign', _consignNow ? '1' : '0'));
-              },
-            ),
-          ]),
-        ),
         const SizedBox(height: 10),
         if (missing.isNotEmpty)
           Container(

@@ -1316,7 +1316,8 @@ void main() {
     await tester.enterText(find.byKey(const Key('receive-packs')), '٣');
     await tester.tap(find.byKey(const Key('receive-month')));
     await longSettle(tester);
-    await tester.tap(find.byKey(const Key('month-3')));
+    await shot(tester, 'expiry_pick');
+    await tester.tap(find.byKey(const Key('mp-3')));
     await longSettle(tester);
     expect(find.text(oldMonthNote), findsOneWidget, reason: '03/2026 has passed');
     expect(find.text('الرصيد من 2 علبة + 3 حبة إلى 5 علبة + 3 حبة'), findsOneWidget);
@@ -3767,6 +3768,46 @@ void main() {
     expect(stock()['qty'], 2);
     expect(stock()['expiryDates'], ['2026-03']);
     expect(tester.takeException(), isNull);
+    await close(tester, state);
+    await tester.runAsync(() => own!.close());
+  });
+
+  testWidgets('«الحسابات الختامية»: a stocktake at cost from a saved list, or the estimate', (tester) async {
+    final own = await tester.runAsync(() => tempDb(noIsolate: true));
+    final server = FakeRemote();
+    seedPurchases(server);
+    final d = sampleData();
+    for (final e in d.pub.entries) {
+      server.put('pharmacy_products', e.key, Map.of(e.value));
+      server.put('pharmacy_stock', e.key, Map.of(d.stock[e.key]!));
+    }
+    server.put('pharmacy_counts', 'c1', {'id': 'c1', 'name': 'جرد نهاية 2026', 'date': '2026-12-31', 'rows': [{'pid': 99, 'unit': 'pack', 'cnt': '10', 'price': 5000}], '_su': 1});
+    final state = await open(tester, owner, own: own, server: server, writer: FakeWriter(server), now: () => DateTime(2027, 1, 1, 12));
+    await tap(tester, find.byKey(const Key('tile-purch')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('pu-tab-hub')));
+    await longSettle(tester);
+    await tester.ensureVisible(find.byKey(const Key('hb-card-final')));
+    await tap(tester, find.byKey(const Key('hb-card-final')));
+    await longSettle(tester);
+    await tap(tester, find.byKey(const Key('fa-settings')));
+    await settle(tester);
+    await tap(tester, find.byKey(const Key('fa-year')));
+    await tap(tester, find.text('2026').last);
+    await longSettle(tester);
+    // the list dated at the year's end is taken by itself
+    expect(find.text('قائمة جرد'), findsOneWidget);
+    expect(find.textContaining('جرد نهاية 2026'), findsWidgets);
+    expect(find.text('نسبة الربح'), findsOneWidget, reason: '2025 is an estimate');
+    await shot(tester, 'final_counts');
+    await tester.ensureVisible(find.byKey(const Key('fa-method-2026')));
+    await tap(tester, find.byKey(const Key('fa-method-2026')));
+    await settle(tester);
+    await shot(tester, 'final_counts_choices');
+    await tap(tester, find.text('تقديرية').last);
+    await longSettle(tester);
+    expect(find.textContaining('فعلية:'), findsNothing);
+    expect(find.byKey(const Key('fa-pct-2026')), findsOneWidget);
     await close(tester, state);
     await tester.runAsync(() => own!.close());
   });

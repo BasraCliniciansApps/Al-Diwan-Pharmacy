@@ -776,7 +776,7 @@ class _BreqPageState extends State<_BreqPage> {
       _label('الكمية', _input(_qty, 'bn-f-qty', number: true, onChanged: (_) => _pick())),
       _label('قيمة البونص بسعر البيع (د.ع) — اختياري', _input(_sale, 'bn-f-sale', number: true, hint: _salePh)),
       _label('تاريخ الانتهاء (اختياري)', _box('bn-f-exp', monthText(_expiry), 'lu_calendar_days', () async {
-        final m = await regPickMonth(context, _expiry, clear: true);
+        final m = await regPickMonth(context, _expiry, noDate: true);
         if (m != null) setState(() => _expiry = m);
       })),
       GestureDetector(

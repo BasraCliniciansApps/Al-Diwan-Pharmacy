@@ -2,6 +2,7 @@
 // only; cost prices stay inside this screen. Written from here: a new
 // «مسدَّد للمذاخر» record (supplier_pay.dart), «تسديد» on lists (list_pay.dart)
 // and a new list (purchase_entry.dart).
+import '../web/drop_list.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -76,36 +77,17 @@ class PickField extends StatelessWidget {
   final ValueChanged<String?> onPicked;
 
   Future<void> _open(BuildContext context) async {
-    final picked = await showModalBottomSheet<(String?,)>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
-          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), children: [
-            for (final (v, text) in options)
-              InkWell(
-                onTap: () => Navigator.pop(c, (v,)),
-                child: SizedBox(
-                  height: 46,
-                  child: Row(children: [
-                    Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, FontWeight.w700, navy))),
-                    if (v == value) const Ic('lu_check', color: okGreen),
-                  ]),
-                ),
-              ),
-          ]),
-        ),
-      ),
-    );
+    final picked = await dropList<String?>(context, options, value, 'pf');
     if (picked != null && context.mounted) onPicked(picked.$1);
   }
 
   @override
   Widget build(BuildContext context) => GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _open(context),
+        onTap: () {
+          dropFrom(context);
+          _open(context);
+        },
         child: Container(
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 12),

@@ -1,6 +1,7 @@
 // The incoming section's «الفواتير» tab: a copy of the web's #puPane-log
 // (purchase.js renderPuLog, puCardHtml, puOpen and their dialogs). The tabs of
 // the section are at the bottom of the phone (Saad, 29/12); the rest is the web's.
+import '../web/drop_list.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
@@ -98,30 +99,7 @@ class _PurchaseLogState extends State<PurchaseLog> {
 
   Future<void> _pickMonth(PurData d, List<String> months, String m) async {
     final options = [('', 'كل الأشهر'), for (final x in months) (x, '$x (${puMonthRecs(d, x).length})')];
-    final v = await showModalBottomSheet<(String,)>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
-          child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 8), children: [
-            for (final (k, label) in options)
-              InkWell(
-                key: Key('lg-month-$k'),
-                onTap: () => Navigator.pop(c, (k,)),
-                child: Container(
-                  height: 48,
-                  alignment: AlignmentDirectional.centerStart,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  color: k == m ? const Color(0xFFEEF2F8) : null,
-                  child: Text(label, style: css(16, FontWeight.w400, Colors.black, 24)),
-                ),
-              ),
-          ]),
-        ),
-      ),
-    );
+    final v = await dropList(context, options, m, 'lg-month');
     if (v != null && mounted) setState(() => _month = v.$1);
   }
 

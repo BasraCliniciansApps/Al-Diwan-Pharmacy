@@ -527,6 +527,7 @@ class _BatchWindowState extends State<_BatchWindow> {
       final r = _rows[i];
       final options = [for (final b in sim) if (!billExpired(b.e, _env.today) && (_avail(b) > 0 || (b.e == r.e && b.pr == r.pr))) b];
       String key(String e, num pr) => '$e|${tidy(pr)}';
+      String batch(UnitBatch b) => '\u200E${b.e.isEmpty ? 'بدون تاريخ' : b.e}${b.pr > 0 ? ' · ${money(b.pr)} د.ع' : ''} · ${_avail(b)}';
       final days = r.e.isEmpty ? null : expiryDaysOf(r.e, _env.today);
       final tag = r.e.isEmpty ? ('بدون تاريخ', wSoftLine, wSec) : ((days ?? 999) <= 0 ? ('منتهية', wRedSoft, wRed) : ((days ?? 999) <= 30 ? ('تنتهي خلال $days يوم', wAmberSoft, wAmber) : null));
       return Container(
@@ -535,30 +536,29 @@ class _BatchWindowState extends State<_BatchWindow> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-              child: Container(
+              child: Box(
+                key: Key('batch-pick-$i'),
                 height: 48,
+                radius: 12,
+                color: Colors.white,
+                border: wControl,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: wControl)),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    key: Key('batch-pick-$i'),
-                    isExpanded: true,
-                    value: options.any((b) => key(b.e, b.pr) == key(r.e, r.pr)) ? key(r.e, r.pr) : null,
-                    icon: const WebIc('lu_chevron_down', size: 14, color: Colors.black),
-                    items: [
-                      for (final b in options)
-                        DropdownMenuItem(value: key(b.e, b.pr), child: Text('${b.e.isEmpty ? 'بدون تاريخ' : b.e}${b.pr > 0 ? ' · ${money(b.pr)} د.ع' : ''} · ${_avail(b)}', textDirection: TextDirection.ltr, maxLines: 1, style: css(16, FontWeight.w400, Colors.black))),
-                    ],
-                    onChanged: (v) => _act(() {
-                      final b = options.firstWhere((x) => key(x.e, x.pr) == v);
-                      r
-                        ..e = b.e
-                        ..pr = b.pr
-                        ..n = min(r.n, _avail(b));
-                      _short = 0;
-                    }),
-                  ),
-                ),
+                onTap: () async {
+                  final v = await dropList(context, [for (final b in options) (key(b.e, b.pr), batch(b))], key(r.e, r.pr), 'batch');
+                  if (v == null || !mounted) return;
+                  _act(() {
+                    final b = options.firstWhere((x) => key(x.e, x.pr) == v.$1);
+                    r
+                      ..e = b.e
+                      ..pr = b.pr
+                      ..n = min(r.n, _avail(b));
+                    _short = 0;
+                  });
+                },
+                child: Row(children: [
+                  Expanded(child: Text(options.where((b) => key(b.e, b.pr) == key(r.e, r.pr)).map(batch).firstOrNull ?? '', textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.clip, style: css(16, FontWeight.w400, Colors.black))),
+                  const WebIc('lu_chevron_down', size: 14, color: Colors.black),
+                ]),
               ),
             ),
             const SizedBox(width: 6),

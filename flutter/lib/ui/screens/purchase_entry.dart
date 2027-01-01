@@ -4,6 +4,7 @@
 // is Saad's: the section's tabs sit at the bottom (purchases.dart), so the page
 // begins under the header. A list is saved online only, in one transaction;
 // the draft stays on the phone until the server has it.
+import '../web/drop_list.dart';
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
 import 'dart:math';
@@ -1567,29 +1568,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 13),
       onTap: () async {
         FocusScope.of(context).unfocus();
-        final v = await showModalBottomSheet<String>(
-          context: context,
-          backgroundColor: Colors.white,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-          builder: (c) => SafeArea(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const SizedBox(height: 10),
-              for (final (v, t) in options)
-                InkWell(
-                  key: Key('pick-$v'),
-                  onTap: () => Navigator.pop(c, v),
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Row(children: [Expanded(child: Text(t, style: css(15.2, v == value ? FontWeight.w800 : FontWeight.w400, wText, 22))), if (v == value) const WebIc('lu_check', size: 18, color: _green)]),
-                  ),
-                ),
-              const SizedBox(height: 10),
-            ]),
-          ),
-        );
-        if (v != null && mounted) onPicked(v);
+        final v = await dropList(context, options, value, 'pick');
+        if (v != null && mounted) onPicked(v.$1);
       },
       child: Row(children: [
         Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(16, FontWeight.w400, _ink, 24))),

@@ -1,5 +1,6 @@
 // «تعديل الصنف»: the web's item form (data.js openFormModal, formsec.js
 // sections, formx.js preview and folded barcodes), one full page.
+import '../web/drop_list.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -298,33 +299,7 @@ class _ItemFormState extends State<ItemFormScreen> {
   Widget _ss(String key, String label, Future<void> Function() onTap) =>
       _select(key, label, onTap, bg: Colors.white, style: css(13.44, FontWeight.w500, _label, 17), chevron: wMute, chevronSize: 14.8);
 
-  Future<String?> _pick(String title, String value, List<(String, String)> options) => showModalBottomSheet<String>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.white,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-        builder: (c) => SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .8),
-            child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 16, 20, 16), children: [
-              Text(title, style: css(16.8, FontWeight.w800, wNavy, 25)),
-              const SizedBox(height: 6),
-              for (final (v, t) in options)
-                InkWell(
-                  key: Key('pick-$v'),
-                  onTap: () => Navigator.pop(c, v),
-                  child: SizedBox(
-                    height: 46,
-                    child: Row(children: [
-                      Expanded(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: css(15, FontWeight.w700, wNavy, 22))),
-                      if (v == value) const WebIc('lu_check', size: 18, color: wGreen),
-                    ]),
-                  ),
-                ),
-            ]),
-          ),
-        ),
-      );
+  Future<String?> _pick(String title, String value, List<(String, String)> options) async => (await dropList(context, options, value, 'pick'))?.$1;
 
   /// .icon-btn: its icon before the words, as the web's emoji was.
   Widget _btn(String text, String key, VoidCallback onTap, {String? icon, double? width, double height = 48, double pad = 12}) => Box(
@@ -829,42 +804,31 @@ class _ItemFormState extends State<ItemFormScreen> {
 
   /// A box that opens a list with ticks (.fs-dd), «اختر أقساماً إضافية...».
   Widget _multi(String key, String hint, List<String> chosen, List<String> options, String title) => _select(key, chosen.isEmpty ? hint : chosen.join('، '), bg: Colors.white, height: 44, radius: 10, style: css(13.12, FontWeight.w400, _label, 16), chevron: _label, chevronSize: 15.4, () async {
-        final picked = await showModalBottomSheet<List<String>>(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.white,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-          builder: (c) {
-            final now = [...chosen];
-            return StatefulBuilder(
-              builder: (c, set) => SafeArea(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .8),
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 8), child: Text(title, style: css(16.8, FontWeight.w800, wNavy, 25))),
-                    Flexible(
-                      child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-                        if (options.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text('لا يوجد', textAlign: TextAlign.center, style: css(13, FontWeight.w400, wMute, 20))),
-                        for (final o in options)
-                          CheckboxListTile(
-                            key: Key('dd-$o'),
-                            value: now.contains(o),
-                            onChanged: (v) => set(() => v == true ? now.add(o) : now.remove(o)),
-                            title: Text(o, style: css(14.08, FontWeight.w700, wNavy, 21)),
-                            controlAffinity: ListTileControlAffinity.leading,
-                          ),
-                      ]),
+        final picked = await dropPanel<List<String>>(context, wanted: options.length * 48 + 64, builder: (c) {
+          final now = [...chosen];
+          return StatefulBuilder(
+            builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Flexible(
+                child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
+                  if (options.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text('لا يوجد', textAlign: TextAlign.center, style: css(13, FontWeight.w400, wMute, 20))),
+                  for (final o in options)
+                    CheckboxListTile(
+                      key: Key('dd-$o'),
+                      dense: true,
+                      value: now.contains(o),
+                      onChanged: (v) => set(() => v == true ? now.add(o) : now.remove(o)),
+                      title: Text(o, style: css(14.08, FontWeight.w700, wNavy, 21)),
+                      controlAffinity: ListTileControlAffinity.leading,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                      child: Box(height: 48, radius: 12, color: wNavy, onTap: () => Navigator.pop(c, now), child: Text('تم', style: css(14.08, FontWeight.w800, Colors.white, 21))),
-                    ),
-                  ]),
-                ),
+                ]),
               ),
-            );
-          },
-        );
+              Padding(
+                padding: const EdgeInsets.all(6),
+                child: Box(height: 42, radius: 10, color: wNavy, onTap: () => Navigator.pop(c, now), child: Text('تم', style: css(14.08, FontWeight.w800, Colors.white, 21))),
+              ),
+            ]),
+          );
+        });
         if (picked != null) {
           setState(() => chosen
             ..clear()

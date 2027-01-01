@@ -1,6 +1,8 @@
 // The three stock screens: receive a quantity, correct the count by batch, and
 // edit price / barcode / minimum quantity. Full screens, saving needs a
 // connection (ui/stock_changes.dart).
+import 'purchase_month.dart' show regPickMonth;
+import '../web/drop_list.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/barcode.dart';
@@ -108,47 +110,8 @@ bool pastMonth(String e, DateTime today) {
 }
 
 /// Returns 'YYYY-MM', '' for no date, or null when closed.
-Future<String?> pickMonth(BuildContext context, String current, DateTime today) {
-  var year = current.length >= 4 ? intOf(current.substring(0, 4)) : today.year;
-  return showDialog<String>(
-    context: context,
-    barrierLabel: 'إغلاق',
-    builder: (c) => StatefulBuilder(
-      builder: (c, set) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('تاريخ النفاذ', style: ts(17, FontWeight.w800, navy)),
-            const SizedBox(height: 10),
-            Row(textDirection: TextDirection.ltr, children: [
-              SizedBox(width: 56, child: ChoiceBox('‹', key: const Key('year-back'), height: 40, onTap: () => set(() => year--))),
-              Expanded(child: Center(child: Text('$year', style: ts(18, FontWeight.w800, navy)))),
-              SizedBox(width: 56, child: ChoiceBox('›', key: const Key('year-next'), height: 40, onTap: () => set(() => year++))),
-            ]),
-            const SizedBox(height: 10),
-            for (var row = 0; row < 3; row++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(textDirection: TextDirection.ltr, children: [
-                  for (var m = row * 4 + 1; m <= row * 4 + 4; m++)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: ChoiceBox('$m', key: Key('month-$m'), height: 40, on: current == '$year-${'$m'.padLeft(2, '0')}', onTap: () => Navigator.pop(c, '$year-${'$m'.padLeft(2, '0')}')),
-                      ),
-                    ),
-                ]),
-              ),
-            const SizedBox(height: 6),
-            SizedBox(width: double.infinity, child: AppButton('بدون تاريخ', color: soft, textColor: navy, onTap: () => Navigator.pop(c, ''))),
-          ]),
-        ),
-      ),
-    ),
-  );
-}
+Future<String?> pickMonth(BuildContext context, String current, DateTime today) =>
+    regPickMonth(context, current.length >= 4 ? current : '${today.year}', noDate: true);
 
 class _MonthButton extends StatelessWidget {
   const _MonthButton(this.value, this.onPicked, {super.key});

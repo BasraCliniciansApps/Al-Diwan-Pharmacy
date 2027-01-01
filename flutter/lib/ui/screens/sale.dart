@@ -2,6 +2,7 @@
 // «إصدار». The rules live in core/sale; this file shows and asks. The sizes,
 // colours and texts are the web's: parity/spec holds what was measured there,
 // and parity/diff.py compares the two pictures.
+import '../web/drop_list.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';

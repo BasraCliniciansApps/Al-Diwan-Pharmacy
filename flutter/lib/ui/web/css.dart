@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme.dart';
 import 'bar_icons.dart';
+import 'drop_list.dart';
 import 'web_icons.g.dart';
 
 /// style.css variables used by the sales screen.
@@ -83,8 +84,14 @@ class Box extends StatelessWidget {
       ),
       child: child,
     );
-    if (onTap != null) box = GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: box);
-    return label == null ? box : Semantics(button: true, label: label, enabled: onTap != null, excludeSemantics: true, onTap: onTap, child: box);
+    final tap = onTap == null
+        ? null
+        : () {
+            dropFrom(context); // a list it opens drops from here
+            onTap!();
+          };
+    if (tap != null) box = GestureDetector(behavior: HitTestBehavior.opaque, onTap: tap, child: box);
+    return label == null ? box : Semantics(button: true, label: label, enabled: onTap != null, excludeSemantics: true, onTap: tap, child: box);
   }
 }
 

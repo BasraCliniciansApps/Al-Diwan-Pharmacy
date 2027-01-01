@@ -112,9 +112,16 @@ typedef FinalAccounts = ({
   double bonus, double growth, double margin,
   bool openingKnown, bool closingSaved, bool noReceipts,
   int from, int to,
+  // a stocktake at cost taken in place of the estimate, by its name; null: the estimate
+  String? openBasis, String? closeBasis,
+  // the profit share taken off each stocktake's sale value for its estimate
+  double openMargin, double closeMargin,
 });
 
-FinalAccounts finalAccounts(int year, PurData d, Iterable<Json> invoices, Iterable<Json> expenses, double stockNow, {required bool consignNow, int from = 1, int to = 12, DateTime? now}) {
+/// A saved count at cost, and what it is called on the statement.
+typedef CountBasis = ({double value, String label});
+
+FinalAccounts finalAccounts(int year, PurData d, Iterable<Json> invoices, Iterable<Json> expenses, double stockNow, {required bool consignNow, int from = 1, int to = 12, DateTime? now, CountBasis? openCount, CountBasis? closeCount, double? openMargin, double? closeMargin}) {
   final fin = finOf(d);
   final data = sumData(d, year, invoices, now: now);
   final c = sumCalc(year, data, fin, stockNow);
@@ -130,7 +137,9 @@ FinalAccounts finalAccounts(int year, PurData d, Iterable<Json> invoices, Iterab
 
   final unrec = uncutReturns(d, year, from: from, to: to), expired = total('exp');
   final x = transfersOf(d, year, consignNow: consignNow, from: from, to: to);
-  final cogs = c.openCost + ordered + cashBuys - unrec - x.counted - expired - c.closeCost;
+  final om = openMargin ?? c.m, cm = closeMargin ?? c.m;
+  final openCost = openCount?.value ?? c.openCost * (1 + c.m) / (1 + om), closeCost = closeCount?.value ?? c.closeCost * (1 + c.m) / (1 + cm);
+  final cogs = openCost + ordered + cashBuys - unrec - x.counted - expired - closeCost;
 
   final byCat = <String, double>{};
   var own = 0.0;
@@ -152,13 +161,13 @@ FinalAccounts finalAccounts(int year, PurData d, Iterable<Json> invoices, Iterab
     debtOpen: debtOpen,
     debtClose: debtClose,
     sales: sales,
-    opening: c.openCost,
+    opening: openCost,
     purchases: ordered,
     unrec: unrec,
     transfers: x.counted,
     consignOpen: x.open,
     expired: expired,
-    closing: c.closeCost,
+    closing: closeCost,
     cogs: cogs,
     gross: gross,
     discounts: total('disc'),
@@ -167,10 +176,14 @@ FinalAccounts finalAccounts(int year, PurData d, Iterable<Json> invoices, Iterab
     net: gross + total('disc') - expired - spent,
     own: own,
     bonus: total('bonus'),
-    growth: c.growth,
+    growth: closeCost - openCost,
     margin: c.m,
-    openingKnown: set(c.y['opening']) || set(prev['closing']),
-    closingSaved: set(c.y['closing']),
+    openingKnown: openCount != null || set(c.y['opening']) || set(prev['closing']),
+    closingSaved: closeCount != null || set(c.y['closing']),
+    openBasis: openCount?.label,
+    closeBasis: closeCount?.label,
+    openMargin: om,
+    closeMargin: cm,
     noReceipts: received == 0,
     from: from,
     to: to,
@@ -193,7 +206,9 @@ FinalLine _line(String name, String value, {bool total = false, int tone = 0, St
 
 /// The statement as it is shown and printed.
 List<FinalSection> finalSections(int year, FinalAccounts f, {required bool invoicesComplete}) {
-  final est = 'تقديري ÷ ${(1 + f.margin).toStringAsFixed(2)}';
+  String by(double m) => 'تقديري ÷ ${(1 + m).toStringAsFixed(2)}';
+  final estOpen = by(f.openMargin), estClose = by(f.closeMargin);
+  final growthBadge = f.openBasis != null && f.closeBasis != null ? null : (estOpen == estClose ? estOpen : 'تقديري');
   final incomplete = invoicesComplete ? null : 'الفواتير لم يكتمل تحميلها';
   int sign(double v) => v < 0 ? -1 : (v > 0 ? 1 : 0);
   final whole = f.from == 1 && f.to == 12;
@@ -208,13 +223,14 @@ List<FinalSection> finalSections(int year, FinalAccounts f, {required bool invoi
       _line('صافي مبيعات الصيدلية', _money(f.sales), total: true),
     ]),
     (key: 'fa-cogs', title: 'كلفة البضاعة المباعة', rows: [
-      _line('جرد ${year - 1} بالكلفة (أول المدة)', _money(f.opening), badge: f.openingKnown ? est : 'غير محفوظ: محسوب صفراً'),
+      _line('جرد ${year - 1} بالكلفة (أول المدة)', _money(f.opening), badge: f.openBasis ?? (f.openingKnown ? estOpen : 'غير محفوظ: محسوب صفراً')),
       _line('+ الطلبيات الصافية', _money(f.purchases)),
       _line('+ قوائم الشراء النقدي', _money(f.cashBuys)),
       _line('− المردود الذي لم يُقتطع من الكشوف', _money(f.unrec)),
       _line('− المناقلة الصافية إلى الصيدليات', _money(f.transfers)),
       _line('− المنتهي والتالف (يُحسب خسارة في الأسفل)', _money(f.expired)),
-      _line('− جرد $year بالكلفة (آخر المدة)', _money(f.closing), badge: f.closingSaved ? est : '$est • قيمة المخزن الحالية'),
+      _line('− جرد $year بالكلفة (آخر المدة)', _money(f.closing), badge: f.closeBasis ?? (f.closingSaved ? estClose : '$estClose • قيمة المخزن الحالية'),
+          note: (f.openBasis == null) != (f.closeBasis == null) ? 'أحد الجردين فعلي والآخر تقديري، فالربح يتأثر بالفرق بين الطريقتين' : null),
       _line('كلفة البضاعة المباعة', _money(f.cogs), total: true),
       if (f.consignOpen != 0) _line('على التصريف ولم يُحاسَب عليه (غير محتسب)', _money(f.consignOpen)),
     ]),
@@ -234,8 +250,8 @@ List<FinalSection> finalSections(int year, FinalAccounts f, {required bool invoi
     ]),
     (key: 'fa-kpi', title: 'مؤشرات', rows: [
       _line('قيمة البونص المجاني (بسعر البيع)', _money(f.bonus)),
-      _line('نمو المخزون بالكلفة', _money(f.growth), badge: est),
-      _line('نسبة نمو المخزون', _percent(f.growth, f.opening), badge: est),
+      _line('نمو المخزون بالكلفة', _money(f.growth), badge: growthBadge),
+      _line('نسبة نمو المخزون', _percent(f.growth, f.opening), badge: growthBadge),
     ]),
   ];
   if (whole) return all;

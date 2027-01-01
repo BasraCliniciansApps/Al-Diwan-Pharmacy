@@ -810,7 +810,7 @@ class _LgxState extends State<_Lgx> {
           border: _field,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           onTap: () async {
-            final v = await regPickMonth(context, l.expiry.isNotEmpty ? l.expiry : '${_s.today.year}-${lgPad(_s.today.month)}', clear: true);
+            final v = await regPickMonth(context, l.expiry.isNotEmpty ? l.expiry : '${_s.today.year}-${lgPad(_s.today.month)}', noDate: true);
             if (v != null) setState(() => l.expiry = v);
           },
           child: Row(textDirection: TextDirection.ltr, children: [

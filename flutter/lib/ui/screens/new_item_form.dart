@@ -27,33 +27,8 @@ class _Choice extends StatelessWidget {
       title,
       ChoiceBox(label, height: 48, onTap: () async {
         FocusScope.of(context).unfocus();
-        final picked = await showModalBottomSheet<String>(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.white,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-          builder: (c) => SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .8),
-              child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 16, 20, 16), children: [
-                Text(title, style: ts(17, FontWeight.w800, navy)),
-                for (final (v, t) in options)
-                  InkWell(
-                    key: Key('pick-$v'),
-                    onTap: () => Navigator.pop(c, v),
-                    child: SizedBox(
-                      height: 46,
-                      child: Row(children: [
-                        Expanded(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, FontWeight.w700, navy))),
-                        if (v == value) const Ic('lu_check', color: okGreen),
-                      ]),
-                    ),
-                  ),
-              ]),
-            ),
-          ),
-        );
-        if (picked != null) onPicked(picked);
+        final picked = await dropList(context, options, value, 'pick');
+        if (picked != null) onPicked(picked.$1);
       }),
     );
   }

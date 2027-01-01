@@ -1,6 +1,7 @@
 // «سجل الطلبيات» of the incoming «السجلات» tab: a copy of the web's
 // #puPane-month (ledger.js puInitMonth, renderPuMonth, lgRenderCloseBar,
 // lgToggleClose, lgToggleStmt; ledger5.js lgSeqMove; ledger4.js lgOptWrap).
+import '../web/drop_list.dart';
 import 'purchase_hub.dart' show hubRegisters;
 import 'dart:convert';
 
@@ -243,34 +244,12 @@ Widget regSheet(List<Widget> children, {Key? key}) => Container(
     );
 
 /// A select's list, from the bottom.
-Future<T?> regChoose<T>(BuildContext context, List<(T, String)> options, T now, String keyPrefix) => showModalBottomSheet<T>(
-        context: context,
-        backgroundColor: Colors.white,
-        isScrollControlled: true,
-        builder: (c) => SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
-            child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 8), children: [
-              for (final (k, label) in options)
-                InkWell(
-                  key: Key('$keyPrefix-$k'),
-                  onTap: () => Navigator.pop(c, k),
-                  child: Container(
-                    height: 48,
-                    alignment: AlignmentDirectional.centerStart,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    color: k == now ? const Color(0xFFEEF2F8) : null,
-                    child: Text(label, style: css(16, FontWeight.w400, Colors.black, 24)),
-                  ),
-                ),
-            ]),
-          ),
-        ),
-      );
+Future<T?> regChoose<T>(BuildContext context, List<(T, String)> options, T now, String keyPrefix) async => (await dropList(context, options, now, keyPrefix))?.$1;
 
 /// An input type=month: twelve months under the year.
 /// [clear]: a «مسح» under the months, as Chrome's month box has; it gives ''.
-Future<String?> regPickMonth(BuildContext context, String now, {bool clear = false}) async {
+/// [noDate]: «بدون تاريخ» there instead, for an expiry; it gives '' too.
+Future<String?> regPickMonth(BuildContext context, String now, {bool clear = false, bool noDate = false}) async {
     var y = int.tryParse(now.substring(0, 4)) ?? DateTime.now().year;
     final picked = await showDialog<String>(
       context: context,
@@ -302,7 +281,20 @@ Future<String?> regPickMonth(BuildContext context, String now, {bool clear = fal
                     ),
                 ],
               ),
-              if (clear) TextButton(key: const Key('mp-clear'), onPressed: () => Navigator.pop(c, ''), child: Text('مسح', style: css(15, FontWeight.w700, _navy, 22))),
+              if (clear || noDate)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Box(
+                    key: const Key('mp-clear'),
+                    width: double.infinity,
+                    height: 44,
+                    radius: 12,
+                    color: Colors.white,
+                    border: _navy,
+                    onTap: () => Navigator.pop(c, ''),
+                    child: Text(noDate ? 'بدون تاريخ' : 'مسح', style: css(15, FontWeight.w800, _navy, 22)),
+                  ),
+                ),
             ]),
           ),
         ),

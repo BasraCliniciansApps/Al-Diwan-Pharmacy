@@ -1,4 +1,5 @@
 // Pieces shared by the sale screen and «الصادرة».
+import '../web/drop_list.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/js.dart';
@@ -70,7 +71,12 @@ class ChoiceBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
+        onTap: onTap == null
+            ? null
+            : () {
+                dropFrom(context);
+                onTap!();
+              },
         child: Opacity(
           opacity: onTap == null ? .4 : 1,
           child: Container(
