@@ -32,7 +32,7 @@ class FirestoreWriter implements CloudWriter {
     final batch = _db.batch();
     for (final w in writes) {
       final path = w['path'] as String;
-      checkWritePath(path);
+      path.startsWith('pharmacy_cost/') ? checkCostWrite(w) : checkWritePath(path);
       final ref = _db.doc(path);
       final data = <String, dynamic>{for (final e in (w['data'] as Map).entries) '${e.key}': _value(e.value)};
       switch (w['m']) {
@@ -388,6 +388,25 @@ class FirestoreWriter implements CloudWriter {
     } on FirebaseException catch (e) {
       throw RemoteError(e.code, e.message ?? '');
     }
+  }
+
+  @override
+  Future<bool> commitExpense(Role by, Json expense) async {
+    checkExpense(by, expense);
+    final ref = _db.doc('pharmacy_expenses/${expense['id']}');
+    // only a new record says when it was made
+    final create = expense.containsKey('ts');
+    var done = false;
+    try {
+      await _db.runTransaction((t) async {
+        final old = (await t.get(ref)).data();
+        done = create ? old == null : old != null && old['del'] != true;
+        if (done) t.set(ref, {...expense, '_su': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    return done;
   }
 
   @override

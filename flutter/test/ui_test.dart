@@ -1351,9 +1351,7 @@ void main() {
     Navigator.pop(tester.element(find.text(countNote)));
     await longSettle(tester);
 
-    await tester.dragUntilVisible(find.byKey(const Key('act-edit')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
-    await longSettle(tester);
-    await tester.tap(find.byKey(const Key('act-edit')));
+    unawaited(Navigator.push(tester.element(find.byKey(const Key('item-sheet'))), MaterialPageRoute<void>(builder: (_) => const EditItemScreen(100))));
     await longSettle(tester);
     await shot(tester, 'stock_edit');
     await tester.enterText(find.byKey(const Key('edit-min')), '7');
@@ -1414,9 +1412,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('row-packs-0')), '4');
     await saveHeld(const Key('count-note'), confirm: true);
 
-    await tester.dragUntilVisible(find.byKey(const Key('act-edit')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
-    await longSettle(tester);
-    await tester.tap(find.byKey(const Key('act-edit')));
+    unawaited(Navigator.push(tester.element(find.byKey(const Key('item-sheet'))), MaterialPageRoute<void>(builder: (_) => const EditItemScreen(100))));
     await longSettle(tester);
     final before = part();
     await tester.enterText(find.byKey(const Key('edit-price')), '7000');
@@ -1824,6 +1820,83 @@ void main() {
     expect(find.text('الباركود مستعمل'), findsOneWidget);
     expect(find.textContaining('Panadol Extra 500mg'), findsWidgets);
     expect(toasts, hasLength(2));
+    await close(tester, state);
+  });
+
+  testWidgets('item form: saves what changed and nothing else', (tester) async {
+    final (state, server, writer) = await stockPhone(tester);
+    // the cost in its own document, as after the manager split it
+    server.put('pharmacy_cost', '100', {'id': 100, 'costPrice': 4000});
+    server.put('pharmacy_cost', '_meta', {'on': true});
+    final was = {...server.col('pharmacy_products')['100']!}, stock = '${server.col('pharmacy_stock')['100']}';
+    Future<void> openForm() async {
+      unawaited(openItemForm(tester.element(find.byKey(const Key('tile-stock'), skipOffstage: false)), 100));
+      await longSettle(tester);
+    }
+
+    Future<void> type(String key, String value) async {
+      await tester.scrollUntilVisible(find.byKey(Key(key)), 250, scrollable: find.descendant(of: find.byKey(const Key('item-form')), matching: find.byType(Scrollable)).first, maxScrolls: 60);
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.enterText(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField)), value);
+      await longSettle(tester);
+    }
+
+    Future<void> save() async {
+      await tester.tap(find.byKey(const Key('fm-save')));
+      await longSettle(tester);
+      await waitFor(tester, () => find.byKey(const Key('fm-save')).evaluate().isEmpty);
+    }
+
+    await openForm();
+    await type('fName', 'Renamed item');
+    await type('fPrice', '8000');
+    await save();
+    final now = server.col('pharmacy_products')['100']!;
+    expect([now['name'], now['price'], now['subManual']], ['Renamed item', 8000, false]);
+    expect([now['brand'], now['meta'], '${now['barcodes']}'], [was['brand'], was['meta'], '${was['barcodes']}']);
+    expect('${server.col('pharmacy_stock')['100']}', stock, reason: 'no quantity, batch or date was touched');
+    await close(tester, state);
+  });
+
+  testWidgets('item form: with no network the change waits on the phone, then goes up', (tester) async {
+    final (state, server, writer) = await stockPhone(tester);
+    // the cost in its own document, as after the manager split it
+    server.put('pharmacy_cost', '100', {'id': 100, 'costPrice': 4000});
+    server.put('pharmacy_cost', '_meta', {'on': true});
+    final was = {...server.col('pharmacy_products')['100']!}, stock = '${server.col('pharmacy_stock')['100']}';
+    Future<void> openForm() async {
+      unawaited(openItemForm(tester.element(find.byKey(const Key('tile-stock'), skipOffstage: false)), 100));
+      await longSettle(tester);
+    }
+
+    Future<void> type(String key, String value) async {
+      await tester.scrollUntilVisible(find.byKey(Key(key)), 250, scrollable: find.descendant(of: find.byKey(const Key('item-form')), matching: find.byType(Scrollable)).first, maxScrolls: 60);
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.enterText(find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField)), value);
+      await longSettle(tester);
+    }
+
+    Future<void> save() async {
+      await tester.tap(find.byKey(const Key('fm-save')));
+      await longSettle(tester);
+      await waitFor(tester, () => find.byKey(const Key('fm-save')).evaluate().isEmpty);
+    }
+
+    // neither reads nor writes reach the server
+    server.down = true;
+    writer.mode = Mode.offline;
+    await openForm();
+    await type('fName', 'Offline name');
+    await type('fCost', '999');
+    await save();
+    expect(state.outbox.pendingCount, 1);
+    expect(server.col('pharmacy_products')['100']!['name'], isNot('Offline name'));
+    server.down = false;
+    writer.mode = Mode.ok;
+    unawaited(state.outbox.pump());
+    await waitFor(tester, () => state.outbox.pendingCount == 0);
+    expect(server.col('pharmacy_products')['100']!['name'], 'Offline name');
+    expect(server.col('pharmacy_cost')['100']!['costPrice'], 999);
     await close(tester, state);
   });
 
@@ -3713,7 +3786,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('hb-card-sum')));
     await tap(tester, find.byKey(const Key('hb-card-sum')));
     await longSettle(tester);
-    expect(find.text('الملخص المالي السنوي'), findsOneWidget);
+    expect(find.text('جداول الملخص المالي'), findsNWidgets(2));
     expect(find.text('12/2026'), findsOneWidget);
     expect(find.text('50,000'), findsWidgets, reason: 'the receipt in its month and the total');
     expect(find.byKey(const Key('sm-verdict')), findsOneWidget);

@@ -347,7 +347,8 @@ class Outbox {
   Future<OutboxOp> enqueueStock({required String user, required String name, required Json intent, required Chunk chunk, required String basis}) async {
     final pid = intOf(intent['pid']);
     for (final w in chunk.writes) {
-      checkWritePath(w['path'] as String);
+      final path = w['path'] as String;
+      path.startsWith('pharmacy_cost/') ? checkCostWrite(w) : checkWritePath(path);
     }
     final created = _now().millisecondsSinceEpoch;
     final json = jsonEncode({'no': '', 'name': name, 'intent': intent, 'basis': basis, 'chunks': [chunk.toJson()], 'sent': <int>[], 'done': <int>[]});
@@ -972,9 +973,13 @@ class Outbox {
           return false;
         }
       }
+      // the form's cost may have its own document: a phone that saved with no
+      // connection cannot know, so the manager's is asked for here
+      final isForm = o.intent['type'] == 'form';
+      final costPath = isForm && (o.intent['ctx'] as Map)['owner'] == true ? 'pharmacy_cost/${o.pid}' : null;
       final Map<String, Json?> docs;
       try {
-        docs = await _fetch(['pharmacy_products/${o.pid}', 'pharmacy_stock/${o.pid}', if (o.isNew) newItemMove(o.pid)]);
+        docs = await _fetch(['pharmacy_products/${o.pid}', 'pharmacy_stock/${o.pid}', if (o.isNew) newItemMove(o.pid), if (costPath != null) ...[costPath, 'pharmacy_cost/_meta']]);
       } on RemoteError catch (e) {
         if (e.isPermission) await _fail(o, e.code);
         return false;
@@ -1010,9 +1015,28 @@ class Outbox {
         await _save(o);
         revision++;
         onChanged();
-      } else if (basisOf(o.intent, pub, stock) != o.data['basis']) {
+      } else if (basisOf(o.intent, pub, stock, costPath == null ? null : docs[costPath]) != o.data['basis']) {
         await _fail(o, 'changed');
         return false;
+      } else if (isForm && o.sent.isEmpty) {
+        // built again from what the server holds now
+        final Chunk built;
+        try {
+          final split = docs['pharmacy_cost/_meta']?['on'] == true;
+          built = buildStockChunk(pub: pub, stock: stock, intent: {
+            ...o.intent,
+            'ctx': {...(o.intent['ctx'] as Map), 'split': split, 'cost': split ? docs[costPath] : null},
+          });
+          for (final w in built.writes) {
+            final path = w['path'] as String;
+            path.startsWith('pharmacy_cost/') ? checkCostWrite(w) : checkWritePath(path);
+          }
+        } on SaleBlocked {
+          await _fail(o, 'changed');
+          return false;
+        }
+        o.data['chunks'] = [built.toJson()];
+        await _save(o);
       }
       if (_discarding.contains(o.seq)) return false;
       running = _outstanding[key] ??= _commit(o, 0).whenComplete(() {

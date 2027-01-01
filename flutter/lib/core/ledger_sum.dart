@@ -101,7 +101,21 @@ double bonusSaleNet(PurData d, Json r, Json l, Map<String, double> pool) {
 }
 
 /// lgSumData.
-typedef SumData = ({List<SumMonth> months, SalesYear sales});
+typedef SumData = ({List<SumMonth> months, SalesYear sales, List<SentTo> sent});
+
+/// What the year sent to one pharmacy, less what came from it.
+typedef SentTo = ({String name, double amount});
+
+/// [xfers] of the year by pharmacy, under the name first written; by name.
+List<SentTo> sentByPharmacy(Iterable<Json> xfers) {
+  final by = <String, SentTo>{};
+  for (final e in xfers) {
+    final name = str(e['pharmacy']).trim(), k = puKey(name);
+    final was = by[k] ?? (name: name.isEmpty ? 'صيدلية غير محددة' : name, amount: 0.0);
+    by[k] = (name: was.name, amount: was.amount + (e['dir'] == 'out' ? 1 : -1) * puNum(e['amount']));
+  }
+  return by.values.toList()..sort((a, b) => arCompare(a.name, b.name));
+}
 
 SumData sumData(PurData d, int year, Iterable<Json> invoices, {DateTime? now}) {
   final rows = stmtRows(d, from: '$year-01', to: '$year-12', now: now);
@@ -136,7 +150,8 @@ SumData sumData(PurData d, int year, Iterable<Json> invoices, {DateTime? now}) {
     x.profitB = sm == null ? 0 : sm.costRev - sm.cost;
     months.add(x);
   }
-  return (months: months, sales: sales);
+  final inYear = {for (final x in months) x.m};
+  return (months: months, sales: sales, sent: sentByPharmacy(xfers.where((e) => inYear.contains(lgMonthOfDate(e['date'])))));
 }
 
 double sumTotal(SumData d, String k) => d.months.fold(0.0, (s, x) => s + x.of(k));
@@ -193,3 +208,51 @@ List<Map<String, dynamic>> Function(Map<String, Json?>) planFinField(int year, S
         },
       ];
     };
+
+/// The five tables under the year's summary (app only, Saad 1/1/2027). Their
+/// switches sit with the other «ما يظهر في الجدول والطباعة» ones and show or
+/// hide each on the screen and on paper; they touch no figure.
+const sumBoxViews = [
+  ('p_open', 'جدول جرد السنة السابقة'),
+  ('p_close', 'جدول المخزون الختامي'),
+  ('p_unrec', 'جدول المردود غير المقطوع'),
+  ('p_xfer', 'جدول المرسل للصيدليات الأخرى'),
+  ('p_disc', 'جدول خصم المذاخر'),
+];
+
+/// [rows] are the lines above the value: a name and its amount.
+typedef SumBox = ({String key, String title, String value, List<(String, String)> rows});
+
+List<SumBox> sumBoxes(int year, SumData d, SumCalc c, Json fin) {
+  final by = fin['byYear'] is Map ? fin['byYear'] as Map : const {};
+  final prev = by['${year - 1}'] is Map ? by['${year - 1}'] as Map : const {};
+  bool set(Object? v) => v != null && v != '';
+  String money(double v) {
+    final n = jsRound(v);
+    // a minus stays at the left of its number inside Arabic
+    return '${n < 0 ? '\u200E' : ''}${fmtNum(n)} د.ع';
+  }
+  return [
+    (key: 'p_open', title: 'جرد السنة السابقة (جرد ${year - 1})', value: set(c.y['opening']) || set(prev['closing']) ? money(c.opening) : 'غير محفوظ', rows: const []),
+    (key: 'p_close', title: 'المخزون الختامي (جرد $year)', value: money(c.closing), rows: const []),
+    (key: 'p_unrec', title: 'المردود غير المقطوع', value: money(sumTotal(d, 'unrec')), rows: const []),
+    (key: 'p_xfer', title: 'المواد المرسلة للصيدليات الأخرى (الصافي)', value: money(sumTotal(d, 'xfer')), rows: [for (final s in d.sent) (s.name, money(s.amount))]),
+    (key: 'p_disc', title: 'خصم المذاخر عند الدفع', value: money(c.disc), rows: const []),
+  ];
+}
+
+/// «نتائج السنة — طريقة الجرد»: the nine lines, on the screen and on paper.
+List<(String, String)> sumResultLines(SumCalc c) {
+  final y = c.y, m = (c.m * 100).toStringAsFixed(0);
+  return [
+    ('الرصيد السابق (بسعر البيع) ÷ (1 + $m%) = بالكلفة', fmtNum(jsRound(c.openCost))),
+    ('+ الطلبيات الصافية (المشتريات)', fmtNum(c.p)),
+    ('− مبلغ الجرد الأخير ÷ (1 + $m%) = بالكلفة', fmtNum(jsRound(c.closeCost))),
+    ('كلفة البضاعة المباعة${truthy(y['incUnrec']) || truthy(y['incXfer']) ? ' (بعد التعديلات)' : ''}', fmtNum(jsRound(c.cogs))),
+    ('المقبوض من الحسابات (الإيراد)${truthy(y['incDisc']) ? ' + خصومات التسديد ${fmtNum(c.disc)}' : ''}', fmtNum(c.r + (truthy(y['incDisc']) ? c.disc : 0))),
+    ('الربح', fmtNum(jsRound(c.profit))),
+    ('نسبة الربح', '${(c.pct * 100).toStringAsFixed(2)}%'),
+    ('مقدار النمو في المخزون (بالكلفة)', fmtNum(jsRound(c.growth))),
+    ('نسبة النمو', '${(c.growthPct * 100).toStringAsFixed(1)}%'),
+  ];
+}

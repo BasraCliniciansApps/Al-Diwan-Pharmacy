@@ -136,6 +136,8 @@ class Recorder implements CloudWriter {
   @override
   Future<void> commitItemDelete(Role by, int pid, Json entry, Json log, String logId) => _real.commitItemDelete(by, pid, entry, log, logId);
   @override
+  Future<bool> commitExpense(Role by, Json expense) => _real.commitExpense(by, expense);
+  @override
   Future<bool> commitSupplierPay(Role by, Json pay) => _real.commitSupplierPay(by, pay);
   @override
   Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) => _real.commitListPay(by, pay, linked);

@@ -21,10 +21,10 @@ import '../web/css.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart' show appNotice;
 import 'item_actions.dart';
+import 'item_form.dart' show openItemForm;
 import 'purchase_return_new.dart';
 import 'purchase_xfer.dart';
 import 'stock.dart' show DotsPainter, QuickQty, packsLooseText, packsLooseWords;
-import 'stock_forms.dart';
 
 Future<void> showItemSheet(BuildContext context, String id) {
   final s = AppScope.read(context);
@@ -584,8 +584,8 @@ class _AdminBox extends StatelessWidget {
     final s = AppScope.read(context);
     final held = s.stockBlock(pid);
     if (held != null) return appNotice(context, title: 'انتظر', text: held);
-    // the web's full form (item_form.dart) takes over once its saves are built
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => EditItemScreen(pid)));
+    // the web's full form (item_form.dart)
+    await openItemForm(context, pid);
   }
 
   static Future<void> _ledger(BuildContext context, String kind, int pid) async {

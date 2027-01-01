@@ -266,6 +266,20 @@ class FakeWriter implements CloudWriter {
   }
 
   @override
+  Future<bool> commitExpense(Role by, Json expense) async {
+    checkExpense(by, expense);
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    final id = '${expense['id']}';
+    final old = server.col('pharmacy_expenses')[id];
+    final done = expense.containsKey('ts') ? old == null : old != null && old['del'] != true;
+    if (done) server.put('pharmacy_expenses', id, {...?old, ...expense});
+    return done;
+  }
+
+  @override
   Future<bool> commitSupplierPay(Role by, Json pay) async {
     calls++;
     final m = script.isNotEmpty ? script.removeAt(0) : mode;
@@ -468,7 +482,7 @@ class FakeWriter implements CloudWriter {
 
   void apply(List<Map<String, dynamic>> writes) {
     for (final w in writes) {
-      checkWritePath(w['path'] as String);
+      (w['path'] as String).startsWith('pharmacy_cost/') ? checkCostWrite(w) : checkWritePath(w['path'] as String);
       final p = (w['path'] as String).split('/');
       if (p[0] == 'pharmacy_moves' && server.col(p[0]).containsKey(p[1])) throw RemoteError('permission-denied');
     }
@@ -535,10 +549,10 @@ class FakePrinter extends PrintPlatform {
   }
 
   @override
-  Future<String> write(String name, Uint8List bytes) async {
+  Future<String> write(String name, Uint8List bytes, {String ext = 'pdf'}) async {
     if (fail) throw StateError('لا مساحة');
-    files['$name.pdf'] = bytes;
-    return '$name.pdf';
+    files['$name.$ext'] = bytes;
+    return '$name.$ext';
   }
 
   @override
@@ -546,7 +560,7 @@ class FakePrinter extends PrintPlatform {
   @override
   Future<void> print(String path, String job, ({double w, double h})? paperMm) async => printed.add((path, paperMm));
   @override
-  Future<bool> save(String path, String name) async {
+  Future<bool> save(String path, String name, {String ext = 'pdf', String mime = 'application/pdf'}) async {
     saved.add(path);
     return true;
   }

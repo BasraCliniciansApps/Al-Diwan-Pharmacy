@@ -7,11 +7,13 @@
 // An intent, stored with the operation:
 //   {type: 'receive'|'count'|'edit'|'card'|'quick', pid, key, ts, mt, by, uid, email,
 //    card (the stock window of the sales card, pos.js posStockOpen): rows, price, dlim?
+//    'form' (the item form): {fields?: {name, brand, …}, barcodes?: [], price?, part?, minQty?, dlim?}
 //    receive: {q, l, e, pr} | quick: dq (packs, + or −), dl (parts) | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
 import 'dart:convert';
 
 import 'barcode.dart';
 import 'discount.dart';
+import 'form_save.dart';
 import 'js.dart';
 import 'merge.dart';
 import 'new_item.dart' show partSizeCalc;
@@ -98,9 +100,37 @@ Object? _canon(Object? v) {
   return v is num ? tidy(v) : v;
 }
 
+/// The plain fields of the item form, with their names in the item's log.
+const formFields = {
+  'name': 'الاسم',
+  'brand': 'الشركة',
+  'meta': 'العيار والتعبئة',
+  'activeIngredient': 'المادة الفعالة',
+  'keywords': 'كلمات البحث',
+  'details': 'التفاصيل',
+  'form': 'الشكل الدوائي',
+  'department': 'القسم',
+  'category': 'التصنيف',
+  'extraDepartments': 'أقسام إضافية',
+  'extraCategories': 'تصنيفات إضافية',
+};
+
+/// What the item form saves, as it was when the form opened.
+/// [owner] false: the buying fields are left out, a seller's phone never holds them.
+String formMeaning(Map p, {bool owner = true}) => canonJson([
+      editMeaning(p),
+      for (final k in formFields.keys) p[k] ?? '',
+      for (final k in ['pricing', if (owner) ...['costPrice', 'markupPct'], 'subCount', 'subType', 'sellPri', 'counted']) p[k] ?? '',
+      stockMeaning(p),
+    ]);
+
+/// Values compared by meaning: keys in order, numbers tidied.
+String canonJson(Object? v) => jsonEncode(_canon(v));
+
 /// The server fields a count or an edit overwrites. It is committed only while
 /// they are still what it was made from.
-String basisOf(Map intent, Map pub, Map stock) {
+String basisOf(Map intent, Map pub, Map stock, [Map? cost]) {
+  if (intent['type'] == 'form') return formBasis(intent, pub, stock, cost);
   final edit = intent['edit'] is Map ? intent['edit'] as Map : const {};
   if (intent['type'] == 'card') {
     return jsonEncode(_canon({'qty': intOf(stock['qty']), 'loose': intOf(stock['loose']), 'bt': stock['bt'], 'dates': getProductExpiryDates(stock), 'subCount': pub['subCount'], 'price': pub['price'], 'subPrice': pub['subPrice'], 'pricing': pub['pricing'], 'dlim': pub['dlim']}));
@@ -128,6 +158,7 @@ Write _w(String m, String path, Map data) => {'m': m, 'path': path, 'data': tidy
 /// Everything one stock operation writes, onto the server documents [pub] and
 /// [stock]. The chunk's move is '' when no quantity changes.
 Chunk buildStockChunk({required Json pub, required Json stock, required Map intent}) {
+  if (intent['type'] == 'form') return buildFormChunk(pub: pub, stock: stock, intent: intent);
   final pid = intOf(intent['pid']);
   final type = str(intent['type']);
   final old = mergeProduct(pub, stock, null);

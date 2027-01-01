@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../core/js.dart';
 import '../../core/ledger.dart';
 import '../../core/ledger_sum.dart';
+import '../../core/print/summary.dart';
 import '../../core/purchases.dart' show PurData;
 import '../app_state.dart';
 import '../list_edits.dart';
@@ -17,6 +18,7 @@ import '../web/dialogs.dart';
 import '../web/overlays.dart';
 import '../web/switch.dart';
 import '../web/table.dart';
+import 'print.dart' show summaryFor;
 import 'purchase_month.dart';
 
 const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _ink = Color(0xFF111111), _field = Color(0xFF718096), _slate = Color(0xFF334155);
@@ -34,6 +36,10 @@ int _invAt = 0;
 
 class PurchaseSum extends StatefulWidget {
   const PurchaseSum({super.key});
+
+  /// The parity audit turns the app's own rows and tables off, to compare the
+  /// rest of the screen with the web's.
+  static bool webOnly = false;
 
   @override
   State<PurchaseSum> createState() => _PurchaseSumState();
@@ -270,6 +276,65 @@ class _PurchaseSumState extends State<PurchaseSum> {
     await AppScope.read(context).db.setDevice('diwanSumView', jsonEncode(_view));
   }
 
+  /// One of the five tables: a grey head with its title, its value under it.
+  /// Each stays on one line.
+  Widget _box(SumBox b) {
+    const line = BorderSide(color: Color(0xFF94A3B8));
+    Widget one(String t, TextStyle st) => Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(t, maxLines: 1, softWrap: false, style: st)));
+    return Container(
+      key: Key('sm-box-${b.key}'),
+      margin: const EdgeInsets.only(top: 10),
+      decoration: const BoxDecoration(border: Border.fromBorderSide(line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          height: 34,
+          decoration: const BoxDecoration(color: Color(0xFFE2E8F0), border: Border(bottom: line)),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: one(b.title, css(13.12, FontWeight.w800, _navy, 19.68)),
+        ),
+        for (final (name, amount) in b.rows) _pair(name, amount, css(14, FontWeight.w700, _ink, 21), line),
+        if (b.rows.isEmpty)
+          SizedBox(height: 36, child: one(b.value, css(16, FontWeight.w900, _ink, 24)))
+        else
+          _pair('المجموع', b.value, css(15, FontWeight.w900, _ink, 22), null),
+      ]),
+    );
+  }
+
+  /// A name and the amount facing it, each on one line.
+  Widget _pair(String name, String amount, TextStyle st, BorderSide? under) {
+    Widget cell(String t, Alignment at) => FittedBox(fit: BoxFit.scaleDown, alignment: at, child: Text(t, maxLines: 1, softWrap: false, style: st));
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(border: under == null ? null : Border(bottom: under)),
+      child: Row(children: [
+        Expanded(child: cell(name, Alignment.centerRight)),
+        const SizedBox(width: 10),
+        cell(amount, Alignment.centerLeft),
+      ]),
+    );
+  }
+
+  /// The tables switched on.
+  List<SumBox> _boxes(int year, SumData d, SumCalc c, Json fin) => PurchaseSum.webOnly ? const [] : [for (final b in sumBoxes(year, d, c, fin)) if (_on(b.key)) b];
+
+  /// «طباعة»: the sheet as shown, with the tables whose switch is on.
+  Future<void> _print(int year, SumData d, SumCalc c, Json fin) => summaryFor(
+        context,
+        summaryDoc(
+          year,
+          d,
+          c,
+          AppScope.read(context).invMeta,
+          columns: [for (final (k, _) in sumViews.take(4)) if (_on(k)) k],
+          boxes: _boxes(year, d, c, fin),
+          results: _on('res'),
+          actual: _on('act'),
+        ),
+        year,
+      );
+
   // ---- the settings (lgsSet) ----
 
   Widget _input(TextEditingController c, FocusNode f, String key, String hint) => SizedBox(
@@ -368,7 +433,8 @@ class _PurchaseSumState extends State<PurchaseSum> {
         _head('ما يظهر في الجدول والطباعة'),
         // the note's margin and the heading's fall together
         Text('أعمدة الشهر والطلبيات الصافية والمقبوض تظهر دائماً.', style: css(40 / 3, FontWeight.w400, _mute, 40 / 3 * 1.7)),
-        for (final (k, l) in sumViews) _chk('sm-v-$k', l, _on(k), () => _setView(k, !_on(k))),
+        // the app's order (Saad 1/1/2027): its tables, the year's results, the actual profit
+        for (final (k, l) in PurchaseSum.webOnly ? sumViews : [...sumViews.where((v) => v.$1 != 'res' && v.$1 != 'act'), ...sumBoxViews, ...sumViews.where((v) => v.$1 == 'res'), ...sumViews.where((v) => v.$1 == 'act')]) _chk('sm-v-$k', l, _on(k), () => _setView(k, !_on(k))),
       ]),
     );
   }
@@ -449,19 +515,20 @@ class _PurchaseSumState extends State<PurchaseSum> {
   WRow _r(WCell a, WCell b) => WRow([a, b]);
 
   Widget _results(SumCalc c) {
-    final y = c.y, m = (c.m * 100).toStringAsFixed(0);
-    final cogs = 'كلفة البضاعة المباعة';
+    const cogs = 'كلفة البضاعة المباعة';
+    final l = sumResultLines(c);
+    WRow row(int i, {int bold = 0, bool all = false, Color color = _ink}) => _r(_c(l[i].$1, bold: bold, all: all && i != 3), _c(l[i].$2, all: all, color: color));
     return WebTable(key: const Key('sm-res'), [
-      WRow([WCell('نتائج السنة — طريقة الجرد (معادلة الإكسل)', span: 2, weight: FontWeight.w700, color: Colors.white, bg: _navy, line: _navy, nowrap: true)]),
-      _r(_c('الرصيد السابق (بسعر البيع) ÷ (1 + $m%) = بالكلفة'), _c(fmtNum(jsRound(c.openCost)))),
-      _r(_c('+ الطلبيات الصافية (المشتريات)'), _c(fmtNum(c.p))),
-      _r(_c('− مبلغ الجرد الأخير ÷ (1 + $m%) = بالكلفة'), _c(fmtNum(jsRound(c.closeCost)))),
-      _r(_c('$cogs${truthy(y['incUnrec']) || truthy(y['incXfer']) ? ' (بعد التعديلات)' : ''}', bold: cogs.length), _c(fmtNum(jsRound(c.cogs)), all: true)),
-      _r(_c('المقبوض من الحسابات (الإيراد)${truthy(y['incDisc']) ? ' + خصومات التسديد ${fmtNum(c.disc)}' : ''}'), _c(fmtNum(c.r + (truthy(y['incDisc']) ? c.disc : 0)))),
-      _r(_c('الربح', all: true), _c(fmtNum(jsRound(c.profit)), all: true, color: _col(c.profit))),
-      _r(_c('نسبة الربح'), _c('${(c.pct * 100).toStringAsFixed(2)}%')),
-      _r(_c('مقدار النمو في المخزون (بالكلفة)'), _arrowCell(c.growth, fmtNum(jsRound(c.growth)))),
-      _r(_c('نسبة النمو'), _c('${(c.growthPct * 100).toStringAsFixed(1)}%', color: _col(c.growth))),
+      WRow([WCell('نتائج السنة', span: 2, weight: FontWeight.w700, color: Colors.white, bg: _navy, line: _navy, nowrap: true)]),
+      row(0),
+      row(1),
+      row(2),
+      row(3, bold: cogs.length, all: true),
+      row(4),
+      row(5, all: true, color: _col(c.profit)),
+      row(6),
+      _r(_c(l[7].$1), _arrowCell(c.growth, l[7].$2)),
+      row(8, color: _col(c.growth)),
     ]);
   }
 
@@ -536,19 +603,26 @@ class _PurchaseSumState extends State<PurchaseSum> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(10, 14, 10, 63.8 + MediaQuery.paddingOf(context).bottom),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              regHead('الملخص المالي', 'الربح والنمو والحساب الختامي'),
+              regHead('جداول الملخص المالي', 'الربح والنمو والحساب الختامي'),
               const SizedBox(height: 10),
               RegOpts(open: _open, summary: _summary, onToggle: () => setState(() => _open = !_open), child: _filters(s, year, fin, c.y)),
               const SizedBox(height: 10),
-              regActions(context),
+              regActions(context, onPrint: () => _print(year, d, c, fin)),
               const SizedBox(height: 10),
               regSheet(key: const Key('sm-sheet'), [
-                RegLetterhead(title: 'الملخص المالي السنوي', sub: '$year'),
+                RegLetterhead(title: 'جداول الملخص المالي', sub: '$year'),
                 _months(d),
                 if (hasOpt) _note('المقبوض = وصولات الحسابات • غير مقطوع = مردود لم يُخصم من كشف • مرسل = صافي المواد المرسلة لصيدليات أخرى • تالف = منتهي وتالف بسعر الشراء • بونص = بسعر البيع.', size: 14.72 * 5 / 6),
-                if (_on('res')) _results(c),
-                if (_on('act')) _actual(d),
+                // the web: results, actual profit, verdict. The app: its tables, results, verdict, actual profit.
+                if (PurchaseSum.webOnly) ...[
+                  if (_on('res')) _results(c),
+                  if (_on('act')) _actual(d),
+                ] else ...[
+                  for (final b in _boxes(year, d, c, fin)) _box(b),
+                  if (_on('res')) ...[const SizedBox(height: 10), _results(c)],
+                ],
                 if (_on('res') && !(c.r <= 0 && c.p == 0)) _verdict(c),
+                if (!PurchaseSum.webOnly && _on('act')) ...[const SizedBox(height: 10), _actual(d)],
               ]),
             ]),
           ),

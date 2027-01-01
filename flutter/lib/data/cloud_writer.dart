@@ -30,6 +30,15 @@ void checkWritePath(String path) {
   }
 }
 
+/// The one write the item form makes outside [writableCollections]: the buying
+/// fields of one item's cost document, merged into it.
+void checkCostWrite(Map w) {
+  final path = '${w['path']}', data = w['data'];
+  if (w['m'] != 'setMerge' || !RegExp(r'^pharmacy_cost/\d+$').hasMatch(path) || data is! Map || !data.keys.every(const {'id', 'costPrice', 'markupPct', 'lastPurchase', '_su'}.contains)) {
+    throw ArgumentError('write refused: $path');
+  }
+}
+
 /// invoice.js deleteInvoicePermanently: cancelled invoices only, by the manager
 /// or by their author with «حذف الفواتير».
 void checkInvoiceDelete(Role by, Json invoice) {
@@ -75,6 +84,34 @@ void checkShared(Role by, String field, Json changes) {
 /// roundex.js rnAdd / rnRemove: the manager.
 void checkNoRound(Role by, int pid) {
   if (!by.owner || by.uid != ownerUid || pid <= 0) throw ArgumentError('write refused: noRound $pid');
+}
+
+const _expenseNew = {'id', 'date', 'cat', 'amount', 'note', 'type', 'by', 'ts', 'upd', '_u'};
+const _expenseChange = {'id', 'date', 'amount', 'note', 'upd', '_u'};
+const _expenseDelete = {'id', 'del', 'upd', '_u'};
+
+/// expenses.js exEdit / exDel: the manager; a new record, a change of its date,
+/// amount and note, or its deletion mark. A record is never removed.
+void checkExpense(Role by, Json e) {
+  Never no(String what) => throw ArgumentError('write refused: expense $what');
+  if (!by.owner || by.uid != ownerUid) no('by this account');
+  final id = e['id'];
+  if (id is! String || !RegExp(r'^ex[a-z0-9]{6,24}$').hasMatch(id)) no('id');
+  if (e['upd'] is! String || e['_u'] != e['upd']) no('stamp');
+  bool same(Set<String> f) => e.length == f.length && e.keys.every(f.contains);
+  if (same(_expenseDelete)) {
+    if (e['del'] != true) no('deletion mark');
+    return;
+  }
+  if (!same(_expenseNew) && !same(_expenseChange)) no('fields');
+  final date = e['date'], amount = e['amount'], note = e['note'];
+  if (date is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) no('date');
+  if (amount is! num || !amount.isFinite || amount <= 0) no('amount');
+  if (note is! String || note.length > 300) no('note');
+  if (!same(_expenseNew)) return;
+  final cat = e['cat'];
+  if (cat is! String || cat.trim().isEmpty || cat.length > 60) no('category');
+  if (e['type'] != '' || e['ts'] is! String || e['by'] is! String) no('origin');
 }
 
 const _supplierPayFields = {'id', 'kind', 'createdTs', 'supplier', 'date', 'gross', 'pct', 'disc', 'net', 'by', 'no', 'note', 'stmt', 'upd', '_u'};
@@ -982,6 +1019,11 @@ abstract class CloudWriter {
   /// One payment on one invoice, in one transaction: applied once per `pid`.
   /// Throws RemoteError.
   Future<PayResult> commitPayment(String invId, Json pay);
+
+  /// One expense record, in one transaction: a new one only if its id is free,
+  /// a change or a deletion mark only on one that is there and not deleted.
+  /// False: nothing was written. Throws RemoteError.
+  Future<bool> commitExpense(Role by, Json expense);
 
   /// Creates one supplier payment in the ledger, in one transaction, only if
   /// no document has its id. False: it was already there. Throws RemoteError.

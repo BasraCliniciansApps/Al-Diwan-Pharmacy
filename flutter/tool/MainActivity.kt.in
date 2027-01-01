@@ -140,7 +140,7 @@ class MainActivity : FlutterActivity() {
                         } else {
                             saving = Pair(path, result)
                             startActivityForResult(
-                                Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                                Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(call.argument<String>("mime") ?: "application/pdf")
                                     .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
                                 saveRequest,
                             )

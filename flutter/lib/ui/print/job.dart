@@ -182,6 +182,14 @@ Future<Rendered> renderStatement(CustomerGroup group, InvMeta meta, {required St
   return Rendered(preview: p.pages, images: images, pages: sheetPages(images), clipped: p.clipped, paperMm: null);
 }
 
+Future<Rendered> renderSummary(List<Block> doc) async {
+  final logo = await _decode(await _logoBytes());
+  final p = await paintSummary(doc, logo: logo);
+  logo.dispose();
+  final images = [for (final r in p.pages) _rgb(r)];
+  return Rendered(preview: p.pages, images: images, pages: sheetPages(images), clipped: p.clipped, paperMm: null);
+}
+
 /// Android's share sheet, print service, «save as» and the two thermal
 /// printer links (tool/MainActivity.kt.in).
 class PrintPlatform {
@@ -214,11 +222,11 @@ class PrintPlatform {
   /// Only this folder of the cache is visible to other apps.
   Future<Directory> folder() async => Directory('${(await getTemporaryDirectory()).path}/share');
 
-  Future<String> write(String name, Uint8List bytes) async {
+  Future<String> write(String name, Uint8List bytes, {String ext = 'pdf'}) async {
     final dir = await folder();
     if (await dir.exists()) await dir.delete(recursive: true);
     await dir.create(recursive: true);
-    final file = File('${dir.path}/${safeName(name)}.pdf');
+    final file = File('${dir.path}/${safeName(name)}.$ext');
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
   }
@@ -235,5 +243,6 @@ class PrintPlatform {
       _channel.invokeMethod('print', {'path': path, 'job': job, if (paperMm != null) 'wmm': paperMm.w, if (paperMm != null) 'hmm': paperMm.h});
 
   /// False: the user closed the dialog.
-  Future<bool> save(String path, String name) async => await _channel.invokeMethod<bool>('save', {'path': path, 'name': '${safeName(name)}.pdf'}) ?? false;
+  Future<bool> save(String path, String name, {String ext = 'pdf', String mime = 'application/pdf'}) async =>
+      await _channel.invokeMethod<bool>('save', {'path': path, 'name': '${safeName(name)}.$ext', 'mime': mime}) ?? false;
 }

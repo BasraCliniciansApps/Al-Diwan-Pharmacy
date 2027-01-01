@@ -1,14 +1,19 @@
 // «تعديل الصنف»: the web's item form (data.js openFormModal, formsec.js
 // sections, formx.js preview and folded barcodes), one full page.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../core/barcode.dart';
 import '../../core/display.dart';
 import '../../core/js.dart';
+import '../../core/merge.dart';
 import '../../core/new_item.dart';
 import '../../core/purchases.dart' show puIsBonusOnly;
 import '../../core/stock.dart';
+import '../../core/stock_edit.dart' show formFields, formMeaning;
 import '../app_state.dart';
+import '../stock_changes.dart';
 import '../web/css.dart';
 import '../web/dialogs.dart';
 import '../web/header.dart';
@@ -65,6 +70,9 @@ class _ItemFormState extends State<ItemFormScreen> {
   final Set<String> _open = {'basic', 'ps', 'exp', 'price', 'retail', 'cls'};
   bool _bcClosed = false, _scanOpen = false, _costUsed = false;
   Json? _p;
+  Map<String, String> _was = const {};
+  String _shown = '';
+  bool _saving = false;
 
   List<TextEditingController> get _all => [_name, _brand, _meta, _active, _keywords, _details, _price, _cost, _markup, _subCount, _subType, _subPrice, _loose, _qty, _min, _code, _lookup];
 
@@ -73,6 +81,91 @@ class _ItemFormState extends State<ItemFormScreen> {
     super.initState();
     final p = AppScope.read(context).product('${widget.pid}');
     if (p != null) _load(p);
+  }
+
+  /// Every value of the form as text: what differs from [_was] was changed.
+  Map<String, String> _values() => {
+        'name': _name.text.trim(),
+        'brand': _brand.text.trim(),
+        'meta': _meta.text.trim(),
+        'activeIngredient': _active.text.trim(),
+        'keywords': _keywords.text.trim(),
+        'details': _details.text.trim(),
+        'form': _form,
+        'department': _dept,
+        'category': _cat,
+        'extraDepartments': jsonEncode(_extraDepts),
+        'extraCategories': jsonEncode(_extraCats),
+        'barcodes': jsonEncode(_codes),
+        'price': _price.text.trim(),
+        'part': _subPrice.text.trim(),
+        'minQty': _min.text.trim(),
+        'طريقة التسعير': _pricing,
+        'سعر الشراء': _cost.text.trim(),
+        'نسبة الإضافة': _markup.text.trim(),
+        'عدد الأجزاء': _subCount.text.trim(),
+        'نوع الجزء': _subType.text.trim(),
+        'أولوية البيع': _sellPri,
+        'الكمية': '${_qty.text.trim()}+${_loose.text.trim()}',
+        'حالة الجرد': _counted,
+        'الوجبات وتواريخ النفاذ': jsonEncode([for (final b in _bt) [b.exp, b.q.text, b.l.text, b.pr.text]]),
+      };
+
+  /// Saves what was changed, and only that; with no connection it waits on the
+  /// phone and goes up by itself.
+  Future<void> _save() async {
+    if (_saving) return;
+    final s = AppScope.read(context);
+    if (cleanBarcode(_code.text).isNotEmpty) await _addCode();
+    if (!mounted) return;
+    final now = _values();
+    final changed = {for (final e in now.entries) if (e.value != _was[e.key]) e.key};
+    if (changed.isEmpty) return webAlert(context, 'لا يوجد تغيير لحفظه', info: true);
+    final fields = <String, dynamic>{
+      for (final k in changed)
+        if (formFields.containsKey(k))
+          k: switch (k) {
+            'extraDepartments' => [for (final x in _extraDepts) if (x != _dept) x],
+            'extraCategories' => [for (final x in _extraCats) if (x != _cat) x],
+            'brand' => now[k]!.isEmpty ? 'GENERIC' : now[k]!,
+            'meta' => fixMetaOrder(now[k]!),
+            _ => now[k]!,
+          },
+    };
+    final edit = <String, dynamic>{
+      if (fields.isNotEmpty) 'fields': fields,
+      if (changed.contains('barcodes')) 'barcodes': [..._codes],
+      // a price worked out from the cost is not a typed one
+      if (changed.contains('price') && _pricing != 'percent' && _pricing != 'syndicate') 'price': num0(now['price']),
+      if (changed.contains('طريقة التسعير') || changed.contains('price') && (_pricing == 'percent' || _pricing == 'syndicate')) 'mode': _pricing,
+      if (changed.contains('نسبة الإضافة')) 'markup': now['نسبة الإضافة']!.isEmpty ? null : num0(now['نسبة الإضافة']),
+      if (changed.contains('سعر الشراء')) 'cost': num0(now['سعر الشراء']),
+      if (changed.contains('عدد الأجزاء')) 'subCount': intOf(_subCount.text),
+      if (changed.contains('نوع الجزء')) 'subType': now['نوع الجزء'],
+      if (changed.contains('أولوية البيع')) 'sellPri': _sellPri,
+      if (changed.contains('الكمية') && _qty.text.trim() != _was['الكمية']!.split('+').first) 'qty': intOf(_qty.text),
+      if (changed.contains('الكمية') && _loose.text.trim() != _was['الكمية']!.split('+').last) 'loose': intOf(_loose.text),
+      if (changed.contains('الوجبات وتواريخ النفاذ') || changed.contains('الكمية') || changed.contains('عدد الأجزاء'))
+        'rows': [for (final b in _bt) {'e': b.exp, 'q': intOf(b.q.text), 'l': intOf(b.l.text), 'pr': num0(b.pr.text)}],
+      if (changed.contains('حالة الجرد')) 'counted': _counted == 'yes',
+      if (changed.contains('part')) 'part': num0(now['part']),
+      if (changed.contains('minQty')) 'minQty': now['minQty']!.isEmpty ? null : intOf(now['minQty']),
+    };
+    setState(() => _saving = true);
+    try {
+      final sent = await s.saveStock(pid: widget.pid, type: 'form', body: {'edit': edit}, shown: _shown);
+      if (!mounted) return;
+      webToast(context, sent ? 'تم حفظ الصنف' : 'محفوظ على الهاتف وبانتظار الرفع', kind: SheetKind.info);
+      Navigator.pop(context);
+    } on StockRefused catch (e) {
+      if (!mounted) return;
+      final p = e.reload ? s.product('${widget.pid}') : null;
+      setState(() {
+        _saving = false;
+        if (p != null) _load(p);
+      });
+      await webAlert(context, e.title, text: e.message);
+    }
   }
 
   void _load(Json p) {
@@ -127,6 +220,10 @@ class _ItemFormState extends State<ItemFormScreen> {
     for (final d in getProductExpiryDates(p)) {
       if (!_bt.any((b) => b.exp == d)) _bt.add(_Bt(d, 0, 0, null));
     }
+    _was = _values();
+    // the stored documents, as the save reads them: the screen's own fill-ins are not a change
+    final e = AppScope.read(context).engine, id = '${widget.pid}';
+    _shown = formMeaning(mergeProduct(e.pub[id] ?? p, e.stock[id], e.cost[id]), owner: AppScope.read(context).isOwner);
   }
 
   @override
@@ -907,7 +1004,8 @@ class _ItemFormState extends State<ItemFormScreen> {
     final dates = _bt.where((b) => b.exp.isNotEmpty).length;
     final datesTxt = dates == 0 ? '' : '$dates ${dates == 1 ? 'دفعة' : 'دفعات'}';
     final margin = pr > 0 && co > 0 ? 'هامش ${((pr - co) / pr * 100).toStringAsFixed(1)}٪' : '';
-    return Scaffold(
+    // not left while a save is on its way
+    return PopScope(canPop: !_saving, child: Scaffold(
       backgroundColor: Colors.white,
       body: Column(children: [
         WebPageHeader(title: 'تعديل بيانات الصنف', icon: const WebIc('lu_pencil', size: 20.16, color: wTitle), titleTop: 57.9, actions: headerTools(context), onClose: null),
@@ -958,8 +1056,8 @@ class _ItemFormState extends State<ItemFormScreen> {
                 radius: 12,
                 color: wNavy,
                 border: wNavy,
-                onTap: () => _soon('الحفظ في السحابة'),
-                child: Text('حفظ في السحابة', style: css(14.08, FontWeight.w800, Colors.white, 21)),
+                onTap: _save,
+                child: Text(_saving ? 'جارٍ الحفظ…' : 'حفظ في السحابة', style: css(14.08, FontWeight.w800, Colors.white, 21)),
               ),
             ),
             const SizedBox(width: 10),
@@ -976,7 +1074,7 @@ class _ItemFormState extends State<ItemFormScreen> {
           ]),
         ),
       ]),
-    );
+    ));
   }
 }
 

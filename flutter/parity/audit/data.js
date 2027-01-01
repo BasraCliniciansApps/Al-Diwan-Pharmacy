@@ -95,7 +95,17 @@ const ledger = [{ id: 'y1', kind: 'pay', supplier: 'Sample Store', gross: 2000, 
   { id: 'm3', kind: 'bimp', imp: true, name: 'FiSH baby Clean wipes Perfume Free', qty: 1, sale: 0, supplier: 'Sample Store', rep: '', linkRid: 'pu000001', linkNo: 'A-101', linkSup: 'Sample Store', date: '2026-12-21', createdTs: at('2026-12-21'), _su: 16 },
   { id: 'm4', kind: 'bimp', imp: true, name: 'Old Imported Bonus', qty: 6, sale: 0, supplier: 'مذخر تجريبي', rep: '', linkRid: '', linkNo: '', date: '', createdTs: at('2026-10-02'), _su: 17 },
   { id: 'y3', kind: 'pay', supplier: 'Sample Store', gross: 50000, pct: '', disc: 0, net: 50000, by: 'me', no: '', note: '', stmt: false, date: '2026-11-30', createdTs: at('2026-11-30'), _su: 11 }];
-const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists, xferLedger, expLedger, finLedger, impWords, impNone, impMap,
+// «المصروفات» (the app's states cx_*): this month's, one of an earlier month, the
+// owner's withdrawal, and a deleted one
+const costExpenses = [
+  { id: 'exa6', date: '2026-10-01', cat: 'إيجار', amount: 750000, note: '', type: '', by: 'المدير', ts: at('2026-10-01'), upd: at('2026-10-01'), _su: 75 },
+  { id: 'exa7', date: '2026-11-01', cat: 'إيجار', amount: 750000, note: '', type: '', by: 'المدير', ts: at('2026-11-01'), upd: at('2026-11-01'), _su: 76 },
+  { id: 'exa1', date: '2026-12-01', cat: 'إيجار', amount: 750000, note: 'إيجار كانون الأول', type: '', by: 'المدير', ts: at('2026-12-01'), upd: at('2026-12-01'), _su: 70 },
+  { id: 'exa2', date: '2026-12-08', cat: 'كهرباء وماء', amount: 85000, note: '', type: '', by: 'المدير', ts: at('2026-12-08'), upd: at('2026-12-08'), _su: 71 },
+  { id: 'exa3', date: '2026-12-15', cat: 'سحوبات المالك', amount: 200000, note: 'سحب شخصي', type: '', by: 'المدير', ts: at('2026-12-15'), upd: at('2026-12-15'), _su: 72 },
+  { id: 'exa4', date: '2026-11-05', cat: 'صيانة', amount: 40000, note: 'تصليح المكيف', type: 'var', by: 'المدير', ts: at('2026-11-05'), upd: at('2026-11-05'), _su: 73 },
+  { id: 'exa5', date: '2026-12-09', cat: 'أخرى', amount: 5000, note: '', type: '', by: 'المدير', del: true, ts: at('2026-12-09'), upd: at('2026-12-10'), _su: 74 }];
+const data = { products: S.products, stock: S.stock, cost: S.cost, OWNER: S.OWNER, SELLER: S.SELLER, NOW: S.NOW, invoices, purchases, suppliers, ledger, unifyLists, xferLedger, expLedger, finLedger, costExpenses, impWords, impNone, impMap,
   // w400 is pictured only for the states of the gate (names below)
   sizes: S.sizes, gated: '^(bill_|head_|in_|lg_|hb_|rt_|py_|bn_|gf_|bl_|un_|xf_|ex_|sm_|dt_|pl_|sp_|im_|st_|it_|ie_)' };
 module.exports = data;

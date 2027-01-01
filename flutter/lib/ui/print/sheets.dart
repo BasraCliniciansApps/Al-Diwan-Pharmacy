@@ -54,7 +54,10 @@ void _letterhead(Sheet s, ui.Image logo, String shop, List<String> lines, String
   for (final l in lines) {
     y += s.put(s.text(TextSpan(text: l, style: _t(12.5, FontWeight.w400, _muted)), width: textWidth), textRight - textWidth, y);
   }
-  const boxWidth = 176.0;
+  // wider only for a title that would not fit on one line
+  final measure = TextPainter(text: TextSpan(text: title, style: _t(20, FontWeight.w800, _navy)), textDirection: TextDirection.rtl)..layout();
+  final boxWidth = math.max(176.0, measure.width + 28);
+  measure.dispose();
   c.drawRRect(RRect.fromLTRBR(1, top + 1, boxWidth - 1, top + 41, const Radius.circular(8)), _stroke(_navy, 2));
   s.put(s.text(TextSpan(text: title, style: _t(20, FontWeight.w800, _navy)), width: boxWidth, align: TextAlign.center), 0, top + 7);
   final subHeight = s.put(s.text(TextSpan(text: under, style: _t(underlineSub ? 12.8 : 14, FontWeight.w800, underlineSub ? _text : _navy)), width: boxWidth, align: TextAlign.center), 0, top + 46);
@@ -282,6 +285,111 @@ Future<Painted> paintStatement(List<Block> doc, {required ui.Image logo}) async 
   drawRow(total, measure(total), foot: true);
   s.y += 10;
   s.line(one('due').cell(0), _t(15, FontWeight.w800, _navy), align: TextAlign.right);
+  pages.add(await s.finish(height: sheetPageHeight));
+  clipped.addAll(s.clipped);
+  return Painted(pages, clipped);
+}
+
+/// «الملخص المالي»: nothing is cut between pages, and a table's rows go on
+/// under its head again.
+Future<Painted> paintSummary(List<Block> doc, {required ui.Image logo}) async {
+  Block one(String kind) => doc.firstWhere((b) => b.kind == kind);
+  List<Block> all(String kind) => [for (final b in doc) if (b.kind == kind) b];
+  final pages = <Raster>[];
+  final clipped = <String>[];
+  var s = Sheet(sheetWidth, scale: 2);
+
+  Future<bool> room(double h) async {
+    if (s.y + h <= sheetPageHeight) return false;
+    pages.add(await s.finish(height: sheetPageHeight));
+    clipped.addAll(s.clipped);
+    s = Sheet(sheetWidth, scale: 2);
+    return true;
+  }
+
+  /// A row of cells from the right; [xs] are its edges.
+  void row(List<String> cells, List<double> xs, double height, {Color? fill, Color color = _text, FontWeight weight = FontWeight.w600, TextAlign align = TextAlign.center}) {
+    if (fill != null) s.canvas.drawRect(Rect.fromLTWH(xs.last, s.y, xs.first - xs.last, height), Paint()..color = fill);
+    for (var i = 0; i < cells.length; i++) {
+      // one line always: a long word or number is set smaller, and a minus stays at its left
+      final w = xs[i] - xs[i + 1] - 16;
+      final t = cells[i].startsWith('-') ? '\u200E${cells[i]}' : cells[i];
+      var size = 13.0;
+      while (size > 8) {
+        final m = TextPainter(text: TextSpan(text: t, style: _t(size, weight, color)), textDirection: TextDirection.rtl)..layout();
+        final wide = m.width;
+        m.dispose();
+        if (wide <= w) break;
+        size -= .5;
+      }
+      final p = s.text(TextSpan(text: t, style: _t(size, weight, color)), width: w, align: align);
+      final ph = p.height;
+      s.put(p, xs[i + 1] + 8, s.y + (height - ph) / 2);
+    }
+    for (final x in xs) {
+      s.canvas.drawLine(Offset(x, s.y), Offset(x, s.y + height), _stroke(_cell, 1));
+    }
+    s.rule(xs.last, xs.first, s.y, color: _cell);
+    s.rule(xs.last, xs.first, s.y + height - 1, color: _cell);
+    s.y += height;
+  }
+
+  _letterhead(s, logo, one('shop').cell(0), [for (final b in all('line')) b.cell(0)], one('title').cell(0), one('date').cell(0));
+  s.y += 14;
+
+  // the months' table; «الحسابات الختامية» has none
+  for (final head in all('head')) {
+    final n = head.cells.length;
+    final months = [for (var i = 0; i <= n; i++) sheetWidth - sheetWidth * i / n];
+    row(head.cells, months, 30, fill: _navy, color: _white, weight: FontWeight.w800);
+    for (final b in all('month')) {
+      row(b.cells, months, 28);
+    }
+    row(one('foot').cells, months, 30, fill: const Color(0xFFEEF2F8), weight: FontWeight.w800);
+  }
+
+  // in the order of [doc]; the small tables go two to a line, the first at the right
+  const half = (sheetWidth - 12) / 2;
+  const pairs = [sheetWidth, 220.0, 0.0];
+  var cap = '', side = 0, top = 0.0;
+  for (final b in doc) {
+    if (b.kind != 'box') side = 0;
+    if (b.kind == 'box' && b.cells.length > 2) {
+      side = 0;
+      const cols = [sheetWidth, 260.0, 0.0];
+      await room(90);
+      s.y += 10;
+      row([b.cell(0)], const [sheetWidth, 0], 28, fill: const Color(0xFFE2E8F0), color: _navy, weight: FontWeight.w800);
+      for (var i = 2; i + 1 < b.cells.length; i += 2) {
+        if (await room(29)) row([b.cell(0)], const [sheetWidth, 0], 28, fill: const Color(0xFFE2E8F0), color: _navy, weight: FontWeight.w800);
+        row([b.cell(i), b.cell(i + 1)], cols, 29);
+      }
+      row(['المجموع', b.cell(1)], cols, 30, weight: FontWeight.w800);
+    } else if (b.kind == 'box') {
+      if (side == 0) {
+        await room(70);
+        s.y += 10;
+        top = s.y;
+      }
+      final xs = side == 0 ? [sheetWidth, sheetWidth - half] : [half, 0.0];
+      s.y = top;
+      row([b.cell(0)], xs, 28, fill: const Color(0xFFE2E8F0), color: _navy, weight: FontWeight.w800);
+      row([b.cell(1)], xs, 30, weight: FontWeight.w800);
+      side = 1 - side;
+    } else if (b.kind == 'cap') {
+      cap = b.cell(0);
+      await room(90);
+      s.y += 14;
+      row([cap], const [sheetWidth, 0], 30, fill: _navy, color: _white, weight: FontWeight.w800);
+    } else if (b.kind == 'pair') {
+      if (await room(29)) row([cap], const [sheetWidth, 0], 30, fill: _navy, color: _white, weight: FontWeight.w800);
+      row([b.cell(0), b.cell(1)], pairs, 29, align: TextAlign.right);
+    } else if (b.kind == 'verdict') {
+      await room(56);
+      s.y += 14;
+      row([b.cell(0)], const [sheetWidth, 0], 40, color: _navy, weight: FontWeight.w800);
+    }
+  }
   pages.add(await s.finish(height: sheetPageHeight));
   clipped.addAll(s.clipped);
   return Painted(pages, clipped);

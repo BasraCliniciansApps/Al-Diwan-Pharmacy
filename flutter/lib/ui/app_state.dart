@@ -27,6 +27,7 @@ import '../data/cloud_writer.dart';
 import '../data/image_store.dart';
 import '../data/invoice_repo.dart';
 import '../data/list_pay.dart';
+import '../data/expense_store.dart';
 import '../data/missed.dart';
 import '../data/local_db.dart';
 import '../data/outbox.dart';
@@ -45,6 +46,8 @@ class _NoWriter implements CloudWriter {
   Future<Json> commitShared(Role by, String field, Json changes) => throw RemoteError('unavailable');
   @override
   Future<void> commitNoRound(Role by, int pid, bool on, int mt) => throw RemoteError('unavailable');
+  @override
+  Future<bool> commitExpense(Role by, Json expense) async => throw RemoteError('unavailable');
   @override
   Future<void> commitMissed(Role by, Json request) async => throw RemoteError('unavailable');
   @override
@@ -95,6 +98,7 @@ class AppState extends ChangeNotifier {
     engine.held = () => outbox.heldPaths;
     purchases = PurchaseRepo(db: db, remote: remote, onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
     supplierPay = SupplierPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
+    expenses = ExpenseStore(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     missed = MissedRequests(db: db, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled);
     listPay = ListPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, now: clock, onChanged: _schedule);
     invoices = InvoiceRepo(
@@ -152,6 +156,9 @@ class AppState extends ChangeNotifier {
 
   /// «مسدَّد للمذاخر» (manager only).
   late final SupplierPayments supplierPay;
+
+  /// «المصروفات» (manager only): saved on the phone, sent in the background.
+  late final ExpenseStore expenses;
 
   /// «لم تجد المادة؟».
   late final MissedRequests missed;
@@ -293,7 +300,7 @@ class AppState extends ChangeNotifier {
   }
 
   void start() {
-    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => loadImages()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => expenses.load()).then((_) => loadImages()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -333,6 +340,7 @@ class AppState extends ChangeNotifier {
     await purchases.stop();
     if (uid == null) {
       _roleTimer?.cancel();
+      await expenses.forget();
       await invoices.stop();
       if (await db.getMeta('uid') != null) {
         await engine.wipe();
@@ -357,6 +365,7 @@ class AppState extends ChangeNotifier {
     _notify();
     unawaited(engine.start(r));
     unawaited(outbox.pump());
+    unawaited(expenses.send());
     unawaited(invoices.start(r));
     // A saved role opens the app at once; a disabled account is still signed
     // out and wiped when the server answers.
@@ -421,6 +430,7 @@ class AppState extends ChangeNotifier {
     if (role == null) return;
     _startHourly();
     unawaited(outbox.pump());
+    unawaited(expenses.send());
     unawaited(invoices.resume());
     unawaited(supplierPay.check().then((_) {}, onError: (Object _) {}));
     unawaited(listPay.check().then((_) {}, onError: (Object _) {}));
@@ -716,6 +726,7 @@ class AppState extends ChangeNotifier {
     imgTimer?.cancel();
     _warmTimer?.cancel();
     outbox.close();
+    expenses.close();
     unawaited(invoices.stop());
     unawaited(engine.stop());
     super.dispose();

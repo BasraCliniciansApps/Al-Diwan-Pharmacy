@@ -130,11 +130,19 @@ void main() {
     expect(r.moves, 0);
   });
 
-  test('saving needs a connection: nothing is stored without one', () async {
+  test('with no connection the change waits on the phone, then goes up once', () async {
     final r = await setup();
+    final was = intOf(r.stock(99)['qty']);
     r.server.down = true;
-    await expectLater(r.receive(99, 1), refused('اتصال'));
+    r.writer.mode = Mode.offline;
+    expect(await r.receive(99, 1), isFalse);
+    expect(r.app.outbox.ops, hasLength(1));
+    expect(intOf(r.stock(99)['qty']), was);
+    r.server.down = false;
+    r.writer.mode = Mode.ok;
+    await r.pump();
     expect(r.app.outbox.ops, isEmpty);
+    expect(intOf(r.stock(99)['qty']), was + 1);
   });
 
   test('a count is refused when the server changed since the screen opened', () async {

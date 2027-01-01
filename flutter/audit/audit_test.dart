@@ -19,6 +19,7 @@ import 'package:diwan_next/ui/screens/inspector.dart';
 import 'package:diwan_next/ui/screens/item_actions.dart';
 import 'package:diwan_next/ui/screens/item_form.dart';
 import 'package:diwan_next/ui/screens/item_sheet.dart';
+import 'package:diwan_next/ui/screens/purchase_sum.dart';
 import 'package:diwan_next/ui/screens/purchase_import.dart';
 import 'package:diwan_next/ui/screens/scanner.dart';
 import 'package:diwan_next/ui/screens/stock_forms.dart' show ReceiveScreen;
@@ -992,6 +993,41 @@ void main() {
       await key(t, 'reg-opts-head');
       await top(t);
     },
+    // app only: «الحسابات الختامية التفصيلية»
+    'sm_boxes_final': (t) async {
+      await key(t, 'tile-purch');
+      await key(t, 'pu-tab-hub');
+      await end(t, 'hb-list');
+      await key(t, 'hb-card-final');
+    },
+    'sm_boxes_final_end': (t) async {
+      await key(t, 'tile-purch');
+      await key(t, 'pu-tab-hub');
+      await end(t, 'hb-list');
+      await key(t, 'hb-card-final');
+      await at(t, 'fa-cogs', 110, list: 'fa-list');
+    },
+    // app only: the five tables under the summary (no web state to compare with)
+    'sm_boxes': (t) async {
+      await sum(t);
+      await end(t, 'sm-list');
+    },
+    'sm_boxes_sent': (t) async {
+      await sum(t);
+      await at(t, 'sm-box-p_xfer', 300, list: 'sm-list');
+    },
+    'sm_boxes_opts': (t) async {
+      await sumOpts(t);
+      await at(t, 'sm-v-act', 700, list: 'sm-list');
+    },
+    'sm_boxes_off': (t) async {
+      await sumOpts(t);
+      for (final k in ['p_unrec', 'p_disc']) {
+        await key(t, 'sm-v-$k');
+      }
+      await key(t, 'reg-opts-head');
+      await end(t, 'sm-list');
+    },
     // «المنتهي والتالف»: parity/audit/states.js ex_* (with expLedger)
     'ex_list': exp,
     'ex_opts': expOpts,
@@ -1800,6 +1836,19 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     },
     // تعديل الصنف (31/12/2026): the item's form at the web's scroll offsets
+    // «المصروفات»: Saad's design, no web state to compare with (costExpenses)
+    'cx_list': (t) async {
+      await key(t, 'tile-exp');
+    },
+    'cx_cat': (t) async {
+      await key(t, 'tile-exp');
+      await key(t, 'ex-cat-إيجار');
+    },
+    'cx_new': (t) async {
+      await key(t, 'tile-exp');
+      await key(t, 'ex-cat-إيجار');
+      await key(t, 'ex-new');
+    },
     'ie_top': (t) => form(t, '2', 0),
     'ie_s1': (t) => form(t, '2', 700),
     'ie_s2': (t) => form(t, '2', 1400),
@@ -2105,6 +2154,7 @@ void main() {
       final state = entry.key, name = '${size['id']}_$state';
       if (size['id'] == 'w400' && !RegExp(fx['gated'] as String).hasMatch(state)) continue;
       testWidgets('audit $name', (tester) async {
+        PurchaseSum.webOnly = !state.startsWith('sm_boxes');
         debugDisableShadows = false;
         ScannerScreen.camera = false;
         final problems = <String>[];
@@ -2124,6 +2174,7 @@ void main() {
           ('pharmacy_cost', fx['cost']),
           ('pharmacy_invoices', fx['invoices']),
           ('pharmacy_purchases', [...fx['purchases'] as List, if (state.startsWith('un_')) ...fx['unifyLists'] as List]),
+          ('pharmacy_expenses', state.startsWith('cx_') || state.startsWith('sm_boxes_final') ? fx['costExpenses'] : const []),
           ('pharmacy_suppliers', [for (final x in fx['suppliers'] as List) state.startsWith('im_') && (x as Map)['name'] == 'Sample Store' ? {...x, 'impMap': fx['impMap']} : x]),
           ('pharmacy_ledger', [...fx['ledger'] as List, if (state.startsWith('xf_')) ...fx['xferLedger'] as List, if (state.startsWith('ex_') || state.startsWith('sm_')) ...fx['expLedger'] as List, if (state.startsWith('sm_')) ...fx['xferLedger'] as List, if (state.startsWith('sm_fin_')) ...fx['finLedger'] as List]),
         ]) {

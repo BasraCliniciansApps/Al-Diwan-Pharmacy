@@ -13,6 +13,7 @@ import 'purchase_month.dart';
 import 'purchase_blink.dart';
 import 'purchase_unify.dart';
 import 'purchase_exp.dart';
+import 'purchase_final.dart';
 import 'purchase_sum.dart';
 import 'purchase_xfer.dart';
 import 'purchase_bonus.dart';
@@ -32,7 +33,7 @@ const hubRegisters = [
   ('unify', 'lu_puzzle', 'سجل توحيد الوارد', 'توحيد أسماء مواد الوارد وربطها بالمخزن'),
   ('xfer', 'lu_repeat', 'المناقلة بين الصيدليات', 'كشف لكل صيدلية'),
   ('exp', 'lu_trash', 'المنتهي والتالف', 'خسارة ما لم يُبَع'),
-  ('sum', 'lu_chart_column', 'الملخص المالي', 'الربح والنمو والحساب الختامي'),
+  ('sum', 'lu_chart_column', 'جداول الملخص المالي', 'الربح والنمو والحساب الختامي'),
 ];
 const _groups = [
   ('الطلبيات والمردود', ['month', 'ret', 'unrec']),
@@ -40,6 +41,9 @@ const _groups = [
   ('البونص والتوحيد', ['bonus', 'blink', 'unify']),
   ('الخسائر والتقارير', ['exp', 'sum']),
 ];
+
+/// The app's own register, under «الملخص المالي»; not in the web.
+const _finalCard = ('final', 'lu_clipboard_list', 'الحسابات الختامية السنوية', 'بيان الدخل: المبيعات والكلفة وصافي الربح');
 
 /// The chevron of a hub card (the web's own path).
 const _chevron = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -154,6 +158,8 @@ class _PurchaseHubState extends State<PurchaseHub> {
     if (_reg == 'xfer') return PurchaseXfer();
     if (_reg == 'exp') return PurchaseExp();
     if (_reg == 'sum') return PurchaseSum();
+    if (_reg == 'final') return const PurchaseFinal();
+    final owner = s.role?.owner == true && !PurchaseSum.webOnly;
     if (_reg == 'bonus') return PurchaseBonus(onEdit: widget.onEdit);
     if (_reg == 'ret' || _reg == 'unrec') return PurchaseReturns(key: ValueKey(_reg), kind: _reg!, );
     final b = hubBadges(d, now: s.today, days: _days, hasProduct: (id) => s.product(id) != null);
@@ -163,6 +169,7 @@ class _PurchaseHubState extends State<PurchaseHub> {
       children: [
         for (final (i, (title, ids)) in _groups.indexed) ...[
           if (i > 0) const SizedBox(height: 14),
+          // the app's card joins the last group for the manager
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
             child: SizedBox(height: 21, child: Text(title, style: css(14, FontWeight.w800, _mute, 21))),
@@ -173,7 +180,11 @@ class _PurchaseHubState extends State<PurchaseHub> {
             child: Column(children: [
               for (final (j, id) in ids.indexed) ...[
                 if (j > 0) Container(height: 1, color: const Color(0xFFE5E9F0)),
-                _card(s, b, hubRegisters.firstWhere((r) => r.$1 == id), last: j == ids.length - 1),
+                _card(s, b, hubRegisters.firstWhere((r) => r.$1 == id), last: j == ids.length - 1 && !(owner && id == 'sum')),
+              ],
+              if (owner && ids.contains('sum')) ...[
+                Container(height: 1, color: const Color(0xFFE5E9F0)),
+                _card(s, b, _finalCard, last: true),
               ],
             ]),
           ),

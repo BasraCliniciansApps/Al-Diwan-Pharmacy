@@ -204,15 +204,15 @@ Widget regHead(String title, String sub) => SizedBox(
     );
 
 /// «⬇️ Excel» and «🖨️ طباعة» (bill-actions).
-Widget regActions(BuildContext context, {Widget? lead, List<Widget> row = const []}) {
-  Widget b(String label, String icon, Key key) => Expanded(
+Widget regActions(BuildContext context, {Widget? lead, List<Widget> row = const [], VoidCallback? onPrint}) {
+  Widget b(String label, String icon, Key key, [VoidCallback? onTap]) => Expanded(
         child: Box(
           key: key,
           height: 44,
           radius: 12,
           color: Colors.white,
           border: const Color(0xFFCBD5E1),
-          onTap: () => webAlert(context, 'الطباعة وملف Excel لم يُبنيا بعد في التطبيق الجديد', info: true),
+          onTap: onTap ?? () => webAlert(context, 'الطباعة وملف Excel لم يُبنيا بعد في التطبيق الجديد', info: true),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             WebIc(icon, size: 15, color: _navy),
             const SizedBox(width: 7),
@@ -229,7 +229,7 @@ Widget regActions(BuildContext context, {Widget? lead, List<Widget> row = const 
         Row(children: [for (final (i, w) in row.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: w)]]),
         const SizedBox(height: 8),
       ],
-      Row(children: [b('Excel', 'lu_download', const Key('reg-csv')), const SizedBox(width: 8), b('طباعة', 'lu_printer', const Key('reg-print'))]),
+      Row(children: [b('Excel', 'lu_download', const Key('reg-csv')), const SizedBox(width: 8), b('طباعة', 'lu_printer', const Key('reg-print'), onPrint)]),
     ]),
   );
 }

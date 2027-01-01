@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'calc.dart';
 import 'customers.dart';
+import 'expenses.dart';
 import 'issued.dart';
 import 'purchases.dart';
 import 'sale.dart';
@@ -57,7 +58,7 @@ class HomeScreen extends StatelessWidget {
       _Tile('gear', 'tile_gear', 'الإعدادات', owner, onTap: () => _open(context, const SettingsScreen())),
       _Tile('calc', 'tile_calc', 'حاسبة الأسعار', can('stockEdit'), onTap: () => showPriceCalc(context)),
       _Tile('cat', 'tile_cat', 'سجل الأدوية', can('catalog')),
-      _Tile('exp', 'tile_exp', 'المصروفات والأرباح', owner),
+      _Tile('exp', 'tile_exp', 'المصروفات والأرباح', owner, onTap: owner ? () => _open(context, const ExpensesScreen()) : null),
       _Tile('fu', 'tile_fu', 'المتابعات', can('followups')),
       _Tile('po', 'tile_po', 'النواقص والطلبية', owner),
       _Tile('lbl', 'tile_lbl', 'الملصقات', can('stockEdit')),

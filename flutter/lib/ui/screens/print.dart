@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/js.dart';
-import '../../core/print/document.dart' show ltr;
+import '../../core/print/document.dart' show Block, ltr;
 import '../../core/sale/bill.dart';
 import '../app_state.dart';
 import '../print/job.dart';
@@ -231,6 +231,14 @@ Future<void> statementFor(BuildContext context, String key) async {
   final today = dateIso(s.today.toLocal());
   await _open(context, 'كشف الحساب', 'customer-statement-$today', 'كشف حساب ${g.name}', (_) => renderStatement(g, s.invMeta, today: today));
 }
+
+/// «طباعة» of «الملخص المالي»: always an A4 sheet.
+Future<void> summaryFor(BuildContext context, List<Block> doc, int year) =>
+    _open(context, 'جداول الملخص المالي', 'financial-summary-$year', 'جداول الملخص المالي $year', (_) => renderSummary(doc));
+
+/// «طباعة» of «الحسابات الختامية السنوية»: A4, and «حفظ باسم» gives the PDF.
+Future<void> finalFor(BuildContext context, List<Block> doc, int year) =>
+    _open(context, 'الحسابات الختامية السنوية', 'final-accounts-$year', 'الحسابات الختامية السنوية $year', (_) => renderSummary(doc));
 
 /// billprev.js: the receipt of an issued invoice on the page itself, with the
 /// web's two buttons.

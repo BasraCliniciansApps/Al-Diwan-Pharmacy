@@ -41,20 +41,46 @@ extension StockChanges on AppState {
     final held = stockBlock(pid);
     if (held != null) throw StockRefused(held);
     Future<Json?> server(String c) => remote.getDoc(c, '$pid').timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
-    final Json pub, stock;
+    // without a connection the change is made from the phone's copy; the outbox
+    // compares it with the server before sending and refuses it if that moved
+    var offline = false;
+    Json? a, b;
     try {
-      final a = await server('pharmacy_products'), b = await server('pharmacy_stock');
-      if (a == null || b == null) throw StockRefused('أضف المادة إلى المخزن من الموقع');
-      pub = a;
-      stock = b;
+      a = await server('pharmacy_products');
+      b = await server('pharmacy_stock');
     } on RemoteError {
-      throw StockRefused('الحفظ يحتاج اتصالاً بالإنترنت');
+      offline = true;
+      a = engine.pub['$pid'];
+      b = engine.stock['$pid'];
     }
-    await engine.adopt({'pharmacy_products/$pid': pub, 'pharmacy_stock/$pid': stock});
-    refresh();
-    final now = mergeProduct(pub, stock, null);
-    if (shown != null && shown != (type == 'edit' ? editMeaning(now) : stockMeaning(now))) {
-      throw StockRefused(type == 'edit' ? 'تغيّرت بيانات المادة في السحابة منذ فتح الشاشة. راجِع القيم الحالية ثم احفظ.' : 'تغيّر مخزون المادة في السحابة منذ فتح الشاشة. عُدّ من جديد على الرصيد الحالي.', reload: true);
+    if (a == null || b == null) throw StockRefused('أضف المادة إلى المخزن من الموقع');
+    final Json pub = a, stock = b;
+    if (!offline) {
+      await engine.adopt({'pharmacy_products/$pid': pub, 'pharmacy_stock/$pid': stock});
+      refresh();
+    }
+    // the cost document, and whether the cost has one (data.js costSplitOn)
+    Json? costDoc;
+    var split = false;
+    Future<void> readCost() async {
+      if (!isOwner) return;
+      if (!offline) {
+        try {
+          costDoc = await server('pharmacy_cost');
+          split = (await remote.getDoc('pharmacy_cost', '_meta').timeout(const Duration(seconds: 8)))?['on'] == true;
+          return;
+        } catch (_) {
+          offline = true;
+        }
+      }
+      costDoc = engine.cost['$pid'];
+      split = engine.cost['_meta']?['on'] == true;
+    }
+
+    if (type == 'form') await readCost();
+    final now = mergeProduct(pub, stock, costDoc);
+    if (shown != null && shown != (type == 'form' ? formMeaning(now, owner: isOwner) : (type == 'edit' ? editMeaning(now) : stockMeaning(now)))) {
+      throw StockRefused(type == 'edit' || type == 'form' ? 'تغيّرت بيانات المادة في السحابة منذ فتح الشاشة. راجِع القيم الحالية ثم احفظ.' : 'تغيّر مخزون المادة في السحابة منذ فتح الشاشة. عُدّ من جديد على الرصيد الحالي.', reload: true);
     }
     final code = body['edit'] is Map ? cleanBarcode((body['edit'] as Map)['barcode']) : '';
     if (code.isNotEmpty) {
@@ -66,22 +92,32 @@ extension StockChanges on AppState {
       }
       _refuseWaitingCodes([code]);
     }
+    // the form sends the whole list: the codes that are new to this item
+    final codes = body['edit'] is Map ? (body['edit'] as Map)['barcodes'] : null;
+    if (codes is List) {
+      final mine = barcodesOf(now);
+      final added = [for (final c in codes) if (!mine.contains(cleanBarcode(c))) cleanBarcode(c)];
+      for (final c in added) {
+        final keys = barcodeKeys(c);
+        for (final other in products) {
+          if (intOf(other['id']) != pid && barcodesOf(other).any((b) => barcodeKeys(b).any(keys.contains))) {
+            throw StockRefused('هذا الباركود مسجَّل على مادة أخرى: ${str(other['name'])}');
+          }
+        }
+      }
+      if (added.isNotEmpty) _refuseWaitingCodes(added);
+    }
     var asked = body;
     final change = body['edit'];
     final newPrice = change is Map ? change['price'] : (type == 'card' && body['keepPrice'] != true && num0(body['price']) != num0(pub['price']) ? body['price'] : null);
     if (newPrice != null) {
-      var cost = 0.0;
-      if (isOwner) {
-        // the cost has its own document, or is still in the stock one
-        try {
-          cost = num0(mergeProduct(pub, stock, await server('pharmacy_cost'))['costPrice']);
-        } on RemoteError {
-          throw StockRefused('الحفظ يحتاج اتصالاً بالإنترنت');
-        }
-      }
+      // the cost has its own document, or is still in the stock one
+      if (isOwner && type != 'form') await readCost();
+      final cost = isOwner ? num0(mergeProduct(pub, stock, costDoc)['costPrice']) : 0.0;
       // only the limit goes into the intent, never the cost
       final limit = limitForPrice(pub, num0(newPrice), owner: isOwner, cost: cost, scan: this.scan);
-      if (limit != null) asked = change is Map ? {...body, 'edit': {...change, 'dlim': limit}} : {...body, 'dlim': limit};
+      // the form works the limit out with its other writes
+      if (limit != null && type != 'form') asked = change is Map ? {...body, 'edit': {...change, 'dlim': limit}} : {...body, 'dlim': limit};
     }
     final me = actor(), at = outbox.serverNow, iso = at.toUtc().toIso8601String();
     final random = Random.secure();
@@ -96,10 +132,11 @@ extension StockChanges on AppState {
       'uid': me.uid,
       'email': me.email,
       ...asked,
+      if (type == 'form') 'ctx': {'owner': isOwner, 'split': split, 'cost': costDoc, 'scan': this.scan, 'pricing': pricing},
     };
     final OutboxOp op;
     try {
-      op = await outbox.enqueueStock(user: me.uid, name: str(pub['name']), intent: intent, chunk: buildStockChunk(pub: pub, stock: stock, intent: intent), basis: basisOf(intent, pub, stock));
+      op = await outbox.enqueueStock(user: me.uid, name: str(pub['name']), intent: intent, chunk: buildStockChunk(pub: pub, stock: stock, intent: intent), basis: basisOf(intent, pub, stock, costDoc));
     } on StockBlocked catch (e) {
       throw StockRefused(e.message);
     } on SellingDisabled catch (e) {
