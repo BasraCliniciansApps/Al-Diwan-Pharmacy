@@ -496,7 +496,53 @@ class AppState extends ChangeNotifier {
     if (!await recheckRole() && role != null) await engine.resume();
   }
 
-  void pause() => _hourly?.cancel();
+  void pause() {
+    _hourly?.cancel();
+    onPause?.call();
+  }
+
+  /// Set by background.dart.
+  void Function()? onPause;
+
+  /// How many saves of this account are still to go up by themselves. Refused
+  /// ones and those the user must check are not counted.
+  int get waitingUploads {
+    final me = role?.uid;
+    if (me == null || !outbox.sellingEnabled) return 0;
+    bool clean(Object? error) => str(error).isEmpty;
+    return outbox.ops.where((o) => o.uid == me && !o.failed && o.kind != 'edit' && !outbox.isStale(o)).length +
+        queued.waiting.where((q) => q['uid'] == me && clean(q['error'])).length +
+        supplierPay.queue.waiting.where((q) => clean(q['error'])).length +
+        listPay.queue.waiting.where((q) => clean(q['error'])).length +
+        missed.waiting.where((w) => w['uid'] == me).length +
+        (expenses.refused ? 0 : expenses.waiting.where((w) => w['uid'] == me).length);
+  }
+
+  /// Sends what waits and says whether nothing is left: the background worker's
+  /// one run, which ends after [limit] either way.
+  Future<bool> uploadNow({Duration limit = const Duration(seconds: 45), Duration step = const Duration(seconds: 1)}) async {
+    final end = DateTime.now().add(limit);
+    await _authQueue;
+    while (DateTime.now().isBefore(end)) {
+      if (role != null && engine.ready) {
+        try {
+          await outbox.pump();
+          await queued.flush();
+          await supplierPay.flush();
+          await listPay.flush();
+          await missed.flush();
+          await expenses.send();
+        } catch (_) {
+          // tried again below, or on the next run
+        }
+        if (waitingUploads == 0) return true;
+      } else if (!booting && role == null) {
+        return true; // signed out: nothing can be sent
+      }
+      await Future<void>.delayed(step);
+    }
+    return role != null && engine.ready && waitingUploads == 0;
+  }
 
   Future<void> login(String user, String password) async {
     var email = user.trim();

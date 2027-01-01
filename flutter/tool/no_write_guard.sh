@@ -228,10 +228,10 @@ if [ -n "$dels" ]; then
 fi
 grep -q 'checkWritePath(path)' "$writer" || fail "the writer must check every path"
 
-# one construction, in main.dart; nothing else names the writer
-others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "$writer|lib/main.dart" || true)
-[ -z "$others" ] || fail "FirestoreWriter referenced outside main.dart: $others"
-[ "$(grep -c 'FirestoreWriter()' lib/main.dart)" = 1 ] || fail "main.dart must build the writer once"
+# one construction, in boot.dart; nothing else names the writer
+others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "$writer|lib/boot.dart" || true)
+[ -z "$others" ] || fail "FirestoreWriter referenced outside boot.dart: $others"
+[ "$(grep -c 'FirestoreWriter()' lib/boot.dart)" = 1 ] || fail "boot.dart must build the writer once"
 # only the outbox commits
 if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "commit outside the outbox"; fi
 if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/expense_write.dart:.*writer\.commitExpense(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/item_delete.dart:.*writer\.commitItemDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi

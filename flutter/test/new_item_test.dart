@@ -173,6 +173,21 @@ void main() {
     expect(r.server.col('pharmacy_stock')['${r.id}']!['qty'], 3);
   }, timeout: slow);
 
+  test('the background run sends what waits, and says when nothing is left', () async {
+    final r = await setup();
+    r.server.down = true;
+    r.writer.mode = Mode.offline;
+    await r.add();
+    expect(r.app.waitingUploads, 1);
+    const quick = Duration(milliseconds: 100);
+    expect(await r.app.uploadNow(limit: const Duration(milliseconds: 400), step: quick), isFalse);
+    r.server.down = false;
+    r.writer.mode = Mode.ok;
+    expect(await r.app.uploadNow(limit: const Duration(seconds: 10), step: quick), isTrue);
+    expect(r.app.waitingUploads, 0);
+    expect(r.product(r.id)!['name'], 'Sample New Syrup');
+  }, timeout: slow);
+
   test('a refused id check is not reported as no internet', () async {
     final r = await setup();
     r.server.denied.add('pharmacy_stock');
