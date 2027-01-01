@@ -56,11 +56,21 @@ void main() {
     expect(ledger(), isEmpty);
   });
 
-  test('offline: nothing is sent and nothing is kept', () async {
+  test('offline: kept on the phone, sent once when the server answers, also after a restart', () async {
     server.down = true;
-    expect(await pays.send(record()), PaySent.notSent);
-    expect(writer.calls, 0);
-    expect(pays.pending, isNull);
+    final a = record(), b = record('2000');
+    expect(await pays.send(a), PaySent.queued);
+    expect(await pays.send({...b, 'id': newLedgerId(now.add(const Duration(seconds: 1)))}), PaySent.queued);
+    await pays.flush();
+    expect([writer.calls, pays.queue.waiting.length, pays.pending], [0, 2, null]);
+    pays.queue.close();
+    pays = build();
+    await pays.load();
+    server.down = false;
+    await pays.flush();
+    await pays.flush();
+    expect(pays.queue.waiting, isEmpty);
+    expect([ledger().length, writer.ledgered], [2, 2]);
   });
 
   test('refused by the server: not kept', () async {

@@ -139,7 +139,7 @@ done
 [ "$(grep -c 'pharmacy_trash' "$writer")" = 2 ] || fail "the trash is named twice in the writer (an invoice, an item)"
 [ "$(grep -c 'pharmacy_trash' <<<"$wipepart")" = 1 ] || fail "one trash path in commitInvoiceDelete"
 [ "$(grep -c 'Future<' <<<"$wipepart")" = 1 ] || fail "nothing else between the last transactions"
-if grep -rn "\.commitInvoiceDelete(" lib | grep -v "^lib/data/invoice_delete.dart"; then fail "deletion sent elsewhere"; fi
+if grep -rn "\.commitInvoiceDelete(" lib | grep -v "^lib/data/invoice_delete.dart\|^lib/data/write_queue.dart"; then fail "deletion sent elsewhere"; fi
 # «حذف الصنف»: one transaction that reads the item, checks the plan, keeps a
 # copy, a tombstone and a log line, then deletes its two (three) documents
 [ "$(grep -o 'runTransaction' <<<"$itempart" | wc -l)" = 1 ] || fail "one transaction in commitItemDelete"
@@ -160,7 +160,7 @@ for word in 'arrayUnion' '.update(' 'batch' '.increment(' '.commit(' '.collectio
 done
 [ "$(grep -c 'Future<' <<<"$itempart")" = 1 ] || fail "nothing else between the last transactions"
 [ "$(grep -c 'pharmacy_tomb' "$writer")" = 1 ] || fail "the tombstones are named once in the writer"
-if grep -rn "\.commitItemDelete(" lib | grep -v "^lib/data/item_delete.dart"; then fail "item deletion sent elsewhere"; fi
+if grep -rn "\.commitItemDelete(" lib | grep -v "^lib/data/item_delete.dart\\|^lib/data/write_queue.dart"; then fail "item deletion sent elsewhere"; fi
 # the shared settings: one transaction that replaces one checked map of one document
 [ "$(grep -o 'runTransaction' <<<"$sharedpart" | wc -l)" = 1 ] || fail "one transaction in commitShared"
 grep -q 'checkShared(by, field, changes);' <<<"$sharedpart" || fail "the setting must be checked"
@@ -181,7 +181,7 @@ for word in 'arrayUnion' '.update(' '.delete(' 'batch' '.increment(' '.commit(' 
   if grep -nF -- "$word" <<<"$sharedpart"; then fail "forbidden in commitShared: $word"; fi
 done
 [ "$(grep -c "pharmacy/metadata" "$writer")" = 1 ] || fail "the settings are named once in the writer"
-if grep -rnE "\.(commitShared|commitNoRound)\(" lib | grep -v "^lib/data/shared_edits.dart"; then fail "settings sent elsewhere"; fi
+if grep -rnE "\.(commitShared|commitNoRound)\(" lib | grep -v "^lib/data/shared_edits.dart\|^lib/data/write_queue.dart"; then fail "settings sent elsewhere"; fi
 # «المصروفات»: one transaction, one checked record of pharmacy_expenses
 [ "$(grep -o 'runTransaction' <<<"$expensepart" | wc -l)" = 1 ] || fail "one transaction in commitExpense"
 grep -q 'checkExpense(by, expense);' <<<"$expensepart" || fail "the expense must be checked"
@@ -194,7 +194,7 @@ for word in 'arrayUnion' '.update(' '.delete(' 'batch' '.increment(' '.commit(' 
 done
 [ "$(grep -c 'pharmacy_expenses' "$writer")" = 1 ] || fail "expenses are named once in the writer"
 [ "$(grep -c 'Future<' <<<"$expensepart")" = 1 ] || fail "nothing else between the last transactions"
-if grep -rn "\.commitExpense(" lib | grep -v "^lib/data/expense_write.dart"; then fail "expense sent elsewhere"; fi
+if grep -rn "\.commitExpense(" lib | grep -v "^lib/data/expense_write.dart\|^lib/data/write_queue.dart"; then fail "expense sent elsewhere"; fi
 # «لم تجد المادة؟»: one new document of pharmacy_missed, never an update
 [ "$(grep -o 'runTransaction' <<<"$missedpart" | wc -l)" = 1 ] || fail "one transaction in commitMissed"
 grep -q 'checkMissed(by, request);' <<<"$missedpart" || fail "the request must be checked"
@@ -206,14 +206,14 @@ for word in 'arrayUnion' '.update(' '.delete(' 'batch' '.increment(' '.commit(' 
 done
 [ "$(grep -c 'pharmacy_missed' "$writer")" = 1 ] || fail "requests are named once in the writer"
 [ "$(grep -c 'Future<' <<<"$missedpart")" = 1 ] || fail "nothing after commitMissed"
-if grep -rn "\.commitMissed(" lib | grep -v "^lib/data/missed.dart"; then fail "request sent elsewhere"; fi
-if grep -rn "\.commitPurchase(" lib | grep -v "^lib/data/outbox.dart"; then fail "purchase sent elsewhere"; fi
-if grep -rn "\.commitListPay(" lib | grep -v "^lib/data/list_pay.dart"; then fail "list payment sent elsewhere"; fi
-if grep -rn "\.commitSupplierPay(" lib | grep -v "^lib/data/supplier_pay.dart"; then fail "supplier payment sent elsewhere"; fi
+if grep -rn "\.commitMissed(" lib | grep -v "^lib/data/missed.dart\|^lib/data/write_queue.dart"; then fail "request sent elsewhere"; fi
+if grep -rn "\.commitPurchase(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "purchase sent elsewhere"; fi
+if grep -rn "\.commitListPay(" lib | grep -v "^lib/data/list_pay.dart\|^lib/data/write_queue.dart"; then fail "list payment sent elsewhere"; fi
+if grep -rn "\.commitSupplierPay(" lib | grep -v "^lib/data/supplier_pay.dart\|^lib/data/write_queue.dart"; then fail "supplier payment sent elsewhere"; fi
 # and nowhere else in the app
 if grep -rnE "runTransaction|arrayUnion" lib | grep -v "^$writer:"; then fail "transaction or arrayUnion outside the writer"; fi
-if grep -rn "\.commitPayment(" lib | grep -v "^lib/data/outbox.dart"; then fail "payment sent outside the outbox"; fi
-if grep -rn "\.commitEdit(" lib | grep -v "^lib/data/outbox.dart"; then fail "edit sent outside the outbox"; fi
+if grep -rn "\.commitPayment(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "payment sent outside the outbox"; fi
+if grep -rn "\.commitEdit(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "edit sent outside the outbox"; fi
 # documents are never deleted, but for a cancelled purchase list deleted for
 # good from «الفواتير» (puDeletePermanently), whose path checkListChange holds
 dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' | grep -vE "^[0-9]+: +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" || true)
@@ -233,7 +233,7 @@ others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "
 [ -z "$others" ] || fail "FirestoreWriter referenced outside main.dart: $others"
 [ "$(grep -c 'FirestoreWriter()' lib/main.dart)" = 1 ] || fail "main.dart must build the writer once"
 # only the outbox commits
-if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart"; then fail "commit outside the outbox"; fi
+if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "commit outside the outbox"; fi
 if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/expense_write.dart:.*writer\.commitExpense(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/item_delete.dart:.*writer\.commitItemDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi
 
 # Firebase Auth: sign in, sign out, the state stream and the signed-in user.

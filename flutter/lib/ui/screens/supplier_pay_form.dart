@@ -17,6 +17,8 @@ Future<void> showPayOutcome(BuildContext context, PaySent sent) async {
   switch (sent) {
     case PaySent.saved:
       appToast(context, 'سُجّل التسديد');
+    case PaySent.queued:
+      appToast(context, 'محفوظ على الهاتف وبانتظار الرفع');
     case PaySent.notSent:
       await appNotice(context, title: 'لم يُرسل التسديد', text: 'لا يوجد اتصال بالإنترنت.');
     case PaySent.unclear:
@@ -101,13 +103,17 @@ class _SupplierPayScreenState extends State<SupplierPayScreen> {
       if (supplier == null) return await _refuse('اختر المذخر.');
       final math = _math;
       if (math == null) return await _refuse('أدخل المبلغ المسدَّد.');
-      // online only, and the duplicate warning needs what the server has now
+      // the duplicate warning needs what the server has now, or the phone's copy
       await s.busy(() => s.purchases.refresh(soon: true));
       if (!mounted) return;
       final data = s.purchases.data;
-      if (data == null || s.purchases.offline || s.purchases.failed) return await _refuse('تعذّر الاتصال. يحتاج الحفظ إلى الإنترنت.');
+      if (data == null) return await _refuse('لم تُحمَّل المشتريات على هذا الهاتف بعد. اتصل بالإنترنت مرة واحدة.');
       final pay = buildSupplierPay(id: _id, now: s.outbox.serverNow, supplier: supplier, date: _iso, math: math, by: _by, no: _no.text, note: _note.text, stmt: _stmt);
-      if (samePaymentExists(data, pay)) {
+      final waits = s.supplierPay.queue.waiting.any((w) {
+        final x = w['pay'] as Map;
+        return x['supplier'] == pay['supplier'] && x['date'] == pay['date'] && x['net'] == pay['net'];
+      });
+      if (waits || samePaymentExists(data, pay)) {
         if (!await appConfirm(context, title: 'تسديد مشابه موجود', text: 'يوجد تسديد للمذخر والتاريخ\nوالمبلغ نفسه. هل تسجّل تسديداً آخر؟', confirm: 'تسجيل آخر', cancel: 'رجوع') || !mounted) return;
       }
       if (!await appConfirm(context, title: 'تأكيد التسديد', text: '$supplier\nالتاريخ: ${_date.day}/${_date.month}/${_date.year}\nالمدفوع: ${fmtNum(pay['net'])} د.ع\nالخصم: ${fmtNum(pay['disc'])} د.ع\nقبل الخصم: ${fmtNum(pay['gross'])} د.ع\nينقص «الرصيد التقديري» فقط.', confirm: 'حفظ', cancel: 'رجوع') || !mounted) return;

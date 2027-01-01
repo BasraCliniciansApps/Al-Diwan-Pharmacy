@@ -170,7 +170,15 @@ extension StockChanges on AppState {
     if (!ready) throw StockRefused('لم تكتمل المزامنة بعد');
     final held = stockBlock(pid);
     if (held != null) throw StockRefused(held);
-    Future<Json?> server(String c) => remote.getDoc(c, '$pid').timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+    Future<Json?> server(String c) async {
+      try {
+        return await remote.getDoc(c, '$pid').timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+      } on RemoteError catch (e) {
+        if (e.isPermission) rethrow;
+        return localDoc('$c/$pid');
+      }
+    }
+
     try {
       final pub = await server('pharmacy_products');
       if (pub == null) {
@@ -317,7 +325,10 @@ extension StockChanges on AppState {
         pid = now > pid ? now : pid + 1;
       }
     } on RemoteError catch (e) {
-      throw StockRefused(e.isPermission ? 'رفض الخادم الطلب: لا تملك صلاحية إضافة المواد' : 'الحفظ يحتاج اتصالاً بالإنترنت');
+      // with no connection the form's own number is kept: sending looks again,
+      // and never writes over what it finds there
+      if (e.isPermission) throw StockRefused('رفض الخادم الطلب: لا تملك صلاحية إضافة المواد');
+      pid = id;
     }
     final me = actor(), at = outbox.serverNow;
     final intent = <String, dynamic>{

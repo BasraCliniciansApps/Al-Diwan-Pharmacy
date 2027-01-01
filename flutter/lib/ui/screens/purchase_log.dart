@@ -529,7 +529,7 @@ class _PurchaseLogState extends State<PurchaseLog> {
       if (mounted) setState(() => _sending = false);
     }
     if (!mounted) return;
-    if (sent == null) return webAlert(context, 'تعذّر التسديد. أعد المحاولة.');
+    if (sent == null) return webAlert(context, 'تعذّر التسديد', text: 'إن كان للمذخر تسديد بانتظار الرفع فانتظر رفعه، وإلا أعد المحاولة.');
     await showListPayOutcome(context, sent);
   }
 

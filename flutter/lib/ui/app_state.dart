@@ -29,6 +29,8 @@ import '../data/invoice_repo.dart';
 import '../data/list_pay.dart';
 import '../data/expense_store.dart';
 import '../data/missed.dart';
+import '../data/write_queue.dart';
+import 'purchase_queue.dart';
 import '../data/local_db.dart';
 import '../data/outbox.dart';
 import '../data/purchase_repo.dart';
@@ -78,6 +80,43 @@ class AppState extends ChangeNotifier {
   /// The write side, for the few writes that do not go through the outbox.
   late final CloudWriter cloud;
 
+  /// [cloud]'s waiting changes (data/write_queue.dart).
+  late final WriteQueue queued;
+
+  Future<Json?> _serverDoc(String path) {
+    final i = path.indexOf('/');
+    return remote.getDoc(path.substring(0, i), path.substring(i + 1)).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+  }
+
+  Future<bool> _online() async {
+    try {
+      await remote.getDoc('pharmacy', 'metadata').timeout(const Duration(seconds: 6));
+      return true;
+    } on RemoteError catch (e) {
+      return e.isPermission;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  /// The phone's own copy of a server document, by its path.
+  Json? localDoc(String path) {
+    final i = path.indexOf('/');
+    final col = path.substring(0, i), id = path.substring(i + 1);
+    Json? byId(List<Json>? list) => list?.where((x) => jsStr(x['id']) == id).firstOrNull;
+    return switch (col) {
+      'pharmacy_products' => engine.pub[id],
+      'pharmacy_stock' => id == '_setup' ? {'on': engine.setupMode} : engine.stock[id],
+      'pharmacy_cost' => id == '_meta' ? (engine.cost.isEmpty ? null : {'on': true}) : engine.cost[id],
+      'pharmacy' => engine.settings,
+      'pharmacy_purchases' => purchases.raw('pu', id),
+      'pharmacy_suppliers' => purchases.raw('pusup', id),
+      'pharmacy_ledger' => purchases.raw('pulg', id),
+      'pharmacy_invoices' => byId(invoices.list),
+      _ => null,
+    };
+  }
+
   AppState({
     required this.db,
     required this.remote,
@@ -92,11 +131,20 @@ class AppState extends ChangeNotifier {
   })  : clock = now ?? DateTime.now,
         printer = printer ?? PrintPlatform() {
     engine = SyncEngine(db: db, remote: remote, now: clock, onChanged: _schedule);
-    cloud = writer ?? _NoWriter();
-    outbox = Outbox(db: db, writer: writer ?? _NoWriter(), remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload(), onListSaved: _listSaved);
+    cloud = queued = WriteQueue(writer ?? _NoWriter(), db: db, local: localDoc, fresh: _serverDoc, online: _online, role: () => role, onChanged: _schedule);
+    outbox = Outbox(db: db, writer: queued, remote: remote, uid: () => role?.uid, now: clock, onChanged: _schedule, onConfirmed: engine.adopt, onPaid: () => invoices.reload(), onListSaved: _listSaved);
+    outbox.purchasePlan = (intent) => purchasePlanOf(intent);
+    outbox.shownDoc = (path) {
+      final i = path.indexOf('/');
+      final col = path.substring(0, i), id = path.substring(i + 1);
+      final docs = col == 'pharmacy_products' ? engine.pub : col == 'pharmacy_stock' && id != '_setup' ? engine.stock : null;
+      if (docs == null) return localDoc(path);
+      final d = outbox.overlay(queued.overlay(docs, col), col)[id];
+      return d == null ? null : Map<String, dynamic>.of(d);
+    };
     outbox.codeCheck = (codes, exceptId) => (ready: engine.ready, taken: itemWithCode(codes, exceptId) != null);
     engine.held = () => outbox.heldPaths;
-    purchases = PurchaseRepo(db: db, remote: remote, onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
+    purchases = PurchaseRepo(db: db, remote: remote, overlay: (docs, col) => queued.overlay(docs, col), onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
     supplierPay = SupplierPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     expenses = ExpenseStore(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     missed = MissedRequests(db: db, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled);
@@ -167,6 +215,7 @@ class AppState extends ChangeNotifier {
   late final ListPayments listPay;
   Map<String, Json> _stockNow = const {};
   int _seenOutbox = -1, _seenImgRev = -1;
+  int _seenQueued = 0;
 
   /// Pictures waiting to be sent (ui/image_queue.dart), by item, and a count
   /// that changes with them.
@@ -182,7 +231,7 @@ class AppState extends ChangeNotifier {
   List<Json> _view = const [];
   Map<String, CustomerGroup> _groups = const {};
   List<Json>? _viewOf, _groupsOf;
-  int _viewRevision = -1;
+  int _viewRevision = -1, _viewQueued = -1;
 
   /// Invoices as the screens show them: unsent payments already on top.
   List<Json> get invoiceView {
@@ -205,11 +254,15 @@ class AppState extends ChangeNotifier {
   int? _owing;
 
   void _derive() {
-    if (identical(invoices.list, _viewOf) && outbox.revision == _viewRevision) return;
+    if (identical(invoices.list, _viewOf) && outbox.revision == _viewRevision && queued.revision == _viewQueued) return;
     _viewOf = invoices.list;
     _viewRevision = outbox.revision;
+    _viewQueued = queued.revision;
+    // edits and removals that wait are shown as done, in the same order
+    final byId = queued.overlay({for (final i in invoices.list) str(i['id']): i}, 'pharmacy_invoices');
+    final list = queued.waiting.isEmpty ? invoices.list : [for (final i in invoices.list) if (byId[str(i['id'])] != null && byId[str(i['id'])]!['deleted'] != true) {...byId[str(i['id'])]!, 'id': i['id']}];
     final waiting = <String>{for (final o in outbox.ops) if (o.isPayment) ...o.invoiceIds};
-    _view = waiting.isEmpty ? invoices.list : [for (final i in invoices.list) waiting.contains(i['id']) ? mergePays(i, outbox.pendingPays(str(i['id']))) : i];
+    _view = waiting.isEmpty ? list : [for (final i in list) waiting.contains(i['id']) ? mergePays(i, outbox.pendingPays(str(i['id']))) : i];
   }
 
   /// Rebuilds the derived data now instead of on the next tick.
@@ -300,7 +353,7 @@ class AppState extends ChangeNotifier {
   }
 
   void start() {
-    _authQueue = outbox.load().then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => expenses.load()).then((_) => loadImages()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => queued.load()).then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => expenses.load()).then((_) => loadImages()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -366,6 +419,10 @@ class AppState extends ChangeNotifier {
     unawaited(engine.start(r));
     unawaited(outbox.pump());
     unawaited(expenses.send());
+    unawaited(missed.flush());
+    unawaited(queued.flush().catchError((Object _) {}));
+    unawaited(supplierPay.flush().catchError((Object _) {}));
+    unawaited(listPay.flush().catchError((Object _) {}));
     unawaited(invoices.start(r));
     // A saved role opens the app at once; a disabled account is still signed
     // out and wiped when the server answers.
@@ -431,9 +488,11 @@ class AppState extends ChangeNotifier {
     _startHourly();
     unawaited(outbox.pump());
     unawaited(expenses.send());
+    unawaited(missed.flush());
+    unawaited(queued.flush().catchError((Object _) {}));
     unawaited(invoices.resume());
-    unawaited(supplierPay.check().then((_) {}, onError: (Object _) {}));
-    unawaited(listPay.check().then((_) {}, onError: (Object _) {}));
+    unawaited(supplierPay.check().then((_) => supplierPay.flush(), onError: (Object _) {}));
+    unawaited(listPay.check().then((_) => listPay.flush(), onError: (Object _) {}));
     if (!await recheckRole() && role != null) await engine.resume();
   }
 
@@ -531,6 +590,7 @@ class AppState extends ChangeNotifier {
       alertMonths = m is List && m.length == 3 ? [for (final x in m) intOf(x)] : const [1, 3, 6];
     }
     final dataChanged = outbox.revision != _seenOutbox ||
+        queued.revision != _seenQueued ||
         imgRev != _seenImgRev ||
         !identical(engine.pub, _seenPub) ||
         !identical(engine.stock, _seenStock) ||
@@ -544,10 +604,12 @@ class AppState extends ChangeNotifier {
       _seenCost = engine.cost;
       _seenReady = engine.ready;
       _seenOutbox = outbox.revision;
+      if (_seenQueued != queued.revision) purchases.reoverlay();
+      _seenQueued = queued.revision;
       _seenImgRev = imgRev;
       // unsent sales are counted on top of the cache, never written into it
-      final pub = outbox.overlay(engine.pub, 'pharmacy_products');
-      _stockNow = outbox.overlay(engine.stock, 'pharmacy_stock');
+      final pub = outbox.overlay(queued.overlay(engine.pub, 'pharmacy_products'), 'pharmacy_products');
+      _stockNow = outbox.overlay(queued.overlay(engine.stock, 'pharmacy_stock'), 'pharmacy_stock');
       // Never show partial quantities.
       products = engine.ready ? mergeProducts(pub, _stockNow, engine.cost) : const [];
       // a picture taken on this phone shows at once, before it is sent (catalog.js localPut)
@@ -727,6 +789,10 @@ class AppState extends ChangeNotifier {
     _warmTimer?.cancel();
     outbox.close();
     expenses.close();
+    missed.close();
+    queued.close();
+    supplierPay.queue.close();
+    listPay.queue.close();
     unawaited(invoices.stop());
     unawaited(engine.stop());
     super.dispose();

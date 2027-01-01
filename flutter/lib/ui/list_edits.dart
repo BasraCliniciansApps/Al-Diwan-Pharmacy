@@ -57,7 +57,9 @@ extension ListEdits on AppState {
   Future<bool> freshPurchases() async {
     await purchases.refresh(full: true);
     final p = purchases;
-    return p.data != null && !p.offline && !p.failed && !p.denied && !p.loading;
+    // with no connection the copy is used: the queue sends only if the server
+    // still holds the same
+    return p.data != null && !p.denied && !p.loading;
   }
 
   /// A new supplier's id, made once a form so a second «حفظ» writes the same one.
@@ -403,6 +405,7 @@ extension ListEdits on AppState {
 
   /// puPay: one list, as «تسديد» pays (list_pay.dart). Null: nothing sent.
   Future<ListSent?> payOneList(Json r, double amount) async {
+    if (listPay.queue.waiting.any((w) => puKey((w['pay'] as Map)['supplier']) == puKey(r['supplier']))) return null;
     if (listPay.blocked != null || listPay.pending != null || listPay.sending) return null;
     final pay = buildListPay(pid: newPayPid(outbox.serverNow), today: today, supplier: str(r['supplier']), shares: [(id: jsStr(r['id']), no: str(r['no']), amount: amount)]);
     return _paid(await listPay.send(pay));
@@ -420,6 +423,7 @@ extension ListEdits on AppState {
   Future<ListSent?> paySupplierLists(String name, double amount) async {
     final d = purchases.data;
     if (d == null || listPay.blocked != null || listPay.pending != null || listPay.sending) return null;
+    if (listPay.queue.waiting.any((w) => puKey((w['pay'] as Map)['supplier']) == puKey(name))) return null;
     final shares = spreadPayment(d, owingLists(d, puKey(name)).take(maxPayLists).toList(), amount);
     if (shares.isEmpty) return null;
     return _paid(await listPay.send(buildListPay(pid: newPayPid(outbox.serverNow), today: today, supplier: name, shares: shares)));

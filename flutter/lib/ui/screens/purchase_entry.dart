@@ -16,6 +16,7 @@ import '../../core/purchase_entry.dart';
 import '../../core/purchases.dart';
 import '../../core/stock.dart' show stockLabel, hasRetail, btFmt;
 import '../../core/pricing.dart' show markupCalc, syndCalc, subPriceCalc;
+import '../../core/stock_edit.dart' show canonJson;
 import '../../data/remote_source.dart';
 import '../app_state.dart';
 import '../selling.dart';
@@ -382,7 +383,6 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   String? _blocked(AppState s) {
     if (!s.isOwner) return 'إدخال القوائم للمدير فقط';
     if (!s.outbox.sellingEnabled) return 'الكتابة متوقفة. فعّلها من الإعدادات.';
-    if (s.outbox.ops.any((o) => o.isPurchase && !o.failed)) return 'قائمة سابقة قيد التأكد. انتظر قليلاً.';
     return null;
   }
 
@@ -545,11 +545,11 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       }
       noExpiry = r;
     }
-    // online only, on what the server holds now
+    // what the server holds now, or with no connection the phone's copy
     await s.busy(() => s.purchases.refresh(soon: true));
     if (!mounted) return;
     final d = s.purchases.data;
-    if (d == null || s.purchases.offline || s.purchases.failed) return webAlert(context, 'تعذّر الاتصال', text: 'يحتاج حفظ الوارد إلى الإنترنت.');
+    if (d == null) return webAlert(context, 'تعذّر الاتصال', text: 'لم تُحمَّل المشتريات على هذا الهاتف بعد. اتصل بالإنترنت مرة واحدة.');
     final id = purchaseId(draft);
     final root = Navigator.of(context, rootNavigator: true);
     final editing = _editId == null ? null : d.list(id);
@@ -565,14 +565,16 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       setState(() => _fill(null));
       return webAlert(context, 'القائمة محفوظة سلفاً');
     }
-    if (!gift && d.purchases.any((r) => jsStr(r['id']) != _editId && !truthy(r['cancelled']) && !puIsBonusOnly(r) && puKey(r['supplier']) == puKey(supplier) && puKey(r['no']) == puKey(no))) {
+    // lists that still wait on the phone count too
+    final waiting = s.outbox.ops.any((o) => o.isPurchase && !o.failed && o.data['intent'] is Map && puKey((o.data['intent'] as Map)['draft']['supplier']) == puKey(supplier) && puKey(o.data['no']) == puKey(no));
+    if (!gift && (waiting || d.purchases.any((r) => jsStr(r['id']) != _editId && !truthy(r['cancelled']) && !puIsBonusOnly(r) && puKey(r['supplier']) == puKey(supplier) && puKey(r['no']) == puKey(no)))) {
       if (!await _ask('رقم الفاتورة مسجّل سابقاً لهذا المذخر', 'هل تريد تسجيلها مرة أخرى؟', 'تسجيل', kind: SheetKind.warning) || !mounted) return;
     }
     // writesAllowed, after the question on the number as the web asks it
     final why = _blocked(s);
     if (why != null) return webAlert(context, why);
     final oldPids = editing == null ? const <int>[] : [for (final l in puLines(editing)) intOf(l['pid'])];
-    if ([...items.map((it) => intOf(it['pid'])), ...oldPids].any(s.outbox.hasOpForItem)) return webAlert(context, 'لبعض المواد عمليات لم تُرسل بعد', text: 'انتظر وصولها ثم احفظ.');
+    if ([...items.map((it) => intOf(it['pid'])), ...oldPids].any(s.outbox.blocksPurchase)) return webAlert(context, 'لبعض المواد عمليات لم تُرسل بعد', text: 'انتظر وصولها ثم احفظ.');
     // puMonthOf: «اعتماد تاريخ الإدخال» puts the list in this month (an
     // edited one in the month it was entered)
     final today = s.today;
@@ -618,6 +620,20 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
             items: pids,
             reads: entryReads(draft, supplierId: supplierId, oldPids: oldPids),
             refresh: entryItemPaths(draft, oldPids),
+            intent: {
+              'draft': draft,
+              'prices': {for (final e in keepOrReplace.entries) '${e.key}': e.value},
+              'month': month,
+              'closedOk': closed,
+              'basis': editing == null ? '' : canonJson(editing),
+              'newSupplierId': 's$now${10 + Random.secure().nextInt(89)}',
+              'oldPids': oldPids,
+              'createdTs': createdTs,
+              'mt': now,
+              'actor': {'uid': actor.uid, 'owner': actor.owner, 'name': actor.name, 'email': actor.email, 'perms': actor.perms.toList()},
+              'noExpiry': noExpiry,
+              'today': day,
+            },
             plan: (docs) => buildPurchase(
                 draft: draft,
                 docs: docs,
@@ -647,9 +663,12 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       return mounted ? webAlert(context, 'تعذّر الحفظ') : null;
     }
     if (!saved) {
+      // kept whole on the phone: it goes up by itself, a new list can start
+      await s.purchases.writeDraft(null);
       if (!mounted) return;
-      await webAlert(context, 'لم يتأكد حفظ القائمة', text: 'لا تُدخلها مرة ثانية.\nسيتحقق التطبيق منها، وتبقى المسودة.');
-      if (mounted && !widget.embedded) Navigator.pop(context);
+      webToast(context, returns.isEmpty ? 'محفوظ على الهاتف وبانتظار الرفع' : 'محفوظ على الهاتف. سجّل المردود بعد رفع القائمة', kind: SheetKind.info, ms: 3500);
+      setState(() => _fill(null));
+      if (!widget.embedded) Navigator.pop(context);
       return;
     }
     await s.purchases.writeDraft(null);

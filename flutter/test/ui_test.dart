@@ -2841,13 +2841,14 @@ void main() {
     await tap(tester, find.text('حفظ كما هي'));
     await waitFor(tester, () => writer.purchased == 1);
     await longSettle(tester);
-    expect(find.text('لم يتأكد حفظ القائمة'), findsOneWidget);
-    expect(await tester.runAsync(() => own!.getMeta('pu_draft')), isNotNull);
+    // the list is in the queue with what was typed, so the draft is not needed
+    expect(state.outbox.ops, hasLength(1));
+    expect(await tester.runAsync(() => own!.getMeta('pu_draft')), isNull);
     unawaited(state.outbox.pump());
     await waitFor(tester, () => state.outbox.ops.isEmpty);
-    expect(await tester.runAsync(() => own!.getMeta('pu_draft')), isNull);
+    // found on the server by its move: not sent a second time
     expect(writer.calls, 1);
-    await tap(tester, find.text('حسناً'));
+    expect(writer.purchased, 1);
     await longSettle(tester);
     await tap(tester, find.byKey(const Key('pu-new')));
     await longSettle(tester);

@@ -21,6 +21,8 @@ Future<void> showListPayOutcome(BuildContext context, ListSent sent) async {
   switch (sent) {
     case ListSent.saved:
       appToast(context, 'سُجّل التسديد');
+    case ListSent.queued:
+      appToast(context, 'محفوظ على الهاتف وبانتظار الرفع');
     case ListSent.notSent:
       await nothing('لم يُرسل التسديد', 'لا يوجد اتصال بالإنترنت.');
     case ListSent.unclear:
@@ -107,11 +109,13 @@ class _ListPayScreenState extends State<ListPayScreen> {
       if (why != null) return await _refuse(why);
       final amount = parseAmount(_amount.text);
       if (!(amount > 0)) return await _refuse('أدخل المبلغ.');
-      // online only, on what the server holds now
+      // on what the server holds now, or the phone's copy
       await s.busy(() => s.purchases.refresh(soon: true));
       if (!mounted) return;
       final d = s.purchases.data;
-      if (d == null || s.purchases.offline || s.purchases.failed) return await _refuse('تعذّر الاتصال. يحتاج الحفظ إلى الإنترنت.');
+      if (d == null) return await _refuse('لم تُحمَّل المشتريات على هذا الهاتف بعد. اتصل بالإنترنت مرة واحدة.');
+      // the remaining amounts do not count what still waits on the phone
+      if (s.listPay.queue.waiting.any((w) => puKey((w['pay'] as Map)['supplier']) == widget.supplier)) return await _refuse('لهذا المذخر تسديد بانتظار الرفع. يُسجَّل التالي بعده.');
       final lists = _lists(d);
       if (lists.isEmpty) return await _refuse('لا يوجد مبلغ متبقٍ.');
       if (amount > _owed(d) + 1e-6) return await _refuse('المبلغ أكبر من المتبقي.');

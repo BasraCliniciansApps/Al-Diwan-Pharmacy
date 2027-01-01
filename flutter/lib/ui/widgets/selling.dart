@@ -1,6 +1,7 @@
 // Pieces shared by the sale screen and «الصادرة».
 import 'package:flutter/material.dart';
 
+import '../../core/js.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -35,13 +36,14 @@ class PendingBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final n = s.outbox.pendingCount;
+    final kept = s.queued.waiting;
+    final n = s.outbox.pendingCount + kept.length;
     if (n == 0) return const SizedBox.shrink();
     // refused, or waiting for more than a day: needs someone
-    final stuck = s.outbox.ops.where((o) => o.failed || s.outbox.isStale(o)).length;
+    final stuck = s.outbox.ops.where((o) => o.failed || s.outbox.isStale(o)).length + kept.where((q) => str(q['error']).isNotEmpty).length;
     final failed = stuck > 0;
     // an edit is never sent again: only its answer is waited for
-    final checking = s.outbox.ops.every((o) => o.isEdit);
+    final checking = kept.isEmpty && s.outbox.ops.every((o) => o.isEdit);
     // the phone's invoices page has no «لم تُزامن» tab: every list opens here
     const where = 'اضغط للمراجعة';
     return GestureDetector(

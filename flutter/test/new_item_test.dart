@@ -151,8 +151,26 @@ void main() {
     r.writer.mode = Mode.offline;
     await r.add(it: item(barcodes: [code]));
     r.writer.mode = Mode.ok;
-    await expectLater(r.app.saveStock(pid: 99, type: 'edit', body: {'edit': {'barcode': code}}), refused('تنتظر الإرسال'));
+    await expectLater(r.app.saveStock(pid: 99, type: 'edit', body: {'edit': {'barcode': code}}), refused('الباركود'));
     expect(r.app.outbox.ops, hasLength(1));
+  }, timeout: slow);
+
+  test('with no connection the item waits on the phone, then goes up once', () async {
+    final r = await setup();
+    r.server.down = true;
+    r.writer.mode = Mode.offline;
+    final done = await r.add();
+    expect([done.sent, done.id], [false, r.id]);
+    // shown at once, before it goes up
+    r.app.refresh();
+    expect(r.app.product('${r.id}')!['name'], 'Sample New Syrup');
+    expect(r.app.outbox.ops, hasLength(1));
+    r.server.down = false;
+    r.writer.mode = Mode.ok;
+    await r.app.outbox.pump();
+    expect(r.app.outbox.ops, isEmpty);
+    expect(r.product(r.id)!['name'], 'Sample New Syrup');
+    expect(r.server.col('pharmacy_stock')['${r.id}']!['qty'], 3);
   }, timeout: slow);
 
   test('a refused id check is not reported as no internet', () async {
@@ -162,7 +180,8 @@ void main() {
     expect([r.app.outbox.ops.length, r.writer.calls], [0, 0]);
     r.server.denied.clear();
     r.server.down = true;
-    await expectLater(r.add(), refused('إنترنت'));
+    // no connection is not a refusal: the item waits
+    expect((await r.add()).sent, isFalse);
   });
 
   test('the answer is lost and the app restarts: one item', () async {
@@ -178,18 +197,18 @@ void main() {
     expect(r.server.col('pharmacy_moves'), hasLength(1));
   }, timeout: slow);
 
-  test('a waiting item is not in the catalogue, and a second save is refused', () async {
+  test('a waiting item is in the catalogue at once, and a second save is refused', () async {
     final r = await setup();
     r.writer.mode = Mode.offline;
     final before = r.app.products.length;
     await r.add(it: item(barcodes: [code]));
     r.app.refresh();
-    expect(r.app.products, hasLength(before));
-    expect(r.app.product('${r.id}'), isNull);
+    expect(r.app.products, hasLength(before + 1));
+    expect(r.app.product('${r.id}'), isNotNull);
     expect(r.op.isNew && r.op.isStock && !r.op.failed, isTrue);
     await expectLater(r.add(), refused('لم تُرسل'));
     // nor its barcode from another form
-    await expectLater(r.add(it: item(name: 'Other', barcodes: [code]), n: r.id + 5), refused('تنتظر الإرسال'));
+    await expectLater(r.add(it: item(name: 'Other', barcodes: [code]), n: r.id + 5), refused('الباركود'));
     expect(r.app.outbox.ops, hasLength(1));
   }, timeout: slow);
 

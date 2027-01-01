@@ -63,9 +63,6 @@ void main() {
   });
 
   test('offline, cancelled, too much after a fresh linked return: nothing written or kept', () async {
-    server.down = true;
-    expect(await pays.send(pay()), ListSent.notSent);
-    server.down = false;
     server.put('pharmacy_ledger', 'r', {'id': 'r', 'kind': 'ret', 'listId': 'a', 'amount': 500});
     expect(await pays.send(pay()), ListSent.tooMuch);
     server.put('pharmacy_ledger', 'r', {'id': 'r', 'kind': 'ret', 'listId': 'a', 'amount': 500, 'del': true});
@@ -76,6 +73,29 @@ void main() {
     expect(writer.calls, 0);
     expect(pays.pending, isNull);
     expect(doc('a')['paid'], 0);
+  });
+
+  test('offline: kept on the phone, paid once when the server answers', () async {
+    server.down = true;
+    expect(await pays.send(pay()), ListSent.queued);
+    await pays.flush();
+    expect([writer.calls, doc('a')['paid'], pays.queue.waiting.length], [0, 0, 1]);
+    server.down = false;
+    await pays.flush();
+    await pays.flush();
+    expect([doc('a')['paid'], doc('b')['paid'], pays.queue.waiting.length, writer.listPaid], [600, 100, 0, 1]);
+    pays.queue.close();
+  });
+
+  test('a waiting payment the lists no longer take stays, with the reason', () async {
+    server.down = true;
+    await pays.send(pay());
+    server.down = false;
+    doc('b')['cancelled'] = true;
+    await pays.flush();
+    expect(pays.queue.waiting.single['error'], 'القائمة ملغاة');
+    expect([writer.calls, doc('a')['paid']], [0, 0]);
+    pays.queue.close();
   });
 
   test('over more than 100 lists: refused before anything is stored or read', () async {

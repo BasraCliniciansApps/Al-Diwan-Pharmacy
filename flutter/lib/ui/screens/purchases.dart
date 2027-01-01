@@ -11,6 +11,7 @@ import '../../core/js.dart';
 import '../../core/list_pay.dart';
 import '../../core/purchases.dart';
 import '../../data/list_pay.dart';
+import '../../data/pay_queue.dart';
 import '../../data/supplier_pay.dart';
 import '../app_state.dart';
 import '../theme.dart';
@@ -296,6 +297,19 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         ]),
       );
 
+  Widget _queued(AppState s, String kind, PayQueue queue, Json pay, String error) {
+    final id = jsStr(pay['pid'] ?? pay['id']);
+    final sum = kind == 'lp' ? listPayParts(pay).fold<double>(0, (t, p) => t + puNum(p['amount'])) : puNum(pay['net']);
+    return _notice(Key('$kind-queued-$id'), error.isEmpty ? 'تسديد بانتظار الرفع' : 'لم يُرفع التسديد: $error', [
+      pair(str(pay['supplier']), '${money(sum)} د.ع'),
+      const SizedBox(height: 6),
+      AppButton('حذف', key: Key('$kind-unqueue-$id'), color: soft, textColor: navy, onTap: () async {
+        if (!await appConfirm(context, title: 'حذف التسديد المنتظر؟', text: 'لم يُرسل إلى السحابة ولن يُسجَّل.', confirm: 'حذف') || !mounted) return;
+        await queue.remove(pay);
+      }),
+    ]);
+  }
+
   /// What needs the manager first: an unanswered list payment, and payments
   /// that are no longer on their list.
   /// The date the payment was recorded with (older records: when it was sent).
@@ -307,6 +321,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   List<Widget> _listAlerts(AppState s, PurData d) {
     final pay = s.listPay.pending;
     return [
+      // saved with no connection: on their way, or refused and waiting for him
+      for (final (kind, queue) in [('lp', s.listPay.queue), ('pay', s.supplierPay.queue)])
+        for (final w in queue.waiting) _queued(s, kind, queue, (w['pay'] as Map).cast<String, dynamic>(), str(w['error'])),
       for (final m in s.listPay.lost(d, s.purchases.updated))
         _notice(Key('lost-${m['id']}'), 'دفعة اختفت من القائمة', [
           pair(str(m['supplier']), '${money(m['amount'])} د.ع'),

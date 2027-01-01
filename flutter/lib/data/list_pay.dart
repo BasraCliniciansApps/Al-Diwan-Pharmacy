@@ -11,6 +11,7 @@ import '../core/purchases.dart';
 import '../core/roles.dart';
 import 'cloud_writer.dart';
 import 'local_db.dart';
+import 'pay_queue.dart';
 import 'remote_source.dart';
 import 'supplier_pay.dart' show PayCheck;
 
@@ -19,6 +20,9 @@ enum ListSent {
 
   /// Nothing was sent (no connection).
   notSent,
+
+  /// No connection: kept on the phone, sent by itself later.
+  queued,
 
   /// Sent without an answer: kept, to be checked.
   unclear,
@@ -56,7 +60,10 @@ class ListPayments {
   /// Payments this phone made: pid, list, supplier, number, amount, when.
   List<Json> made = const [];
 
+  late final PayQueue queue = PayQueue(db, 'list_pay_queue', onChanged: () => onChanged(), flush: flush);
+
   Future<void> load() async {
+    await queue.load();
     final p = await db.getDevice(_pendingKey), m = await db.getDevice(_madeKey);
     pending = p == null || p.isEmpty ? null : (jsonDecode(p) as Map).cast<String, dynamic>();
     made = m == null || m.isEmpty ? const [] : [for (final x in jsonDecode(m) as List) (x as Map).cast<String, dynamic>()];
@@ -124,7 +131,35 @@ class ListPayments {
 
   Future<ListSent> send(Json pay) async {
     if (pending != null) throw StateError('an unconfirmed payment comes first');
-    return _send(pay);
+    final sent = await _send(pay);
+    if (sent != ListSent.notSent || blocked != null) return sent;
+    await queue.add(pay);
+    return ListSent.queued;
+  }
+
+  /// Sends what waits, oldest first; stops at the first that cannot go. One the
+  /// lists no longer take stays, with the reason, until the manager removes it.
+  Future<void> flush() async {
+    while (pending == null && !sending && blocked == null) {
+      final pay = queue.next;
+      if (pay == null) break;
+      final sent = await _send(pay);
+      if (sent == ListSent.notSent) break;
+      final why = switch (sent) {
+        ListSent.denied => 'رفض الخادم التسديد',
+        ListSent.missing => 'القائمة لم تعد موجودة',
+        ListSent.cancelled => 'القائمة ملغاة',
+        ListSent.tooMuch => 'المتبقي تغيّر',
+        ListSent.tooMany => 'المبلغ يشمل قوائم كثيرة',
+        _ => null,
+      };
+      if (why != null) {
+        await queue.refuse(pay, why);
+      } else {
+        await queue.remove(pay);
+      }
+    }
+    queue.later();
   }
 
   /// The manager's decision: the same pid, so it cannot count twice.

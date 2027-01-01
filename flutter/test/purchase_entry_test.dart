@@ -9,6 +9,7 @@ import 'package:diwan_next/data/local_db.dart';
 import 'package:diwan_next/data/outbox.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+
 import 'support.dart';
 
 final _owner = Role.owner(ownerUid);
@@ -134,6 +135,57 @@ void main() {
     writer.mode = Mode.ok;
     expect(await save(), isTrue);
     expect(qty(), 7);
+  });
+
+  // as the app queues it: the plan is made again at the time of sending
+  Future<bool> queue(Json x) {
+    final actor = Actor(uid: ownerUid, owner: true, name: 'المدير', email: '');
+    EditPlan plan(Json d) => (docs) => buildPurchase(draft: d, docs: docs, keepOrReplace: const {}, seq: 1, supplierId: null, createdTs: '2026-12-26T09:00:00.000Z', mt: 1, actor: actor, dispName: (p) => str(p['name']));
+    box.purchasePlan = (intent) async {
+      final d = (intent['draft'] as Map).cast<String, dynamic>();
+      return (reads: entryReads(d), plan: plan(d));
+    };
+    return box.purchase(by: _owner, listId: purchaseId(x), no: str(x['no']), move: purchaseMove(x), items: {1}, reads: entryReads(x), refresh: entryItemPaths(x), intent: {'draft': x}, plan: plan(x));
+  }
+
+  test('with no connection two lists wait on the phone, then go up in order, once each', () async {
+    writer.mode = Mode.offline;
+    int shown() => intOf(box.overlay(server.col('pharmacy_stock'), 'pharmacy_stock')['1']!['qty']);
+    box.shownDoc = (path) {
+      final x = path.split('/');
+      return x[0] == 'pharmacy_stock' ? box.overlay(server.col(x[0]), x[0])[x[1]] : server.col(x[0])[x[1]];
+    };
+    expect(await queue(draft), isFalse);
+    expect(shown(), 7);
+    expect(await queue({...draft, 'uid': 'utest02', 'no': '10'}), isFalse);
+    // both are in the stock the screens show, before either goes up
+    expect(shown(), 11);
+    now = now.add(const Duration(days: 2));
+    await box.pump();
+    expect([for (final o in box.ops) o.failed], [false, false]);
+    expect(qty(), 3);
+    // the app was closed in between
+    final plans = box.purchasePlan;
+    box = build();
+    box.purchasePlan = plans;
+    await box.load();
+    writer.mode = Mode.ok;
+    await box.pump();
+    expect(box.ops, isEmpty);
+    expect(qty(), 11);
+    expect(shown(), 11);
+    expect(server.col('pharmacy_purchases').keys, ['puutest01', 'puutest02']);
+    await box.pump();
+    expect(qty(), 11);
+  });
+
+  test('a queued list the server refuses stays with what was typed in it', () async {
+    writer.mode = Mode.offline;
+    expect(await queue(draft), isFalse);
+    writer.mode = Mode.deny;
+    await box.pump();
+    expect((box.ops.single.failed, qty()), (true, 3));
+    expect((box.ops.single.data['intent'] as Map)['draft'], draft);
   });
 
   test('the writer refuses anything but a new list of the manager', () {

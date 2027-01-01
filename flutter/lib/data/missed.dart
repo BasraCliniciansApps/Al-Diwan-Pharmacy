@@ -1,6 +1,7 @@
 // Sending «لم تجد المادة؟». Behind the write switch; a request that could not
-// be sent stays on the phone and goes with the next one, under the same id, so
-// it is never entered twice.
+// be sent stays on the phone and goes by itself later, under the same id, so it
+// is never entered twice.
+import 'dart:async';
 import 'dart:convert';
 
 import '../core/js.dart';
@@ -11,7 +12,11 @@ import 'local_db.dart';
 import 'remote_source.dart';
 
 class MissedRequests {
-  MissedRequests({required this.db, required this.writer, required this.role, required this.enabled});
+  MissedRequests({required this.db, required this.writer, required this.role, required this.enabled, this.retryDelay = const Duration(seconds: 30)});
+  final Duration retryDelay;
+  Timer? _retry;
+  Future<void>? _flushing;
+  bool _closed = false;
   final LocalDb db;
   final CloudWriter writer;
   final Role? Function() role;
@@ -40,12 +45,36 @@ class MissedRequests {
     final entry = <String, dynamic>{'uid': me.uid, 'rec': rec, 'sent': false};
     waiting = [...waiting.where((w) => (w['rec'] as Map)['id'] != rec['id']), entry];
     await _keep();
-    if (!await _send(me, entry)) return false;
-    // what failed before goes now, ten at most
+    if (!await _send(me, entry)) {
+      _later();
+      return false;
+    }
+    await flush();
+    return true;
+  }
+
+  /// Sends what waits, oldest first, ten at most. Runs at the start, on coming
+  /// back to the app, and again after [retryDelay] while something is left.
+  Future<void> flush() => _flushing ??= _flush().whenComplete(() => _flushing = null);
+
+  Future<void> _flush() async {
+    final me = role();
+    if (me == null || !enabled() || _closed) return;
     for (final w in waiting.where((w) => w['uid'] == me.uid).take(10).toList()) {
       if (!await _send(me, w)) break;
     }
-    return true;
+    _later();
+  }
+
+  void _later() {
+    _retry?.cancel();
+    final me = role();
+    if (!_closed && me != null && waiting.any((w) => w['uid'] == me.uid)) _retry = Timer(retryDelay, () => unawaited(flush()));
+  }
+
+  void close() {
+    _closed = true;
+    _retry?.cancel();
   }
 
   Future<bool> _send(Role me, Json entry) async {

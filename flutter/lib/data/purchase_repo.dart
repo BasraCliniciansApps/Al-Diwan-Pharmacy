@@ -13,7 +13,26 @@ import 'local_db.dart';
 import 'remote_source.dart';
 
 class PurchaseRepo {
-  PurchaseRepo({required this.db, required this.remote, required this.onChanged, required this.now, this.onDenied, this.pageSize = 500});
+  PurchaseRepo({required this.db, required this.remote, required this.onChanged, required this.now, this.onDenied, this.pageSize = 500, this.overlay});
+
+  /// Changes made with no connection, shown on top of the copy.
+  final Map<String, Json> Function(Map<String, Json> docs, String collection)? overlay;
+  Map<String, List<Json>> _rows = const {};
+
+  /// The copy's own document, without what waits.
+  Json? raw(String kind, String id) => data == null ? null : _rows[kind]?.where((x) => jsStr(x['id']) == id).firstOrNull;
+
+  /// The view again, after what waits changed.
+  void reoverlay() {
+    if (data == null) return;
+    List<Json> over(String k, String col) {
+      final docs = {for (final d in _rows[k] ?? const <Json>[]) jsStr(d['id']): d};
+      final out = overlay?.call(docs, col) ?? docs;
+      return [for (final id in out.keys.toList()..sort()) out[id]!];
+    }
+
+    data = PurData(purchases: over('pu', 'pharmacy_purchases'), suppliers: over('pusup', 'pharmacy_suppliers'), ledger: over('pulg', 'pharmacy_ledger'));
+  }
   final LocalDb db;
   final RemoteSource remote;
   final void Function() onChanged;
@@ -142,6 +161,8 @@ class PurchaseRepo {
     final at = int.tryParse(await db.getMeta('pu_at') ?? '');
     if (gen != _gen) return;
     data = PurData(purchases: rows['pu']!, suppliers: rows['pusup']!, ledger: rows['pulg']!);
+    _rows = rows;
+    reoverlay();
     updated = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
   }
 

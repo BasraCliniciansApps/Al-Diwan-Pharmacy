@@ -8,6 +8,7 @@ import '../../core/js.dart';
 import '../../core/new_item.dart';
 import '../../data/outbox.dart';
 import '../app_state.dart';
+import '../../data/write_queue.dart';
 import '../selling.dart';
 import '../../core/print/document.dart';
 import '../../core/reports.dart';
@@ -323,7 +324,20 @@ class ProblemCard extends StatelessWidget {
         });
   }
 
-  /// Nothing to send: an answer is waited for, or the user is told.
+  /// A refused list goes back to «وارد جديد», never over one being typed.
+  Future<void> _restore(BuildContext context, AppState s) async {
+    final draft = ((op.data['intent'] as Map)['draft'] as Map).cast<String, dynamic>();
+    final typing = await s.purchases.readDraft();
+    if (typing != null && (typing['items'] as List? ?? const []).isNotEmpty) {
+      if (context.mounted) await appNotice(context, title: 'يوجد وارد قيد الإدخال', text: 'احفظه أو امسحه أولاً، ثم استرجع هذه القائمة.');
+      return;
+    }
+    await s.purchases.writeDraft(draft);
+    await s.outbox.dismissEdit(op.seq);
+    if (context.mounted) await appNotice(context, title: 'استُرجعت القائمة', text: 'افتح «وارد جديد» وراجعها ثم احفظ.');
+  }
+
+  /// Nothing to send, or a list that waits to be sent.
   Widget _edit(BuildContext context, AppState s) => Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(12),
@@ -331,11 +345,14 @@ class ProblemCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(_title(), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, FontWeight.w800, navy)),
           if (op.failed) ...[
-            Text(op.isPurchase ? 'لم تُحفظ القائمة. المسودة باقية.' : (op.data['move'] == null ? 'لم يتأكد حفظ التعديل. راجِع الفاتورة.' : 'لم يُحفظ التعديل. أعده إن لزم.'), style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
+            Text(op.isPurchase ? (op.data['intent'] == null ? 'لم تُحفظ القائمة. المسودة باقية.' : 'لم تُرفع القائمة: ${op.error}') : (op.data['move'] == null ? 'لم يتأكد حفظ التعديل. راجِع الفاتورة.' : 'لم يُحفظ التعديل. أعده إن لزم.'), style: ts(12.5, FontWeight.w700, const Color(0xFFB91C1C))),
             const SizedBox(height: 8),
-            AppButton('حسناً', key: Key('edit-seen-${op.seq}'), color: Colors.white, textColor: navy, onTap: () => s.outbox.dismissEdit(op.seq)),
+            if (op.isPurchase && op.data['intent'] != null)
+              AppButton('استرجاع القائمة', key: Key('edit-restore-${op.seq}'), color: Colors.white, textColor: navy, onTap: () => _restore(context, s))
+            else
+              AppButton('حسناً', key: Key('edit-seen-${op.seq}'), color: Colors.white, textColor: navy, onTap: () => s.outbox.dismissEdit(op.seq)),
           ] else
-            Text('بانتظار التأكد من حفظه في السحابة', style: ts(12.5, FontWeight.w700, goldDark)),
+            Text(op.data['intent'] != null ? 'محفوظة على الهاتف وبانتظار الرفع' : 'بانتظار التأكد من حفظه في السحابة', style: ts(12.5, FontWeight.w700, goldDark)),
         ]),
       );
 
@@ -478,8 +495,41 @@ class UnsyncedScreen extends StatelessWidget {
         Expanded(
           child: ListView(padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + MediaQuery.paddingOf(context).bottom), children: [
             for (final o in ops) ProblemCard(o, key: ValueKey(o.seq)),
-            if (ops.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('لا توجد عمليات معلّقة', textAlign: TextAlign.center, style: ts(14, FontWeight.w700, textSub))),
+            for (final q in s.queued.waiting) _KeptCard(q, key: ValueKey(q['id'])),
+            if (ops.isEmpty && s.queued.waiting.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('لا توجد عمليات معلّقة', textAlign: TextAlign.center, style: ts(14, FontWeight.w700, textSub))),
           ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A change kept on the phone (data/write_queue.dart).
+class _KeptCard extends StatelessWidget {
+  const _KeptCard(this.q, {super.key});
+  final Json q;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final why = str(q['error']);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: why.isEmpty ? goldSoft : const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(WriteQueue.label(q), style: ts(14, FontWeight.w800)),
+            Text(why.isEmpty ? 'محفوظ على الهاتف وبانتظار الرفع' : 'لم يُرفع: $why', style: ts(12, FontWeight.w700, textSub)),
+          ]),
+        ),
+        TextButton(
+          key: Key('kept-drop-${q['id']}'),
+          onPressed: () async {
+            if (await appConfirm(context, title: 'حذف هذه العملية قبل رفعها؟', confirm: 'حذف')) await s.queued.discard(str(q['id']));
+          },
+          child: Text('حذف', style: ts(13, FontWeight.w800, const Color(0xFFB91C1C))),
         ),
       ]),
     );

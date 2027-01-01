@@ -11,6 +11,7 @@ import '../core/customers.dart';
 import '../core/js.dart';
 import '../core/merge.dart';
 import '../core/new_item.dart';
+import '../core/purchase_entry.dart' show EntryExists;
 import '../core/roles.dart';
 import '../core/sale/apply.dart';
 import '../core/sale/writes.dart';
@@ -31,6 +32,9 @@ const staleAfter = Duration(hours: 24);
 /// How long an edit with a lost answer is waited for before it counts as not
 /// saved, and how long its transaction is waited for on screen.
 const editGrace = Duration(minutes: 3);
+
+/// What a queued purchase list is sent with, made at the time of sending.
+typedef PurchaseBuild = ({List<String> reads, EditPlan plan});
 const editTimeout = Duration(seconds: 25);
 
 /// A long list reads three documents per item.
@@ -342,6 +346,31 @@ class Outbox {
   /// Anything unsent or refused on this phone that changes this item.
   bool hasOpForItem(int pid) => _ops.any((o) => o.touchesItem(pid));
 
+  /// A purchase list may follow another that waits (they go in order), not any
+  /// other unsent change of its items.
+  bool blocksPurchase(int pid) => _ops.any((o) => !o.isPurchase && o.touchesItem(pid));
+
+  /// A document as the screens show it now; set by the app.
+  Json? Function(String path)? shownDoc;
+
+  /// Works out, from the phone's copy, what a kept list changes on its items,
+  /// so the stock shows it before it goes up. Nothing when it cannot be told.
+  Future<void> _showKept(OutboxOp op, List<String> reads, EditPlan plan) async {
+    final look = shownDoc;
+    if (look == null) return;
+    try {
+      final writes = plan({for (final p in reads) p: look(p)});
+      op.data['shown'] = [for (final w in writes) if ((w['path'] as String).startsWith('pharmacy_products/') || (w['path'] as String).startsWith('pharmacy_stock/')) w];
+      await _save(op);
+      revision++;
+    } catch (_) {
+      op.data.remove('shown');
+    }
+  }
+
+  /// Builds a queued purchase list; set by the app.
+  Future<PurchaseBuild> Function(Json intent)? purchasePlan;
+
   /// Stores one stock change of one item. Refused while the switch is off or
   /// the item still has an unsent or refused operation.
   Future<OutboxOp> enqueueStock({required String user, required String name, required Json intent, required Chunk chunk, required String basis}) async {
@@ -476,12 +505,15 @@ class Outbox {
     /// What is read again afterwards to bring the catalogue up to date.
     required List<String> refresh,
     required EditPlan plan,
+    /// Kept so the list can be sent later; null: never sent again by itself.
+    Json? intent,
   }) async {
     final created = _now().millisecondsSinceEpoch;
-    final json = jsonEncode({'no': no, 'move': move, 'items': items.toList(), 'reads': refresh, 'chunks': <Object>[], 'sent': <int>[], 'done': <int>[]});
+    final json = jsonEncode({'no': no, 'move': move, 'items': items.toList(), 'reads': refresh, 'chunks': <Object>[], 'sent': <int>[], 'done': <int>[], if (intent != null) 'intent': intent});
+    final behind = _ops.any((o) => o.isPurchase && !o.failed);
     final seq = await db.raw.transaction((t) async {
       await _requireSelling(t);
-      if (_ops.any((o) => o.isPurchase && !o.failed) || items.any(hasOpForItem)) throw StateError('unsent operation for a list or its items');
+      if (intent == null ? behind || items.any(hasOpForItem) : items.any(blocksPurchase)) throw StateError('unsent operation for a list or its items');
       return t.insert('outbox', {'uid': by.uid, 'inv': listId, 'kind': 'purchase', 'state': 'pending', 'created_ms': created, 'json': json});
     });
     final op = OutboxOp(seq: seq, uid: by.uid, inv: listId, kind: 'purchase', createdMs: created, data: (jsonDecode(json) as Map).cast<String, dynamic>());
@@ -490,11 +522,19 @@ class Outbox {
     revision++;
     onChanged();
     try {
+      // an older list goes first
+      if (behind) {
+        await _showKept(op, reads, plan);
+        _retry?.cancel();
+        _retry = Timer(retryDelay, () => unawaited(pump()));
+        return false;
+      }
       try {
         await writer.commitPurchase(by, reads, plan).timeout(purchaseTimeout);
       } catch (e) {
         final refused = e is SaleBlocked || e is ArgumentError || (e is RemoteError && _editRefused.contains(e.code));
         if (!refused) {
+          await _showKept(op, reads, plan);
           _retry?.cancel();
           _retry = Timer(retryDelay, () => unawaited(pump()));
           return false;
@@ -549,6 +589,52 @@ class Outbox {
     onChanged();
   }
 
+  /// A queued list: done when its move is there, else written now. The write
+  /// refuses a list that exists, so it cannot go in twice.
+  Future<bool> _sendPurchase(OutboxOp o) async {
+    final build = purchasePlan;
+    if (build == null) return false;
+    final move = o.data['move'] as String;
+    final reads = <String>{for (final r in o.data['reads'] as List) '$r'};
+    Future<bool> arrived() async {
+      await _refresh(reads);
+      await onListSaved?.call(o.inv);
+      await _drop(o);
+      return true;
+    }
+
+    Future<bool> refused(String why) async {
+      o
+        ..state = 'failed'
+        ..error = why;
+      await _save(o);
+      revision++;
+      onChanged();
+      return true;
+    }
+
+    _editing.add(o.seq);
+    try {
+      final there = await _fetch(['pharmacy_moves/$move', 'pharmacy_moves/$move#0']);
+      if (there.values.any((d) => d != null)) return await arrived();
+      final built = await build((o.data['intent'] as Map).cast<String, dynamic>());
+      await writer.commitPurchase(Role.owner(o.uid), built.reads, built.plan).timeout(purchaseTimeout);
+      return await arrived();
+    } on EntryExists {
+      return await arrived();
+    } on SaleBlocked catch (e) {
+      return await refused(e.message);
+    } on ArgumentError {
+      return await refused('رفض التطبيق القائمة: تغيّرت بياناتها');
+    } on RemoteError catch (e) {
+      return e.code != 'aborted' && _editRefused.contains(e.code) ? await refused('رفض الخادم القائمة') : false;
+    } catch (_) {
+      return false;
+    } finally {
+      _editing.remove(o.seq);
+    }
+  }
+
   /// The user has read that an edit was not saved.
   Future<void> dismissEdit(int seq) async {
     final o = _ops.where((x) => x.seq == seq && x.isEdit && x.failed).firstOrNull;
@@ -579,6 +665,18 @@ class Outbox {
       if (!failed && o.failed) continue;
       // a refused stock change did not happen: the screens show the server's
       if (o.isStock && !_countsOnStock(o, forWriting: !failed)) continue;
+      // a list kept on the phone: its quantities, as worked out when it was saved
+      if (o.isPurchase && !o.failed) {
+        for (final w in [for (final x in (o.data['shown'] as List? ?? const [])) (x as Map).cast<String, dynamic>()]) {
+          final path = w['path'] as String;
+          if (!path.startsWith('$collection/')) continue;
+          final id = path.substring(collection.length + 1);
+          final cur = (out ?? docs)[id];
+          if (cur != null) (out ??= Map.of(docs))[id] = applyWrite(cur, w);
+        }
+      }
+      // a new item is not on the server yet: its own documents are made here
+      final makes = o.isStock && (o.data['intent'] as Map?)?['type'] == 'new';
       final done = o.done;
       final chunks = o.chunks;
       for (var i = 0; i < chunks.length; i++) {
@@ -588,8 +686,8 @@ class Outbox {
           if (!path.startsWith('$collection/')) continue;
           final id = path.substring(collection.length + 1);
           final cur = (out ?? docs)[id];
-          if (cur == null) continue;
-          (out ??= Map.of(docs))[id] = applyWrite(cur, w);
+          if (cur == null && !(makes && (w['m'] == 'set' || w['m'] == 'setMerge'))) continue;
+          (out ??= Map.of(docs))[id] = applyWrite(cur ?? <String, dynamic>{}, w);
         }
       }
     }
@@ -666,10 +764,15 @@ class Outbox {
     // items with a stock change still on its way: what was done to them
     // afterwards on this phone is sent after it
     final heldItems = <int>{};
+    var listWaits = false;
     for (final o in List.of(_ops)) {
       if (gen != _gen || _closed) return;
       // only looked up, never sent; by its author or the manager, who may read
       // what it is about
+      if (o.isPurchase && o.data['intent'] != null) {
+        if (!o.failed && !listWaits && !_editing.contains(o.seq) && o.uid == user) listWaits = !await _sendPurchase(o);
+        continue;
+      }
       if (o.isEdit) {
         if (!o.failed && !_editing.contains(o.seq) && (o.uid == user || user == ownerUid)) await _resolveEdit(o);
         continue;

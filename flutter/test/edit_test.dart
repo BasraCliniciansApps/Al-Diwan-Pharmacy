@@ -160,8 +160,9 @@ void main() {
     final id = await p.sell([(99, 1)]);
     final stock = p.qty(99);
 
+    // with no connection it opens from the phone's own copy
     p.server.down = true;
-    await expectLater(p.app.openEdit(id), refused('يحتاج اتصالاً'));
+    expect((await p.app.openEdit(id))['id'], id);
     p.server.down = false;
 
     await p.app.outbox.setSelling(false);

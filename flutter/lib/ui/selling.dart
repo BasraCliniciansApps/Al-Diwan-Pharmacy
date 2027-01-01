@@ -195,7 +195,7 @@ extension Selling on AppState {
     if (!ready) throw Refused('لم تكتمل المزامنة بعد');
     final held = cancelBlock(invId);
     if (held != null) throw Refused(held);
-    Future<Json?> server(String c, String id) => remote.getDoc(c, id).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+    Future<Json?> server(String c, String id) => _server(c, id);
     final Json inv;
     try {
       final fresh = await server('pharmacy_invoices', invId);
@@ -325,6 +325,7 @@ extension Selling on AppState {
 
   /// Why this invoice cannot be cancelled yet (null: nothing is waiting on it).
   String? cancelBlock(String invId) {
+    if (queued.touches('pharmacy_invoices/$invId')) return 'لهذه الفاتورة عملية بانتظار الرفع. انتظر رفعها أولاً.';
     if (!outbox.hasOpFor(invId)) return null;
     if (outbox.editPending(invId)) return editUnconfirmed;
     return outbox.ops.any((o) => o.isPayment && o.touches(invId)) ? 'على الفاتورة دفعة لم تُرسل أو رُفضت. عالجها أولاً.' : 'لهذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.';
@@ -342,10 +343,18 @@ extension Selling on AppState {
     if (!ready) return 'لم تكتمل المزامنة بعد';
     final held = cancelBlock(invId);
     if (held != null) return held;
-    return items.any(outbox.hasOpForItem) ? 'لمادة من هذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.' : null;
+    return items.any((id) => outbox.hasOpForItem(id) || queued.touches('pharmacy_stock/$id')) ? 'لمادة من هذه الفاتورة عملية لم تُرسل بعد. انتظر إرسالها أولاً.' : null;
   }
 
-  Future<Json?> _server(String c, String id) => remote.getDoc(c, id).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+  /// The server's document, or with no connection the phone's copy of it.
+  Future<Json?> _server(String c, String id) async {
+    try {
+      return await remote.getDoc(c, id).timeout(const Duration(seconds: 8), onTimeout: () => throw RemoteError('timeout'));
+    } on RemoteError catch (e) {
+      if (e.isPermission) rethrow;
+      return localDoc('$c/$id');
+    }
+  }
 
   /// The invoice as the server holds it, to edit: its items and their stock
   /// are read too. Needs a connection.

@@ -1,6 +1,7 @@
 // Sending one «مسدَّد للمذاخر» record. Manager only, with the write switch on,
-// online only, and NEVER sent again by itself: an unanswered send is kept on
-// the phone and only read back until the manager decides.
+// with no connection it waits on the phone and goes up by itself. One that was
+// sent and got no answer is NEVER sent again by itself: it is kept and only
+// read back until the manager decides.
 import 'dart:async';
 import 'dart:convert';
 
@@ -8,14 +9,18 @@ import '../core/js.dart';
 import '../core/roles.dart';
 import 'cloud_writer.dart';
 import 'local_db.dart';
+import 'pay_queue.dart';
 import 'remote_source.dart';
 
 enum PaySent {
   /// On the server, once.
   saved,
 
-  /// Nothing was sent (no connection): nothing to remember.
+  /// Nothing was sent: nothing to remember.
   notSent,
+
+  /// No connection: kept on the phone, sent by itself later.
+  queued,
 
   /// Sent without an answer: kept, to be checked.
   unclear,
@@ -50,7 +55,10 @@ class SupplierPayments {
   bool missing = false;
   bool sending = false;
 
+  late final PayQueue queue = PayQueue(db, 'supplier_pay_queue', onChanged: () => onChanged(), flush: flush);
+
   Future<void> load() async {
+    await queue.load();
     final v = await db.getDevice(_key);
     pending = v == null || v.isEmpty ? null : (jsonDecode(v) as Map).cast<String, dynamic>();
   }
@@ -75,7 +83,27 @@ class SupplierPayments {
   /// A new record. Refused while another is unconfirmed.
   Future<PaySent> send(Json pay) async {
     if (pending != null) throw StateError('an unconfirmed payment comes first');
-    return _send(pay);
+    final sent = await _send(pay);
+    if (sent != PaySent.notSent || blocked != null) return sent;
+    await queue.add(pay);
+    return PaySent.queued;
+  }
+
+  /// Sends what waits, oldest first; stops at the first that cannot go.
+  Future<void> flush() async {
+    while (pending == null && !sending && blocked == null) {
+      final pay = queue.next;
+      if (pay == null) break;
+      final sent = await _send(pay);
+      if (sent == PaySent.notSent) break;
+      if (sent == PaySent.denied) {
+        await queue.refuse(pay, 'رفض الخادم التسديد');
+      } else {
+        // saved, or sent with no answer and now the pending one
+        await queue.remove(pay);
+      }
+    }
+    queue.later();
   }
 
   /// The manager's own decision to send the unconfirmed record again: the same
