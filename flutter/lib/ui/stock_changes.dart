@@ -14,6 +14,7 @@ import '../data/item_delete.dart';
 import '../data/outbox.dart';
 import '../data/remote_source.dart';
 import 'app_state.dart';
+import 'count_apply.dart';
 import 'selling.dart';
 
 class StockRefused extends Refused {
@@ -287,6 +288,12 @@ extension StockChanges on AppState {
     await engine.forget('$sid');
     if (recs.isNotEmpty) unawaited(purchases.refresh(soon: true).catchError((Object _) {}));
     refresh();
+    // the count lists name the item that stayed (web cnRepoint)
+    try {
+      await repointCounts(sid, did);
+    } catch (_) {
+      // the merge is done; a list that still names the old item shows it as missing
+    }
   }
 
   /// A barcode of a new item that has not arrived is taken too.

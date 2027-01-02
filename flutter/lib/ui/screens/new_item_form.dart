@@ -5,7 +5,7 @@ part of 'stock_forms.dart';
 const openingNote = 'الكمية الافتتاحية تُسجَّل جرداً لا شراءً.\nلا تُدخلها مرة ثانية في «الوارد».';
 const noCostNote = 'لا خصم من البائعين على هذه المادة\nحتى تُدخَل كلفتها من الموقع.';
 
-const _sellPriorities = [('pack', 'العلبة أولاً'), ('part', 'الجزء أولاً'), ('packOnly', 'العلبة فقط'), ('partOnly', 'الجزء فقط')];
+const _sellPriorities = [('pack', 'العبوة أولاً'), ('part', 'الجزء أولاً'), ('packOnly', 'العبوة فقط'), ('partOnly', 'الجزء فقط')];
 
 /// «إضافة صنف» from the stock screen: the item card opens once it is there.
 Future<void> openNewItem(BuildContext context) async {
@@ -290,7 +290,7 @@ class _NewState extends State<NewItemScreen> {
               ]),
               const SizedBox(height: 8),
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(child: _number('علب', r.packs, changed, 'new-packs-$i')),
+                Expanded(child: _number('عبوات', r.packs, changed, 'new-packs-$i')),
                 if (parts > 0) ...[const SizedBox(width: 8), Expanded(child: _number('أجزاء', r.parts, changed, 'new-loose-$i'))],
                 const SizedBox(width: 8),
                 Expanded(child: _number('سعر الدفعة', r.price, changed, 'new-batch-price-$i', hint: 'سعر المادة')),

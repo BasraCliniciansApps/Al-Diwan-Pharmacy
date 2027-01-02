@@ -5,9 +5,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../core/ai_fill.dart';
+import '../../core/alternatives.dart' show altChanges, altMembers;
 import '../../core/barcode.dart';
 import '../../core/display.dart';
 import '../../core/js.dart';
+import '../../core/labels.dart' show LabelItem;
 import '../../core/merge.dart';
 import '../../core/new_item.dart';
 import '../../core/purchases.dart' show puIsBonusOnly;
@@ -21,6 +24,9 @@ import '../web/header.dart';
 import '../web/overlays.dart';
 import '../web/tools.dart';
 import '../widgets/common.dart';
+import 'labels_screen.dart';
+import 'purchase_entry.dart' show dispNameSpan, pickRow;
+import 'quick_fill.dart';
 import 'scanner.dart';
 import 'stock_forms.dart' show pickMonth;
 
@@ -32,7 +38,7 @@ const _priceModes = [
   ('syndicate', 'حسب كتاب نقابة الصيادلة (سعر المذخر + نسبة)'),
   ('percent', 'بنسبة مئوية أدخلها أنا (سعر الشراء + %)'),
 ];
-const _sellPris = [('pack', 'العلبة أولاً'), ('part', 'الجزء أولاً'), ('packOnly', 'العلبة فقط'), ('partOnly', 'الجزء فقط')];
+const _sellPris = [('pack', 'العبوة أولاً'), ('part', 'الجزء أولاً'), ('packOnly', 'العبوة فقط'), ('partOnly', 'الجزء فقط')];
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /// «✏️ تعديل الصنف» from the item card.
@@ -67,6 +73,14 @@ class _ItemFormState extends State<ItemFormScreen> {
       _loose = TextEditingController(), _qty = TextEditingController(), _min = TextEditingController(), _code = TextEditingController(), _lookup = TextEditingController();
   String _form = '', _dept = '', _cat = '', _pricing = 'manual', _sellPri = 'pack', _counted = 'yes';
   final List<String> _codes = [], _extraDepts = [], _extraCats = [];
+
+  /// linkpick.js lkForm: the items offered with this one, and how many of each
+  /// for one piece sold.
+  final List<({int pid, TextEditingController qty})> _lk = [];
+
+  /// linkpick.js altForm: the other items of this one's group, as opened and now.
+  List<int> _altBase = const [];
+  final List<int> _alts = [];
   final List<_Bt> _bt = [];
   final Set<String> _open = {'basic', 'ps', 'exp', 'price', 'retail', 'cls'};
   bool _bcClosed = false, _scanOpen = false, _costUsed = false;
@@ -98,6 +112,8 @@ class _ItemFormState extends State<ItemFormScreen> {
         'extraDepartments': jsonEncode(_extraDepts),
         'extraCategories': jsonEncode(_extraCats),
         'barcodes': jsonEncode(_codes),
+        'alts': jsonEncode([..._alts]..sort()),
+        'links': jsonEncode([for (final x in _links2()) [x['pid'], x['qty']]]),
         'price': _price.text.trim(),
         'part': _subPrice.text.trim(),
         'minQty': _min.text.trim(),
@@ -136,6 +152,9 @@ class _ItemFormState extends State<ItemFormScreen> {
     final edit = <String, dynamic>{
       if (fields.isNotEmpty) 'fields': fields,
       if (changed.contains('barcodes')) 'barcodes': [..._codes],
+      if (changed.contains('links')) 'links': _links2(),
+      if (changed.contains('alts'))
+        'alts': {for (final e in altChanges(pid: widget.pid, base: _altBase, cur: _alts, products: s.products, newGid: 'g${s.outbox.serverNow.millisecondsSinceEpoch.toRadixString(36)}').entries) '${e.key}': e.value},
       // a price worked out from the cost is not a typed one
       if (changed.contains('price') && _pricing != 'percent' && _pricing != 'syndicate') 'price': num0(now['price']),
       if (changed.contains('طريقة التسعير') || changed.contains('price') && (_pricing == 'percent' || _pricing == 'syndicate')) 'mode': _pricing,
@@ -171,6 +190,20 @@ class _ItemFormState extends State<ItemFormScreen> {
 
   void _load(Json p) {
     _p = p;
+    for (final x in _lk) {
+      x.qty.dispose();
+    }
+    _altBase = altMembers(widget.pid, AppScope.read(context).products);
+    _alts
+      ..clear()
+      ..addAll(_altBase);
+    _lk
+      ..clear()
+      ..addAll([
+        // linkpick.js lkRaw: the list, or the one «link» of older records
+        for (final x in (p['links'] is List ? p['links'] as List : [p['link']]))
+          if (x is Map && intOf(x['pid']) > 0) (pid: intOf(x['pid']), qty: TextEditingController(text: '${intOf(x['qty']) < 1 ? 1 : intOf(x['qty'])}'))
+      ]);
     _name.text = str(p['name']);
     _brand.text = str(p['brand']);
     _meta.text = fixMetaOrder(p['meta']);
@@ -232,6 +265,9 @@ class _ItemFormState extends State<ItemFormScreen> {
     for (final c in _all) {
       c.dispose();
     }
+    for (final x in _lk) {
+      x.qty.dispose();
+    }
     for (final b in _bt) {
       b.dispose();
     }
@@ -248,14 +284,14 @@ class _ItemFormState extends State<ItemFormScreen> {
         ]),
       );
 
-  Widget _field(TextEditingController c, String key, {String hint = '', bool number = false, bool ltr = false, int lines = 1, TextAlign? align, ValueChanged<String>? onChanged}) => Container(
+  Widget _field(TextEditingController c, String key, {String hint = '', bool number = false, bool ltr = false, int lines = 1, TextAlign? align, ValueChanged<String>? onChanged, Widget? ai}) => Container(
         key: Key(key),
         height: lines > 1 ? null : 48,
         constraints: lines > 1 ? const BoxConstraints(minHeight: 96) : null,
         decoration: BoxDecoration(color: _fieldBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: _fieldLine)),
         alignment: lines > 1 ? Alignment.topRight : Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: TextField(
+        padding: EdgeInsets.only(right: 14, left: ai == null ? 14 : 6),
+        child: _withAi(ai, top: lines > 1, TextField(
           controller: c,
           maxLines: lines,
           minLines: lines > 1 ? 3 : 1,
@@ -276,11 +312,11 @@ class _ItemFormState extends State<ItemFormScreen> {
             hintTextDirection: ltr ? TextDirection.ltr : null,
             hintStyle: css(16, FontWeight.w400, const Color(0xFF757575), 24),
           ),
-        ),
+        )),
       );
 
   /// A select of the web (.ss-btn): the chosen label with its chevron at the left.
-  Widget _select(String key, String label, Future<void> Function() onTap, {bool bold = false, Color? bg, TextStyle? style, double height = 48, double radius = 12, Color chevron = wText, double chevronSize = 16}) => Box(
+  Widget _select(String key, String label, Future<void> Function() onTap, {bool bold = false, Color? bg, TextStyle? style, double height = 48, double radius = 12, Color chevron = wText, double chevronSize = 16, Widget? ai}) => Box(
         key: Key(key),
         height: height,
         radius: radius,
@@ -291,13 +327,14 @@ class _ItemFormState extends State<ItemFormScreen> {
         child: Row(children: [
           Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style ?? css(16, bold ? FontWeight.w700 : FontWeight.w400, wText, 24))),
           const SizedBox(width: 8),
+          if (ai != null) ...[ai, const SizedBox(width: 6)],
           WebIc('lu_chevron_down', size: chevronSize, color: chevron),
         ]),
       );
 
   /// The classification's searchable select (.ss-btn): white, its words greyed.
-  Widget _ss(String key, String label, Future<void> Function() onTap) =>
-      _select(key, label, onTap, bg: Colors.white, style: css(13.44, FontWeight.w500, _label, 17), chevron: wMute, chevronSize: 14.8);
+  Widget _ss(String key, String label, Future<void> Function() onTap, {Widget? ai}) =>
+      _select(key, label, onTap, ai: ai, bg: Colors.white, style: css(13.44, FontWeight.w500, _label, 17), chevron: wMute, chevronSize: 14.8);
 
   Future<String?> _pick(String title, String value, List<(String, String)> options) async => (await dropList(context, options, value, 'pick'))?.$1;
 
@@ -387,6 +424,77 @@ class _ItemFormState extends State<ItemFormScreen> {
 
   Widget _two(Widget right, Widget left) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: right), const SizedBox(width: 12), Expanded(child: left)]);
 
+  Widget _withAi(Widget? ai, Widget child, {bool top = false}) => ai == null
+      ? child
+      : Row(crossAxisAlignment: top ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
+          Expanded(child: child),
+          const SizedBox(width: 6),
+          Padding(padding: EdgeInsets.only(top: top ? 6 : 0), child: ai),
+        ]);
+
+  /// The small square that has the model fill its own field.
+  Widget _ai(String field) => Semantics(
+        button: true,
+        label: 'ملء بالذكاء الصناعي',
+        child: GestureDetector(
+          key: Key('ai-$field'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _fillOne(field),
+          child: Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(9)),
+            child: const WebIc('lu_sparkles', size: 18, color: Color(0xFFB45309)),
+          ),
+        ),
+      );
+
+  /// The last answer, so that one name is asked once for all its fields.
+  (String, AiResult)? _asked;
+
+  Map<String, List<String>> _departments(AppState s) => {for (final d in deptList(s.engine.settings, s.products)) d: subsFor(s.engine.settings, d)};
+
+  Future<void> _fillOne(String field) async {
+    final s = AppScope.read(context);
+    final name = [_name.text, _meta.text, _brand.text].map((x) => x.trim()).where((x) => x.isNotEmpty).join(' ');
+    if (_name.text.trim().isEmpty) return webAlert(context, 'اكتب اسم المنتج أولاً', info: true);
+    var r = _asked?.$1 == name ? _asked!.$2 : null;
+    r ??= await askByName(context, name, departments: _departments(s), forms: s.forms.choices());
+    if (r == null || !mounted) return;
+    _asked = (name, r);
+    final got = r;
+    final value = switch (field) {
+      'fActive' => got.active,
+      'fKeywords' => got.keywords.join('، '),
+      'fDetails' => got.details,
+      'fForm' => got.form,
+      'fDepartment' => got.department,
+      _ => got.category,
+    };
+    if (value.isEmpty) return webToast(context, 'لم يجد الذكاء الصناعي قيمة لهذا الحقل', kind: SheetKind.info);
+    setState(() {
+      switch (field) {
+        case 'fActive':
+          _active.text = value;
+        case 'fKeywords':
+          _keywords.text = value;
+        case 'fDetails':
+          _details.text = value;
+        case 'fForm':
+          _form = value;
+        case 'fDepartment':
+          _dept = value;
+          if (!subsFor(s.engine.settings, value).contains(_cat)) _cat = '';
+        default:
+          // a category brings its department
+          _dept = got.department;
+          _cat = value;
+      }
+    });
+    webToast(context, 'تم الملء. راجعه قبل الحفظ', kind: SheetKind.info);
+  }
+
   Widget _group(String label, Widget field, {Widget? after, double bottom = 12}) => Padding(
         padding: EdgeInsets.only(bottom: bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_lbl(label, after: after), field]),
@@ -444,7 +552,7 @@ class _ItemFormState extends State<ItemFormScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.center,
               decoration: BoxDecoration(color: qty > 0 ? wOkSoft : wRedSoft, borderRadius: BorderRadius.circular(99)),
-              child: Text(qty > 0 ? '$qty علبة' : 'نفد', maxLines: 1, style: css(12, FontWeight.w800, qty > 0 ? wOkText : const Color(0xFF991B1B), 18)),
+              child: Text(qty > 0 ? '$qty عبوة' : 'نفد', maxLines: 1, style: css(12, FontWeight.w800, qty > 0 ? wOkText : const Color(0xFF991B1B), 18)),
             ),
           ]),
         ),
@@ -502,6 +610,18 @@ class _ItemFormState extends State<ItemFormScreen> {
     if (fromScan) webToast(context, 'أُضيف الباركود (${_codes.length})', kind: SheetKind.info);
   }
 
+  /// labels.js lblGenForm: a new internal code for this item; the last number
+  /// used is kept on the phone.
+  Future<void> _genCode() async {
+    final s = AppScope.read(context);
+    final last = int.tryParse(await s.db.getDevice('lbl_seq') ?? '') ?? 0;
+    if (!mounted) return;
+    // a code typed here and not saved yet is taken too
+    final next = nextInternalCode(last, [...s.products, {'barcodes': _codes}], (c) => s.barcodes.find(c) != null);
+    await s.db.setDevice('lbl_seq', '${next.seq}');
+    if (mounted) await _addCode(next.code);
+  }
+
   /// .fs-bcTop: the barcodes, folded when the item has some (formx.js fxBcInit).
   Widget _barcodes() {
     final n = _codes.length;
@@ -551,9 +671,9 @@ class _ItemFormState extends State<ItemFormScreen> {
           ]),
           const SizedBox(height: 6),
           Row(children: [
-            _btn('توليد باركود داخلي', 'bc-gen', () => _soon('توليد باركود داخلي')),
+            _btn('توليد باركود داخلي', 'bc-gen', _genCode),
             const SizedBox(width: 8),
-            _btn('طباعة ملصق', 'bc-print', () => _soon('طباعة ملصق'), icon: 'lu_tag'),
+            _btn('طباعة ملصق', 'bc-print', _printLabel, icon: 'lu_tag'),
           ]),
           // #fBarcodeChips: 8 px over it, even with none
           const SizedBox(height: 8),
@@ -587,7 +707,7 @@ class _ItemFormState extends State<ItemFormScreen> {
   List<Widget> _batches(AppState s) {
     final retail = _sc > 1;
     final out = <Widget>[
-      Text(_hint, style: css(12, FontWeight.w600, wMute, 20.4)),
+      Text(_hint, style: css(12, FontWeight.w400, wMute, 18)),
       const SizedBox(height: 6),
     ];
     for (var i = 0; i < _bt.length; i++) {
@@ -619,7 +739,7 @@ class _ItemFormState extends State<ItemFormScreen> {
           ),
         ),
         const SizedBox(width: 6),
-        Expanded(flex: 782, child: small('علب', _field(b.q, 'bt-q-$i', number: true, ltr: true, align: TextAlign.center))),
+        Expanded(flex: 782, child: small('عبوات', _field(b.q, 'bt-q-$i', number: true, ltr: true, align: TextAlign.center))),
         if (retail) ...[const SizedBox(width: 6), Expanded(flex: 782, child: small('أجزاء', _field(b.l, 'bt-l-$i', number: true, ltr: true, align: TextAlign.center)))],
         const SizedBox(width: 6),
         Box(
@@ -646,7 +766,7 @@ class _ItemFormState extends State<ItemFormScreen> {
         q += intOf(b.q.text);
         l += intOf(b.l.text);
       }
-      out.add(Text('الإجمالي بالدفعات: $q علبة${retail && l > 0 ? ' + $l جزء' : ''}', key: const Key('fbt-tot'), textAlign: TextAlign.center, style: css(12.8, FontWeight.w800, wNavy, 19.2)));
+      out.add(Text('الإجمالي بالدفعات: $q عبوة${retail && l > 0 ? ' + $l جزء' : ''}', key: const Key('fbt-tot'), textAlign: TextAlign.center, style: css(12.8, FontWeight.w800, wNavy, 19.2)));
       out.add(const SizedBox(height: 6));
     }
     out.add(Align(
@@ -726,7 +846,7 @@ class _ItemFormState extends State<ItemFormScreen> {
         if (v != null) setState(() => _pricing = v);
       }),
       if (_pricing == 'percent') ...[const SizedBox(height: 8), _group('نسبة الإضافة على سعر الشراء (%)', _field(_markup, 'fMarkup', hint: 'مثال: 25', number: true, ltr: true), bottom: 0)],
-      Padding(padding: const EdgeInsets.only(top: 5, bottom: 17), child: Text(_priceHint(), key: const Key('fPriceHint'), style: css(13.33, FontWeight.w400, const Color(0xFF64748B), 14))),
+      Padding(padding: const EdgeInsets.only(top: 5, bottom: 17), child: Text(_priceHint(), key: const Key('fPriceHint'), style: css(12, FontWeight.w400, const Color(0xFF64748B), 18))),
       _two(
         _group('سعر البيع (د.ع)', _field(_price, 'fPrice', number: true, ltr: true), bottom: 0),
         s.isOwner
@@ -849,7 +969,7 @@ class _ItemFormState extends State<ItemFormScreen> {
             if (!subsFor(s.engine.settings, v).contains(_cat)) _cat = '';
           });
         }
-      }),
+      }, ai: _ai('fDepartment')),
       note('يظهر أيضاً في قسم:'),
       _multi('fExtraDepts', 'اختر أقساماً إضافية...', _extraDepts, [for (final d in depts) if (d != _dept) d], 'أقسام إضافية'),
       const SizedBox(height: 12),
@@ -857,16 +977,16 @@ class _ItemFormState extends State<ItemFormScreen> {
       _ss('fCategory', _cat.isEmpty ? 'اختر…' : _cat, () async {
         final v = await _pick('التصنيف الفرعي', _cat, [for (final c in cats) (c, c)]);
         if (v != null) setState(() => _cat = v);
-      }),
+      }, ai: _ai('fCategory')),
       note('ويظهر أيضاً في تصنيف:'),
       _multi('fExtraCats', 'اختر تصنيفات إضافية...', _extraCats, [for (final c in cats) if (c != _cat) c], 'تصنيفات إضافية'),
     ];
   }
 
   List<Widget> _moreBody() => [
-        _group('المادة الفعالة', _field(_active, 'fActive', hint: 'مثال: Tretinoin — للمركّب: Clindamycin + Benzoyl peroxide', ltr: true)),
-        _group('كلمات مفتاحية', _field(_keywords, 'fKeywords', hint: 'مثال: مسكن، ألم رأس، بديل كذا...')),
-        _group('المادة الفعالة والاستخدام', _field(_details, 'fDetails', lines: 3), bottom: 0),
+        _group('المادة الفعالة', _field(_active, 'fActive', hint: 'مثال: Tretinoin — للمركّب: Clindamycin + Benzoyl peroxide', ltr: true, ai: _ai('fActive'))),
+        _group('كلمات مفتاحية', _field(_keywords, 'fKeywords', hint: 'مثال: مسكن، ألم رأس، بديل كذا...', ai: _ai('fKeywords'))),
+        _group('المادة الفعالة والاستخدام', _field(_details, 'fDetails', lines: 3, ai: _ai('fDetails')), bottom: 0),
       ];
 
   /// .scan-box: filling the form from a photo or a typed name.
@@ -894,18 +1014,20 @@ class _ItemFormState extends State<ItemFormScreen> {
           if (_scanOpen) ...[
             const SizedBox(height: 8),
             Row(children: [
-              Expanded(child: Box(key: const Key('scan-cam'), height: 52, radius: 12, color: wNavy, onTap: () => _soon('التعبئة من الكاميرا'), child: Row(mainAxisSize: MainAxisSize.min, children: [Text('كاميرا', style: css(14.08, FontWeight.w800, Colors.white, 21)), const SizedBox(width: 6), const WebIc('lu_camera', size: 17, color: Colors.white)]))),
+              Expanded(child: Box(key: const Key('scan-cam'), height: 52, radius: 12, color: wNavy, onTap: () => _quickFill(camera: true), child: Row(mainAxisSize: MainAxisSize.min, children: [Text('كاميرا', style: css(14.08, FontWeight.w800, Colors.white, 21)), const SizedBox(width: 6), const WebIc('lu_camera', size: 17, color: Colors.white)]))),
               const SizedBox(width: 8),
-              Expanded(child: Box(key: const Key('scan-gal'), height: 52, radius: 12, color: Colors.white, border: wNavy, onTap: () => _soon('التعبئة من الاستوديو'), child: Row(mainAxisSize: MainAxisSize.min, children: [Text('الاستوديو', style: css(14.08, FontWeight.w800, wNavy, 21)), const SizedBox(width: 6), const WebIc('lu_image', size: 17, color: wNavy)]))),
+              Expanded(child: Box(key: const Key('scan-gal'), height: 52, radius: 12, color: Colors.white, border: wNavy, onTap: () => _quickFill(), child: Row(mainAxisSize: MainAxisSize.min, children: [Text('الاستوديو', style: css(14.08, FontWeight.w800, wNavy, 21)), const SizedBox(width: 6), const WebIc('lu_image', size: 17, color: wNavy)]))),
             ]),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: _field(_lookup, 'nameLookupInput', hint: 'أو اكتب اسم المنتج: Differin 0.1%', ltr: true)),
               const SizedBox(width: 8),
-              Box(key: const Key('scan-go'), width: 78, height: 48, radius: 12, color: const Color(0xFFF5A623), onTap: () => _soon('التعبئة بالاسم'), child: Row(mainAxisSize: MainAxisSize.min, children: [Text('املأ', style: css(14.08, FontWeight.w800, wNavy, 21)), const SizedBox(width: 4), const WebIc('lu_search', size: 15, color: wNavy)])),
+              Box(key: const Key('scan-go'), width: 78, height: 48, radius: 12, color: const Color(0xFFF5A623), onTap: () => _quickFill(byName: true), child: Row(mainAxisSize: MainAxisSize.min, children: [Text('املأ', style: css(14.08, FontWeight.w800, wNavy, 21)), const SizedBox(width: 4), const WebIc('lu_search', size: 15, color: wNavy)])),
             ]),
             const SizedBox(height: 6),
-            Text('صوّر واجهة العبوة بإضاءة جيدة. راجع القيم قبل الحفظ.', style: css(12, FontWeight.w400, wMute, 18)),
+            Text('صوّر واجهة العبوة بإضاءة جيدة. الصورة تُرسل إلى OpenAI، وإذا تعذّر ذلك تُقرأ على الهاتف. راجع القيم قبل الحفظ.', style: css(12, FontWeight.w400, wMute, 18)),
+            const SizedBox(height: 6),
+            _btn('مفتاح OpenAI', 'ai-key', () => editAiKey(context), height: 40),
           ],
         ]),
       );
@@ -926,11 +1048,185 @@ class _ItemFormState extends State<ItemFormScreen> {
         ]),
       );
 
-  Widget _addBox(String text, String key) => CustomPaint(
+  Widget _addBox(String text, String key, [VoidCallback? onTap]) => CustomPaint(
         key: Key(key),
         foregroundPainter: const _Dashed(Color(0xFF718096), 12, 1),
-        child: Box(height: 48, radius: 12, onTap: () => _soon(text), child: Text('+ $text', style: css(16, FontWeight.w800, wMute, 24))),
+        child: Box(height: 48, radius: 12, onTap: onTap ?? () => _soon(text), child: Text('+ $text', style: css(16, FontWeight.w800, wMute, 24))),
       );
+
+  List<Map<String, int>> _links2() => [for (final x in _lk) {'pid': x.pid, 'qty': intOf(x.qty.text) < 1 ? 1 : intOf(x.qty.text)}];
+
+  /// linkpick.js lkFormRender: one line for each item offered with this one.
+  Widget _linkRow(AppState s, ({int pid, TextEditingController qty}) x) {
+    final p = s.product('${x.pid}');
+    return _chip(
+      'lk-row-${x.pid}',
+      Row(children: [
+        Expanded(
+          child: p == null
+              ? Text('مادة محذوفة', style: css(13.6, FontWeight.w700, wMute, 20))
+              : Text.rich(dispNameSpan(s, p, css(13.6, FontWeight.w400, wText, 20)), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+        ),
+        const SizedBox(width: 6),
+        SizedBox(width: 56, child: _field(x.qty, 'lk-q-${x.pid}', number: true, ltr: true, onChanged: (_) {})),
+        const SizedBox(width: 8),
+        _chipX('lk-x-${x.pid}', () => _removeLink(x.pid, p == null ? '' : str(p['name']))),
+      ]),
+    );
+  }
+
+  Future<void> _removeLink(int pid, String name) async {
+    final ok = await webSheet(context, kind: SheetKind.danger, title: 'إزالة المادة المرافقة؟', text: name, confirm: 'إزالة', cancel: 'إلغاء');
+    if (ok != 'ok' || !mounted) return;
+    final i = _lk.indexWhere((x) => x.pid == pid);
+    if (i < 0) return;
+    final gone = _lk[i];
+    setState(() => _lk.removeAt(i));
+    // after the frame that still draws its box
+    WidgetsBinding.instance.addPostFrameCallback((_) => gone.qty.dispose());
+  }
+
+  /// linkpick.js lkPick: a search over the items, the first eight.
+  Future<int?> _pickItem(String title) {
+    final s = AppScope.read(context);
+    var q = '';
+    return showGeneralDialog<int>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'إغلاق',
+      barrierColor: const Color(0x66000000),
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (c, _, _) => StatefulBuilder(builder: (c, set) {
+        final found = q.trim().isEmpty ? const <Json>[] : s.search(q).where((p) => !truthy(p['arch'])).take(8).toList();
+        return webDialogFrame(
+          c,
+          Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const DialogTop(),
+            const SizedBox(height: 10),
+            Text(title, textAlign: TextAlign.center, style: css(16.8, FontWeight.w800, wNavy, 25.2)),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: TextField(
+                key: const Key('lk-q'),
+                autofocus: true,
+                onChanged: (v) => set(() => q = v),
+                style: css(15.2, FontWeight.w400, wText, 22),
+                decoration: const InputDecoration(hintText: 'ابحث باسم المادة…', border: OutlineInputBorder(), isDense: true),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
+                for (final p in found) pickRow(s, p, 'lk-found-${jsStr(p['id'])}', '', () => Navigator.pop(c, intOf(p['id']))),
+                if (q.trim().isNotEmpty && found.isEmpty) Padding(padding: const EdgeInsets.all(14), child: Text('لا نتائج', textAlign: TextAlign.center, style: css(14.4, FontWeight.w700, wMute, 22))),
+              ]),
+            ),
+            Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 14), child: webDialogButton('إغلاق', const Color(0xFF6E7881), Colors.white, () => Navigator.pop(c), key: const Key('lk-close'))),
+          ]),
+        );
+      }),
+    );
+  }
+
+  /// linkpick.js altFormRender: one line for each item of the group.
+  /// .alt-chip: the bordered row of a companion or an alternative.
+  Widget _chip(String key, Widget child) => Container(
+        key: Key(key),
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: wControl, width: 1.5), borderRadius: BorderRadius.circular(12)),
+        child: child,
+      );
+
+  Widget _chipX(String key, VoidCallback onTap) => GestureDetector(
+        key: Key(key),
+        onTap: onTap,
+        child: Container(
+          width: 44,
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(12)),
+          child: const WebIc('lu_x', size: 18, color: Color(0xFFB91C1C)),
+        ),
+      );
+
+  Widget _altRow(AppState s, int id) {
+    final p = s.product('$id');
+    if (p == null) return const SizedBox.shrink();
+    return _chip(
+      'alt-row-$id',
+      Row(children: [
+        Expanded(child: Text.rich(dispNameSpan(s, p, css(13.6, FontWeight.w400, wText, 20)), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, textAlign: TextAlign.right)),
+        const SizedBox(width: 6),
+        _chipX('alt-x-$id', () => _removeAlt(id, str(p['name']))),
+      ]),
+    );
+  }
+
+  Future<void> _removeAlt(int id, String name) async {
+    final ok = await webSheet(context, kind: SheetKind.danger, title: 'إزالة البديل؟', text: name, confirm: 'إزالة', cancel: 'إلغاء');
+    if (ok == 'ok' && mounted) setState(() => _alts.remove(id));
+  }
+
+  Future<void> _addAlt() async {
+    final id = await _pickItem('اختيار مادة بديلة');
+    if (id == null || !mounted) return;
+    if (id == widget.pid) return webAlert(context, 'هذه المادة نفسها', info: true);
+    if (!_alts.contains(id)) setState(() => _alts.add(id));
+  }
+
+  /// labels.js lblFormPrint: the name and price as typed, the first code.
+  Future<void> _printLabel() async {
+    if (cleanBarcode(_code.text).isNotEmpty) await _addCode();
+    if (!mounted) return;
+    if (_codes.isEmpty) return webAlert(context, 'أضف باركوداً أولاً', text: 'اضغط «توليد» أو اكتب باركوداً ثم اطبع الملصق.', info: true);
+    // the nearest date of a batch that still has some, as month/year
+    final dates = [for (final b in _bt) if (b.exp.isNotEmpty && (intOf(b.q.text) > 0 || intOf(b.l.text) > 0)) b.exp]..sort();
+    final m = dates.isEmpty ? null : RegExp(r'^(\d{4})-(\d{2})').firstMatch(dates.first);
+    await openLabels(context, [LabelItem(name: _name.text.trim(), code: _codes.first, price: num0(_price.text.trim()).toDouble(), expiry: m == null ? '' : '${m[2]}/${m[1]}')]);
+  }
+
+  Future<void> _quickFill({bool camera = false, bool byName = false}) async {
+    final s = AppScope.read(context);
+    final typed = _lookup.text.trim();
+    if (byName && typed.isEmpty) return webAlert(context, 'اكتب اسم المنتج أولاً', info: true);
+    final departments = _departments(s);
+    final fields = {'name': _name, 'brand': _brand, 'meta': _meta, 'active': _active, 'details': _details, 'keywords': _keywords};
+    final got = await quickFill(context, camera: camera, typedName: byName ? typed : null, pid: widget.pid, departments: departments, forms: s.forms.choices(), empty: {
+      for (final e in fields.entries) e.key: e.value.text.trim().isEmpty,
+      // a date is added to the others, never put in their place
+      'expiry': true,
+      'form': _form.isEmpty,
+      'department': _dept.isEmpty,
+      'category': _cat.isEmpty,
+    });
+    if (got == null || !mounted) return;
+    final r = got.result;
+    final values = {'name': r.name, 'brand': r.brand, 'meta': r.meta, 'active': r.active, 'details': r.details, 'keywords': r.keywords.join('، ')};
+    setState(() {
+      for (final k in got.keys) {
+        fields[k]?.text = values[k]!;
+      }
+      if (got.keys.contains('expiry') && !_bt.any((b) => b.exp == r.expiry)) _bt.add(_Bt(r.expiry, 0, 0, null));
+      if (got.keys.contains('form')) _form = r.form;
+      if (got.keys.contains('department')) {
+        _dept = r.department;
+        if (!subsFor(s.engine.settings, _dept).contains(_cat)) _cat = '';
+      }
+      if (got.keys.contains('category') && subsFor(s.engine.settings, _dept).contains(r.category)) _cat = r.category;
+    });
+    webToast(context, 'تمت التعبئة. راجع الحقول قبل الحفظ', kind: SheetKind.info);
+  }
+
+  Future<void> _addLink() async {
+    final id = await _pickItem('اختيار المادة المرافقة');
+    if (id == null || !mounted) return;
+    if (id == widget.pid) return webAlert(context, 'لا يمكن ربط المادة بنفسها');
+    if (_lk.any((x) => x.pid == id)) return webAlert(context, 'هذه المادة مضافة مسبقاً', info: true);
+    setState(() => _lk.add((pid: id, qty: TextEditingController(text: '1'))));
+  }
 
   List<Widget> _links() => [
         const SizedBox(height: 8),
@@ -938,11 +1234,12 @@ class _ItemFormState extends State<ItemFormScreen> {
           TextSpan(children: [
             const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsetsDirectional.only(end: 4), child: WebIc('lu_link', size: 15, color: _label))),
             TextSpan(text: 'المواد المرافقة (اختياري)', style: css(13.12, FontWeight.w800, _label, 20.5)),
-            TextSpan(text: ' — تُقترح عند البيع، مثل السرنجة والماء المقطر للأمبول', style: css(13.12, FontWeight.w400, const Color(0xFF64748B), 20.5)),
+            TextSpan(text: ' — تُقترح عند البيع، مثل السرنجة والماء المقطر للأمبول', style: css(12, FontWeight.w400, const Color(0xFF64748B), 18)),
           ]),
         ),
         const SizedBox(height: 6),
-        _addBox('إضافة مادة مرافقة', 'lk-add'),
+        for (final x in _lk) _linkRow(AppScope.of(context), x),
+        _addBox('إضافة مادة مرافقة', 'lk-add', _addLink),
         const SizedBox(height: 12),
         SizedBox(
           height: 21.3,
@@ -953,9 +1250,10 @@ class _ItemFormState extends State<ItemFormScreen> {
           ]),
         ),
         const SizedBox(height: 6),
-        _addBox('إضافة بديل', 'alt-add'),
+        for (final id in _alts) _altRow(AppScope.of(context), id),
+        _addBox('إضافة بديل', 'alt-add', _addAlt),
         const SizedBox(height: 6),
-        Text('مواد بنفس المادة الفعالة يظهر تنبيهها عند بيع هذه المادة.', style: css(13.33, FontWeight.w400, wMute, 22.7)),
+        Text('مواد بنفس المادة الفعالة يظهر تنبيهها عند بيع هذه المادة.', style: css(12, FontWeight.w400, wMute, 18)),
       ];
 
   @override
@@ -989,16 +1287,16 @@ class _ItemFormState extends State<ItemFormScreen> {
                       _group('الشكل الدوائي', _select('fForm', forms.where((f) => f.$1 == _form).firstOrNull?.$2 ?? forms.first.$2, () async {
                         final v = await _pick('الشكل الدوائي', _form, forms);
                         if (v != null) setState(() => _form = v);
-                      })),
+                      }, ai: _ai('fForm'))),
                     ),
                   ]),
-                  _section('ps', 'lu_wallet', 'الدفعات والتسعير والمخزون', sum: [pr > 0 ? '${fmtNum(pr)} د.ع' : 'غير مسعّر', margin, '$q علبة', datesTxt].where((x) => x.isNotEmpty).join(' · '), bad: !(pr > 0), [
+                  _section('ps', 'lu_wallet', 'الدفعات والتسعير والمخزون', sum: [pr > 0 ? '${fmtNum(pr)} د.ع' : 'غير مسعّر', margin, '$q عبوة', datesTxt].where((x) => x.isNotEmpty).join(' · '), bad: !(pr > 0), [
                     _sub('exp', 'lu_calendar_days', 'الدفعات وتواريخ النفاذ', _batches(s), sum: datesTxt.isEmpty ? 'لا يوجد' : datesTxt, first: true),
                     _sub('price', 'lu_wallet', 'طريقة التسعير', _pricingBody(s), sum: pr > 0 ? '${fmtNum(pr)} د.ع' : 'غير مسعّر'),
                     _sub('retail', 'lu_puzzle', 'البيع بالتجزئة', _retailBody(), sum: _sc > 1 ? '$_sc $_unit${num0(_subPrice.text) > 0 ? ' · ${fmtNum(num0(_subPrice.text))} د.ع' : ''}' : 'بدون تجزئة'),
                     _sub('stock', 'lu_package', 'المخزون', [
-                      _two(_group('العدد المتوفر (علب)', _field(_qty, 'fQty', number: true, ltr: true), bottom: 0), _group('تنبيه عند (علب)', _field(_min, 'fMinQty', hint: 'الحد العام', number: true, ltr: true), bottom: 0)),
-                    ], sum: '$q علبة${intOf(_min.text) > 0 ? ' · تنبيه ${_min.text.trim()}' : ''}'),
+                      _two(_group('العدد المتوفر (عبوات)', _field(_qty, 'fQty', number: true, ltr: true), bottom: 0), _group('تنبيه عند (عبوات)', _field(_min, 'fMinQty', hint: 'الحد العام', number: true, ltr: true), bottom: 0)),
+                    ], sum: '$q عبوة${intOf(_min.text) > 0 ? ' · تنبيه ${_min.text.trim()}' : ''}'),
                   ]),
                   _section('cnt', 'lu_clipboard_list', 'الجرد', _countBody()),
                   _section('cls', 'lu_folders', 'التصنيف', sum: [_dept, _cat].where((x) => x.isNotEmpty).join(' › '), bad: _dept.isEmpty, _classBody(s)),

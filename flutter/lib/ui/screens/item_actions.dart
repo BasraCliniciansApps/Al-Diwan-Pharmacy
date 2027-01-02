@@ -137,7 +137,7 @@ class _CountDialogState extends State<_CountDialog> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _name(widget.p),
               const SizedBox(height: 12),
-              _qf('علب كاملة', _box(_q, const Key('ct-box'))),
+              _qf('عبوات كاملة', _box(_q, const Key('ct-box'))),
               const SizedBox(height: 18),
               Row(children: [
                 Expanded(child: webDialogButton('إلغاء', const Color(0xFFEEF1F6), wSec, () => Navigator.pop(context), key: const Key('ct-cancel'))),
@@ -208,12 +208,12 @@ class _CountPageState extends State<_CountPage> {
               _name(widget.p),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: _qf('علب كاملة', _box(_q, const Key('ct-box'), onChanged: _fromParts))),
+                Expanded(child: _qf('عبوات كاملة', _box(_q, const Key('ct-box'), onChanged: _fromParts))),
                 const SizedBox(width: 10),
                 Expanded(child: _qf('$ty مفتوحة', _box(_l, const Key('ct-part'), onChanged: _fromParts))),
               ]),
               const SizedBox(height: 12),
-              _qf('المجموع بالأجزاء (العبوة = \u2068$sc $ty\u2069) — عدّله فتتحول العلب والأجزاء تلقائياً', _box(_t, const Key('ct-total'), onChanged: _fromTotal)),
+              _qf('المجموع بالأجزاء (العبوة = \u2068$sc $ty\u2069) — عدّله فتتحول العبوات والأجزاء تلقائياً', _box(_t, const Key('ct-total'), onChanged: _fromTotal)),
               const SizedBox(height: 8),
               Text('= ${_n(_q)} عبوة + ${_n(_l)} $ty', key: const Key('ct-note'), style: css(12, FontWeight.w600, wSec, 19.2)),
             ]),
@@ -337,7 +337,7 @@ Future<void> mergeConfirm(BuildContext context, Json s, Json d) async {
           ),
           const SizedBox(height: 12),
           Text('ينتقل إلى المادة الباقية: الكمية، الباركودات، تواريخ الانتهاء، وسجلاتها ($refs سجل وارد/مردود/فاتورة). تُحفظ المادة المحذوفة في سلة المحذوفات 30 يوماً.',
-              style: css(12.48, FontWeight.w600, _mute, 21.2)),
+              style: css(12, FontWeight.w400, _mute, 18)),
         ]);
       },
     ),
@@ -387,7 +387,7 @@ class _MergePickState extends State<_MergePick> {
     final hint = Padding(
       padding: const EdgeInsets.fromLTRB(10, 22, 10, 22),
       child: Text(q.isEmpty ? 'ابحث عن المادة المطابقة. ستنتقل كمية وسجلات هذه المادة إليها ثم تُحذف هذه.' : 'لا توجد نتائج',
-          textAlign: TextAlign.center, style: css(13.6, FontWeight.w400, _mute, 24.5)),
+          textAlign: TextAlign.center, style: css(12, FontWeight.w400, _mute, 18)),
     );
     final w = MediaQuery.sizeOf(context).width;
     return Center(

@@ -428,7 +428,7 @@ class _LinkPageState extends State<_LinkPage> {
         },
         fieldViewBuilder: (c, controller, focus, submit) => SizedBox(
           height: 46,
-          child: TextField(key: const Key('bl-rep'), controller: controller, focusNode: focus, style: css(16, FontWeight.w400, _navy, 24), decoration: _deco(null)),
+          child: TextField(key: const Key('bl-rep'), scrollPadding: const EdgeInsets.only(bottom: 280), controller: controller, focusNode: focus, style: css(16, FontWeight.w400, _navy, 24), decoration: _deco(null)),
         ),
         optionsViewBuilder: (c, select, options) => Align(
           alignment: AlignmentDirectional.topStart,

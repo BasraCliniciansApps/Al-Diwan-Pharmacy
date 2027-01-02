@@ -174,7 +174,7 @@ void main() {
     final prices = find.byKey(const Key('price'));
     expect(prices, findsWidgets);
     expect(tester.getTopLeft(prices.at(0)).dy, tester.getTopLeft(prices.at(1)).dy);
-    expect(find.byKey(const Key('quickQty')), findsWidgets);
+    expect(find.text('عبوة'), findsWidgets);
     expect(tester.takeException(), isNull);
     await shot(tester, 'owner_stock');
     await tester.enterText(find.byType(TextField).first, 'panadol');
@@ -190,7 +190,9 @@ void main() {
     await tester.tap(find.text('Panadol Extra 500mg'));
     await settle(tester);
     expect(find.byKey(const Key('adminBox')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2 عبوة + 3 جزء', findRichText: true)), findsOneWidget);
+    for (final word in ['2', 'عبوة', '3', 'جزء']) {
+      expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.text(word)), findsOneWidget);
+    }
     await shot(tester, 'owner_sheet');
     await tester.ensureVisible(find.byKey(const Key('pricing')));
     await tester.tap(find.byKey(const Key('pricing')));
@@ -226,7 +228,7 @@ void main() {
   testWidgets('staff without stock editing gets no admin box', (tester) async {
     final state = await open(tester, seller);
     await openStock(tester);
-    expect(find.byKey(const Key('quickQty')), findsNothing);
+    expect(find.text('عبوة'), findsNothing);
     await tester.tap(find.text('Panadol Extra 500mg'));
     await settle(tester);
     expect(find.byKey(const Key('adminBox')), findsNothing);
@@ -259,6 +261,18 @@ void main() {
     await scrollTo('alt-100');
     expect(find.byKey(const Key('alt-99')), findsNothing);
     await close(tester, state);
+  });
+
+  testWidgets('labels tile: chooses the items itself and offers codes for those without', (tester) async {
+    debugDisableShadows = false;
+    await open(tester, owner);
+    await settle(tester);
+    await tester.ensureVisible(find.byKey(const Key('tile-lbl')));
+    await tester.tap(find.byKey(const Key('tile-lbl')));
+    await settle(tester);
+    expect(find.byKey(const Key('lb-src')), findsOneWidget);
+    expect(find.byKey(const Key('lb-add')), findsOneWidget);
+    debugDisableShadows = true;
   });
 
   testWidgets('price calculator', (tester) async {
@@ -1321,7 +1335,7 @@ void main() {
     await tester.tap(find.byKey(const Key('mp-3')));
     await longSettle(tester);
     expect(find.text(oldMonthNote), findsOneWidget, reason: '03/2026 has passed');
-    expect(find.text('الرصيد من 2 علبة + 3 حبة إلى 5 علبة + 3 حبة'), findsOneWidget);
+    expect(find.text('الرصيد من 2 عبوة + 3 حبة إلى 5 عبوة + 3 حبة'), findsOneWidget);
     await shot(tester, 'stock_receive');
     await tester.tap(find.byKey(const Key('stock-save')));
     await waitFor(tester, () => intOf(server.col('pharmacy_stock')['100']!['qty']) == 5);
@@ -1438,50 +1452,30 @@ void main() {
     await close(tester, state);
   });
 
-  testWidgets('stock list: the card\'s −/+ show at once and save one difference', (tester) async {
+  testWidgets('stock list: a card shows packs and parts, without −/+', (tester) async {
     debugDisableShadows = false;
-    final (state, server, _) = await stockPhone(tester);
+    final (state, _, _) = await stockPhone(tester);
     await tap(tester, find.byKey(const Key('tile-stock')));
-    // three presses close together: 2 → 5 packs on the card at once
-    for (var i = 0; i < 3; i++) {
-      await tester.tap(find.byKey(const Key('qtyup-100')));
-      await tester.pump(const Duration(milliseconds: 100));
+    final count = find.byKey(const Key('qs-100'));
+    for (final word in ['2', 'عبوة', '3']) {
+      expect(find.descendant(of: count, matching: find.text(word)), findsOneWidget);
     }
-    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('5+3', findRichText: true)), findsOneWidget);
-    await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['qty']) == 5);
-    final moves = server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').toList();
-    expect(moves.length, 1);
-    expect(((moves.single['lines'] as List).single as Map)['dq'], 3);
-    // the batches follow: the new packs have no date
-    final bt = server.data['pharmacy_stock']!['100']!['bt'] as Map;
-    expect((bt['none'] as Map)['q'], 3);
-    expect(bt.values.fold<int>(0, (n, b) => n + intOf((b as Map)['q'])), 5);
-    // presses under zero stop at zero (this test's phone shows the stock it
-    // was seeded with: the server's listener is not part of it)
-    for (var i = 0; i < 7; i++) {
-      await tester.tap(find.byKey(const Key('qtydown-100')));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(find.descendant(of: find.byKey(const Key('qs-100')), matching: find.text('0+3', findRichText: true)), findsOneWidget);
-    await waitFor(tester, () => server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length == 2);
+    expect(find.byKey(const Key('qtyup-100')), findsNothing);
+    expect(find.byKey(const Key('qtydown-100')), findsNothing);
     expect(tester.takeException(), isNull);
     await close(tester, state);
   });
 
-  testWidgets('item sheet: −/+ and the count window save one difference each; delete asks first', (tester) async {
+  testWidgets('item sheet: the count window saves one difference; delete asks first', (tester) async {
     debugDisableShadows = false;
     final (state, server, _) = await stockPhone(tester);
     unawaited(showItemSheet(tester.element(find.text('مخزن')), '100'));
     await longSettle(tester);
-    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('2 عبوة + 3 جزء', findRichText: true)), findsOneWidget);
-    // two presses of «+»: one difference of 2 packs
-    for (var i = 0; i < 2; i++) {
-      await tester.tap(find.byKey(const Key('sheet-plus')));
-      await tester.pump(const Duration(milliseconds: 100));
+    for (final word in ['2', 'عبوة', '3', 'جزء']) {
+      expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.text(word)), findsOneWidget);
     }
-    expect(find.descendant(of: find.byKey(const Key('qty-count')), matching: find.textContaining('4 عبوة + 3 جزء', findRichText: true)), findsOneWidget, reason: 'shown at once');
-    await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['qty']) == 4);
-    expect(server.data['pharmacy_moves']!.values.where((m) => m['kind'] == 'count').length, 1);
+    expect(find.byKey(const Key('sheet-plus')), findsNothing);
+    expect(find.byKey(const Key('sheet-minus')), findsNothing);
 
     // the count window (packs and parts): the total in parts moves both
     await tester.tap(find.byKey(const Key('qty-count')));
@@ -1491,12 +1485,10 @@ void main() {
     await longSettle(tester);
     expect(find.text('= 4 عبوة + 7 حبة'), findsOneWidget);
     await tester.tap(find.byKey(const Key('ct-save')));
-    // the phone still shows the stock it was seeded with (2 + 3): the
-    // difference is 2 packs and 4 parts, on the server's 4 + 3
     await waitFor(tester, () => intOf(server.data['pharmacy_stock']!['100']!['loose']) == 7);
-    expect(intOf(server.data['pharmacy_stock']!['100']!['qty']), 6);
+    expect(intOf(server.data['pharmacy_stock']!['100']!['qty']), 4);
     final logs = server.data['pharmacy_log']!.values.where((l) => l['action'] == 'qty').toList();
-    expect(logs.any((l) => jsonEncode(l['changes']).contains('6 عبوة + 7')), isTrue, reason: jsonEncode([for (final l in logs) l['changes']]));
+    expect(logs.any((l) => jsonEncode(l['changes']).contains('4 عبوة + 7')), isTrue, reason: jsonEncode([for (final l in logs) l['changes']]));
 
     // delete: the question first; «إلغاء» leaves the item
     await tester.dragUntilVisible(find.byKey(const Key('act-del')), find.byKey(const Key('item-sheet')), const Offset(0, -200));
@@ -1857,6 +1849,108 @@ void main() {
     expect([now['name'], now['price'], now['subManual']], ['Renamed item', 8000, false]);
     expect([now['brand'], now['meta'], '${now['barcodes']}'], [was['brand'], was['meta'], '${was['barcodes']}']);
     expect('${server.col('pharmacy_stock')['100']}', stock, reason: 'no quantity, batch or date was touched');
+    await close(tester, state);
+  });
+
+  testWidgets('item form: a made barcode and a companion item are saved with the item', (tester) async {
+    final (state, server, writer) = await stockPhone(tester);
+    // the cost in its own document, as after the manager split it
+    server.put('pharmacy_cost', '100', {'id': 100, 'costPrice': 4000});
+    server.put('pharmacy_cost', '_meta', {'on': true});
+    unawaited(openItemForm(tester.element(find.byKey(const Key('tile-stock'), skipOffstage: false)), 100));
+    await longSettle(tester);
+    final other = state.products.firstWhere((p) => p['id'] != 100 && p['arch'] != true);
+    final otherId = int.parse('${other['id']}');
+    Future<void> press(String key) async {
+      await tester.scrollUntilVisible(find.byKey(Key(key)), 250, scrollable: find.descendant(of: find.byKey(const Key('item-form')), matching: find.byType(Scrollable)).first, maxScrolls: 60);
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await longSettle(tester);
+      await tester.tap(find.byKey(Key(key)));
+      await longSettle(tester);
+    }
+
+    final had = '${server.col('pharmacy_products')['100']!['barcode']}';
+    // the barcode part is closed on an item that already has a code
+    if (find.byKey(const Key('bc-gen')).evaluate().isEmpty) await press('fx-bch');
+    await press('bc-gen');
+    await press('lk-add');
+    await tester.enterText(find.byKey(const Key('lk-q')), '${other['name']}');
+    await longSettle(tester);
+    await tester.tap(find.byKey(Key('lk-found-$otherId')));
+    await longSettle(tester);
+    await tester.enterText(find.descendant(of: find.byKey(Key('lk-q-$otherId')), matching: find.byType(TextField)), '2');
+    await longSettle(tester);
+    await tester.tap(find.byKey(const Key('fm-save')));
+    await longSettle(tester);
+    await waitFor(tester, () => find.byKey(const Key('fm-save')).evaluate().isEmpty);
+
+    final now = server.col('pharmacy_products')['100']!;
+    expect(now['links'], [{'pid': otherId, 'qty': 2}]);
+    expect(now['link'], {'pid': otherId, 'qty': 2});
+    final codes = now['barcodes'] as List;
+    expect([codes.length, codes.first], [2, had], reason: 'the code it had stays, the made one is added');
+    expect('${codes.last}', matches(RegExp(r'^2\d{12}$')));
+    expect(state.outbox.pendingCount, 0);
+    await close(tester, state);
+  });
+
+  testWidgets('item form: an alternative chosen with no network goes up to both items, and is taken off both', (tester) async {
+    final (state, server, writer) = await stockPhone(tester);
+    // so that what arrives on the server is taken into the phone's copy
+    state.engine.seedRole(owner);
+    server.put('pharmacy_cost', '100', {'id': 100, 'costPrice': 4000});
+    server.put('pharmacy_cost', '_meta', {'on': true});
+    final other = state.products.firstWhere((p) => p['id'] != 100 && p['arch'] != true);
+    final otherId = int.parse('${other['id']}');
+    Future<void> openForm() async {
+      unawaited(openItemForm(tester.element(find.byKey(const Key('tile-stock'), skipOffstage: false)), 100));
+      await longSettle(tester);
+    }
+
+    Future<void> press(String key) async {
+      await tester.scrollUntilVisible(find.byKey(Key(key)), 250, scrollable: find.descendant(of: find.byKey(const Key('item-form')), matching: find.byType(Scrollable)).first, maxScrolls: 60);
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await longSettle(tester);
+      await tester.tap(find.byKey(Key(key)));
+      await longSettle(tester);
+    }
+
+    Future<void> save() async {
+      await tester.tap(find.byKey(const Key('fm-save')));
+      await longSettle(tester);
+      await waitFor(tester, () => find.byKey(const Key('fm-save')).evaluate().isEmpty);
+    }
+
+    Object? gid(Object id) => server.col('pharmacy_products')['$id']!['subGid'];
+
+    server.down = true;
+    writer.mode = Mode.offline;
+    await openForm();
+    await press('alt-add');
+    await tester.enterText(find.byKey(const Key('lk-q')), '${other['name']}');
+    await longSettle(tester);
+    await tester.tap(find.byKey(Key('lk-found-$otherId')));
+    await longSettle(tester);
+    await save();
+    expect(state.outbox.pendingCount, 1);
+    expect([gid(100), gid(otherId)], [null, null]);
+    // the phone shows the group while it waits
+    expect(state.product('$otherId')!['subGid'], state.product('100')!['subGid']);
+    expect(state.product('100')!['subGid'], isNotNull);
+    server.down = false;
+    writer.mode = Mode.ok;
+    unawaited(state.outbox.pump());
+    await waitFor(tester, () => state.outbox.pendingCount == 0);
+    expect(gid(100), isNotNull);
+    expect(gid(otherId), gid(100));
+
+    await openForm();
+    await press('alt-x-$otherId');
+    await tester.tap(find.text('إزالة').last);
+    await longSettle(tester);
+    await save();
+    await waitFor(tester, () => state.outbox.pendingCount == 0);
+    expect([gid(100), gid(otherId)], [null, null], reason: 'a group of one is no group');
     await close(tester, state);
   });
 

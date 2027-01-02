@@ -165,12 +165,12 @@ String stockAsked(OutboxOp o) {
   if (i['type'] == 'receive') {
     final r = i['receive'] as Map;
     final parts = intOf(r['l']) > 0 ? ' + ${intOf(r['l'])} أجزاء' : '';
-    return 'المستلم: ${intOf(r['q'])} علبة$parts';
+    return 'المستلم: ${intOf(r['q'])} عبوة$parts';
   }
   if (i['type'] == 'card') return 'مخزن المادة من بطاقة البيع';
   if (i['type'] == 'quick') {
     final d = intOf(i['dq']);
-    return d > 0 ? 'زيادة $d علبة' : 'إنقاص ${-d} علبة';
+    return d > 0 ? 'زيادة $d عبوة' : 'إنقاص ${-d} عبوة';
   }
   if (i['type'] == 'count') return 'تصحيح الرصيد (${(i['rows'] as List).length} دفعة)';
   final e = i['edit'] as Map;
@@ -306,6 +306,7 @@ class ProblemCard extends StatelessWidget {
     if (state != DiscardState.none && state != DiscardState.partial) return _explain(navigator.context, state);
     final ok = await appConfirm(navigator.context, title: 'حذف العملية من الانتظار؟', text: _warning(state), confirm: op.isStock ? 'حذف' : 'نعم، حُلّت');
     if (!ok) return;
+    s.forgetQueue();
     final result = await s.busy(() => s.outbox.discard(op.seq, user: user, owner: owner, expected: state));
     await s.invoices.reload();
     if (navigator.mounted && result != state) await _explain(navigator.context, result);

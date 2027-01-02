@@ -23,6 +23,7 @@ import 'print.dart' show reportFor;
 import 'purchase_log.dart' show dmy;
 import 'purchase_month.dart';
 import 'purchase_return_new.dart' show bidiDir;
+import '../web/tab_strip.dart';
 
 const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _ink = Color(0xFF111111), _field = Color(0xFF718096);
 const _red = Color(0xFFB91C1C), _line = Color(0xFFCBD5E1), _slate = Color(0xFF475569), _sub = Color(0xFF5B6578);
@@ -107,22 +108,7 @@ class _PurchasePayState extends State<PurchasePay> {
   // ---- the page ----
 
   /// #lgpSeg.
-  Widget _segs() => Row(children: [
-        for (final (i, (id, label)) in paySegs.indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: Box(
-              key: Key('py-seg-$id'),
-              height: 44,
-              radius: 12,
-              color: _seg == id ? _navy : Colors.white,
-              border: _seg == id ? _navy : _field,
-              onTap: () => _setSeg(id),
-              child: Text(label, style: css(14, FontWeight.w800, _seg == id ? Colors.white : _navy, 19.6)),
-            ),
-          ),
-        ],
-      ]);
+  Widget _segs() => TabStrip(tabs: [for (final (id, label) in paySegs) (id, 'py-seg-$id', label)], on: _seg, onTap: _setSeg);
 
   Widget _filters(PurData d) {
     Widget pair(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]);
@@ -613,6 +599,7 @@ class _PayFormPageState extends State<_PayFormPage> {
           key: Key(key),
           controller: c,
           focusNode: focus,
+          scrollPadding: focus == null ? const EdgeInsets.all(20) : const EdgeInsets.only(bottom: 280),
           textDirection: ltr ? TextDirection.ltr : (bidi ? bidiDir(c.text) : null),
           // .swal2-input keeps its text at the right, a left-to-right one too
           textAlign: ltr ? TextAlign.right : TextAlign.start,
@@ -732,7 +719,7 @@ class _PayFormPageState extends State<_PayFormPage> {
                 setState(() {});
               }))),
             ]),
-            Padding(padding: const EdgeInsets.only(top: 4), child: SizedBox(height: 20.4, child: Text('اكتب مبلغ الخصم يدوياً لتجاوز النسبة.', style: css(12, FontWeight.w600, const Color(0xFF64748B), 20.4)))),
+            Padding(padding: const EdgeInsets.only(top: 4), child: SizedBox(height: 20.4, child: Text('اكتب مبلغ الخصم يدوياً لتجاوز النسبة.', style: css(12, FontWeight.w400, const Color(0xFF64748B), 18)))),
             Padding(padding: const EdgeInsets.only(top: 8), child: SizedBox(height: 24.5, child: Text('المبلغ قبل الخصم: ${fmtNum(gross)} د.ع', style: css(14, FontWeight.w800, _sub, 24.5)))),
             _label(
                 'من سدّد',

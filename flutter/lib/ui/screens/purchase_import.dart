@@ -19,6 +19,7 @@ import '../list_edits.dart';
 import '../web/css.dart';
 import '../web/dialogs.dart';
 import '../web/overlays.dart';
+import 'quick_fill.dart' show aiInvoice;
 import 'stock_forms.dart' show NewItemScreen;
 
 const importChannel = MethodChannel('diwan/import');
@@ -66,7 +67,7 @@ class ImportFlow {
   static Future<String?> _pickPdf() => importChannel.invokeMethod<String>('pickPdf');
 
   static Future<String?> _pickImage(String src) async {
-    final f = await ImagePicker().pickImage(source: src == 'cam' ? ImageSource.camera : ImageSource.gallery);
+    final f = await ImagePicker().pickImage(source: src == 'cam' ? ImageSource.camera : ImageSource.gallery, maxWidth: 2400, maxHeight: 2400, imageQuality: 90);
     return f?.path;
   }
 }
@@ -197,8 +198,11 @@ Future<ImportDone?> importInvoice(BuildContext context, {required String supplie
   // run(): the words, the lines, the missing line suggested, the matching
   final Json res;
   try {
-    final words = await s.busy(() => importRead(path!, pdf: _isPdf(path)));
-    res = impParseLines(words);
+    // the model first, for a picture; the phone when it cannot, unasked
+    res = await s.busy(() async {
+      final pdf = _isPdf(path!);
+      return (pdf ? null : await aiInvoice(s, path!)) ?? impParseLines(await importRead(path!, pdf: pdf));
+    });
   } catch (e) {
     if (context.mounted) await webAlert(context, 'تعذّرت قراءة الفاتورة', text: '$e', measured: true);
     return null;

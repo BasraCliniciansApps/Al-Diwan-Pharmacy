@@ -177,7 +177,8 @@ void webToast(BuildContext context, String text, {SheetKind kind = SheetKind.inf
     ),
   );
   _toast = entry;
-  Overlay.of(context, rootOverlay: true).insert(entry);
+  // a navigator's own context has its overlay below it, not above
+  (Overlay.maybeOf(context, rootOverlay: true) ?? Navigator.of(context, rootNavigator: true).overlay!).insert(entry);
   _toastTimer = Timer(Duration(milliseconds: ms), _dropToast);
 }
 

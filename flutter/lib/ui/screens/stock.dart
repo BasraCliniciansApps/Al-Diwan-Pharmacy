@@ -1,6 +1,6 @@
 // The stock list (data.js renderAll / productCardHtml): the header's «+», the
 // search row with its sort and filter buttons, the chips of the filters, the
-// grid of cards with their quick −/+ (data.js quickQty).
+// grid of cards with their counts.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -23,6 +23,7 @@ import 'item_sheet.dart';
 import 'scanner.dart';
 import 'stock_forms.dart';
 import 'stock_sheets.dart';
+import '../web/card_count.dart';
 
 const _sub = Color(0xFF5B6578);
 
@@ -47,15 +48,6 @@ class _StockScreenState extends State<StockScreen> {
   late StockFilter _filter = widget.filter;
   String _sort = '';
   bool _sortLoaded = false;
-  final _quick = QuickQty();
-
-  @override
-  void initState() {
-    super.initState();
-    _quick.addListener(() {
-      if (mounted) setState(() {});
-    });
-  }
 
   @override
   void didChangeDependencies() {
@@ -69,7 +61,6 @@ class _StockScreenState extends State<StockScreen> {
 
   @override
   void dispose() {
-    _quick.dispose();
     _q.dispose();
     _scroll.dispose();
     super.dispose();
@@ -290,13 +281,19 @@ class _StockScreenState extends State<StockScreen> {
     );
   }
 
+  /// A count in packs and parts opens its window; the rest of the card, the item.
+  Widget _count(AppState s, Json p) {
+    final w = CardCount(p, key: Key('qs-${p['id']}'), packs: intOf(p['qty']), parts: intOf(p['loose']), big: true);
+    return hasRetail(p) ? GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => openCountDialog(context, p), child: w) : w;
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final items = s.ready ? _items(s) : const <Json>[];
     final editor = s.can('stockEdit');
     final kpiLabel = switch (_filter) { StockFilter.low => 'كمية قليلة', StockFilter.expiring => 'قريب الانتهاء', StockFilter.out => 'غير متوفر', _ => null };
-    final extent = editor ? 341.3 : 287.3;
+    final extent = editor ? 347.3 : 287.3;
     final Widget countRow = Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
           child: SizedBox(
@@ -375,7 +372,7 @@ class _StockScreenState extends State<StockScreen> {
                           sliver: SliverGrid.builder(
                             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: extent, mainAxisSpacing: 12, crossAxisSpacing: 12),
                             itemCount: items.length,
-                            itemBuilder: (c, i) => ProductCard(items[i], quick: _quick, key: ValueKey(items[i]['id'])),
+                            itemBuilder: (c, i) => ProductCard(items[i], count: editor ? _count(s, items[i]) : null, key: ValueKey(items[i]['id'])),
                           ),
                         ),
                       ],
@@ -388,69 +385,6 @@ class _StockScreenState extends State<StockScreen> {
         const _ClosedSheetShadow(),
       ]),
     );
-  }
-}
-
-/// data.js quickQty + flushQty: each press shows at once; the presses of one
-/// item are gathered and saved as one difference 900 ms after the last.
-class QuickQty extends ChangeNotifier {
-  /// How long after the last press the presses are saved (tests change it).
-  static Duration delay = const Duration(milliseconds: 900);
-
-  final _pending = <int, int>{}, _sending = <int, int>{};
-  final _timers = <int, Timer>{};
-  final _busy = <int>{};
-  bool _gone = false;
-
-  /// What the card shows: the stock plus the presses not yet in it.
-  int shown(Map p) {
-    final id = intOf(p['id']);
-    final q = intOf(p['qty']) + (_pending[id] ?? 0) + (_sending[id] ?? 0);
-    return q < 0 ? 0 : q;
-  }
-
-  void press(BuildContext context, Map p, int delta) {
-    final s = AppScope.read(context);
-    if (!s.canEditStock) {
-      webToast(context, 'لا تملك صلاحية تعديل المخزون من هذا الهاتف', kind: SheetKind.warning);
-      return;
-    }
-    final id = intOf(p['id']);
-    final before = shown(p), after = before + delta < 0 ? 0 : before + delta;
-    if (after == before) return;
-    _pending[id] = (_pending[id] ?? 0) + after - before;
-    notifyListeners();
-    _timers[id]?.cancel();
-    _timers[id] = Timer(delay, () => _flush(context, id));
-  }
-
-  Future<void> _flush(BuildContext context, int id) async {
-    if (_gone || _busy.contains(id)) return;
-    final d = _pending.remove(id) ?? 0;
-    if (d == 0) return;
-    _busy.add(id);
-    _sending[id] = d;
-    final s = AppScope.read(context);
-    try {
-      await s.saveStock(pid: id, type: 'quick', body: {'dq': d}, onQueued: () => _sending.remove(id));
-    } on StockRefused catch (e) {
-      if (context.mounted) webToast(context, e.message, kind: SheetKind.danger);
-    } finally {
-      _sending.remove(id);
-      _busy.remove(id);
-      if (!_gone) notifyListeners();
-    }
-    // presses made while it was being saved
-    if (!_gone && (_pending[id] ?? 0) != 0 && context.mounted) _flush(context, id);
-  }
-
-  @override
-  void dispose() {
-    _gone = true;
-    for (final t in _timers.values) {
-      t.cancel();
-    }
-    super.dispose();
   }
 }
 
@@ -482,22 +416,21 @@ class _Loading extends StatelessWidget {
 }
 
 class ProductCard extends StatelessWidget {
-  const ProductCard(this.p, {super.key, this.quick});
+  const ProductCard(this.p, {super.key, this.tag, this.count});
   final Map<String, dynamic> p;
 
-  /// The list's −/+; without it the card shows none.
-  final QuickQty? quick;
+  /// The alerts' .exp-tag on the picture's lower left corner.
+  final Widget? tag;
+
+  /// The card's count, under the packing line.
+  final Widget? count;
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final badge = s.forms.badge(p);
-    final q = quick;
-    final shownQty = q == null ? intOf(p['qty']) : q.shown(p);
-    final shownItem = {...p, 'qty': shownQty};
-    final dot = isInStock(shownItem) ? (isLowStock(shownItem, s.lowThreshold) ? amber : okGreen) : danger;
+    final dot = isInStock(p) ? (isLowStock(p, s.lowThreshold) ? amber : okGreen) : danger;
     final (badgeBg, badgeFg) = badgeColors(badge.cls);
-    final retail = hasRetail(p);
     return GestureDetector(
       onTap: () => showItemSheet(context, jsStr(p['id'])),
       child: Container(
@@ -523,6 +456,7 @@ class ProductCard extends StatelessWidget {
                   decoration: BoxDecoration(color: dot, shape: BoxShape.circle, boxShadow: const [BoxShadow(color: Colors.white, spreadRadius: 3)]),
                 ),
               ),
+              if (tag != null) Positioned(left: 8, right: 8, bottom: 8, child: Align(alignment: Alignment.centerLeft, child: tag)),
               if (badge.txt.isNotEmpty)
                 Positioned(
                   top: 8,
@@ -556,26 +490,7 @@ class ProductCard extends StatelessWidget {
                         ),
                 ),
               ),
-              if (q != null && s.can('stockEdit')) ...[
-                const SizedBox(height: 10),
-                Row(key: const Key('quickQty'), children: [
-                  _qtyButton(context, '−', 'إنقاص الكمية', () => q.press(context, p, -1)),
-                  Expanded(
-                    child: GestureDetector(
-                      key: Key('qs-${p['id']}'),
-                      onTap: retail ? () => openCountDialog(context, p) : null,
-                      child: Center(
-                        child: Stack(clipBehavior: Clip.none, children: [
-                          packsLooseText(shownItem, ts(16.8, FontWeight.w900, navy, 1.5), key: const Key('qtyText')),
-                          // the web's dotted underline of a count in packs and parts
-                          if (retail) const Positioned(left: 0, right: 0, bottom: 7.4, height: 1.6, child: CustomPaint(painter: DotsPainter())),
-                        ]),
-                      ),
-                    ),
-                  ),
-                  _qtyButton(context, '+', 'زيادة الكمية', () => q.press(context, p, 1)),
-                ]),
-              ],
+              if (count != null) ...[const SizedBox(height: 8), SizedBox(height: 52, child: Center(child: count))],
             ]),
           ),
         ]),
@@ -583,35 +498,7 @@ class ProductCard extends StatelessWidget {
     );
   }
 
-  Widget _qtyButton(BuildContext context, String t, String label, VoidCallback onTap) => Box(
-        key: Key('qty${t == '+' ? 'up' : 'down'}-${p['id']}'),
-        width: 44,
-        height: 44,
-        radius: 12,
-        color: Colors.white,
-        border: border,
-        label: label,
-        onTap: onTap,
-        child: Text(t, style: ts(20.8, FontWeight.w800, navy, 1.1)),
-      );
 }
-
-/// A dotted line across the box (text-decoration: underline dotted).
-class DotsPainter extends CustomPainter {
-  const DotsPainter();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = navy;
-    final d = size.height;
-    for (var x = 0.0; x + d <= size.width; x += d * 2) {
-      canvas.drawRect(Rect.fromLTWH(x, 0, d, d), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(DotsPainter old) => false;
-}
-
 
 /// The shadow of the web's closed item sheet (`.bottom-sheet`: 0 -12px 36px
 /// rgba(10,20,40,.25), at most 650 px wide, 28 px corners), the sheet itself
@@ -649,16 +536,6 @@ TextSpan packsLoose(Map p, TextStyle big) {
   if (!(hasRetail(p) && l > 0)) return TextSpan(text: '$q', style: big);
   final small = big.copyWith(fontSize: (big.fontSize ?? 14) * .82, fontWeight: FontWeight.w700, color: (big.color ?? navy).withValues(alpha: .7));
   return TextSpan(children: [TextSpan(text: '$q', style: big), TextSpan(text: '+$l', style: small)], style: big);
-}
-
-/// The item card's count between − and + (Saad, 31/12/2026): the words kept,
-/// «3 عبوة» in [big], «+ 4 جزء» smaller and lighter, as [packsLoose]: the word
-/// «جزء» for every item (Saad), not the item's own part name.
-TextSpan packsLooseWords(Map p, TextStyle big) {
-  final q = intOf(p['qty']), l = intOf(p['loose']);
-  if (!(hasRetail(p) && l > 0)) return TextSpan(text: '$q', style: big);
-  final small = big.copyWith(fontSize: (big.fontSize ?? 14) * .82, fontWeight: FontWeight.w700, color: (big.color ?? navy).withValues(alpha: .7));
-  return TextSpan(children: [TextSpan(text: '$q عبوة', style: big), TextSpan(text: ' + $l جزء', style: small)], style: big);
 }
 
 /// [packsLoose] as one piece, left to right, inside Arabic words; [brackets]

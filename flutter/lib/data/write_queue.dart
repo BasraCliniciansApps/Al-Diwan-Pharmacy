@@ -178,7 +178,21 @@ class WriteQueue implements CloudWriter {
   @override
   Future<PayResult> commitPayment(String invId, Json pay) => inner.commitPayment(invId, pay);
   @override
+  Future<void> commitCountList(Role by, Json list, {required bool create}) => inner.commitCountList(by, list, create: create);
+  @override
+  Future<void> commitCountDelete(Role by, String id) => inner.commitCountDelete(by, id);
+
+  @override
+  Future<void> commitSnap(Role by, Json snap) => inner.commitSnap(by, snap);
+
+  @override
+  Future<void> commitSnapDelete(Role by, String id) => inner.commitSnapDelete(by, id);
+  @override
   Future<bool> commitExpense(Role by, Json expense) => inner.commitExpense(by, expense);
+  @override
+  Future<bool> commitFollowup(Role by, Json doc, {required bool create}) => inner.commitFollowup(by, doc, create: create);
+  @override
+  Future<void> deleteFollowup(Role by, String id) => inner.deleteFollowup(by, id);
   @override
   Future<bool> commitSupplierPay(Role by, Json pay) => inner.commitSupplierPay(by, pay);
   @override
@@ -187,6 +201,10 @@ class WriteQueue implements CloudWriter {
   Future<void> commitPurchase(Role by, List<String> reads, EditPlan plan) => inner.commitPurchase(by, reads, plan);
   @override
   Future<void> commitMissed(Role by, Json request) => inner.commitMissed(by, request);
+  @override
+  Future<bool> commitWanted(Role by, Json request) => inner.commitWanted(by, request);
+  @override
+  Future<void> deleteWanted(Role by, String id) => inner.deleteWanted(by, id);
   @override
   Future<void> commit(List<Map<String, dynamic>> writes) => inner.commit(writes);
 

@@ -65,8 +65,30 @@ sharedpart=$(sed -n "${shared},$((noround - 1))p" "$writer")
 expense=$(grep -n 'Future<bool> commitExpense(' "$writer" | cut -d: -f1)
 [ -n "$expense" ] || fail "commitExpense is missing"
 [ "$noround" -lt "$expense" ] && [ "$expense" -lt "$missed" ] || fail "commitExpense sits between commitNoRound and commitMissed"
+countlist=$(grep -n 'Future<void> commitCountList(' "$writer" | cut -d: -f1)
+[ -n "$countlist" ] || fail "commitCountList is missing"
+[ "$expense" -lt "$countlist" ] && [ "$countlist" -lt "$missed" ] || fail "commitCountList sits between commitExpense and commitMissed"
 noroundpart=$(sed -n "${noround},$((expense - 1))p" "$writer")
-expensepart=$(sed -n "${expense},$((missed - 1))p" "$writer")
+expensepart=$(sed -n "${expense},$((countlist - 1))p" "$writer")
+countdel=$(grep -n 'Future<void> commitCountDelete(' "$writer" | cut -d: -f1)
+[ -n "$countdel" ] || fail "commitCountDelete is missing"
+[ "$countlist" -lt "$countdel" ] && [ "$countdel" -lt "$missed" ] || fail "commitCountDelete sits between commitCountList and commitMissed"
+countpart=$(sed -n "${countlist},$((countdel - 1))p" "$writer")
+snap=$(grep -n 'Future<void> commitSnap(' "$writer" | cut -d: -f1)
+snapdel=$(grep -n 'Future<void> commitSnapDelete(' "$writer" | cut -d: -f1)
+[ -n "$snap" ] && [ -n "$snapdel" ] || fail "commitSnap or commitSnapDelete is missing"
+[ "$countdel" -lt "$snap" ] && [ "$snap" -lt "$snapdel" ] && [ "$snapdel" -lt "$missed" ] || fail "the snapshots sit between commitCountDelete and commitMissed"
+countdelpart=$(sed -n "${countdel},$((snap - 1))p" "$writer")
+snappart=$(sed -n "${snap},$((snapdel - 1))p" "$writer")
+follow=$(grep -n 'Future<bool> commitFollowup(' "$writer" | cut -d: -f1)
+[ -n "$follow" ] || fail "commitFollowup is missing"
+[ "$snapdel" -lt "$follow" ] && [ "$follow" -lt "$missed" ] || fail "the follow-ups sit between commitSnapDelete and commitMissed"
+followpart=$(sed -n "${follow},$((missed - 1))p" "$writer")
+wanted=$(grep -n 'Future<bool> commitWanted(' "$writer" | cut -d: -f1)
+[ -n "$wanted" ] || fail "commitWanted is missing"
+[ "$snapdel" -lt "$wanted" ] && [ "$wanted" -lt "$follow" ] || fail "the request changes sit between commitSnapDelete and commitFollowup"
+wantedpart=$(sed -n "${wanted},$((follow - 1))p" "$writer")
+snapdelpart=$(sed -n "${snapdel},$((wanted - 1))p" "$writer")
 missedpart=$(tail -n +"$missed" "$writer")
 for word in 'runTransaction' 'arrayUnion' '.update(ref, {' 't.set(' 't.update('; do
   if grep -nF -- "$word" <<<"$batchpart"; then fail "outside the transactions: $word"; fi
@@ -195,6 +217,84 @@ done
 [ "$(grep -c 'pharmacy_expenses' "$writer")" = 1 ] || fail "expenses are named once in the writer"
 [ "$(grep -c 'Future<' <<<"$expensepart")" = 1 ] || fail "nothing else between the last transactions"
 if grep -rn "\.commitExpense(" lib | grep -v "^lib/data/expense_write.dart\|^lib/data/write_queue.dart"; then fail "expense sent elsewhere"; fi
+# «المتابعات»: one checked record of pharmacy_followups saved whole, or deleted
+[ "$(grep -o 'runTransaction' <<<"$followpart" | wc -l)" = 2 ] || fail "one transaction each in commitFollowup and deleteFollowup"
+grep -q 'checkFollowup(by, doc);' <<<"$followpart" || fail "the follow-up must be checked"
+grep -q 'checkFollowupDelete(by, id);' <<<"$followpart" || fail "the deletion must be checked"
+grep -qF "if (done) t.set(ref, {...doc, '_su': FieldValue.serverTimestamp()});" <<<"$followpart" || fail "the checked follow-up is saved, nothing else"
+[ "$(grep -o '\.set(' <<<"$followpart" | wc -l)" = 1 ] || fail "one write in commitFollowup"
+[ "$(grep -o '\.delete(' <<<"$followpart" | wc -l)" = 1 ] || fail "one deletion in deleteFollowup"
+grep -qF "t.delete(_db.doc('pharmacy_followups/\$id'))" <<<"$followpart" || fail "the deletion is of a follow-up only"
+[ "$(grep -o "_db\.doc(" <<<"$followpart" | wc -l)" = 2 ] || fail "one document each for the follow-ups"
+[ "$(grep -o 'pharmacy_[a-z]*' <<<"$followpart" | sort -u)" = 'pharmacy_followups' ] || fail "follow-ups write pharmacy_followups only"
+for word in 'arrayUnion' '.update(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
+  if grep -nF -- "$word" <<<"$followpart"; then fail "forbidden in the follow-ups: $word"; fi
+done
+[ "$(grep -c 'Future<' <<<"$followpart")" = 2 ] || fail "nothing else between the last transactions"
+if grep -rnE "\.(commitFollowup|deleteFollowup)\(" lib | grep -v "^lib/data/follow_store.dart\|^lib/data/write_queue.dart"; then fail "follow-ups sent elsewhere"; fi
+# «الجرد»: one transaction, one checked list of pharmacy_counts, merged with
+# the server's copy; never deleted
+[ "$(grep -o 'runTransaction' <<<"$countpart" | wc -l)" = 1 ] || fail "one transaction in commitCountList"
+grep -q 'checkCountList(by, list);' <<<"$countpart" || fail "the count list must be checked"
+grep -qF "doc('pharmacy_counts/\${list['id']}')" <<<"$countpart" || fail "count lists write pharmacy_counts only"
+[ "$(grep -c "_db\.doc(" <<<"$countpart")" = 1 ] || fail "one document in commitCountList"
+grep -qF 'if (old == null && !create) return;' <<<"$countpart" || fail "a deleted list is not made again"
+[ "$(grep -o '\.set(' <<<"$countpart" | wc -l)" = 1 ] || fail "one write in commitCountList"
+for word in 'arrayUnion' '.update(' '.delete(' 'batch' '.increment(' '.commit(' '.collection('; do
+  if grep -nF -- "$word" <<<"$countpart"; then fail "forbidden in commitCountList: $word"; fi
+done
+[ "$(grep -c 'pharmacy_counts' "$writer")" = 2 ] || fail "count lists are named twice in the writer (save, delete)"
+[ "$(grep -c 'Future<' <<<"$countpart")" = 1 ] || fail "nothing else between the last transactions"
+if grep -rn "\.commitCountList(" lib | grep -v "^lib/data/count_store.dart\|^lib/data/write_queue.dart"; then fail "count list sent elsewhere"; fi
+# «حذف القائمة» (web count.js cnSettings): one checked count list, nothing else
+[ "$(grep -o 'runTransaction' <<<"$countdelpart" | wc -l)" = 1 ] || fail "one transaction in commitCountDelete"
+grep -q 'checkCountDelete(by, id);' <<<"$countdelpart" || fail "the list deletion must be checked"
+grep -qF "doc('pharmacy_counts/\$id')" <<<"$countdelpart" || fail "the list deletion deletes a count list only"
+[ "$(grep -c "_db\.doc(" <<<"$countdelpart")" = 1 ] || fail "one document in commitCountDelete"
+[ "$(grep -o 't\.delete(gone);' <<<"$countdelpart" | wc -l)" = 1 ] || fail "one deletion in commitCountDelete"
+[ "$(grep -c 't\.delete(gone);' "$writer")" = 1 ] || fail "a count list is deleted in commitCountDelete only"
+for word in 'arrayUnion' '.set(' '.update(' 'batch' '.increment(' '.commit(' '.collection('; do
+  if grep -nF -- "$word" <<<"$countdelpart"; then fail "forbidden in commitCountDelete: $word"; fi
+done
+[ "$(grep -c 'Future<' <<<"$countdelpart")" = 1 ] || fail "nothing else between the last transactions"
+if grep -rn "\.commitCountDelete(" lib | grep -v "^lib/data/count_store.dart\|^lib/data/write_queue.dart"; then fail "list deletion sent elsewhere"; fi
+# «لقطات المخزن» (web count.js cnSnapTake, cnSnapDel): one new snapshot, never
+# written over; one deleted by its checked id
+[ "$(grep -o 'runTransaction' <<<"$snappart" | wc -l)" = 1 ] || fail "one transaction in commitSnap"
+grep -q 'checkSnap(by, snap);' <<<"$snappart" || fail "the snapshot must be checked"
+grep -qF "doc('pharmacy_snaps/\${snap['id']}')" <<<"$snappart" || fail "snapshots write pharmacy_snaps only"
+grep -qF 'if (!(await t.get(kept)).exists) t.set(kept, snap);' <<<"$snappart" || fail "a snapshot is created only if absent"
+[ "$(grep -o '\.set(' <<<"$snappart" | wc -l)" = 1 ] || fail "one write in commitSnap"
+[ "$(grep -o 'runTransaction' <<<"$snapdelpart" | wc -l)" = 1 ] || fail "one transaction in commitSnapDelete"
+grep -q 'checkSnapDelete(by, id);' <<<"$snapdelpart" || fail "the snapshot deletion must be checked"
+grep -qF "doc('pharmacy_snaps/\$id')" <<<"$snapdelpart" || fail "the snapshot deletion deletes a snapshot only"
+[ "$(grep -o 't\.delete(old);' <<<"$snapdelpart" | wc -l)" = 1 ] || fail "one deletion in commitSnapDelete"
+[ "$(grep -c 't\.delete(old);' "$writer")" = 1 ] || fail "a snapshot is deleted in commitSnapDelete only"
+for part in "$snappart" "$snapdelpart"; do
+  [ "$(grep -c "_db\.doc(" <<<"$part")" = 1 ] || fail "one document in a snapshot write"
+  [ "$(grep -c 'Future<' <<<"$part")" = 1 ] || fail "nothing else between the last transactions"
+  for word in 'arrayUnion' '.update(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
+    if grep -nF -- "$word" <<<"$part"; then fail "forbidden in a snapshot write: $word"; fi
+  done
+done
+if grep -nF -- '.delete(' <<<"$snappart"; then fail "forbidden delete in commitSnap"; fi
+if grep -nF -- '.set(' <<<"$snapdelpart"; then fail "forbidden set in commitSnapDelete"; fi
+[ "$(grep -c 'pharmacy_snaps' "$writer")" = 2 ] || fail "snapshots are named twice in the writer (keep, delete)"
+if grep -rnE "\.commitSnap(Delete)?\(" lib | grep -v "^lib/data/count_store.dart\|^lib/data/write_queue.dart"; then fail "snapshot sent elsewhere"; fi
+# «المطلوبة»: a checked change of a request already there (never a new one), or its deletion
+[ "$(grep -o 'runTransaction' <<<"$wantedpart" | wc -l)" = 2 ] || fail "one transaction each in commitWanted and deleteWanted"
+grep -q 'checkWantedUpdate(by, request);' <<<"$wantedpart" || fail "the change must be checked"
+grep -q 'checkWantedDelete(by, id);' <<<"$wantedpart" || fail "the deletion must be checked"
+grep -qF "final done = now.exists && str(now.data()?['_u']).compareTo(str(request['_u'])) <= 0;" <<<"$wantedpart" || fail "only a request already there is changed"
+grep -qF "if (done) t.set(ref, {...request, '_su': FieldValue.serverTimestamp()});" <<<"$wantedpart" || fail "the checked change is saved, nothing else"
+[ "$(grep -o '\.set(' <<<"$wantedpart" | wc -l)" = 1 ] || fail "one write in commitWanted"
+[ "$(grep -o '\.delete(' <<<"$wantedpart" | wc -l)" = 1 ] || fail "one deletion in deleteWanted"
+grep -qF "t.delete(_db.doc('pharmacy_missed/\$id'))" <<<"$wantedpart" || fail "the deletion is of a request only"
+[ "$(grep -o "_db\.doc(" <<<"$wantedpart" | wc -l)" = 2 ] || fail "one document each for the request changes"
+[ "$(grep -o 'pharmacy_[a-z]*' <<<"$wantedpart" | sort -u)" = 'pharmacy_missed' ] || fail "request changes write pharmacy_missed only"
+[ "$(grep -c 'Future<' <<<"$wantedpart")" = 2 ] || fail "nothing else between the request changes and the follow-ups"
+if grep -rnE "\.(commitWanted|deleteWanted)\(" lib | grep -v "^lib/data/wanted_store.dart\|^lib/data/write_queue.dart"; then fail "request changes sent elsewhere"; fi
+
 # «لم تجد المادة؟»: one new document of pharmacy_missed, never an update
 [ "$(grep -o 'runTransaction' <<<"$missedpart" | wc -l)" = 1 ] || fail "one transaction in commitMissed"
 grep -q 'checkMissed(by, request);' <<<"$missedpart" || fail "the request must be checked"
@@ -204,7 +304,7 @@ grep -qF 'if (!(await t.get(ref)).exists) t.set(ref, data);' <<<"$missedpart" ||
 for word in 'arrayUnion' '.update(' '.delete(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
   if grep -nF -- "$word" <<<"$missedpart"; then fail "forbidden in commitMissed: $word"; fi
 done
-[ "$(grep -c 'pharmacy_missed' "$writer")" = 1 ] || fail "requests are named once in the writer"
+[ "$(grep -c 'pharmacy_missed' "$writer")" = 3 ] || fail "requests: created here, changed and deleted above"
 [ "$(grep -c 'Future<' <<<"$missedpart")" = 1 ] || fail "nothing after commitMissed"
 if grep -rn "\.commitMissed(" lib | grep -v "^lib/data/missed.dart\|^lib/data/write_queue.dart"; then fail "request sent elsewhere"; fi
 if grep -rn "\.commitPurchase(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "purchase sent elsewhere"; fi
@@ -214,9 +314,9 @@ if grep -rn "\.commitSupplierPay(" lib | grep -v "^lib/data/supplier_pay.dart\|^
 if grep -rnE "runTransaction|arrayUnion" lib | grep -v "^$writer:"; then fail "transaction or arrayUnion outside the writer"; fi
 if grep -rn "\.commitPayment(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "payment sent outside the outbox"; fi
 if grep -rn "\.commitEdit(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "edit sent outside the outbox"; fi
-# documents are never deleted, but for a cancelled purchase list deleted for
+# documents are never deleted, but for a count list (above), a cancelled purchase list deleted for
 # good from «الفواتير» (puDeletePermanently), whose path checkListChange holds
-dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' | grep -vE "^[0-9]+: +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" || true)
+dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' | grep -vF 't.delete(gone);' | grep -vF 't.delete(old);' | grep -vF "t.delete(_db.doc('pharmacy_followups/" | grep -vF "t.delete(_db.doc('pharmacy_missed/" | grep -vE "^[0-9]+: +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" || true)
 [ "$(grep -cE "^ +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" "$writer")" = 3 ] || fail "the item's three deletions, in commitItemDelete only"
 for n in $(grep -nE "^ +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" "$writer" | cut -d: -f1); do
   [ "$n" -gt "$itemdel" ] && [ "$n" -lt "$shared" ] || fail "an item deletion outside commitItemDelete (line $n)"
@@ -234,7 +334,7 @@ others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "
 [ "$(grep -c 'FirestoreWriter()' lib/boot.dart)" = 1 ] || fail "boot.dart must build the writer once"
 # only the outbox commits
 if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "commit outside the outbox"; fi
-if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/expense_write.dart:.*writer\.commitExpense(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/item_delete.dart:.*writer\.commitItemDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi
+if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/follow_store.dart:.*writer\.commitFollowup(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/wanted_store.dart:.*writer\.commitWanted(" | grep -v "^lib/data/expense_write.dart:.*writer\.commitExpense(" | grep -v "^lib/data/count_store.dart:.*writer\.commitCount\(List\|Delete\)(" | grep -v "^lib/data/count_store.dart:.*writer\.commitSnap\(Delete\)\?(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/item_delete.dart:.*writer\.commitItemDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi
 
 # Firebase Auth: sign in, sign out, the state stream and the signed-in user.
 if grep -rn "FirebaseAuth\b\|\b_auth\." lib | grep -v "^lib/data/firebase_source.dart"; then fail "Firebase Auth used outside firebase_source.dart"; fi
@@ -243,8 +343,17 @@ if grep -nE "\b_auth\.[a-zA-Z]+" lib/data/firebase_source.dart | grep -vE "_auth
 if grep -rnE "package:(firebase_storage|cloud_functions|firebase_database|http)/|firestore\.googleapis|identitytoolkit" lib; then fail "another cloud route"; fi
 # The pictures: downloaded by image_store.dart (GET); a new one sent by
 # image_upload.dart to the web's own picture folder on GitHub (one PUT of one
-# new images/med_<time>.jpg). No other network use in the app.
-if grep -rnE "HttpClient|openUrl\(|Socket\b|RawSocket|WebSocket" lib | grep -vE "^lib/data/(image_store|image_upload)\.dart:"; then fail "network outside the picture files"; fi
+# new images/med_<time>.jpg); «تعبئة سريعة» asks OpenAI from openai.dart. No
+# other network use in the app.
+if grep -rnE "HttpClient|openUrl\(|Socket\b|RawSocket|WebSocket" lib | grep -vE "^lib/data/(image_store|image_upload|openai)\.dart:"; then fail "network outside the three files"; fi
+# openai.dart: one POST, to OpenAI's chat address alone, the key never in it
+ai=lib/data/openai.dart
+[ "$(grep -c 'openUrl(' "$ai")" = 1 ] || fail "one request in openai.dart"
+grep -qF "await http.openUrl('POST', uri);" "$ai" || fail "openai.dart only POSTs"
+grep -qF "final uri = Uri.https('api.openai.com', '/v1/chat/completions');" "$ai" || fail "openai.dart asks the model only"
+[ "$(grep -c 'Uri\b' "$ai")" = 1 ] || fail "one address in openai.dart"
+if grep -nE "\.(getUrl|postUrl|deleteUrl|patchUrl|putUrl|open)\(" "$ai"; then fail "another request in openai.dart"; fi
+if grep -nE "firestore|firebase|outbox|local_db" <(grep '^import' "$ai"); then fail "openai.dart sees no records"; fi
 [ "$(grep -c 'openUrl(' lib/data/image_upload.dart)" = 1 ] || fail "one request in image_upload.dart"
 grep -qF "await http.openUrl('PUT', uri);" lib/data/image_upload.dart || fail "image_upload.dart only PUTs"
 grep -qF "final uri = Uri.https('api.github.com', '/repos/\$imageRepo/contents/\$path');" lib/data/image_upload.dart || fail "image_upload.dart writes the picture folder only"

@@ -119,6 +119,12 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "diwan/print").setMethodCallHandler { call, result ->
             try {
+                // a web address opened by whatever handles it (WhatsApp's wa.me)
+                if (call.method == "open") {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url")!!)))
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 val path = call.argument<String>("path")!!
                 when (call.method) {
                     "share" -> {

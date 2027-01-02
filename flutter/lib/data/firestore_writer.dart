@@ -1,6 +1,7 @@
 // The only file that writes to the cloud: one batch, one invoice edit, one debt
 // payment, one new supplier payment, one payment on purchase lists, or one new
 // purchase list.
+import '../core/followups.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/customers.dart';
@@ -8,6 +9,7 @@ import '../core/js.dart';
 import '../core/list_edits.dart';
 import '../core/list_pay.dart';
 import '../core/roles.dart';
+import '../core/count_list.dart';
 import 'cloud_writer.dart';
 import 'firestore_source.dart';
 import 'remote_source.dart';
@@ -407,6 +409,114 @@ class FirestoreWriter implements CloudWriter {
       throw RemoteError(e.code, e.message ?? '');
     }
     return done;
+  }
+
+  @override
+  Future<void> commitCountList(Role by, Json list, {required bool create}) async {
+    checkCountList(by, list);
+    final ref = _db.doc('pharmacy_counts/${list['id']}');
+    try {
+      await _db.runTransaction((t) async {
+        final old = (await t.get(ref)).data();
+        if (old == null && !create) return;
+        final out = old == null ? list : countMerge(list, {...old}..remove('_su'));
+        t.set(ref, {...out, '_u': DateTime.now().toUtc().toIso8601String(), '_su': FieldValue.serverTimestamp()});
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<void> commitCountDelete(Role by, String id) async {
+    checkCountDelete(by, id);
+    final gone = _db.doc('pharmacy_counts/$id');
+    try {
+      await _db.runTransaction((t) async {
+        if ((await t.get(gone)).exists) t.delete(gone);
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<void> commitSnap(Role by, Json snap) async {
+    checkSnap(by, snap);
+    final kept = _db.doc('pharmacy_snaps/${snap['id']}');
+    try {
+      await _db.runTransaction((t) async {
+        if (!(await t.get(kept)).exists) t.set(kept, snap);
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<void> commitSnapDelete(Role by, String id) async {
+    checkSnapDelete(by, id);
+    final old = _db.doc('pharmacy_snaps/$id');
+    try {
+      await _db.runTransaction((t) async {
+        if ((await t.get(old)).exists) t.delete(old);
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<bool> commitWanted(Role by, Json request) async {
+    checkWantedUpdate(by, request);
+    final ref = _db.doc('pharmacy_missed/${request['id']}');
+    try {
+      return await _db.runTransaction((t) async {
+        final now = await t.get(ref);
+        final done = now.exists && str(now.data()?['_u']).compareTo(str(request['_u'])) <= 0;
+        if (done) t.set(ref, {...request, '_su': FieldValue.serverTimestamp()});
+        return done;
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<void> deleteWanted(Role by, String id) async {
+    checkWantedDelete(by, id);
+    try {
+      await _db.runTransaction((t) async => t.delete(_db.doc('pharmacy_missed/$id')), timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
+  Future<bool> commitFollowup(Role by, Json doc, {required bool create}) async {
+    checkFollowup(by, doc);
+    final ref = _db.doc('pharmacy_followups/${doc['id']}');
+    var done = false;
+    try {
+      await _db.runTransaction((t) async {
+        final old = (await t.get(ref)).data();
+        done = old == null ? create : '${old['upd'] ?? ''}'.compareTo('${doc['upd']}') <= 0;
+        if (done) t.set(ref, {...doc, '_su': FieldValue.serverTimestamp()});
+      }, timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+    return done;
+  }
+
+  @override
+  Future<void> deleteFollowup(Role by, String id) async {
+    checkFollowupDelete(by, id);
+    try {
+      await _db.runTransaction((t) async => t.delete(_db.doc('pharmacy_followups/$id')), timeout: const Duration(seconds: 15));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
   }
 
   @override

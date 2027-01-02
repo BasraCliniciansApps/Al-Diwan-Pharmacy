@@ -708,7 +708,7 @@ Widget swLabel(String label, Widget field) => Column(crossAxisAlignment: CrossAx
       field,
     ]);
 
-Widget swSmall(String t) => Text(t, style: css(12.48, FontWeight.w600, _mute, 21.2));
+Widget swSmall(String t) => Text(t, style: css(12, FontWeight.w400, _mute, 18));
 
 Widget swInfo(List<InlineSpan> spans) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

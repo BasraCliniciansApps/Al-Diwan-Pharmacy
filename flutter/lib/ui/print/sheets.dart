@@ -541,6 +541,8 @@ Future<Painted> paintReport(List<Block> doc, {required ui.Image logo}) async {
         }
         at += table.length - 1;
         s.y += 8;
+      case 'page':
+        await newPage();
       case 'h':
         if (s.y + 110 > sheetPageHeight) await newPage();
         s.y += 4;

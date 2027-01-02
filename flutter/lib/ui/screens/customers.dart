@@ -12,6 +12,7 @@ import '../widgets/payments.dart';
 import 'print.dart';
 import '../widgets/selling.dart';
 import 'issued.dart';
+import '../web/tab_strip.dart';
 
 String _date(Object? iso) {
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(str(iso));
@@ -91,11 +92,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             AppField(controller: _q, hint: 'ابحث باسم الزبون', onChanged: (_) => setState(() {})),
             const SizedBox(height: 8),
-            Row(children: [
-              Expanded(child: ChoiceBox('عليهم آجل', on: !_all, onTap: () => setState(() => _all = false))),
-              const SizedBox(width: 8),
-              Expanded(child: ChoiceBox('كل الزبائن', on: _all, onTap: () => setState(() => _all = true))),
-            ]),
+            TabStrip(tabs: const [('due', 'cu-t-due', 'عليهم آجل'), ('all', 'cu-t-all', 'كل الزبائن')], on: _all ? 'all' : 'due', onTap: (v) => setState(() => _all = v == 'all')),
           ]),
         ),
         Expanded(

@@ -4,6 +4,7 @@
 // is Saad's: the section's tabs sit at the bottom (purchases.dart), so the page
 // begins under the header. A list is saved online only, in one transaction;
 // the draft stays on the phone until the server has it.
+import 'followups.dart' show fuAfterPurchase;
 import '../web/date_pick.dart';
 import '../web/drop_list.dart';
 import 'dart:async';
@@ -16,7 +17,7 @@ import '../../core/customers.dart' show parseAmount;
 import '../../core/js.dart';
 import '../../core/purchase_entry.dart';
 import '../../core/purchases.dart';
-import '../../core/stock.dart' show stockLabel, hasRetail, btFmt;
+import '../../core/stock.dart' show stockLabel, hasRetail;
 import '../../core/pricing.dart' show markupCalc, syndCalc, subPriceCalc;
 import '../../core/stock_edit.dart' show canonJson;
 import '../../data/remote_source.dart';
@@ -39,6 +40,8 @@ import '../web/tools.dart' show headerTools;
 import 'purchase_return_new.dart' show showReturnNew;
 import 'purchase_import.dart';
 import '../../core/imp_core.dart' show impApplyRows;
+import '../web/card_count.dart';
+import '../web/tab_strip.dart';
 
 /// Digits as typed (Arabic too) for the web's parsers.
 String _digits(String text) => String.fromCharCodes([
@@ -189,7 +192,14 @@ Future<int?> _askReturn(BuildContext context, String name, int now, int max) asy
 }
 
 class PurchaseEntryScreen extends StatefulWidget {
-  const PurchaseEntryScreen({super.key, this.embedded = false, this.onEdited, this.onGift});
+  const PurchaseEntryScreen({super.key, this.embedded = false, this.onEdited, this.onGift, this.swap, this.onSwapSaved});
+
+  /// The list of a replacement received for «الاستبدال» (fuloan.js): it starts
+  /// from this, has no bonus or returns, and leaves the page's own draft alone.
+  final Json? swap;
+
+  /// It was saved (or kept on the phone to go up): its id, number and total.
+  final void Function(String id, String no, num net)? onSwapSaved;
 
   /// The pane of the incoming section's «وارد جديد», under its header and
   /// above its bar; otherwise a page of its own.
@@ -239,6 +249,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   }
 
   void _fill(Json? d) {
+    // an emptied replacement list keeps its warehouse, number and «نقدي»
+    d ??= widget.swap;
     final s = AppScope.read(context);
     final t = s.today;
     _uid = str(d?['uid']).isEmpty ? _newUid() : str(d!['uid']);
@@ -275,7 +287,8 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     }
     if (_loaded) return;
     _loaded = true;
-    _fill(null);
+    _fill(widget.swap);
+    if (widget.swap != null) return;
     ImportShare.file.addListener(_shared);
     final s = AppScope.read(context);
     s.purchases.readDraft().then((d) {
@@ -283,7 +296,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       _draftRead = true;
       // saved after all (the answer was lost): nothing of it is kept
       if (d != null && str(d['editId']).isEmpty && s.purchases.data?.list(purchaseId(d)) != null) {
-        s.purchases.writeDraft(null);
+        _keep(s, null);
       } else if (d != null) {
         setState(() => _fill(d));
       }
@@ -319,10 +332,14 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
         'items': [for (final l in _lines) l.toJson()],
       };
 
+  Future<void> _keep(AppState s, Json? draft) async {
+    if (widget.swap == null) await s.purchases.writeDraft(draft);
+  }
+
   /// puChanged: the figures again, and the draft kept on the phone.
   void _changed() {
     setState(() {});
-    AppScope.read(context).purchases.writeDraft(_draft());
+    _keep(AppScope.read(context), _draft());
   }
 
   void _warn(String t) => webToast(context, t, kind: SheetKind.warning, ms: 1800);
@@ -337,14 +354,14 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     if (has && (!await _ask('وارد جديد؟', 'سيتم مسح البيانات الحالية.', 'نعم', cancel: 'إلغاء') || !mounted)) return;
     // a new gift list stays a gift list
     final gift = _gift && _editId == null;
-    await AppScope.read(context).purchases.writeDraft(gift ? {'gift': true} : null);
+    await _keep(AppScope.read(context), gift ? {'gift': true} : null);
     if (mounted) setState(() => _fill(gift ? {'gift': true} : null));
   }
 
   /// puGiftToNormal: «وارد عادي».
   Future<void> _toNormal() async {
     if (_lines.isNotEmpty && (!await _ask('الرجوع للوارد العادي؟', 'ستُمسح قائمة البونص الحالية غير المحفوظة.', 'نعم', kind: SheetKind.danger) || !mounted)) return;
-    await AppScope.read(context).purchases.writeDraft(null);
+    await _keep(AppScope.read(context), null);
     if (mounted) setState(() => _fill(null));
   }
 
@@ -366,7 +383,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final why = await s.busy(() => s.listCancel(id!));
     if (!mounted) return;
     if (why != null) return webAlert(context, why);
-    await s.purchases.writeDraft(null);
+    await _keep(s, null);
     if (!mounted) return;
     setState(() => _fill(null));
     widget.onGift?.call();
@@ -376,7 +393,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   Future<void> _cancelEdit() async {
     if (!await _ask('إلغاء التعديل؟', 'ستضيع كل التغييرات غير المحفوظة على هذه الفاتورة.', 'إلغاء التعديل', kind: SheetKind.danger) || !mounted) return;
     final gift = _gift;
-    await AppScope.read(context).purchases.writeDraft(null);
+    await _keep(AppScope.read(context), null);
     if (!mounted) return;
     setState(() => _fill(null));
     if (gift) widget.onGift?.call();
@@ -470,7 +487,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                   return Text(_cutStart(s.forms.dispName(r.product), st, box.maxWidth), maxLines: 1, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: st);
                 }),
                 const SizedBox(height: 4),
-                Text('${btFmt({'q': intOf(r.product['qty']), 'l': intOf(r.product['loose'])}, r.product)} قديمة • ${fmtNum(r.oldPrice)} ← ${fmtNum(r.newPrice)}',
+                Text('${batchWords({'q': intOf(r.product['qty']), 'l': intOf(r.product['loose'])}, r.product)} قديمة • ${fmtNum(r.oldPrice)} ← ${fmtNum(r.newPrice)}',
                     // the arrow's font is taller: the line keeps the web's 21.2
                     strutStyle: const StrutStyle(fontSize: 12.48, height: 21.2 / 12.48, forceStrutHeight: true, leadingDistribution: TextLeadingDistribution.even),
                     style: css(12.48, FontWeight.w600, wMute, 21.2)),
@@ -519,6 +536,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     if (supplier.isEmpty) return webAlert(context, gift ? 'اكتب اسم المذخر أو المندوب' : 'اكتب اسم المذخر');
     if (no.isEmpty) return webAlert(context, 'اكتب رقم فاتورة المذخر');
     if (items.isEmpty) return webAlert(context, gift ? 'أضف مادة واحدة على الأقل مع عدد البونص' : 'أضف مادة واحدة على الأقل بعدد صحيح');
+    if (widget.swap != null && items.any((it) => intOf(it['bonus']) > 0 || intOf(it['ret']) > 0)) return webAlert(context, 'وارد الاستبدال بلا بونص ولا مردود');
     final unreadable = entryProblem(draft, (pid) => str(s.product('$pid')?['name']));
     if (unreadable != null) return webAlert(context, unreadable);
     if (items.any((it) => entryQty(it) > 0 && !(floatOf(it['cost']) > 0))) {
@@ -556,13 +574,13 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final root = Navigator.of(context, rootNavigator: true);
     final editing = _editId == null ? null : d.list(id);
     if (_editId != null && (editing == null || truthy(editing['cancelled']))) {
-      await s.purchases.writeDraft(null);
+      await _keep(s, null);
       if (!mounted) return;
       setState(() => _fill(null));
       return webAlert(context, 'القائمة غير موجودة أو ملغاة');
     }
     if (editing == null && d.list(id) != null) {
-      await s.purchases.writeDraft(null);
+      await _keep(s, null);
       if (!mounted) return;
       setState(() => _fill(null));
       return webAlert(context, 'القائمة محفوظة سلفاً');
@@ -611,7 +629,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final pids = {for (final it in items) intOf(it['pid']), ...oldPids};
     final day = '${today.year}-${'${today.month}'.padLeft(2, '0')}-${'${today.day}'.padLeft(2, '0')}';
     final returns = [for (final it in items) if (intOf(it['ret']) > 0) it];
-    await s.purchases.writeDraft(_draft());
+    await _keep(s, _draft());
     bool saved;
     try {
       saved = await s.busy(() => s.outbox.purchase(
@@ -651,7 +669,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                 today: day),
           ));
     } on EntryExists catch (e) {
-      await s.purchases.writeDraft(null);
+      await _keep(s, null);
       if (!mounted) return;
       setState(() => _fill(null));
       return webAlert(context, e.message);
@@ -664,18 +682,34 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     } catch (_) {
       return mounted ? webAlert(context, 'تعذّر الحفظ') : null;
     }
+    if (widget.swap != null) {
+      // recorded on «الاستبدال» whether the list is up already or still waits
+      widget.onSwapSaved?.call(id, no, _net(draft));
+      if (!mounted) return;
+      if (saved) unawaitedRefresh(s);
+      webToast(context, saved ? 'حُفظ وارد البديل' : 'محفوظ على الهاتف وبانتظار الرفع', kind: SheetKind.info);
+      Navigator.pop(context);
+      return;
+    }
+    // open promises on what this list brought (not on an edit)
+    void promises() {
+      if (editing == null && root.mounted) unawaited(fuAfterPurchase(root.context, s, items, gift: gift));
+    }
+
     if (!saved) {
       // kept whole on the phone: it goes up by itself, a new list can start
-      await s.purchases.writeDraft(null);
+      await _keep(s, null);
       if (!mounted) return;
       webToast(context, returns.isEmpty ? 'محفوظ على الهاتف وبانتظار الرفع' : 'محفوظ على الهاتف. سجّل المردود بعد رفع القائمة', kind: SheetKind.info, ms: 3500);
       setState(() => _fill(null));
+      promises();
       if (!widget.embedded) Navigator.pop(context);
       return;
     }
-    await s.purchases.writeDraft(null);
+    await _keep(s, null);
     unawaitedRefresh(s);
     if (!mounted) return;
+    promises();
     if (gift) {
       // puTab('bonus'): the list is there now; «وارد جديد» starts a normal list
       webToast(context, editing != null ? 'حُفظت التعديلات وصُحّح المخزن' : 'حُفظ البونص وأُضيف للمخزن', kind: SheetKind.info, ms: 2500);
@@ -1059,6 +1093,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     final field = TextField(
       controller: c,
       focusNode: focus,
+      scrollPadding: focus == null ? const EdgeInsets.all(20) : const EdgeInsets.only(bottom: 280),
       enabled: enabled,
       // one line fills the web's 48px box, the words in its middle
       expands: lines == 1 && height != null,
@@ -1163,6 +1198,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
 
   /// A list that hangs under [field] and over the page, as the web's absolute box.
   Widget _hanging(LayerLink link, OverlayPortalController ctl, bool show, Widget field, Widget Function() list, {required double width}) {
+    BuildContext? at;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (show && !ctl.isShowing) ctl.show();
@@ -1172,9 +1208,15 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
       controller: ctl,
       overlayChildBuilder: (c) => Positioned(
         width: width,
-        child: CompositedTransformFollower(link: link, showWhenUnlinked: false, targetAnchor: Alignment.bottomLeft, followerAnchor: Alignment.topLeft, child: Material(type: MaterialType.transparency, child: list())),
+        child: CompositedTransformFollower(link: link, showWhenUnlinked: false, targetAnchor: Alignment.bottomLeft, followerAnchor: Alignment.topLeft, child: Material(type: MaterialType.transparency, child: underField(at ?? context, list()))),
       ),
-      child: CompositedTransformTarget(link: link, child: field),
+      child: CompositedTransformTarget(
+        link: link,
+        child: Builder(builder: (c) {
+          at = c;
+          return field;
+        }),
+      ),
     );
   }
 
@@ -1303,27 +1345,16 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
   }
 
   /// .pu-viewbar: «⚡ جدول سريع» and «🗂️ بطاقات».
-  Widget _viewBar(AppState s, bool table) {
-    Widget b(String key, String icon, String label, bool on, String v) => Expanded(
-          child: Box(
-            key: Key(key),
-            height: 44,
-            color: on ? wNavy : Colors.white,
-            border: on ? wNavy : wSoftLine,
-            radius: 12,
-            onTap: () {
-              s.setPurchaseView(v);
-              setState(() {});
-            },
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              WebIc(icon, size: 16, color: on ? Colors.white : wNavy),
-              const SizedBox(width: 6),
-              Text(label, style: css(13.33, FontWeight.w400, on ? Colors.white : wNavy, 20)),
-            ]),
-          ),
-        );
-    return Row(key: const Key('pe-viewbar'), children: [b('pe-view-table', 'lu_zap', 'جدول سريع', table, 'table'), const SizedBox(width: 6), b('pe-view-cards', 'lu_folders', 'بطاقات', !table, 'cards')]);
-  }
+  Widget _viewBar(AppState s, bool table) => TabStrip(
+        key: const Key('pe-viewbar'),
+        tabs: const [('table', 'pe-view-table', 'جدول سريع'), ('cards', 'pe-view-cards', 'بطاقات')],
+        icons: const ['lu_zap', 'lu_folders'],
+        on: table ? 'table' : 'cards',
+        onTap: (v) {
+          s.setPurchaseView(v);
+          setState(() {});
+        },
+      );
 
   Widget _none(String text) => Padding(padding: const EdgeInsets.all(30), child: Text(text, textAlign: TextAlign.center, style: css(16, FontWeight.w700, wMute, 24)));
 
@@ -1461,7 +1492,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
             const TextSpan(text: 'الكلفة الفعلية للقطعة: '),
             TextSpan(text: fmtNum(jsRound(entryEffCost(it))), style: const TextStyle(fontWeight: FontWeight.w900)),
             TextSpan(text: ' (${fmtNum(entryQty(it))} + ${fmtNum(bonus)} مجاناً) — يُسعَّر البيع وتُقيَّد كلفة المخزن على هذا الأساس'),
-          ]), style: css(12.8, FontWeight.w400, wLabel, 20)),
+          ]), style: css(12, FontWeight.w400, wLabel, 18)),
         ),
     ];
   }
@@ -1508,7 +1539,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
               'انتهاء',
               _input(exp, 'ptx-${l.pid}', ltr: true, hint: 'MMYY', ink: Colors.black, bad: exp.text.trim().isNotEmpty && expParse(exp.text).isEmpty, onChanged: (v) {
                 l.expiry = expParse(v);
-                AppScope.read(context).purchases.writeDraft(_draft());
+                _keep(AppScope.read(context), _draft());
               }),
             ),
           ]),
@@ -1928,7 +1959,7 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
                       ])
                     : const TextSpan(text: 'اتركه فارغاً إذا كانت المادة لا تُباع بالتجزئة.'),
                 key: Key('retail-hint-${l.pid}'),
-                style: css(12.8, FontWeight.w400, wLabel, 21.76),
+                style: css(12, FontWeight.w400, wLabel, 18),
               ),
             ]),
           ),

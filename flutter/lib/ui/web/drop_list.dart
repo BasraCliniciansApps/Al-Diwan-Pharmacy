@@ -1,5 +1,7 @@
-// The app's drop-down (Saad 1/1/2027): it opens from the field that was tapped,
-// joined to it and as wide as it; over the field when there is no room under it.
+// The app's drop-down (Saad 1/1/2027, 2/1/2027): it hangs UNDER the field that
+// was tapped, joined to it and as wide as it, and never goes over it. Short of
+// room, the page first scrolls the field up, then the list shrinks and scrolls;
+// it stays above the keyboard and inside the screen.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -22,12 +24,38 @@ Rect? _anchorRect(BuildContext overlay) {
   return box.localToGlobal(Offset.zero, ancestor: over) & box.size;
 }
 
+/// Scrolls the page under the open field until [need] fits below it.
+Future<void> _makeRoom(BuildContext field, double need) async {
+  final scroll = Scrollable.maybeOf(field, axis: Axis.vertical), box = field.findRenderObject();
+  if (scroll == null || box is! RenderBox || !box.attached || !box.hasSize) return;
+  final view = View.of(field);
+  final media = MediaQueryData.fromView(view);
+  final port = scroll.context.findRenderObject();
+  final top = box.localToGlobal(Offset.zero).dy;
+  final short = need - (media.size.height - media.padding.bottom - 4 - top - box.size.height);
+  // never past the top of what scrolls
+  final spare = port is RenderBox ? top - port.localToGlobal(Offset.zero).dy : top;
+  final by = math.min(short, spare);
+  final pos = scroll.position;
+  final to = math.min(pos.pixels + by, pos.maxScrollExtent);
+  if (by <= 0 || to <= pos.pixels) return;
+  pos.jumpTo(to);
+  await WidgetsBinding.instance.endOfFrame;
+}
+
 /// The frame of the drop-down around what [builder] gives; [wanted] is the
-/// height it would take with room enough.
-Future<T?> dropPanel<T>(BuildContext context, {required double wanted, required WidgetBuilder builder}) {
+/// height it would take with room enough. [typing]: it has a field of its own,
+/// so room is made for the keyboard too.
+Future<T?> dropPanel<T>(BuildContext context, {required double wanted, required WidgetBuilder builder, bool typing = false}) async {
   final nav = Navigator.of(context);
-  final field = _anchorRect(nav.overlay!.context);
+  final anchor = _anchor != null && _anchor!.mounted ? _anchor! : context;
+  _anchor = null;
   FocusManager.instance.primaryFocus?.unfocus();
+  await _makeRoom(anchor, typing ? MediaQueryData.fromView(View.of(anchor)).size.height * .62 : math.min(wanted, 260));
+  if (!anchor.mounted || !nav.mounted) return null;
+  _anchor = anchor;
+  final field = _anchorRect(nav.overlay!.context);
+  _anchor = null;
   return nav.push<T>(RawDialogRoute<T>(
     barrierDismissible: true,
     barrierLabel: 'إغلاق القائمة',
@@ -35,25 +63,22 @@ Future<T?> dropPanel<T>(BuildContext context, {required double wanted, required 
     transitionDuration: const Duration(milliseconds: 90),
     pageBuilder: (c, _, _) => LayoutBuilder(builder: (c, size) {
       final media = MediaQuery.of(c);
-      final top = media.padding.top + 4;
       final bottom = size.maxHeight - math.max(media.padding.bottom, media.viewInsets.bottom) - 4;
       // a narrow button gets a list wide enough to read
       final at = field ?? Rect.fromLTWH(16, size.maxHeight * .3, size.maxWidth - 32, 0);
       final width = math.min(math.max(at.width, 220.0), size.maxWidth - 16);
       final left = (at.center.dx - width / 2).clamp(8.0, size.maxWidth - 8 - width);
-      final under = bottom - at.bottom, over = at.top - top;
-      final down = under >= math.min(wanted, 240) || under >= over;
-      final room = math.max(down ? under : over, 120.0);
+      final room = math.max(bottom - at.bottom + 2, _row);
       final joined = field != null && width == at.width;
       const r = Radius.circular(12);
-      final shape = BorderRadius.vertical(top: joined && down ? Radius.zero : r, bottom: joined && !down ? Radius.zero : r);
+      final shape = BorderRadius.vertical(top: joined ? Radius.zero : r, bottom: r);
       return Stack(children: [
         if (joined)
           // squares the field's corners on the side the list is joined to
           Positioned(
             left: at.left,
             width: at.width,
-            top: down ? at.bottom - 12 : at.top,
+            top: at.bottom - 12,
             height: 12,
             child: const IgnorePointer(
               child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, border: Border.symmetric(vertical: BorderSide(color: _edge, width: 2)))),
@@ -66,7 +91,7 @@ Future<T?> dropPanel<T>(BuildContext context, {required double wanted, required 
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(color: _edge, width: 2),
-                  borderRadius: BorderRadius.vertical(top: down ? r : Radius.zero, bottom: down ? Radius.zero : r),
+                  borderRadius: const BorderRadius.vertical(top: r),
                 ),
               ),
             ),
@@ -74,8 +99,7 @@ Future<T?> dropPanel<T>(BuildContext context, {required double wanted, required 
         Positioned(
           left: left,
           width: width,
-          top: down ? math.min(at.bottom - 2, bottom - 120) : null,
-          bottom: down ? null : size.maxHeight - at.top - 2,
+          top: at.bottom - 2,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: math.min(room, 420)),
             child: Container(
@@ -96,7 +120,7 @@ Future<T?> dropPanel<T>(BuildContext context, {required double wanted, required 
 /// key «[keyPrefix]-value».
 Future<(T,)?> dropList<T>(BuildContext context, List<(T, String)> options, T now, String keyPrefix) {
   final search = options.length > 10;
-  return dropPanel<(T,)>(context, wanted: options.length * _row + (search ? 52 : 4), builder: (c) {
+  return dropPanel<(T,)>(context, wanted: options.length * _row + (search ? 52 : 4), typing: search, builder: (c) {
     var q = '';
     var shown = false;
     return StatefulBuilder(builder: (c, set) {
@@ -147,3 +171,60 @@ Future<(T,)?> dropList<T>(BuildContext context, List<(T, String)> options, T now
     });
   });
 }
+
+/// A list of names or results that hangs under [child] while [show] is true,
+/// over the page, no taller than what is left above the keyboard. [onOut]: a
+/// touch anywhere else closes it.
+class Hanging extends StatefulWidget {
+  const Hanging({super.key, required this.show, required this.list, required this.child, this.onOut, this.outKey});
+  final bool show;
+  final Widget child;
+  final WidgetBuilder list;
+  final VoidCallback? onOut;
+  final Key? outKey;
+  @override
+  State<Hanging> createState() => _HangingState();
+}
+
+class _HangingState extends State<Hanging> {
+  final _link = LayerLink(), _ctl = OverlayPortalController();
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.show && !_ctl.isShowing) _ctl.show();
+      if (!widget.show && _ctl.isShowing) _ctl.hide();
+    });
+    return LayoutBuilder(
+      builder: (_, size) => OverlayPortal(
+        controller: _ctl,
+        overlayChildBuilder: (c) => Stack(children: [
+          if (widget.onOut != null) Positioned.fill(child: GestureDetector(key: widget.outKey, behavior: HitTestBehavior.opaque, onTap: widget.onOut)),
+          Positioned(
+            width: size.maxWidth,
+            child: CompositedTransformFollower(
+              link: _link,
+              showWhenUnlinked: false,
+              targetAnchor: Alignment.bottomLeft,
+              followerAnchor: Alignment.topLeft,
+              child: Material(type: MaterialType.transparency, child: underField(context, Builder(builder: widget.list))),
+            ),
+          ),
+        ]),
+        child: CompositedTransformTarget(link: _link, child: widget.child),
+      ),
+    );
+  }
+}
+
+/// [list] under [field]: as tall as the room above the keyboard, then it scrolls.
+Widget underField(BuildContext field, Widget list) => Builder(builder: (c) {
+      final media = MediaQuery.of(c);
+      final box = field.mounted ? field.findRenderObject() : null;
+      var room = media.size.height;
+      if (box is RenderBox && box.attached && box.hasSize) {
+        room = media.size.height - math.max(media.viewInsets.bottom, media.padding.bottom) - box.localToGlobal(Offset(0, box.size.height)).dy - 4;
+      }
+      return ConstrainedBox(constraints: BoxConstraints(maxHeight: math.max(room, _row)), child: list);
+    });

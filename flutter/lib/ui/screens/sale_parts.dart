@@ -224,6 +224,7 @@ class _InfoPageState extends State<_InfoPage> {
           height: lines == 1 ? 48 : 62,
           child: TextField(
             key: key,
+            scrollPadding: const EdgeInsets.only(bottom: 280),
             controller: c,
             autofocus: focus,
             focusNode: node,
@@ -250,7 +251,7 @@ class _InfoPageState extends State<_InfoPage> {
               color: Colors.white,
               child: SizedBox(
                 width: MediaQuery.sizeOf(context).width - 32,
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
                   for (final n in options) InkWell(onTap: () => pick(n), child: Padding(padding: const EdgeInsets.all(12), child: Text(n, maxLines: 1, style: css(16, FontWeight.w400, Colors.black)))),
                 ]),
               ),
@@ -509,7 +510,7 @@ class _BatchWindowState extends State<_BatchWindow> {
     final p = widget.p;
     final sim = _sim;
     final retail = hasRetail(p);
-    final unitName = _unit == 'part' ? subTypeOf(p) : 'علبة';
+    final unitName = _unit == 'part' ? subTypeOf(p) : 'عبوة';
     final price = floatOf(_price.text);
     final total = _rows.fold<num>(0, (s, r) => s + r.n * _rowPrice(r)) + _short * price;
     final priced = _rows.where((r) => r.n > 0).toList();
@@ -603,7 +604,7 @@ class _BatchWindowState extends State<_BatchWindow> {
         const SizedBox(width: 10),
         Box(width: 44, height: 44, color: Colors.white, radius: 12, border: wLine, label: 'إغلاق', onTap: () => Navigator.pop(context), child: const WebIc('lu_x', size: 19.19, color: Colors.black)),
       ]),
-      if (retail && !sellLocked(p)) Row(children: [unitButton('pack', 'علب'), const SizedBox(width: 6), unitButton('part', '${subTypeOf(p)} (${subCountOf(p)} بالعبوة)')]),
+      if (retail && !sellLocked(p)) Row(children: [unitButton('pack', 'عبوات'), const SizedBox(width: 6), unitButton('part', '${subTypeOf(p)} (${subCountOf(p)} بالعبوة)')]),
       Row(children: [
         Expanded(child: Text('العدد ($unitName)', style: label)),
         _square('−', 'إنقاص', 46, () => _act(() => _auto(_total - 1)), key: const Key('batch-minus')),

@@ -7,7 +7,7 @@
 // An intent, stored with the operation:
 //   {type: 'receive'|'count'|'edit'|'card'|'quick', pid, key, ts, mt, by, uid, email,
 //    card (the stock window of the sales card, pos.js posStockOpen): rows, price, dlim?
-//    'form' (the item form): {fields?: {name, brand, …}, barcodes?: [], price?, part?, minQty?, dlim?}
+//    'form' (the item form): {fields?: {name, brand, …}, barcodes?: [], links?: [], price?, part?, minQty?, dlim?}
 //    receive: {q, l, e, pr} | quick: dq (packs, + or −), dl (parts) | rows: [{e, q, l, pr}] | edit: {price?, part?, barcode?, minQty?, dlim?}}
 import 'dart:convert';
 

@@ -45,6 +45,7 @@ import 'settings.dart';
 import 'stock.dart';
 import 'stock_forms.dart';
 import 'calc.dart';
+import 'alerts.dart';
 
 part 'sale_parts.dart';
 
@@ -217,7 +218,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   Future<void> _expiredSheet(Json p, String text) async {
     final today = _app.today;
-    final gone = [for (final b in expiredBatches(p, today)) '${expLabel(str(b['e']))} × ${money(intOf(b['q']))} علبة'];
+    final gone = [for (final b in expiredBatches(p, today)) '${expLabel(str(b['e']))} × ${money(intOf(b['q']))} عبوة'];
     await webSheet(context,
         kind: SheetKind.warning,
         title: 'دفعة منتهية الصلاحية',
@@ -579,7 +580,7 @@ class _SaleScreenState extends State<SaleScreen> {
         final lines = bill.items.where((i) => i.pid == intOf(p['id']));
         final packs = lines.where((i) => unitOf(i, env) == 'pack').fold<num>(0, (s, i) => s + i.qty);
         final parts = lines.where((i) => unitOf(i, env) == 'part').fold<num>(0, (s, i) => s + i.qty);
-        return [if (packs > 0) '${money(packs)} علبة', if (parts > 0) '${money(parts)} ${subTypeOf(p)}'].join(' + ');
+        return [if (packs > 0) '${money(packs)} عبوة', if (parts > 0) '${money(parts)} ${subTypeOf(p)}'].join(' + ');
       }
 
       final list = [for (final p in short) '${app.forms.dispName(p)}\nالمطلوب ${wanted(p)}، المتوفر ${stockLabel(p)}'].join('\n');
@@ -972,7 +973,7 @@ class _SaleScreenState extends State<SaleScreen> {
         if (s.can('stockView')) ...[
           WebHeaderButton(icon: 'hd_search', label: 'بحث شامل', onTap: () => _notBuilt('البحث الشامل')),
           WebHeaderButton(icon: 'hd_scan', label: 'مسح باركود', onTap: () => _notBuilt('مسح الباركود من الترويسة')),
-          WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: _alertCount(s), onTap: () => _notBuilt('شاشة التنبيهات')),
+          WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: _alertCount(s), onTap: () => openAlerts(context)),
         ],
         WebHeaderButton(icon: 'hd_more', label: 'القائمة', onTap: _menu),
       ];
@@ -981,7 +982,7 @@ class _SaleScreenState extends State<SaleScreen> {
         title: _edit == null ? 'شاشة البيع' : 'تعديل الفاتورة',
         icon: WebIc(_edit == null ? 'lu_shopping_cart' : 'lu_pencil', size: 20.16, color: wTitle),
         actions: [
-          if (s.can('stockView')) WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: _alertCount(s), onTap: () => _notBuilt('شاشة التنبيهات')),
+          if (s.can('stockView')) WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: _alertCount(s), onTap: () => openAlerts(context)),
           WebHeaderButton(icon: 'hd_more', label: 'القائمة', onTap: _menu),
         ],
         trailing: Padding(
@@ -1074,7 +1075,7 @@ class _SaleScreenState extends State<SaleScreen> {
         const SizedBox(width: 8),
         square(label: 'فتح الكاميرا تلقائياً', icon: 'p2_auto', size: 22, bg: _auto ? wNavy : Colors.white, line: _auto ? wNavy : wSoftLine, ink: _auto ? Colors.white : wMute, radius: 14, onTap: _toggleAuto),
         const SizedBox(width: 8),
-        square(label: 'مسح باركود', icon: 'p2_cam', size: 24, bg: wNavy, ink: Colors.white, radius: 14, onTap: _scan),
+        square(label: 'مسح باركود', icon: 'lu_scan_barcode', size: 24, bg: wNavy, ink: Colors.white, radius: 14, onTap: _scan),
       ]),
     );
   }
@@ -1281,7 +1282,7 @@ class _SaleScreenState extends State<SaleScreen> {
             if (unit) ...[
               Container(
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: wNavy, width: 2)),
-                child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Row(mainAxisSize: MainAxisSize.min, children: [unitButton('pack', 'علبة'), unitButton('part', subTypeOf(p))])),
+                child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Row(mainAxisSize: MainAxisSize.min, children: [unitButton('pack', 'عبوة'), unitButton('part', subTypeOf(p))])),
               ),
               const SizedBox(width: 10),
             ],
@@ -1310,7 +1311,7 @@ class _SaleScreenState extends State<SaleScreen> {
             Text(money(g.total), maxLines: 1, style: css(20, FontWeight.w700, wNavy, 30)),
           ]);
           double wide(String t, TextStyle st) => (TextPainter(text: TextSpan(text: t, style: st), textDirection: TextDirection.rtl, maxLines: 1)..layout()).width;
-          final unitWidth = unit ? 4 + 56 + wide('علبة', css(13.3333, FontWeight.w400, wNavy)) + wide(subTypeOf(p), css(13.3333, FontWeight.w400, wNavy)) + 10 : 0.0;
+          final unitWidth = unit ? 4 + 56 + wide('عبوة', css(13.3333, FontWeight.w400, wNavy)) + wide(subTypeOf(p), css(13.3333, FontWeight.w400, wNavy)) + 10 : 0.0;
           final sumWidth = max(wide(money(g.total), css(20, FontWeight.w700, wNavy, 30)), price == null ? 0.0 : wide(price, css(12, FontWeight.w400, wMute, 18)));
           // unit, stepper (164) and sum on one line, with 10 between them
           if (unitWidth + 164 + 10 + sumWidth <= box.maxWidth) {

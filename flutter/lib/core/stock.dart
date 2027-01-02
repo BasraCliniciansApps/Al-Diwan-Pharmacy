@@ -186,7 +186,7 @@ List<String> btDateOnly(Map p) {
 String btFmt(Map b, Map p) {
   final q = intOf(b['q']);
   final l = intOf(b['l']);
-  final s = '${q != 0 ? '$q علبة' : ''}${q != 0 && l != 0 ? ' + ' : ''}${l != 0 ? '$l ${truthy(p['subType']) ? jsStr(p['subType']) : 'جزء'}' : ''}';
+  final s = '${q != 0 ? '$q عبوة' : ''}${q != 0 && l != 0 ? ' + ' : ''}${l != 0 ? '$l ${truthy(p['subType']) ? jsStr(p['subType']) : 'جزء'}' : ''}';
   return s.isEmpty ? '0' : s;
 }
 

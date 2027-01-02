@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../core/alerts.dart';
 import '../../core/barcode.dart' show parseGS1, cleanBarcode;
 import '../../core/js.dart';
 import '../../core/ledger.dart';
@@ -19,6 +20,7 @@ import '../../core/stock.dart' show stockLabel, subCountOf, getBatches, expiryDa
 import '../app_state.dart';
 import '../list_edits.dart';
 import '../web/css.dart';
+import '../web/drop_list.dart';
 import '../web/dialogs.dart';
 import '../web/header.dart';
 import '../web/overlays.dart';
@@ -641,25 +643,28 @@ class _XL {
 
 /// Opens the sheet ([kind] 'xfer', or 'exp' for an item written off, [edit]
 /// that record); true when it was saved.
-Future<bool> showLgxSheet(BuildContext context, {String kind = 'xfer', String pharmacy = '', Json? edit, int pid = 0}) async {
+Future<bool> showLgxSheet(BuildContext context, {String kind = 'xfer', String pharmacy = '', Json? edit, int pid = 0, List<int> pids = const []}) async {
   final saved = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: false,
     barrierLabel: 'إغلاق',
     barrierColor: const Color(0x66000000),
     transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (c, _, _) => _Lgx(kind: kind, pharmacy: pharmacy, edit: edit, pid: pid),
+    pageBuilder: (c, _, _) => _Lgx(kind: kind, pharmacy: pharmacy, edit: edit, pid: pid, pids: pids),
   );
   return saved == true;
 }
 
 class _Lgx extends StatefulWidget {
-  const _Lgx({required this.kind, required this.pharmacy, this.edit, this.pid = 0});
+  const _Lgx({required this.kind, required this.pharmacy, this.edit, this.pid = 0, this.pids = const []});
   final String kind, pharmacy;
   final Json? edit;
 
   /// lgxOpen(kind, {pid}): opened from the item's sheet with its line.
   final int pid;
+
+  /// lgxOpen(kind, {items}): the alerts' chosen items.
+  final List<int> pids;
   @override
   State<_Lgx> createState() => _LgxState();
 }
@@ -675,6 +680,8 @@ class _LgxState extends State<_Lgx> {
   final _lines = <_XL>[];
   bool _stock = true, _busy = false;
   final _link = LayerLink(), _ctl = OverlayPortalController();
+  final _fieldKey = GlobalKey();
+  BuildContext? get _fieldAt => _fieldKey.currentContext;
 
   @override
   void initState() {
@@ -696,6 +703,14 @@ class _LgxState extends State<_Lgx> {
     }
     final p = widget.pid > 0 ? _s.product('${widget.pid}') : null;
     if (p != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _addProd(p) : null);
+    if (widget.pids.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final id in widget.pids) {
+          final x = _s.product('$id');
+          if (x != null && mounted) _addProd(x);
+        }
+      });
+    }
   }
 
   @override
@@ -872,18 +887,7 @@ class _LgxState extends State<_Lgx> {
   }
 
   /// batchCostOf: the cost of the line that brought that date in.
-  double? _batchCost(int pid, String e) {
-    for (final r in _s.purchases.data?.purchases ?? const <Json>[]) {
-      if (truthy(r['cancelled']) || puIsBonusOnly(r)) continue;
-      for (final l in puLines(r)) {
-        if (intOf(l['pid']) != pid || l['applied'] == false) continue;
-        final c = puNum(l['ecost']) > 0 ? puNum(l['ecost']) : puNum(l['cost']);
-        if (!(c > 0)) continue;
-        if (str(l['expiry']) == e || (l['xb'] is List && (l['xb'] as List).any((x) => x is Map && str(x['expiry']) == e))) return c.toDouble();
-      }
-    }
-    return null;
-  }
+  double? _batchCost(int pid, String e) => batchCostOf(_s.purchases.data?.purchases ?? const <Json>[], pid, e);
 
   /// lgxScan: the item of the code, with its expired batches.
   Future<void> _scan() async {
@@ -930,14 +934,16 @@ class _LgxState extends State<_Lgx> {
             controller: _ctl,
             overlayChildBuilder: (c) => Positioned(
               width: box.maxWidth,
-              child: CompositedTransformFollower(link: _link, showWhenUnlinked: false, targetAnchor: Alignment.bottomLeft, followerAnchor: Alignment.topLeft, child: Material(type: MaterialType.transparency, child: _results(found))),
+              child: CompositedTransformFollower(link: _link, showWhenUnlinked: false, targetAnchor: Alignment.bottomLeft, followerAnchor: Alignment.topLeft, child: Material(type: MaterialType.transparency, child: underField(_fieldAt ?? context, SingleChildScrollView(child: _results(found))))),
             ),
             child: CompositedTransformTarget(
+              key: _fieldKey,
               link: _link,
               child: SizedBox(
                 height: 48,
                 child: TextField(
                   key: const Key('lgx-search'),
+                  scrollPadding: const EdgeInsets.only(bottom: 280),
                   controller: _search,
                   textDirection: bidiDir(_search.text),
                   style: css(14.4, FontWeight.w400, Colors.black, 21.6),
@@ -968,7 +974,7 @@ class _LgxState extends State<_Lgx> {
         radius: 12,
         color: _navy,
         onTap: _scan,
-        child: const WebIc('lgx_cam', size: 22, color: Colors.white),
+        child: const WebIc('lu_scan_barcode', size: 22, color: Colors.white),
       ),
     ]);
     return Align(

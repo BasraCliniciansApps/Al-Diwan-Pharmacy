@@ -89,7 +89,7 @@ void main() {
               await settle(tester);
               await tap(find.byKey(Key('result-$a')));
             case 'unit':
-              await tap(find.descendant(of: line(a!), matching: find.text(b == 'part' ? str(products['$a']!['subType']) : 'علبة')));
+              await tap(find.descendant(of: line(a!), matching: find.text(b == 'part' ? str(products['$a']!['subType']) : 'عبوة')));
             case 'qty':
               await tester.enterText(find.descendant(of: find.byKey(Key('qty-$a')), matching: find.byType(TextField)), '$b');
               await tester.testTextInput.receiveAction(TextInputAction.done);

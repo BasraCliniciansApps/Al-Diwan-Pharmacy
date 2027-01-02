@@ -24,6 +24,9 @@ class MissedRequests {
   /// The write switch.
   final bool Function() enabled;
 
+  /// A request the server has now: what was read from it must show it too.
+  Future<void> Function(Json rec)? onSent;
+
   /// Survives logout, like the outbox.
   static const _key = 'missed_requests';
 
@@ -90,6 +93,7 @@ class MissedRequests {
         return false;
       }
     }
+    await onSent?.call(rec);
     waiting = [for (final w in waiting) if ((w['rec'] as Map)['id'] != rec['id']) w];
     await _keep();
     return true;

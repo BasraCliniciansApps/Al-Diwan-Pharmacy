@@ -1087,7 +1087,7 @@ class _PurchaseDebtState extends _PurchaseLogState {
           TextSpan(text: '${fmtNum(owed)} د.ع', style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
         // <br><small>: a block of its own (21.22 px), at the start edge
-        note: SizedBox(height: 21.22, child: Text('يُوزَّع المبلغ على الفواتير الأقدم أولاً', maxLines: 1, style: css(12.48, FontWeight.w600, _mute, 21.22))),
+        note: SizedBox(height: 21.22, child: Text('يُوزَّع المبلغ على الفواتير الأقدم أولاً', maxLines: 1, style: css(12, FontWeight.w400, _mute, 18))),
         value: jsStr(tidy(owed)),
         confirm: 'تسجيل',
         keyPrefix: 'dt-payd');

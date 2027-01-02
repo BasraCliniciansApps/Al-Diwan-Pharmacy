@@ -528,6 +528,7 @@ Widget _input(TextEditingController c, String key, {bool ltr = false, bool numbe
         key: Key(key),
         controller: c,
         focusNode: focus,
+        scrollPadding: focus == null ? const EdgeInsets.all(20) : const EdgeInsets.only(bottom: 280),
         enabled: enabled,
         textDirection: ltr ? TextDirection.ltr : (bidi ? bidiDir(c.text) : null),
           // .swal2-input keeps its text at the right, a left-to-right one too

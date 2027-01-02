@@ -1,9 +1,11 @@
 // Fakes for tests. Nothing here starts Firebase.
+import 'package:diwan_next/core/followups.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:diwan_next/core/count_list.dart';
 import 'package:diwan_next/ui/print/job.dart';
 import 'package:diwan_next/core/customers.dart';
 import 'package:diwan_next/core/js.dart';
@@ -207,6 +209,40 @@ class FakeWriter implements CloudWriter {
   FakeWriter(this.server);
   final FakeRemote server;
 
+  @override
+  Future<void> commitCountDelete(Role by, String id) async {
+    checkCountDelete(by, id);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    if (mode == Mode.deny) throw RemoteError('permission-denied');
+    server.col('pharmacy_counts').remove(id);
+  }
+
+  @override
+  Future<void> commitSnap(Role by, Json snap) async {
+    checkSnap(by, snap);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    if (mode == Mode.deny) throw RemoteError('permission-denied');
+    server.col('pharmacy_snaps').putIfAbsent('${snap['id']}', () => {...snap});
+  }
+
+  @override
+  Future<void> commitSnapDelete(Role by, String id) async {
+    checkSnapDelete(by, id);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    if (mode == Mode.deny) throw RemoteError('permission-denied');
+    server.col('pharmacy_snaps').remove(id);
+  }
+
+  @override
+  Future<void> commitCountList(Role by, Json list, {required bool create}) async {
+    checkCountList(by, list);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    if (mode == Mode.deny) throw RemoteError('permission-denied');
+    final old = server.col('pharmacy_counts')['${list['id']}'];
+    if (old == null && !create) return;
+    server.put('pharmacy_counts', '${list['id']}', {...(old == null ? list : countMerge(list, old))});
+  }
+
   /// As the rules: a second write of an id by a seller is refused.
   @override
   Future<void> commitMissed(Role by, Json request) async {
@@ -263,6 +299,51 @@ class FakeWriter implements CloudWriter {
     if (m == Mode.lost) throw RemoteError('unavailable');
     if (m == Mode.hangAfterApply) return Completer<ListPayOutcome>().future;
     return d.outcome;
+  }
+
+  @override
+  Future<bool> commitWanted(Role by, Json request) async {
+    checkWantedUpdate(by, request);
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    final now = server.col('pharmacy_missed')['${request['id']}'];
+    if (now == null || '${now['_u'] ?? ''}'.compareTo('${request['_u']}') > 0) return false;
+    server.col('pharmacy_missed')['${request['id']}'] = {...request};
+    return true;
+  }
+
+  @override
+  Future<void> deleteWanted(Role by, String id) async {
+    checkWantedDelete(by, id);
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    server.col('pharmacy_missed').remove(id);
+  }
+
+  @override
+  Future<bool> commitFollowup(Role by, Json doc, {required bool create}) async {
+    checkFollowup(by, doc);
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    if (m == Mode.deny) throw RemoteError('permission-denied');
+    final id = '${doc['id']}';
+    final old = server.col('pharmacy_followups')[id];
+    final done = old == null ? create : '${old['upd'] ?? ''}'.compareTo('${doc['upd']}') <= 0;
+    if (done) server.put('pharmacy_followups', id, {...doc});
+    return done;
+  }
+
+  @override
+  Future<void> deleteFollowup(Role by, String id) async {
+    checkFollowupDelete(by, id);
+    calls++;
+    final m = script.isNotEmpty ? script.removeAt(0) : mode;
+    if (m == Mode.offline) throw RemoteError('unavailable');
+    server.col('pharmacy_followups').remove(id);
   }
 
   @override

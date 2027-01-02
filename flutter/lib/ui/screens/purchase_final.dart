@@ -377,7 +377,7 @@ class _PurchaseFinalState extends State<PurchaseFinal> {
         if (!_whole)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('صافي الربح يُحسب للسنة الكاملة فقط، لأن الجرد سنوي.', key: const Key('fa-part-note'), textAlign: TextAlign.center, style: css(12.48, FontWeight.w700, _mute, 19)),
+            child: Text('صافي الربح يُحسب للسنة الكاملة فقط، لأن الجرد سنوي.', key: const Key('fa-part-note'), textAlign: TextAlign.center, style: css(12, FontWeight.w400, _mute, 18)),
           ),
         const SizedBox(height: 10),
         if (missing.isNotEmpty)

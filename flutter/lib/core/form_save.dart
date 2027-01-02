@@ -48,6 +48,25 @@ Chunk buildFormChunk({required Json pub, required Json stock, required Map inten
     p['barcode'] = extra['barcode'] = list.isEmpty ? '' : list.first;
   }
 
+  // the items offered with this one; «link» is the first, for older copies
+  if (edit.containsKey('links')) {
+    final list = [for (final x in edit['links'] as List) <String, dynamic>{'pid': intOf((x as Map)['pid']), 'qty': intOf(x['qty']) < 1 ? 1 : intOf(x['qty'])}];
+    p['links'] = extra['links'] = list;
+    p['link'] = extra['link'] = list.isEmpty ? null : list.first;
+  }
+
+  // «البدائل»: this item's own group here, the others' after its writes
+  final groups = edit['alts'] is Map ? {for (final e in (edit['alts'] as Map).entries) intOf(e.key): e.value == null ? null : str(e.value)} : const <int, String?>{};
+  if (groups.containsKey(pid)) {
+    final g = groups[pid];
+    if (g == null) {
+      p.remove('subGid');
+    } else {
+      p['subGid'] = g;
+    }
+    extra['subGid'] = g ?? deleteField;
+  }
+
   // the parts of a pack
   final count = edit.containsKey('subCount') ? intOf(edit['subCount']) : subCountOf(old);
   final retail = count > 1;
@@ -175,6 +194,11 @@ Chunk buildFormChunk({required Json pub, required Json stock, required Map inten
     }
   }
 
+  for (final e in groups.entries) {
+    if (e.key == pid) continue;
+    writes.add({'m': 'update', 'path': 'pharmacy_products/${e.key}', 'data': {'subGid': e.value ?? deleteField, 'mt': mt, 'metaUpdatedAt': mt, '_su': serverTs}});
+  }
+
   void diff(String label, Object? a, Object? b) {
     final x = a == null ? '' : (a is List ? a.join('، ') : jsStr(a)), y = b == null ? '' : (b is List ? b.join('، ') : jsStr(b));
     if (x != y) changes.add({'f': label, 'from': x.length > 60 ? x.substring(0, 60) : x, 'to': y.length > 60 ? y.substring(0, 60) : y});
@@ -185,6 +209,11 @@ Chunk buildFormChunk({required Json pub, required Json stock, required Map inten
   }
   diff('السعر', old['price'], p['price']);
   diff('الباركود', old['barcode'], p['barcode']);
+  if (groups.isNotEmpty) changes.add({'f': 'سجل البدائل', 'from': str(old['subGid']), 'to': str(p['subGid'])});
+  if (edit.containsKey('links')) {
+    String ids(Object? v) => v is List ? [for (final x in v) if (x is Map) jsStr(x['pid'])].join('، ') : '';
+    diff('المواد المرافقة', ids(old['links']), ids(p['links']));
+  }
   if (edit.containsKey('minQty')) diff('حد التنبيه', old['minQty'], edit['minQty']);
   diff('الكمية', old['qty'], p['qty']);
   diff('أجزاء مفتوحة', intOf(old['loose']), intOf(p['loose']));
@@ -222,6 +251,8 @@ String formBasis(Map intent, Map pub, Map stock, Map? cost) {
     if (edit['fields'] is Map)
       for (final k in (edit['fields'] as Map).keys) '$k': pub['$k'],
     if (edit.containsKey('barcodes')) 'barcodes': [pub['barcode'], pub['barcodes']],
+    if (edit.containsKey('links')) 'links': [pub['link'], pub['links']],
+    if (edit.containsKey('alts')) 'alts': pub['subGid'],
     if (retail) 'retail': [pub['price'], pub['pricing'], pub['subPrice'], pub['subCount'], pub['subType'], pub['sellPri'], pub['subManual']],
     if (formCounts(edit)) 'count': [intOf(stock['qty']), intOf(stock['loose']), stock['bt'], stock['expiryDates']],
     if (edit.containsKey('minQty')) 'minQty': stock['minQty'],

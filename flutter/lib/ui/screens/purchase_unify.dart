@@ -20,6 +20,7 @@ import '../web/overlays.dart';
 import '../web/tools.dart' show headerTools;
 import 'purchase_month.dart';
 import 'purchase_return_new.dart' show bidiDir;
+import '../web/tab_strip.dart';
 
 const _mute = Color(0xFF5B6B82), _navy = Color(0xFF0F1C38), _ink = Color(0xFF0F172A), _line = Color(0xFFCBD5E1), _field = Color(0xFF718096), _slate = Color(0xFF475569), _grey = Color(0xFF64748B);
 
@@ -484,22 +485,6 @@ class _UnifyPageState extends State<_UnifyPage> {
     Navigator.pop(context, p);
   }
 
-  /// #unM1 / #unM2 (.un-tab): the chosen one navy.
-  Widget _tab(int m, String label) {
-    final on = _mode == m;
-    return Expanded(
-      child: Box(
-        key: Key('un-m$m'),
-        height: 44,
-        radius: 12,
-        color: on ? _navy : Colors.white,
-        border: on ? _navy : _field,
-        onTap: () => setState(() => _mode = m),
-        child: Text(label, maxLines: 1, softWrap: false, style: css(13.6, FontWeight.w800, on ? Colors.white : _navy, 20.4)),
-      ),
-    );
-  }
-
   Widget _radio(bool on) => Container(
         width: 13,
         height: 13,
@@ -550,7 +535,7 @@ class _UnifyPageState extends State<_UnifyPage> {
 
   Widget _label(String text) => SizedBox(height: 23.39, child: Text(text, style: css(12.8, FontWeight.w800, _slate, 21)));
 
-  Widget _note(String text) => Text(text, style: css(12.48, FontWeight.w600, _grey, 21.22));
+  Widget _note(String text) => Text(text, style: css(12, FontWeight.w400, _grey, 18));
 
   @override
   Widget build(BuildContext context) {
@@ -587,7 +572,7 @@ class _UnifyPageState extends State<_UnifyPage> {
                 child: SingleChildScrollView(child: Text(names, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: css(13.12, FontWeight.w400, _slate, 22.31))),
               ),
               const SizedBox(height: 8),
-              Row(children: [_tab(1, 'من المخزن'), const SizedBox(width: 6), _tab(2, 'اسم موحد جديد')]),
+              TabStrip(tabs: const [('1', 'un-m1', 'من المخزن'), ('2', 'un-m2', 'اسم موحد جديد')], on: '$_mode', onTap: (v) => setState(() => _mode = int.parse(v))),
               const SizedBox(height: 8),
               if (_mode == 1) ...[
                 SizedBox(

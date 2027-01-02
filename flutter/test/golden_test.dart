@@ -97,7 +97,8 @@ void main() {
           return alertKinds(obj(a[0]), const [1, 3, 6], 2, today);
         case 'btFmt':
           final p = obj(a[0]);
-          return [for (final b in getBatches(p)) btFmt(b, p)];
+          // the app says «عبوة» where the web says «علبة» (the owner's choice)
+          return [for (final b in getBatches(p)) btFmt(b, p).replaceAll('عبوة', 'علبة')];
         case 'getExpiryStatus':
           return getExpiryStatus(a[0], today);
         case 'expiryDaysOf':

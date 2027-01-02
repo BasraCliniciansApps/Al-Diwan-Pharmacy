@@ -1,22 +1,33 @@
 // app.template.html #homeView: same tiles in the same order.
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/progress.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'calc.dart';
 import 'customers.dart';
 import 'expenses.dart';
+import 'inventory.dart';
 import 'issued.dart';
+import 'labels_screen.dart';
 import 'purchases.dart';
 import 'sale.dart';
 import 'scanner.dart';
 import 'settings.dart';
 import 'stock.dart';
+import 'alerts.dart';
+import 'needs.dart';
+import 'followups.dart';
 
 class _Tile {
-  const _Tile(this.id, this.icon, this.label, this.visible, {this.sub = '', this.colors = _navyTile, this.onTap, this.dark = false, this.badge = 0});
+  const _Tile(this.id, this.icon, this.label, this.visible, {this.sub = '', this.colors = _navyTile, this.onTap, this.dark = false, this.badge = 0, this.live});
+  /// A badge that counts by itself.
+  final ValueListenable<int>? live;
   final int badge;
   final String id, icon, label, sub;
   final bool visible, dark;
@@ -39,6 +50,10 @@ class HomeScreen extends StatelessWidget {
     final owner = r.owner;
     final can = r.can;
     final scanOn = s.scan['on'] != false;
+    if (owner && (ModalRoute.of(context)?.isCurrent ?? true)) unawaited(refreshNeedBadge(s));
+    if (can('followups') && (ModalRoute.of(context)?.isCurrent ?? true)) unawaited(refreshFuBadge(s).then((_) async {
+      if (context.mounted) await fuRemind(context, s);
+    }));
     void stock([StockFilter f = StockFilter.all, bool search = false]) => _open(context, StockScreen(filter: f, focusSearch: search));
 
     final main = [
@@ -53,15 +68,15 @@ class HomeScreen extends StatelessWidget {
       _Tile('scan', 'tile_scan', 'فاحص المادة', scanOn && can('scan'), onTap: () => openInspector(context)),
       _Tile('cus', 'tile_cus', 'الزبائن', can('customers'), onTap: can('customers') ? () => _open(context, const CustomersScreen()) : null, badge: can('customers') ? s.owingCount(visible: ModalRoute.of(context)?.isCurrent ?? true) : 0),
       _Tile('rxh', 'tile_rxh', 'ركن الأطباء', owner),
-      _Tile('inv', 'tile_inv', 'الجرد', can('stockEdit') || can('invList')),
-      _Tile('alert', 'tile_alert', 'التنبيهات', can('stockView'), colors: const [Color(0xFFC4504B), Color(0xFF8F2A27)]),
+      _Tile('inv', 'tile_inv', 'الجرد', can('stockEdit') || can('invList'), onTap: can('stockEdit') || can('invList') ? () => openInventory(context) : null),
+      _Tile('alert', 'tile_alert', 'التنبيهات', can('stockView'), onTap: can('stockView') ? () => openAlerts(context) : null, colors: const [Color(0xFFC4504B), Color(0xFF8F2A27)]),
       _Tile('gear', 'tile_gear', 'الإعدادات', owner, onTap: () => _open(context, const SettingsScreen())),
       _Tile('calc', 'tile_calc', 'حاسبة الأسعار', can('stockEdit'), onTap: () => showPriceCalc(context)),
       _Tile('cat', 'tile_cat', 'سجل الأدوية', can('catalog')),
       _Tile('exp', 'tile_exp', 'المصروفات والأرباح', owner, onTap: owner ? () => _open(context, const ExpensesScreen()) : null),
-      _Tile('fu', 'tile_fu', 'المتابعات', can('followups')),
-      _Tile('po', 'tile_po', 'النواقص والطلبية', owner),
-      _Tile('lbl', 'tile_lbl', 'الملصقات', can('stockEdit')),
+      _Tile('fu', 'tile_fu', 'المتابعات', can('followups'), onTap: can('followups') ? () => openFollowups(context) : null, live: can('followups') ? fuBadge : null),
+      _Tile('po', 'tile_po', 'النواقص والطلبية', owner, onTap: owner ? () => openNeeds(context) : null, live: owner ? needBadge : null),
+      _Tile('lbl', 'tile_lbl', 'الملصقات', can('stockEdit'), onTap: can('stockEdit') ? () => openLabels(context) : null),
       _Tile('need', 'tile_need', 'تقدير الاحتياج', owner),
       _Tile('ndc', 'tile_ndc', 'حاسبة الاحتياج', owner),
       _Tile('xf', 'tile_xf', 'الصلاحية والمناقلة', owner),
@@ -131,7 +146,9 @@ class _Kpi extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: value == null ? null : onTap,
-        child: Opacity(
+        child: CardRing(
+          busy: value == null && onTap != null && AppScope.of(context).engine.loading,
+          child: Opacity(
           opacity: onTap == null ? .5 : 1,
           child: Container(
             height: 60,
@@ -148,6 +165,7 @@ class _Kpi extends StatelessWidget {
               FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: ts(12, FontWeight.w700, textSub, 1.2))),
             ]),
           ),
+        ),
         ),
       );
 }
@@ -207,24 +225,32 @@ class _TileView extends StatelessWidget {
             ),
           ),
         ),
+          if (tile.live != null)
+            PositionedDirectional(
+              top: 6,
+              end: 6,
+              child: ValueListenableBuilder<int>(valueListenable: tile.live!, builder: (_, n, _) => n > 0 ? _count(n) : const SizedBox.shrink()),
+            ),
           if (tile.badge > 0)
             PositionedDirectional(
               top: 6,
               end: 6,
-              child: Container(
-                key: Key('badge-${tile.id}'),
-                height: 22,
-                constraints: const BoxConstraints(minWidth: 22),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: danger, borderRadius: BorderRadius.circular(11)),
-                child: Text('${tile.badge}', maxLines: 1, style: ts(12, FontWeight.w800, Colors.white, 1.2)),
-              ),
+              child: _count(tile.badge),
             ),
         ]),
       ),
     );
   }
+
+  Widget _count(int n) => Container(
+        key: Key('badge-${tile.id}'),
+        height: 22,
+        constraints: const BoxConstraints(minWidth: 22),
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: danger, borderRadius: BorderRadius.circular(11)),
+        child: Text('$n', maxLines: 1, style: ts(12, FontWeight.w800, Colors.white, 1.2)),
+      );
 }
 
 /// Quiet eight-point star in two corners (.home-tile::after).

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'css.dart';
 import 'header.dart' show WebOrnament;
+import 'progress.dart';
 
 /// The web's top line of a dialog: navy, and gold at its start (.dw-pop).
 class DialogTop extends StatelessWidget {
@@ -44,7 +45,9 @@ Future<T?> _show<T>(BuildContext context, Widget Function(BuildContext) page) =>
 /// the screen as the web draws it. [info]: the blue «i», else the warning.
 /// [measured]: the text as .dw-text is measured (14 px on 24.5, 18 px over
 /// the button); the other alerts keep the size they were approved with.
-Future<void> webAlert(BuildContext context, String title, {String? text, bool info = false, bool measured = false, bool success = false}) => _show<void>(
+Future<void> webAlert(BuildContext context, String title, {String? text, bool info = false, bool measured = false, bool success = false}) {
+  if (success) reportOp(OpEnd.ok);
+  return _show<void>(
       context,
       (c) => webDialogFrame(
         c,
@@ -69,6 +72,7 @@ Future<void> webAlert(BuildContext context, String title, {String? text, bool in
         ]),
       ),
     );
+}
 
 /// A swal with an input under a navy title (.dw-pop .dw-title): the text typed,
 /// or null for the cancel button. [label]: the web's inputLabel, above the box;

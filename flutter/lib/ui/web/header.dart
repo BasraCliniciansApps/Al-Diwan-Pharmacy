@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'css.dart';
+import 'progress.dart';
 
 /// style.css --orn: a 56px tile, a square, the same turned 45°, and diamonds on
 /// the tile corners. [shift] moves the pattern down (CSS background-position).
@@ -59,13 +60,34 @@ class WebSyncDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final e = AppScope.of(context).engine;
-    final color = e.errors.isNotEmpty ? const Color(0xFFEF4444) : (e.offline ? const Color(0xFF94A3B8) : (e.loading ? const Color(0xFFF59E0B) : const Color(0xFF22C55E)));
-    return Container(
-      key: const Key('syncDot'),
-      width: 12,
-      height: 12,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: wNavy, width: 2)),
+    final s = AppScope.of(context);
+    final e = s.engine;
+    final ops = s.outbox.ops;
+    final failed = e.errors.isNotEmpty || ops.any((o) => o.failed);
+    final pending = ops.any((o) => !o.failed);
+    final busy = !failed && !e.offline && (pending || e.loading);
+    final color = failed
+        ? const Color(0xFFEF4444)
+        : (e.offline ? (pending ? const Color(0xFFF59E0B) : const Color(0xFF94A3B8)) : (busy ? const Color(0xFFF59E0B) : const Color(0xFF22C55E)));
+    return SyncDot(color: color, pulse: busy, waiting: e.offline && pending);
+  }
+}
+
+/// The logo with its ring and dot. The dot and ring hang over its edges.
+class _Logo extends StatelessWidget {
+  const _Logo();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: Stack(clipBehavior: Clip.none, children: [
+        ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset('assets/images/logo.jpg', width: 38, height: 38, fit: BoxFit.cover, filterQuality: FilterQuality.medium)),
+        Positioned(left: -6, top: -6, child: LogoRing(running: s.showProgress, offline: s.engine.offline)),
+        const Positioned(left: -3, bottom: -3, child: WebSyncDot()),
+      ]),
     );
   }
 }
@@ -151,14 +173,7 @@ class WebHeader extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(16, top + 12, 16, 0),
                 // right to left: logo, name, …, bell, menu
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: Stack(clipBehavior: Clip.none, children: [
-                      ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset('assets/images/logo.jpg', width: 38, height: 38, fit: BoxFit.cover, filterQuality: FilterQuality.medium)),
-                      const Positioned(left: -3, bottom: -3, child: WebSyncDot()),
-                    ]),
-                  ),
+                  const _Logo(),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Padding(
@@ -203,16 +218,16 @@ class WebHeader extends StatelessWidget {
       ),
     );
     return Stack(clipBehavior: Clip.none, children: [
-      Column(mainAxisSize: MainAxisSize.min, children: [bar, titleBar]),
+      // painted bottom up: the ring and dot hang below the brand row
+      Column(mainAxisSize: MainAxisSize.min, verticalDirection: VerticalDirection.up, children: [titleBar, bar]),
       if (close != null) Positioned(left: close == HeaderClose.x ? 12 : 18, top: barHeight + (close == HeaderClose.x ? 5 : 4), child: _CloseButton(close!)),
       // the progress line lies over the bottom edge: it moves nothing
-      if (s.showProgress)
-        const Positioned(left: 0, right: 0, bottom: 0, height: 3, child: LinearProgressIndicator(key: Key('progress'), color: gold, backgroundColor: wNavy, minHeight: 3)),
+      Positioned(left: 0, right: 0, bottom: 0, height: 4, child: HdProgress(running: s.showProgress, offline: s.engine.offline)),
     ]);
   }
 }
 
-enum HeaderClose { x, arrow, ret }
+enum HeaderClose { x, arrow, ret, back }
 
 /// It goes back like the phone's Back, so a page that asks first still asks.
 class _CloseButton extends StatelessWidget {
@@ -226,6 +241,8 @@ class _CloseButton extends StatelessWidget {
     return switch (kind) {
       HeaderClose.x => Box(key: key, width: 44, height: 44, color: const Color(0x24FFFFFF), radius: 12, label: 'إغلاق', onTap: back, child: const WebIc('lu_x', size: 22, color: Colors.white)),
       HeaderClose.arrow => Box(key: key, width: 40, height: 40, color: const Color(0x26FFFFFF), radius: 10, label: 'رجوع', onTap: back, child: Text('←', style: css(19.2, FontWeight.w700, Colors.white))),
+      // the count pages' «→» (count.js .cn-back)
+      HeaderClose.back => Box(key: key, width: 40, height: 40, color: const Color(0x26FFFFFF), radius: 10, label: 'رجوع', onTap: back, child: Text('→', style: css(19.2, FontWeight.w700, Colors.white))),
       HeaderClose.ret => Box(key: key, width: 56.91, height: 44, color: const Color(0x26FFFFFF), radius: 10, onTap: back, child: Text('‹ رجوع', style: css(12.8, FontWeight.w800, Colors.white))),
     };
   }
@@ -278,14 +295,7 @@ class WebPageHeader extends StatelessWidget {
               top: top + 11.23,
               height: 38,
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(
-                  width: 38,
-                  height: 38,
-                  child: Stack(clipBehavior: Clip.none, children: [
-                    ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset('assets/images/logo.jpg', width: 38, height: 38, fit: BoxFit.cover, filterQuality: FilterQuality.medium)),
-                    const Positioned(left: -3, bottom: -3, child: WebSyncDot()),
-                  ]),
-                ),
+                const _Logo(),
                 const SizedBox(width: 10),
                 Expanded(child: Padding(padding: const EdgeInsets.only(top: 3.44), child: Text('صيدلية الديوان', maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: cssRuqaa(20.8, wGold, 29.11)))),
                 Padding(

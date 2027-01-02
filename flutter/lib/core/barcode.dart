@@ -134,3 +134,32 @@ class BarcodeAcceptor {
     return false;
   }
 }
+
+/// labels.js lblEanCheck: the 13th digit of an EAN-13.
+int ean13Check(String d12) {
+  var s = 0;
+  for (var i = 0; i < 12; i++) {
+    s += int.parse(d12[i]) * (i.isOdd ? 3 : 1);
+  }
+  return (10 - s % 10) % 10;
+}
+
+/// labels.js lblNextCode: the next internal EAN-13 (it starts with 2) after
+/// [last] and after every internal code of [products], skipping a [taken] one.
+({String code, int seq}) nextInternalCode(int last, Iterable<Map> products, bool Function(String) taken) {
+  var seq = last;
+  final internal = RegExp(r'^2\d{12}$');
+  for (final p in products) {
+    for (final b in barcodesOf(p)) {
+      if (!internal.hasMatch(b)) continue;
+      final n = int.parse(b.substring(1, 12));
+      if (n > seq) seq = n;
+    }
+  }
+  while (true) {
+    seq++;
+    final d = '2${'$seq'.padLeft(11, '0')}';
+    final code = '$d${ean13Check(d)}';
+    if (!taken(code)) return (code: code, seq: seq);
+  }
+}

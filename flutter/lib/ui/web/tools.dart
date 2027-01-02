@@ -19,6 +19,7 @@ import '../screens/stock.dart';
 import 'css.dart';
 import 'header.dart';
 import 'overlays.dart';
+import '../screens/alerts.dart';
 
 void _go(BuildContext context, Widget screen) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
 
@@ -31,7 +32,7 @@ List<Widget> headerTools(BuildContext context) {
   return [
     if (s.can('stockView')) WebHeaderButton(icon: 'hd_search', label: 'بحث شامل', onTap: () => showGlobalSearch(context)),
     if (s.can('scan')) WebHeaderButton(icon: 'hd_scan', label: 'مسح باركود', onTap: () => openInspector(context)),
-    if (s.can('stockView')) WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: s.ready ? s.kpis().alerts : 0, onTap: () => notBuilt(context, 'شاشة التنبيهات')),
+    if (s.can('stockView')) WebHeaderButton(icon: 'hd_bell', label: 'التنبيهات', badge: s.ready ? s.kpis().alerts : 0, onTap: () => openAlerts(context)),
     WebHeaderButton(icon: 'hd_more', label: 'القائمة', onTap: () => showHeaderMenu(context)),
   ];
 }

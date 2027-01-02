@@ -14,8 +14,14 @@ import '../web/switch.dart';
 import '../widgets/common.dart';
 
 class MissedPage extends StatefulWidget {
-  const MissedPage({super.key, this.typed = '', this.actions = const []});
+  const MissedPage({super.key, this.typed = '', this.actions = const [], this.pid, this.doctors = const []});
   final String typed;
+
+  /// Another request for this item of the catalogue.
+  final int? pid;
+
+  /// Doctors typed before, offered under the name.
+  final List<String> doctors;
   final List<Widget> actions;
 
   @override
@@ -32,6 +38,16 @@ class _MissedPageState extends State<MissedPage> {
   bool _rx = false, _saving = false;
   _Pick? _picked;
   late final String _id = 'fm${AppScope.read(context).today.millisecondsSinceEpoch.toRadixString(36)}${[for (var i = 0; i < 4; i++) '0123456789abcdefghijklmnopqrstuvwxyz'[Random.secure().nextInt(36)]].join()}';
+
+  @override
+  void initState() {
+    super.initState();
+    final app = AppScope.read(context);
+    final p = widget.pid == null ? null : app.product('${widget.pid}');
+    if (p == null) return;
+    _picked = (pid: widget.pid!, name: app.forms.dispName(p));
+    _item.text = _picked!.name;
+  }
 
   @override
   void dispose() {
@@ -104,6 +120,12 @@ class _MissedPageState extends State<MissedPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// The doctors typed before that match what is in the field (fmDrList).
+  List<String> _doctorHints() {
+    final q = missedNorm(_doctor.text);
+    return [for (final n in widget.doctors) if (missedNorm(n) != q && missedNorm(n).contains(q)) n].take(6).toList();
   }
 
   Widget _input(Key key, TextEditingController c, {String hint = '', TextInputType? type, bool ltr = false, ValueChanged<String>? onChanged}) => SizedBox(
@@ -242,6 +264,21 @@ class _MissedPageState extends State<MissedPage> {
             ),
             const SizedBox(height: 10),
             _labelled('اسم الطبيب (اختياري)', _input(const Key('miss-dr'), _doctor, hint: 'اسم الطبيب الذي طلب المادة')),
+            if (_doctorHints().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final n in _doctorHints())
+                  GestureDetector(
+                    key: Key('miss-dr-$n'),
+                    onTap: () => setState(() => _doctor.text = n),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: wControl)),
+                      child: Text(n, style: css(12, FontWeight.w700, wNavy, 18)),
+                    ),
+                  ),
+              ]),
+            ],
             const SizedBox(height: 10),
             _labelled(
               'تاريخ الطلب',

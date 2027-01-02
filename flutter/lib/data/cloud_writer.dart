@@ -18,6 +18,7 @@ import '../core/roles.dart';
 import '../core/sale/writes.dart' show deleteField;
 
 export '../core/missed.dart' show checkMissed;
+export '../core/wanted.dart' show checkWantedDelete, checkWantedUpdate;
 
 const writableCollections = {'pharmacy_invoices', 'pharmacy_moves', 'pharmacy_stock', 'pharmacy_products', 'pharmacy_log'};
 
@@ -112,6 +113,44 @@ void checkExpense(Role by, Json e) {
   final cat = e['cat'];
   if (cat is! String || cat.trim().isEmpty || cat.length > 60) no('category');
   if (e['type'] != '' || e['ts'] is! String || e['by'] is! String) no('origin');
+}
+
+/// Throws unless [l] is a count list this account may save.
+void checkCountList(Role by, Json l) {
+  Never no(String what) => throw ArgumentError('write refused: count list $what');
+  if (!by.can('invList')) no('by this account');
+  final id = l['id'];
+  if (id is! String || !RegExp(r'^c[a-z0-9]{6,24}$').hasMatch(id)) no('id');
+  if (l['name'] is! String || (l['name'] as String).trim().isEmpty) no('name');
+  if (l['rows'] is! List || l['groups'] is! List) no('lines');
+  if ((l['rows'] as List).length > 5000 || jsonEncode(l).length > 900000) no('size');
+}
+
+/// Throws unless [id] is a count list this account may delete.
+void checkCountDelete(Role by, String id) {
+  if (!by.can('invList') || !RegExp(r'^c[a-z0-9]{6,24}$').hasMatch(id)) throw ArgumentError('write refused: count list deletion');
+}
+
+const _snapFields = {'id', 'date', 'label', 'ts', 'by', 'n', 'counted', 'noCost', 'cost', 'saleCosted', 'saleAll'};
+final _snapId = RegExp(r'^s\d{14}[a-z0-9]{1,6}$');
+
+/// Throws unless [x] is a stock snapshot this account may keep (the manager's).
+void checkSnap(Role by, Json x) {
+  Never no(String what) => throw ArgumentError('write refused: snapshot $what');
+  if (!by.owner) no('by this account');
+  if (x.keys.length != _snapFields.length || !_snapFields.containsAll(x.keys)) no('fields');
+  if (x['id'] is! String || !_snapId.hasMatch(x['id'] as String)) no('id');
+  if (x['date'] is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(x['date'] as String)) no('date');
+  if (x['label'] is! String || (x['label'] as String).length > 100 || x['ts'] is! String || x['by'] is! String) no('text');
+  for (final k in ['n', 'counted', 'noCost', 'cost', 'saleCosted', 'saleAll']) {
+    final v = x[k];
+    if (v is! num || !v.isFinite || v < 0) no(k);
+  }
+}
+
+/// Throws unless [id] is a snapshot this account may delete.
+void checkSnapDelete(Role by, String id) {
+  if (!by.owner || !_snapId.hasMatch(id)) throw ArgumentError('write refused: snapshot deletion');
 }
 
 const _supplierPayFields = {'id', 'kind', 'createdTs', 'supplier', 'date', 'gross', 'pct', 'disc', 'net', 'by', 'no', 'note', 'stmt', 'upd', '_u'};
@@ -1025,6 +1064,26 @@ abstract class CloudWriter {
   /// False: nothing was written. Throws RemoteError.
   Future<bool> commitExpense(Role by, Json expense);
 
+  /// Saves one record of pharmacy_followups. False: nothing written, it was
+  /// deleted or saved later on another device.
+  Future<bool> commitFollowup(Role by, Json doc, {required bool create});
+
+  Future<void> deleteFollowup(Role by, String id);
+
+  /// Saves one count list of pharmacy_counts, merged with the server's copy, in
+  /// one transaction. One that is not new is not made again once deleted.
+  Future<void> commitCountList(Role by, Json list, {required bool create});
+
+  /// Deletes one count list of pharmacy_counts for good, as the web does. The
+  /// stock is not touched.
+  Future<void> commitCountDelete(Role by, String id);
+
+  /// One new stock snapshot; never written over one that is there.
+  Future<void> commitSnap(Role by, Json snap);
+
+  /// Deletes one stock snapshot.
+  Future<void> commitSnapDelete(Role by, String id);
+
   /// Creates one supplier payment in the ledger, in one transaction, only if
   /// no document has its id. False: it was already there. Throws RemoteError.
   Future<bool> commitSupplierPay(Role by, Json pay);
@@ -1046,6 +1105,11 @@ abstract class CloudWriter {
 
   /// Creates one «لم تجد المادة؟» request under its own id (never a second
   /// one). Throws RemoteError.
+  /// A change of a request of pharmacy_missed already there; false: it was
+  /// deleted, or changed later, on another device.
+  Future<bool> commitWanted(Role by, Json request);
+  Future<void> deleteWanted(Role by, String id);
+
   Future<void> commitMissed(Role by, Json request);
 
   /// Hides a cancelled invoice for good, in ONE transaction that reads it

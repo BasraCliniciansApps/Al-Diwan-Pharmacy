@@ -59,7 +59,7 @@ class StockButtons extends StatelessWidget {
   }
 }
 
-String qtyText(Map p, int q, int l) => hasRetail(p) && l != 0 ? '$q علبة + $l ${subTypeOf(p)}' : '$q علبة';
+String qtyText(Map p, int q, int l) => hasRetail(p) && l != 0 ? '$q عبوة + $l ${subTypeOf(p)}' : '$q عبوة';
 
 String changeText(Map p, ({int q, int l}) after) => 'الرصيد من ${qtyText(p, intOf(p['qty']), intOf(p['loose']))} إلى ${qtyText(p, after.q, after.l)}';
 
@@ -229,7 +229,7 @@ class _ReceiveState extends State<ReceiveScreen> {
       _note(receiveNote, key: const Key('receive-note')),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: _number('عدد العلب', _packs, changed, 'receive-packs')),
+        Expanded(child: _number('عدد العبوات', _packs, changed, 'receive-packs')),
         if (hasRetail(p)) ...[const SizedBox(width: 8), Expanded(child: _number('أجزاء (${subTypeOf(p)})', _parts, changed, 'receive-parts'))],
       ]),
       const SizedBox(height: 10),
@@ -353,7 +353,7 @@ class _CountState extends State<CountScreen> {
             ]),
             const SizedBox(height: 8),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(child: _number('علب', r.packs, changed, 'row-packs-$i')),
+              Expanded(child: _number('عبوات', r.packs, changed, 'row-packs-$i')),
               if (hasRetail(p)) ...[const SizedBox(width: 8), Expanded(child: _number('أجزاء', r.parts, changed, 'row-parts-$i'))],
               const SizedBox(width: 8),
               Expanded(child: _number('سعر الدفعة', r.price, changed, 'row-price-$i', hint: 'سعر المادة')),

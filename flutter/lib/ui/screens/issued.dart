@@ -31,6 +31,7 @@ import 'edit_data.dart';
 import 'print.dart';
 import 'sale.dart';
 import 'scanner.dart';
+import '../web/tab_strip.dart';
 
 /// The synchronisation state of one invoice, as a label and a colour.
 (String, Color) syncStateOf(AppState s, String id) {
@@ -537,9 +538,6 @@ class _IssuedScreenState extends State<IssuedScreen> {
   // ---- التقارير ----
   Widget _reports(AppState s) {
     final r = report(_byIssue(s.invoiceView), _range, s.today.toLocal(), label: (it) => billPartLabel(it, (pid) => s.product('$pid')));
-    Widget range(ReportRange v, String label) => Expanded(
-          child: Box(key: Key('range-${v.name}'), height: 44, color: _range == v ? wNavy : Colors.white, border: _range == v ? wNavy : wSoftLine, radius: 12, onTap: () => setState(() => _range = v), child: Text(label, style: css(13.33, FontWeight.w800, _range == v ? Colors.white : wNavy, 20))),
-        );
     Widget card(String label, String value, {bool profit = false}) => Container(
           key: Key('rep-$label'),
           height: 72.8,
@@ -568,7 +566,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name, maxLines: 1, style: css(14.08, FontWeight.w700, wText, 17)),
                   const SizedBox(height: 2),
-                  Text(about, style: css(12.16, FontWeight.w500, wMute, 19.44)),
+                  Text(about, style: css(12, FontWeight.w400, wMute, 18)),
                 ]),
               ),
               const SizedBox(width: 10),
@@ -578,13 +576,17 @@ class _IssuedScreenState extends State<IssuedScreen> {
           ),
         );
     return ListView(padding: _pad(), children: [
-      Row(children: [range(ReportRange.today, 'اليوم'), const SizedBox(width: 6), range(ReportRange.week, '7 أيام'), const SizedBox(width: 6), range(ReportRange.month, 'هذا الشهر'), const SizedBox(width: 6), range(ReportRange.all, 'الكل')]),
+      TabStrip(
+        tabs: const [('today', 'range-today', 'اليوم'), ('week', 'range-week', '7 أيام'), ('month', 'range-month', 'هذا الشهر'), ('all', 'range-all', 'الكل')],
+        on: _range.name,
+        onTap: (v) => setState(() => _range = ReportRange.values.byName(v)),
+      ),
       const SizedBox(height: 10),
       pair(card('الفواتير', '${r.count}'), card('صافي المبيعات', fmtNum(r.net))),
       pair(card('الخصومات', fmtNum(r.discounts)), card('الآجل', fmtNum(r.owed)), r.cost > 0 ? 8 : 0),
       if (r.cost > 0) card('الربح التقديري', fmtNum(r.profit), profit: true),
-      if (r.cost > 0 && r.noCost > 0) Text('الربح محسوب من المواد التي لها سعر شراء فقط (${r.noCost} سطر بلا سعر شراء).', style: css(12.16, FontWeight.w400, wMute, 18.24)),
-      if (r.cost <= 0) Text('أضف «سعر الشراء» لأصنافك لتظهر أرباحك هنا.', style: css(12.16, FontWeight.w400, wMute, 18.24)),
+      if (r.cost > 0 && r.noCost > 0) Text('الربح محسوب من المواد التي لها سعر شراء فقط (${r.noCost} سطر بلا سعر شراء).', style: css(12, FontWeight.w400, wMute, 18)),
+      if (r.cost <= 0) Text('أضف «سعر الشراء» لأصنافك لتظهر أرباحك هنا.', style: css(12, FontWeight.w400, wMute, 18)),
       if (r.days.length > 1) ...[
         heading('المبيعات اليومية'),
         for (final (date, value) in r.days)
@@ -788,7 +790,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(name, style: css(14.08, FontWeight.w700, wNavy, 21.11)),
                 const SizedBox(height: 2),
-                Text(about, style: css(12, FontWeight.w400, wSub, 20.4)),
+                Text(about, style: css(12, FontWeight.w400, wSub, 18)),
               ]),
             ),
             const SizedBox(width: 12),
@@ -873,7 +875,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
             toggle(const Key('sw-exp'), 'إظهار تاريخ النفاذ', 'يظهر تحت اسم المادة في الفاتورة الحرارية وفاتورة A4. الافتراضي: يظهر.', m.showExpiry, (v) => _save('invMeta', {'exp': v ? '1' : '0'})),
           ]),
           section('sale', 'شاشة البيع', false, 'جرد أول بيع: ${posCount ? 'يعمل' : 'متوقف'} · مستثنى: ${kept.length}', [
-            toggle(const Key('sw-count'), 'طلب جرد المادة عند أول بيع', 'للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العلب وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.', posCount, (v) => _save('scan', {'posCount': v})),
+            toggle(const Key('sw-count'), 'طلب جرد المادة عند أول بيع', 'للمواد غير المجرودة في وضع التأسيس: يظهر تنبيه على المادة داخل شاشة البيع، وبالضغط عليه تُدخل عدد العبوات وعدد الأجزاء والسعر فتصبح المادة مجرودة. متوقف افتراضياً، ويتطلب صلاحية تعديل المواد.', posCount, (v) => _save('scan', {'posCount': v})),
             Text('المواد المستثناة من تسوية السعر', style: css(14, FontWeight.w800, wSec, 21)),
             Text('المواد المستثناة لا يتغير سعرها عند ضغط «تسوية السعر» في شاشة البيع، كالسرنجة (تبقى بسعرها).', style: hint),
             const SizedBox(height: 8),
@@ -921,7 +923,7 @@ class _IssuedScreenState extends State<IssuedScreen> {
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('إعدادات الطباعة والمعاينة', maxLines: 1, style: css(14.08, FontWeight.w700, wText, 17)),
                 const SizedBox(height: 2),
-                Text('الطابعة الحرارية، الطباعة العادية، المعاينة', maxLines: 1, style: css(12.16, FontWeight.w500, wMute, 19.44)),
+                Text('الطابعة الحرارية، الطباعة العادية، المعاينة', maxLines: 1, style: css(12, FontWeight.w400, wMute, 18)),
               ]),
             ),
             Text('‹', textDirection: TextDirection.ltr, style: css(22.4, FontWeight.w400, wMute, 22.4)),

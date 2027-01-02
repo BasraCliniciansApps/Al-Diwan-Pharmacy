@@ -24,7 +24,8 @@ import 'item_actions.dart';
 import 'item_form.dart' show openItemForm;
 import 'purchase_return_new.dart';
 import 'purchase_xfer.dart';
-import 'stock.dart' show DotsPainter, QuickQty, packsLooseText, packsLooseWords;
+import 'stock.dart' show packsLooseText;
+import '../web/card_count.dart';
 
 Future<void> showItemSheet(BuildContext context, String id) {
   final s = AppScope.read(context);
@@ -70,29 +71,23 @@ class _SheetBody extends StatefulWidget {
 
 class _SheetBodyState extends State<_SheetBody> {
   late String _id = widget.id;
-  final _quick = QuickQty();
 
   @override
   void dispose() {
-    _quick.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: _quick,
-        builder: (c, _) => ItemCard(_id, key: ValueKey(_id), quick: _quick, onOpen: (id) => setState(() => _id = id)),
-      );
+  Widget build(BuildContext context) => ItemCard(_id, key: ValueKey(_id), onOpen: (id) => setState(() => _id = id));
 }
 
 const _sub = Color(0xFF5B6578);
 const _mute = Color(0xFF5B6B82);
 
 class ItemCard extends StatelessWidget {
-  const ItemCard(this.id, {super.key, required this.onOpen, required this.quick});
+  const ItemCard(this.id, {super.key, required this.onOpen});
   final String id;
   final ValueChanged<String> onOpen;
-  final QuickQty quick;
 
   @override
   Widget build(BuildContext context) {
@@ -217,7 +212,7 @@ class ItemCard extends StatelessWidget {
           const SizedBox(height: 6),
           SizedBox(width: double.infinity, child: Text('\u200e$pack', textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: css(15.52, FontWeight.w500, wText, 26.4))),
         ]),
-        if (s.can('stockEdit') || s.isOwner) ...[const SizedBox(height: 4), _AdminBox(p, quick)],
+        if (s.can('stockEdit') || s.isOwner) ...[const SizedBox(height: 4), _AdminBox(p)],
         if (hasRetail(p)) _Section(children: [
           Text.rich(
             TextSpan(children: [
@@ -438,20 +433,16 @@ class _DashLine extends CustomPainter {
 }
 
 class _AdminBox extends StatelessWidget {
-  const _AdminBox(this.p, this.quick);
+  const _AdminBox(this.p);
   final Json p;
-  final QuickQty quick;
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final batches = p['bt'] is Map ? getBatches(p).where((b) => truthy(b['e'])).toList() : null;
     final dates = batches != null ? (<String>{for (final b in batches) b['e'] as String, ...btDateOnly(p)}.toList()..sort()) : getProductExpiryDates(p);
-    String counts(String date) => (batches ?? []).where((b) => b['e'] == date).map((b) => btFmt(b, p) + (truthy(b['pr']) ? ' (${fmtNum(b['pr'])} د.ع)' : '')).join(' + ');
+    String counts(String date) => (batches ?? []).where((b) => b['e'] == date).map((b) => batchWords(b, p) + (truthy(b['pr']) ? ' (${fmtNum(b['pr'])} د.ع)' : '')).join(' + ');
     final low = isLowStock(p, s.lowThreshold);
-    final shown = {...p, 'qty': quick.shown(p)};
-    final retail = hasRetail(p);
-    final label = stockLabel(shown);
     final pid = intOf(p['id']);
 
     Widget act(String text, String icon, Key key, VoidCallback onTap, {bool del = false}) => Box(
@@ -515,14 +506,11 @@ class _AdminBox extends StatelessWidget {
               Expanded(
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: _QtyControl(
-                    label: label,
-                    // packs and parts: the packs big, the parts small (Saad's design)
-                    parts: retail && intOf(shown['loose']) > 0 ? shown : null,
-                    retail: retail,
-                    onMinus: () => quick.press(context, p, -1),
-                    onPlus: () => quick.press(context, p, 1),
-                    onCount: retail ? () => openCountDialog(context, p) : null,
+                  child: GestureDetector(
+                    key: const Key('qty-count'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => openCountDialog(context, p),
+                    child: CardCount(p, packs: intOf(p['qty']), parts: intOf(p['loose']), big: true),
                   ),
                 ),
               ),
@@ -597,114 +585,6 @@ class _AdminBox extends StatelessWidget {
     Navigator.pop(context);
     await showReturnNew(context, pid: pid);
   }
-}
-
-/// .qty-control-lg: −, the count (dotted and «✎» when it opens the count
-/// window), +. Its parts shrink as the web's flex row does when the count is long.
-class _QtyControl extends StatelessWidget {
-  const _QtyControl({required this.label, required this.retail, required this.onMinus, required this.onPlus, this.onCount, this.parts});
-  final String label;
-
-  /// The item, when its count is packs and parts: its words with the parts
-  /// smaller and lighter ([packsLooseWords]).
-  final Map? parts;
-  final bool retail;
-  final VoidCallback onMinus, onPlus;
-  final VoidCallback? onCount;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final style = css(20, FontWeight.w800, navy, 30);
-        InlineSpan words0 = parts == null ? TextSpan(text: label) : packsLooseWords(parts!, css(20, FontWeight.w800, navy, 30));
-        double widthOf(InlineSpan sp) {
-          final t = TextPainter(text: TextSpan(children: [sp], style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
-          final w = t.width;
-          t.dispose();
-          return w;
-        }
-
-        var textW = widthOf(words0);
-        // packs and parts stay on one line with the pencil (Saad, 31/12/2026):
-        // on a narrow screen the − and + get narrower, then the words a
-        // little smaller, instead of the pencil going under them
-        var btnBase = 48.0;
-        if (parts != null && onCount != null) {
-          double fits() => box.maxWidth - 2 - 8 - 8 - 2 * btnBase - 6 - 24 - 6;
-          if (textW > fits()) btnBase = 40;
-          if (textW > fits()) {
-            final f = (fits() / textW).clamp(.7, 1.0);
-            words0 = packsLooseWords(parts!, css(20 * f, FontWeight.w800, navy, 30));
-            textW = widthOf(words0);
-          }
-        }
-        final wordsLen = words0.toPlainText().length;
-        // the span's own width: the words, a space and the 24px pencil
-        final space = onCount == null ? 0.0 : (TextPainter(text: TextSpan(text: ' ', style: style), textDirection: TextDirection.rtl)..layout()).width;
-        final want = onCount == null ? (textW < 44 ? 44.0 : textW) : textW + space + 24;
-        final room = box.maxWidth - 2 - 8 - 8;
-        var btn = btnBase, span = want;
-        if (want + 2 * btnBase > room) {
-          // flex-shrink weighs each part by its own width
-          final over = want + 2 * btnBase - room, total = want + 2 * btnBase;
-          btn = btnBase - over * btnBase / total;
-          span = want - over * want / total;
-        }
-        Widget step(String t, String k, VoidCallback onTap) => Box(
-              key: Key(k),
-              width: btn,
-              height: 48,
-              radius: 11,
-              color: gold,
-              label: t == '+' ? 'زيادة الكمية' : 'إنقاص الكمية',
-              onTap: onTap,
-              child: Text(t == '+' ? '+' : '−', style: css(24, FontWeight.w800, navy, 24)),
-            );
-        // the count's words wrap like the web's (its pencil follows the words),
-        // with the dotted line under every line of the words
-        const pencil = PlaceholderDimensions(size: Size(24, 28.9), alignment: PlaceholderAlignment.middle);
-        final rich = TextSpan(children: [
-          words0,
-          if (onCount != null) ...[
-            const TextSpan(text: ' '),
-            const WidgetSpan(alignment: PlaceholderAlignment.middle, child: SizedBox(width: 24, height: 28.9, child: Align(alignment: Alignment.topCenter, child: WebIc('lu_pencil', size: 24)))),
-          ],
-        ], style: style);
-        final tpw = TextPainter(text: rich, textDirection: TextDirection.rtl, textAlign: TextAlign.center);
-        if (onCount != null) tpw.setPlaceholderDimensions(const [pencil]);
-        tpw.layout(maxWidth: span);
-        final n = tpw.computeLineMetrics().length;
-        // the web's lines: 30 px, the last one 31.2 with the pencil in it
-        final spanH = n <= 1 ? 30.0 : 30.0 * (n - 1) + 31.2;
-        final lines = tpw.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: wordsLen));
-        tpw.dispose();
-        final words = onCount == null
-            ? Text(label, key: const Key('qtyLabel'), textAlign: TextAlign.center, style: style)
-            : GestureDetector(
-                key: const Key('qty-count'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onCount,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  Text.rich(rich, key: const Key('qtyLabel'), textAlign: TextAlign.center),
-                  for (final b in lines)
-                    // the web draws the dots at the letters' baseline, where Arabic
-                  // letters reach below it and seem to strike the words; here
-                  // they sit under the lowest letters (Saad, 31/12/2026)
-                  Positioned(left: b.left, width: b.right - b.left, top: b.bottom - 3.4, height: 1.9, child: const CustomPaint(painter: DotsPainter())),
-                ]),
-              );
-        return Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: soft, border: Border.all(color: border), borderRadius: BorderRadius.circular(14)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            step('−', 'sheet-minus', onMinus),
-            const SizedBox(width: 4),
-            // two lines when the pencil goes under the count (the web's span wraps)
-            SizedBox(width: span, height: onCount != null ? spanH : 30, child: OverflowBox(maxHeight: double.infinity, alignment: Alignment.topCenter, child: words)),
-            const SizedBox(width: 4),
-            step('+', 'sheet-plus', onPlus),
-          ]),
-        );
-      });
 }
 
 /// The last receipts of the item (purchase.js lastPurchaseHtml).
@@ -956,7 +836,7 @@ class _PricingState extends State<_Pricing> {
               if (batches.any((b) => truthy(b['pr']))) ...[
                 Padding(padding: const EdgeInsets.only(top: 8), child: Text('أسعار الدفعات', style: css(13.12, FontWeight.w800, const Color(0xFF0F766E), 20))),
                 for (final b in batches)
-                  _row('${truthy(b['e']) ? b['e'] : 'بدون تاريخ'} · ${btFmt(b as Map, p)}', truthy(b['pr']) ? '${fmtNum(b['pr'])} د.ع' : 'سعر المادة', truthy(b['pr']) ? const Color(0xFF047857) : navy),
+                  _row('${truthy(b['e']) ? b['e'] : 'بدون تاريخ'} · ${batchWords(b as Map, p)}', truthy(b['pr']) ? '${fmtNum(b['pr'])} د.ع' : 'سعر المادة', truthy(b['pr']) ? const Color(0xFF047857) : navy),
               ],
             ]),
           ),

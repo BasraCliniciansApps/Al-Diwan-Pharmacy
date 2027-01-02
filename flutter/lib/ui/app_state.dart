@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../data/follow_store.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -27,10 +28,13 @@ import '../data/cloud_writer.dart';
 import '../data/image_store.dart';
 import '../data/invoice_repo.dart';
 import '../data/list_pay.dart';
+import '../data/count_store.dart';
 import '../data/expense_store.dart';
 import '../data/missed.dart';
+import '../data/wanted_store.dart';
 import '../data/write_queue.dart';
 import 'purchase_queue.dart';
+import 'web/progress.dart';
 import '../data/local_db.dart';
 import '../data/outbox.dart';
 import '../data/purchase_repo.dart';
@@ -38,6 +42,7 @@ import '../data/supplier_pay.dart';
 import '../data/remote_source.dart';
 import '../data/sync_engine.dart';
 import 'image_queue.dart';
+import 'count_apply.dart';
 import 'selling.dart';
 
 enum StockFilter { all, out, low, expiring }
@@ -51,7 +56,25 @@ class _NoWriter implements CloudWriter {
   @override
   Future<bool> commitExpense(Role by, Json expense) async => throw RemoteError('unavailable');
   @override
+  Future<bool> commitFollowup(Role by, Json doc, {required bool create}) async => throw RemoteError('unavailable');
+  @override
+  Future<void> deleteFollowup(Role by, String id) async => throw RemoteError('unavailable');
+  @override
+  Future<void> commitCountDelete(Role by, String id) async => throw RemoteError('unavailable');
+
+  @override
+  Future<void> commitSnap(Role by, Json snap) async => throw RemoteError('unavailable');
+
+  @override
+  Future<void> commitSnapDelete(Role by, String id) async => throw RemoteError('unavailable');
+  @override
+  Future<void> commitCountList(Role by, Json list, {required bool create}) async => throw RemoteError('unavailable');
+  @override
   Future<void> commitMissed(Role by, Json request) async => throw RemoteError('unavailable');
+  @override
+  Future<bool> commitWanted(Role by, Json request) async => throw RemoteError('unavailable');
+  @override
+  Future<void> deleteWanted(Role by, String id) async => throw RemoteError('unavailable');
   @override
   Future<void> commitInvoiceDelete(Role by, String invId, Json marks) async => throw RemoteError('unavailable');
   @override
@@ -147,7 +170,11 @@ class AppState extends ChangeNotifier {
     purchases = PurchaseRepo(db: db, remote: remote, overlay: (docs, col) => queued.overlay(docs, col), onChanged: _schedule, now: clock, onDenied: () => unawaited(recheckRole().catchError((Object _) => false)));
     supplierPay = SupplierPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     expenses = ExpenseStore(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
+    follow = FollowStore(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
+    counts = CountStore(db: db, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     missed = MissedRequests(db: db, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled);
+    wanted = WantedStore(db: db, remote: remote, writer: writer ?? _NoWriter(), missed: missed, role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
+    missed.onSent = wanted.sent;
     listPay = ListPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, now: clock, onChanged: _schedule);
     invoices = InvoiceRepo(
       db: db,
@@ -207,6 +234,11 @@ class AppState extends ChangeNotifier {
 
   /// «المصروفات» (manager only): saved on the phone, sent in the background.
   late final ExpenseStore expenses;
+  late final FollowStore follow;
+  late final WantedStore wanted;
+
+  /// «الجرد»: lists saved on the phone, sent in the background.
+  late final CountStore counts;
 
   /// «لم تجد المادة؟».
   late final MissedRequests missed;
@@ -318,6 +350,9 @@ class AppState extends ChangeNotifier {
     _notify();
     try {
       return await f();
+    } catch (_) {
+      reportOp(OpEnd.failed);
+      rethrow;
     } finally {
       _busy--;
       _notify();
@@ -353,7 +388,7 @@ class AppState extends ChangeNotifier {
   }
 
   void start() {
-    _authQueue = outbox.load().then((_) => queued.load()).then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => expenses.load()).then((_) => loadImages()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => queued.load()).then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => expenses.load()).then((_) => follow.load()).then((_) => wanted.load()).then((_) => counts.load()).then((_) => loadImages()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -394,6 +429,8 @@ class AppState extends ChangeNotifier {
     if (uid == null) {
       _roleTimer?.cancel();
       await expenses.forget();
+      await follow.forget();
+      await wanted.forget();
       await invoices.stop();
       if (await db.getMeta('uid') != null) {
         await engine.wipe();
@@ -419,6 +456,9 @@ class AppState extends ChangeNotifier {
     unawaited(engine.start(r));
     unawaited(outbox.pump());
     unawaited(expenses.send());
+    unawaited(follow.send());
+    unawaited(wanted.send());
+    unawaited(counts.send());
     unawaited(missed.flush());
     unawaited(queued.flush().catchError((Object _) {}));
     unawaited(supplierPay.flush().catchError((Object _) {}));
@@ -488,6 +528,9 @@ class AppState extends ChangeNotifier {
     _startHourly();
     unawaited(outbox.pump());
     unawaited(expenses.send());
+    unawaited(follow.send());
+    unawaited(wanted.send());
+    unawaited(counts.send());
     unawaited(missed.flush());
     unawaited(queued.flush().catchError((Object _) {}));
     unawaited(invoices.resume());
@@ -515,7 +558,9 @@ class AppState extends ChangeNotifier {
         supplierPay.queue.waiting.where((q) => clean(q['error'])).length +
         listPay.queue.waiting.where((q) => clean(q['error'])).length +
         missed.waiting.where((w) => w['uid'] == me).length +
-        (expenses.refused ? 0 : expenses.waiting.where((w) => w['uid'] == me).length);
+        (expenses.refused ? 0 : expenses.waiting.where((w) => w['uid'] == me).length) +
+        (follow.refused ? 0 : follow.waiting.where((w) => w['uid'] == me).length) +
+        (counts.refused ? 0 : counts.waiting.where((w) => w['uid'] == me).length);
   }
 
   /// Sends what waits and says whether nothing is left: the background worker's
@@ -532,6 +577,9 @@ class AppState extends ChangeNotifier {
           await listPay.flush();
           await missed.flush();
           await expenses.send();
+          await follow.send();
+          await wanted.send();
+          await counts.send();
         } catch (_) {
           // tried again below, or on the next run
         }
@@ -618,8 +666,31 @@ class AppState extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  int _sendingWas = 0, _failedWas = 0;
+
+  /// A queued write given up by hand is not one that arrived.
+  void forgetQueue() => _sendingWas = 0;
+
+  /// Reports what the queue did by itself: all sent, or one refused.
+  void _watchQueue() {
+    final ops = outbox.ops;
+    final failed = ops.where((o) => o.failed).length, sending = ops.length - failed;
+    if (role != null) {
+      if (failed > _failedWas) {
+        reportOp(OpEnd.failed);
+      } else if (_sendingWas > 0 && ops.isEmpty) {
+        reportOp(OpEnd.ok);
+      }
+    }
+    _failedWas = role == null ? 0 : failed;
+    _sendingWas = role == null ? 0 : sending;
+  }
+
   void _schedule() {
     if (_disposed) return;
+    _watchQueue();
+    // a count typed earlier may go to the stock now
+    if (counts.toApply.isNotEmpty) scheduleMicrotask(() => unawaited(applyCounts().then((_) {}, onError: (Object _) {})));
     _rebuildTimer ??= Timer(const Duration(milliseconds: 60), _rebuild);
   }
 
@@ -835,6 +906,9 @@ class AppState extends ChangeNotifier {
     _warmTimer?.cancel();
     outbox.close();
     expenses.close();
+    follow.close();
+    wanted.close();
+    counts.close();
     missed.close();
     queued.close();
     supplierPay.queue.close();

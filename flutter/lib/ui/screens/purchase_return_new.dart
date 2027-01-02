@@ -263,6 +263,7 @@ class _ReturnNewState extends State<_ReturnNew> {
         height: 48,
         child: TextField(
           key: const Key('rn-sup'),
+          scrollPadding: const EdgeInsets.only(bottom: 280),
           controller: controller,
           textDirection: bidiDir(controller.text),
           focusNode: focus,

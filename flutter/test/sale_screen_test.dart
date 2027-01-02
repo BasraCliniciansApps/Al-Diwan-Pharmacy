@@ -540,7 +540,7 @@ void main() {
     expect(state.cart.bill.items.single.exp, '2027-02');
     await press(tester, find.descendant(of: line(100), matching: find.text('حبة')));
     expect(state.cart.bill.items.single.unit, 'part');
-    await press(tester, find.descendant(of: line(100), matching: find.text('علبة')));
+    await press(tester, find.descendant(of: line(100), matching: find.text('عبوة')));
     expect(state.cart.bill.items.single.unit, 'pack');
     await press(tester, find.bySemanticsLabel('حذف المادة'));
     await tap(tester, find.text('حذف'));
