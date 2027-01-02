@@ -1,5 +1,6 @@
 // hdtools.js: the four header buttons of every page (search, scan, bell, «⋯»),
 // the search panel and the «⋯» menu.
+import '../screens/register.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -69,7 +70,7 @@ Future<void> showHeaderMenu(BuildContext context) {
     if (can('sell')) MenuItem('الفواتير', 'hd_bill', () => _go(context, const IssuedScreen())),
     if (can('stockView')) MenuItem('المخزن', 'hd_box', () => _go(context, const StockScreen())),
     if (can('purchases')) MenuItem('الوارد', 'hd_cart', () => _go(context, const PurchasesScreen())),
-    if (can('catalog')) MenuItem('سجل الأدوية', 'hd_list', () => notBuilt(context, 'سجل الأدوية')),
+    if (can('catalog')) MenuItem('سجل الأدوية', 'hd_list', () => _go(context, const RegisterScreen())),
     if (can('sell')) MenuItem('بيع سريع', 'hd_flash', () => _go(context, const SaleScreen())),
     if (can('sell') || owner) MenuItem('تبادل واتساب', 'hd_share', () => notBuilt(context, 'تبادل واتساب')),
     if (owner || can('invList')) MenuItem('الجرد', 'hd_inv', () => notBuilt(context, 'الجرد')),

@@ -1,4 +1,6 @@
 // app.template.html #homeView: same tiles in the same order.
+import 'estimate.dart';
+import 'register.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -51,6 +53,7 @@ class HomeScreen extends StatelessWidget {
     final can = r.can;
     final scanOn = s.scan['on'] != false;
     if (owner && (ModalRoute.of(context)?.isCurrent ?? true)) unawaited(refreshNeedBadge(s));
+    if (owner) unawaited(zeroDaysSnapshot(s));
     if (can('followups') && (ModalRoute.of(context)?.isCurrent ?? true)) unawaited(refreshFuBadge(s).then((_) async {
       if (context.mounted) await fuRemind(context, s);
     }));
@@ -72,14 +75,14 @@ class HomeScreen extends StatelessWidget {
       _Tile('alert', 'tile_alert', 'التنبيهات', can('stockView'), onTap: can('stockView') ? () => openAlerts(context) : null, colors: const [Color(0xFFC4504B), Color(0xFF8F2A27)]),
       _Tile('gear', 'tile_gear', 'الإعدادات', owner, onTap: () => _open(context, const SettingsScreen())),
       _Tile('calc', 'tile_calc', 'حاسبة الأسعار', can('stockEdit'), onTap: () => showPriceCalc(context)),
-      _Tile('cat', 'tile_cat', 'سجل الأدوية', can('catalog')),
+      _Tile('cat', 'tile_cat', 'سجل الأدوية', can('catalog'), onTap: can('catalog') ? () => openRegister(context) : null),
       _Tile('exp', 'tile_exp', 'المصروفات والأرباح', owner, onTap: owner ? () => _open(context, const ExpensesScreen()) : null),
       _Tile('fu', 'tile_fu', 'المتابعات', can('followups'), onTap: can('followups') ? () => openFollowups(context) : null, live: can('followups') ? fuBadge : null),
       _Tile('po', 'tile_po', 'النواقص والطلبية', owner, onTap: owner ? () => openNeeds(context) : null, live: owner ? needBadge : null),
       _Tile('lbl', 'tile_lbl', 'الملصقات', can('stockEdit'), onTap: can('stockEdit') ? () => openLabels(context) : null),
-      _Tile('need', 'tile_need', 'تقدير الاحتياج', owner),
-      _Tile('ndc', 'tile_ndc', 'حاسبة الاحتياج', owner),
-      _Tile('xf', 'tile_xf', 'الصلاحية والمناقلة', owner),
+      _Tile('need', 'tile_need', 'تقدير الاحتياج', owner, onTap: owner ? () => openEstimate(context) : null),
+      _Tile('ndc', 'tile_ndc', 'حاسبة الاحتياج', owner, onTap: owner ? () => openNeedCalc(context) : null),
+      _Tile('xf', 'tile_xf', 'الصلاحية والمناقلة', owner, onTap: owner ? () => openExpiryTransfer(context) : null),
     ];
 
     final kpi = s.ready ? s.kpis() : null;

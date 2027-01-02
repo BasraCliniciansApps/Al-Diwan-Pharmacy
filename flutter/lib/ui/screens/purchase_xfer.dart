@@ -643,20 +643,20 @@ class _XL {
 
 /// Opens the sheet ([kind] 'xfer', or 'exp' for an item written off, [edit]
 /// that record); true when it was saved.
-Future<bool> showLgxSheet(BuildContext context, {String kind = 'xfer', String pharmacy = '', Json? edit, int pid = 0, List<int> pids = const []}) async {
+Future<bool> showLgxSheet(BuildContext context, {String kind = 'xfer', String pharmacy = '', Json? edit, int pid = 0, List<int> pids = const [], Map<int, int> qtys = const {}}) async {
   final saved = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: false,
     barrierLabel: 'إغلاق',
     barrierColor: const Color(0x66000000),
     transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (c, _, _) => _Lgx(kind: kind, pharmacy: pharmacy, edit: edit, pid: pid, pids: pids),
+    pageBuilder: (c, _, _) => _Lgx(kind: kind, pharmacy: pharmacy, edit: edit, pid: pid, pids: pids, qtys: qtys),
   );
   return saved == true;
 }
 
 class _Lgx extends StatefulWidget {
-  const _Lgx({required this.kind, required this.pharmacy, this.edit, this.pid = 0, this.pids = const []});
+  const _Lgx({required this.kind, required this.pharmacy, this.edit, this.pid = 0, this.pids = const [], this.qtys = const {}});
   final String kind, pharmacy;
   final Json? edit;
 
@@ -665,6 +665,9 @@ class _Lgx extends StatefulWidget {
 
   /// lgxOpen(kind, {items}): the alerts' chosen items.
   final List<int> pids;
+
+  /// The quantities to start the chosen items with (xfGo).
+  final Map<int, int> qtys;
   @override
   State<_Lgx> createState() => _LgxState();
 }
@@ -707,7 +710,15 @@ class _LgxState extends State<_Lgx> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         for (final id in widget.pids) {
           final x = _s.product('$id');
-          if (x != null && mounted) _addProd(x);
+          if (x == null || !mounted) continue;
+          _addProd(x);
+          final n = widget.qtys[id], line = _lines.where((l) => l.pid == id).firstOrNull;
+          if (n != null && n > 0 && line != null) {
+            setState(() {
+              line.qty = n;
+              line.qtyText.text = '$n';
+            });
+          }
         }
       });
     }

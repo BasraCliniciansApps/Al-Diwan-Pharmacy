@@ -27,7 +27,8 @@ Chunk buildFormChunk({required Json pub, required Json stock, required Map inten
   final split = ctx['split'] == true, owner = ctx['owner'] == true;
   final costDoc = ctx['cost'] is Map ? (ctx['cost'] as Map).cast<String, dynamic>() : null;
   final old = mergeProduct(pub, stock, costDoc);
-  if (truthy(old['arch'])) throw StockBlocked('المادة مؤرشفة. تُعدَّل من الموقع.');
+  // an archived item takes nothing but being brought back (catArchiveOne)
+  if (truthy(old['arch']) && !(edit.length == 1 && edit['arch'] == false)) throw StockBlocked('المادة مؤرشفة. استرجعها أولاً من «سجل الأدوية».');
   if (formCost(edit) && !owner) throw StockBlocked('سعر الشراء وطريقة التسعير للمدير فقط');
   final p = <String, dynamic>{...old};
   final extra = <String, dynamic>{};
@@ -47,6 +48,8 @@ Chunk buildFormChunk({required Json pub, required Json stock, required Map inten
     p['barcodes'] = extra['barcodes'] = list;
     p['barcode'] = extra['barcode'] = list.isEmpty ? '' : list.first;
   }
+
+  if (edit.containsKey('arch')) p['arch'] = extra['arch'] = edit['arch'] == true;
 
   // the items offered with this one; «link» is the first, for older copies
   if (edit.containsKey('links')) {
@@ -169,6 +172,8 @@ Chunk buildFormChunk({required Json pub, required Json stock, required Map inten
     if (path.startsWith('pharmacy_products/')) {
       // the sellers' limit comes from the cost: only the manager's phone knows it
       if (!owner) data.remove('dlim');
+      // an archived item counts as not there
+      if (edit.containsKey('arch')) data['inStock'] = edit['arch'] != true && (intOf(p['qty']) > 0 || intOf(p['loose']) > 0);
       writes.add(w);
     } else if (path.startsWith('pharmacy_cost/')) {
       if (money) writes.add(w);
@@ -209,6 +214,7 @@ Chunk buildFormChunk({required Json pub, required Json stock, required Map inten
   }
   diff('السعر', old['price'], p['price']);
   diff('الباركود', old['barcode'], p['barcode']);
+  if (edit.containsKey('arch')) diff('الأرشفة', truthy(old['arch']) ? 'مؤرشفة' : 'ظاهرة', truthy(p['arch']) ? 'مؤرشفة' : 'ظاهرة');
   if (groups.isNotEmpty) changes.add({'f': 'سجل البدائل', 'from': str(old['subGid']), 'to': str(p['subGid'])});
   if (edit.containsKey('links')) {
     String ids(Object? v) => v is List ? [for (final x in v) if (x is Map) jsStr(x['pid'])].join('، ') : '';
@@ -251,6 +257,7 @@ String formBasis(Map intent, Map pub, Map stock, Map? cost) {
     if (edit['fields'] is Map)
       for (final k in (edit['fields'] as Map).keys) '$k': pub['$k'],
     if (edit.containsKey('barcodes')) 'barcodes': [pub['barcode'], pub['barcodes']],
+    if (edit.containsKey('arch')) 'arch': pub['arch'],
     if (edit.containsKey('links')) 'links': [pub['link'], pub['links']],
     if (edit.containsKey('alts')) 'alts': pub['subGid'],
     if (retail) 'retail': [pub['price'], pub['pricing'], pub['subPrice'], pub['subCount'], pub['subType'], pub['sellPri'], pub['subManual']],
