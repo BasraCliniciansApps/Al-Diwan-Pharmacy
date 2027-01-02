@@ -59,6 +59,22 @@ class _NewState extends State<NewItemScreen> {
   late final List<String> _codes = [if (cleanBarcode(widget.barcode).isNotEmpty) cleanBarcode(widget.barcode)];
   final List<_Row> _rows = [_Row('', 0, 0, 0)];
   bool _saving = false, _sizeTyped = false;
+  final _qk = QuickEntry();
+
+  /// qkApply on what is typed so far.
+  void _quickFill() {
+    final x = _qk.apply(AppScope.read(context), name: _name.text, meta: _meta.text, brand: _brand.text, active: _active.text, isNew: true);
+    setState(() {
+      if (x.form != null) _form = x.form!;
+      if (x.department != null) {
+        _dept = x.department!;
+        if (!subsFor(AppScope.read(context).engine.settings, _dept).contains(_cat)) _cat = '';
+      }
+      if (x.category != null) _cat = x.category!;
+      if (x.active != null) _active.text = x.active!;
+      if (x.brand != null) _brand.text = x.brand!;
+    });
+  }
 
   @override
   void initState() {
@@ -66,6 +82,12 @@ class _NewState extends State<NewItemScreen> {
     _id = AppScope.read(context).outbox.serverNow.millisecondsSinceEpoch;
     _name.text = widget.name;
     _brand.text = widget.brand;
+    _qk.userBrand = widget.brand.isNotEmpty;
+    AppScope.read(context).pref('qk').then((v) {
+      if (!mounted) return;
+      _qk.config = quickConfig(v);
+      _quickFill();
+    });
   }
 
   @override
@@ -209,7 +231,7 @@ class _NewState extends State<NewItemScreen> {
         if (await _leave(context) && mounted) navigator.pop();
       },
       child: _Form(title: 'إضافة صنف', p: null, onSave: _submit, saving: _saving, children: [
-        _text('اسم المادة', _name, 'new-name'),
+        _text('اسم المادة', _name, 'new-name', onChanged: _quickFill),
         for (final p in like)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -220,8 +242,14 @@ class _NewState extends State<NewItemScreen> {
             ]),
           ),
         _pair(
-          _text('الشركة', _brand, 'new-brand', hint: genericBrand),
-          _Choice(key: const Key('new-form'), title: 'الشكل الدوائي', value: _form, options: _forms(s), onPicked: (v) => setState(() => _form = v)),
+          _text('الشركة', _brand, 'new-brand', hint: genericBrand, onChanged: () {
+            _qk.userBrand = true;
+            _quickFill();
+          }),
+          _Choice(key: const Key('new-form'), title: 'الشكل الدوائي', value: _form, options: _forms(s), onPicked: (v) => setState(() {
+                _qk.userForm = true;
+                _form = v;
+              })),
         ),
         _pair(
           _Choice(
@@ -230,14 +258,21 @@ class _NewState extends State<NewItemScreen> {
               value: _dept,
               options: [for (final d in depts) (d, d)],
               onPicked: (v) => setState(() {
+                    _qk.userDepartment = true;
                     _dept = v;
                     if (!subsFor(s.engine.settings, v).contains(_cat)) _cat = '';
                   })),
-          _Choice(key: const Key('new-cat'), title: 'التصنيف', value: _cat, options: [for (final c in cats) (c, c)], onPicked: (v) => setState(() => _cat = v)),
+          _Choice(key: const Key('new-cat'), title: 'التصنيف', value: _cat, options: [for (final c in cats) (c, c)], onPicked: (v) => setState(() {
+                _qk.userDepartment = true;
+                _cat = v;
+              })),
         ),
         const SizedBox(height: 10),
-        _text('المادة الفعالة', _active, 'new-active'),
-        _pair(_text('العبوة', _meta, 'new-meta', onChanged: _autoSize), _number('سعر البيع (د.ع)', _price, changed, 'new-price')),
+        _text('المادة الفعالة', _active, 'new-active', onChanged: () => setState(() => _qk.userActive = true)),
+        _pair(_text('العبوة', _meta, 'new-meta', onChanged: () {
+          _autoSize();
+          _quickFill();
+        }), _number('سعر البيع (د.ع)', _price, changed, 'new-price')),
         _pair(
           _Choice(key: const Key('new-pricing'), title: 'نوع التسعير', value: _pricing, options: const [('manual', 'سعر اللاصق'), ('free', 'تسعير حر')], onPicked: (v) => setState(() => _pricing = v)),
           _number('حد التنبيه', _min, changed, 'new-min', hint: 'الحد العام'),
@@ -267,6 +302,8 @@ class _NewState extends State<NewItemScreen> {
               }),
             ]),
           ),
+        const SizedBox(height: 10),
+        QuickBox(entry: _qk),
         const SizedBox(height: 14),
         Text('الكمية الافتتاحية', style: ts(15, FontWeight.w800, navy)),
         _note(openingNote, key: const Key('new-opening-note')),

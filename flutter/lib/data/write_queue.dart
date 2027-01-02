@@ -194,6 +194,14 @@ class WriteQueue implements CloudWriter {
   @override
   Future<void> deleteFollowup(Role by, String id) => inner.deleteFollowup(by, id);
   @override
+  Future<void> commitDoctorPage(Role by, String tok, Json doc) => inner.commitDoctorPage(by, tok, doc);
+  @override
+  Future<void> deleteDoctorPage(Role by, String tok) => inner.deleteDoctorPage(by, tok);
+  @override
+  Future<void> deleteDoctorMiss(Role by, String tok, String key) => inner.deleteDoctorMiss(by, tok, key);
+  @override
+  Future<void> deleteDoctorRequest(Role by, String id) => inner.deleteDoctorRequest(by, id);
+  @override
   Future<bool> commitSupplierPay(Role by, Json pay) => inner.commitSupplierPay(by, pay);
   @override
   Future<ListPayOutcome> commitListPay(Role by, Json pay, Map<String, double> linked) => inner.commitListPay(by, pay, linked);

@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../core/docpages.dart';
+import '../data/doc_store.dart';
 import '../data/follow_store.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -59,6 +61,14 @@ class _NoWriter implements CloudWriter {
   Future<bool> commitFollowup(Role by, Json doc, {required bool create}) async => throw RemoteError('unavailable');
   @override
   Future<void> deleteFollowup(Role by, String id) async => throw RemoteError('unavailable');
+  @override
+  Future<void> commitDoctorPage(Role by, String tok, Json doc) async => throw RemoteError('unavailable');
+  @override
+  Future<void> deleteDoctorPage(Role by, String tok) async => throw RemoteError('unavailable');
+  @override
+  Future<void> deleteDoctorMiss(Role by, String tok, String key) async => throw RemoteError('unavailable');
+  @override
+  Future<void> deleteDoctorRequest(Role by, String id) async => throw RemoteError('unavailable');
   @override
   Future<void> commitCountDelete(Role by, String id) async => throw RemoteError('unavailable');
 
@@ -171,6 +181,7 @@ class AppState extends ChangeNotifier {
     supplierPay = SupplierPayments(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     expenses = ExpenseStore(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     follow = FollowStore(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
+    docs = DocStore(db: db, remote: remote, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, build: _docPage, onChanged: _schedule);
     counts = CountStore(db: db, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
     missed = MissedRequests(db: db, writer: writer ?? _NoWriter(), role: () => role, enabled: () => outbox.sellingEnabled);
     wanted = WantedStore(db: db, remote: remote, writer: writer ?? _NoWriter(), missed: missed, role: () => role, enabled: () => outbox.sellingEnabled, onChanged: _schedule);
@@ -235,6 +246,28 @@ class AppState extends ChangeNotifier {
   /// «المصروفات» (manager only): saved on the phone, sent in the background.
   late final ExpenseStore expenses;
   late final FollowStore follow;
+  late final DocStore docs;
+  Timer? _docTimer;
+
+  /// A doctor's public page from what is on the phone; null until all the
+  /// quantities are here, so that nothing partial is ever published.
+  Map<String, dynamic>? _docPage(DocPage p, Map<String, Json> av) {
+    if (!engine.ready || products.isEmpty) return null;
+    final subs = engine.settings['deptSubs'];
+    return buildDocPage(p.ids,
+        products: _byId,
+        forms: forms,
+        setupMode: engine.setupMode,
+        name: p.name,
+        prices: p.prices,
+        qty: p.qty,
+        days: p.days,
+        off: p.off,
+        meta: p.meta,
+        av: av,
+        deptSubs: {if (subs is Map) for (final e in subs.entries) '${e.key}': [if (e.value is List) for (final x in e.value as List) '$x']},
+        now: outbox.serverNow.millisecondsSinceEpoch);
+  }
   late final WantedStore wanted;
 
   /// «الجرد»: lists saved on the phone, sent in the background.
@@ -388,7 +421,7 @@ class AppState extends ChangeNotifier {
   }
 
   void start() {
-    _authQueue = outbox.load().then((_) => queued.load()).then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => expenses.load()).then((_) => follow.load()).then((_) => wanted.load()).then((_) => counts.load()).then((_) => loadImages()).catchError((Object _) {});
+    _authQueue = outbox.load().then((_) => queued.load()).then((_) => supplierPay.load()).then((_) => listPay.load()).then((_) => loadGuard()).then((_) => missed.load()).then((_) => expenses.load()).then((_) => follow.load()).then((_) => docs.load()).then((_) => wanted.load()).then((_) => counts.load()).then((_) => loadImages()).catchError((Object _) {});
     _authSub = auth.uidChanges.listen((uid) {
       _authQueue = _authQueue.then((_) => _onUid(uid)).catchError((Object e) {
         booting = false;
@@ -739,6 +772,11 @@ class AppState extends ChangeNotifier {
       _byId
         ..clear()
         ..addAll({for (final p in products) jsStr(p['id']): p});
+      // a change of stock or price reaches the doctors' pages after a quiet moment
+      if (docs.pages.isNotEmpty && role?.owner == true) {
+        _docTimer?.cancel();
+        _docTimer = Timer(const Duration(seconds: 6), () => unawaited(docs.sync()));
+      }
       barcodes = BarcodeIndex(products);
       _warm();
     }
@@ -897,6 +935,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _docTimer?.cancel();
     _disposed = true;
     _authSub?.cancel();
     _rebuildTimer?.cancel();

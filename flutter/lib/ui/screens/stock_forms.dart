@@ -21,6 +21,9 @@ import '../widgets/selling.dart';
 import 'item_sheet.dart';
 import 'scanner.dart';
 
+import '../../core/quick.dart';
+import 'quick_box.dart';
+
 part 'new_item_form.dart';
 
 const receiveNote = 'هذه الشاشة تزيد كمية المخزون فقط. لا تسجّل شراءً ولا ديناً على المذخر ولا كلفة.\nلا تُدخل هذه الكمية مرة ثانية في «الوارد»، وإلا أُضيفت مرتين.';

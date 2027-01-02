@@ -62,3 +62,14 @@ function need(v, what) { if (!v) throw new Error('gen_assets: not found: ' + wha
   fs.writeFileSync(path.join(F, 'assets/drugdb.json'), JSON.stringify({ a: D.a, t: D.t || {}, tg: D.tg || [], lk: L.k || {} }) + '\n');
 }
 console.log('gen_assets ok');
+
+// 4) the department and category suggestion's tables (taxonomy.js, taxmap.js)
+{
+  const stub = { renderManagerLists: () => {}, localStorage: { getItem: () => null, setItem: () => {} }, document: { addEventListener: () => {}, getElementById: () => null }, window: {}, setTimeout: () => 0 };
+  vm.createContext(stub);
+  vm.runInContext(read('taxmap.js') + '\n' + read('taxonomy.js') + '\nthis.OUT = { seed: TAX_SEED, kw: TAX_KW, form: TAX_FORM_HINTS, ing: TAX_ING, map: TAX_MAP, legacy: TAX_LEGACY_HINT, generic: [...TAX_GENERIC_FIRST], moves: TAX_MOVES };', stub);
+  const o = stub.OUT, rules = a => a.map(([re, d, c]) => [re.source, re.flags.includes('i'), d, c]);
+  const json = JSON.stringify({ ...o, kw: rules(o.kw), form: rules(o.form), ing: rules(o.ing) });
+  need(!json.includes("'''"), 'tax quoting');
+  fs.writeFileSync(path.join(F, 'lib/core/tax.g.dart'), HEAD + "const String taxJson = r'''" + json + "''';\n");
+}

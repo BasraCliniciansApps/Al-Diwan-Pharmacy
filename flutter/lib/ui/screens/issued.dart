@@ -76,7 +76,10 @@ String _time(Object? ts) {
 String _hay(Json b) => normSearch([b['no'], b['to'], b['customer'], b['doctor'], b['by'], b['date'], b['total'], for (final l in (b['items'] is List ? b['items'] as List : const [])) if (l is Map) l['name']].where((x) => x != null && x != '').map(jsStr).join(' '));
 
 class IssuedScreen extends StatefulWidget {
-  const IssuedScreen({super.key, this.open});
+  const IssuedScreen({super.key, this.open, this.tab = BillTab.issued});
+
+  /// The tab it opens on.
+  final BillTab tab;
 
   /// An invoice to show in its pop-up as the page opens.
   final String? open;
@@ -95,7 +98,7 @@ class InvoiceScreen extends StatelessWidget {
 }
 
 class _IssuedScreenState extends State<IssuedScreen> {
-  BillTab _tab = BillTab.issued;
+  late BillTab _tab = widget.tab;
   final _q = TextEditingController();
   String _query = '';
   Timer? _wait;

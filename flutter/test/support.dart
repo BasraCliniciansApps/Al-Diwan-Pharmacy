@@ -206,6 +206,35 @@ class FakeWriter implements CloudWriter {
     server.put('pharmacy_products', '$pid', {for (final e in doc.entries) if (e.key != 'noRound') e.key: e.value, if (on) 'noRound': true, 'mt': mt});
   }
 
+  @override
+  Future<void> commitDoctorPage(Role by, String tok, Json doc) async {
+    checkDoctorPage(by, tok, doc);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    if (mode == Mode.deny) throw RemoteError('permission-denied');
+    server.put('doctor_pages', tok, {...doc});
+  }
+
+  @override
+  Future<void> deleteDoctorPage(Role by, String tok) async {
+    checkDoctorDelete(by, tok);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    server.col('doctor_pages').remove(tok);
+  }
+
+  @override
+  Future<void> deleteDoctorMiss(Role by, String tok, String key) async {
+    checkDoctorDelete(by, tok, key);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    server.col('doctor_pages/$tok/misses').remove(key);
+  }
+
+  @override
+  Future<void> deleteDoctorRequest(Role by, String id) async {
+    checkDoctorRequest(by, id);
+    if (mode == Mode.offline) throw RemoteError('unavailable');
+    server.col('pharmacy_search_misses').remove(id);
+  }
+
   FakeWriter(this.server);
   final FakeRemote server;
 

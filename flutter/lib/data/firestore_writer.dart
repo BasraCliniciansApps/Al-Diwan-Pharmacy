@@ -520,6 +520,39 @@ class FirestoreWriter implements CloudWriter {
   }
 
   @override
+  Future<void> commitDoctorPage(Role by, String tok, Json doc) {
+    checkDoctorPage(by, tok, doc);
+    return _doctor((t) => t.set(_db.doc('doctor_pages/$tok'), doc));
+  }
+
+  @override
+  Future<void> deleteDoctorPage(Role by, String tok) {
+    checkDoctorDelete(by, tok);
+    return _doctor((t) => t.delete(_db.doc('doctor_pages/$tok')));
+  }
+
+  @override
+  Future<void> deleteDoctorMiss(Role by, String tok, String key) {
+    checkDoctorDelete(by, tok, key);
+    return _doctor((t) => t.delete(_db.doc('doctor_pages/$tok/misses/$key')));
+  }
+
+  @override
+  Future<void> deleteDoctorRequest(Role by, String id) {
+    checkDoctorRequest(by, id);
+    return _doctor((t) => t.delete(_db.doc('pharmacy_search_misses/$id')));
+  }
+
+  // a transaction needs the server, so a change made offline is not taken for sent
+  Future<void> _doctor(void Function(Transaction t) write) async {
+    try {
+      await _db.runTransaction((t) async => write(t), timeout: const Duration(seconds: 30));
+    } on FirebaseException catch (e) {
+      throw RemoteError(e.code, e.message ?? '');
+    }
+  }
+
+  @override
   Future<void> commitMissed(Role by, Json request) async {
     checkMissed(by, request);
     final ref = _db.doc('pharmacy_missed/${request['id']}');

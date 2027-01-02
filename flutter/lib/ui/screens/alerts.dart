@@ -18,6 +18,7 @@ import 'purchase_xfer.dart';
 import 'stock.dart';
 import '../web/card_count.dart';
 import 'needs.dart';
+import 'doctor_requests.dart';
 
 void openAlerts(BuildContext context) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AlertsScreen()));
 
@@ -351,7 +352,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
         ),
         Expanded(
           child: _tab == _Tab.doctors
-              ? Center(child: Text('تنبيهات الأطباء لم تُبنَ بعد في التطبيق.', style: css(14, FontWeight.w700, _mute, 22)))
+              ? const DoctorRequests()
               : !s.ready
                   ? const Center(child: CircularProgressIndicator(color: navy))
                   : _pharmacy(s),

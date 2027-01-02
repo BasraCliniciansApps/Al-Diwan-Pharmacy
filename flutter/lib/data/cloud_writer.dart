@@ -1,6 +1,7 @@
 // The write side of the cloud, and what it is allowed to touch.
 import 'dart:convert';
 
+import '../core/docpages.dart';
 import '../core/barcode.dart' show barcodesOf;
 import '../core/customers.dart';
 import '../core/item_merge.dart' show repointed;
@@ -1070,6 +1071,16 @@ abstract class CloudWriter {
 
   Future<void> deleteFollowup(Role by, String id);
 
+  /// «صفحات الأطباء»: one doctor's public page, written whole.
+  Future<void> commitDoctorPage(Role by, String tok, Json doc);
+  Future<void> deleteDoctorPage(Role by, String tok);
+
+  /// A search a doctor found nothing for, under their page.
+  Future<void> deleteDoctorMiss(Role by, String tok, String key);
+
+  /// A request a doctor sent to the pharmacy.
+  Future<void> deleteDoctorRequest(Role by, String id);
+
   /// Saves one count list of pharmacy_counts, merged with the server's copy, in
   /// one transaction. One that is not new is not made again once deleted.
   Future<void> commitCountList(Role by, Json list, {required bool create});
@@ -1125,4 +1136,33 @@ abstract class CloudWriter {
   /// One WriteBatch. Completes when the server has accepted it, which may be
   /// long after the call when there is no network. Throws RemoteError.
   Future<void> commit(List<Map<String, dynamic>> writes);
+}
+
+// ---------- صفحات الأطباء ----------
+void _doctorOwner(Role by) {
+  if (!by.owner) throw ArgumentError('write refused: the doctors\' pages are the manager\'s');
+}
+
+bool _plainId(String id) => id.isNotEmpty && id.length <= 120 && !id.contains('/');
+
+/// The public page holds the listed fields and nothing else.
+void checkDoctorPage(Role by, String tok, Json doc) {
+  _doctorOwner(by);
+  if (!validDocToken(tok)) throw ArgumentError('write refused: bad page');
+  const top = ['v', 'name', 'cfg', 'items', 'tx', 'upd', 'qupd', 'off'];
+  final items = doc['items'];
+  if (doc.keys.any((k) => !top.contains(k)) || items is! Map) throw ArgumentError('write refused: bad page');
+  for (final it in items.values) {
+    if (it is! Map || it.keys.any((k) => !docItemKeys.contains(k))) throw ArgumentError('write refused: a field that may not be published');
+  }
+}
+
+void checkDoctorDelete(Role by, String tok, [String? key]) {
+  _doctorOwner(by);
+  if (!validDocToken(tok) || (key != null && !(key.startsWith('n_') && _plainId(key)))) throw ArgumentError('write refused: bad page');
+}
+
+void checkDoctorRequest(Role by, String id) {
+  _doctorOwner(by);
+  if (!_plainId(id)) throw ArgumentError('write refused: bad request');
 }

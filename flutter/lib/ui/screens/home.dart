@@ -1,23 +1,28 @@
 // app.template.html #homeView: same tiles in the same order.
-import 'estimate.dart';
-import 'register.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/customers.dart' show invTotalOf;
+import '../../core/js.dart';
+import '../../core/needs.dart' show isoDay;
 import '../app_state.dart';
 import '../theme.dart';
+import '../web/overlays.dart';
 import '../web/progress.dart';
 import '../widgets/common.dart';
 import '../widgets/selling.dart';
 import 'calc.dart';
 import 'customers.dart';
+import 'doctors.dart';
+import 'estimate.dart';
 import 'expenses.dart';
 import 'inventory.dart';
 import 'issued.dart';
 import 'labels_screen.dart';
 import 'purchases.dart';
+import 'register.dart';
 import 'sale.dart';
 import 'scanner.dart';
 import 'settings.dart';
@@ -39,6 +44,31 @@ class _Tile {
 
 const _navyTile = [Color(0xFF2C437A), Color(0xFF172647)];
 const _grey = [Color(0xFF9AA3B5), Color(0xFF747E92)];
+
+/// salesTodayTotal; null while the invoices are still coming.
+String? _salesToday(AppState s) {
+  final day = isoDay(s.today), list = s.invoices.list;
+  if (list.isEmpty && s.invoices.loading) return null;
+  var total = 0.0;
+  for (final b in list) {
+    if (truthy(b['issued']) && !truthy(b['cancelled']) && str(b['date']) == day) total += invTotalOf(b);
+  }
+  return fmtNum(total.round());
+}
+
+/// homeSalesTap: the first touch fetches the figure again, a second one within
+/// twenty seconds opens the reports.
+DateTime _salesArmed = DateTime(0);
+Future<void> _salesTap(BuildContext context, AppState s) async {
+  if (DateTime.now().isBefore(_salesArmed)) {
+    _salesArmed = DateTime(0);
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const IssuedScreen(tab: BillTab.reports)));
+    return;
+  }
+  await s.invoices.refresh();
+  _salesArmed = DateTime.now().add(const Duration(seconds: 20));
+  if (s.invoices.offline && context.mounted) webToast(context, 'لا يوجد اتصال: يُعرض ما هو محفوظ على الجهاز', ms: 2600);
+}
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -70,7 +100,7 @@ class HomeScreen extends StatelessWidget {
     final small = [
       _Tile('scan', 'tile_scan', 'فاحص المادة', scanOn && can('scan'), onTap: () => openInspector(context)),
       _Tile('cus', 'tile_cus', 'الزبائن', can('customers'), onTap: can('customers') ? () => _open(context, const CustomersScreen()) : null, badge: can('customers') ? s.owingCount(visible: ModalRoute.of(context)?.isCurrent ?? true) : 0),
-      _Tile('rxh', 'tile_rxh', 'ركن الأطباء', owner),
+      _Tile('rxh', 'tile_rxh', 'ركن الأطباء', owner, onTap: owner ? () => openDoctors(context) : null),
       _Tile('inv', 'tile_inv', 'الجرد', can('stockEdit') || can('invList'), onTap: can('stockEdit') || can('invList') ? () => openInventory(context) : null),
       _Tile('alert', 'tile_alert', 'التنبيهات', can('stockView'), onTap: can('stockView') ? () => openAlerts(context) : null, colors: const [Color(0xFFC4504B), Color(0xFF8F2A27)]),
       _Tile('gear', 'tile_gear', 'الإعدادات', owner, onTap: () => _open(context, const SettingsScreen())),
@@ -122,7 +152,7 @@ class HomeScreen extends StatelessWidget {
                   _Kpi('غير متوفر', kpi?.out, const Color(0xFFB91C1C), () => stock(StockFilter.out)),
                   _Kpi('كمية قليلة', kpi?.low, const Color(0xFFC2410C), () => stock(StockFilter.low)),
                   _Kpi('قريب الانتهاء', kpi?.expiring, const Color(0xFFA16207), () => stock(StockFilter.expiring)),
-                  if (owner) const _Kpi('مبيعات اليوم', null, Color(0xFF15803D), null),
+                  if (owner) _Kpi('مبيعات اليوم', _salesToday(s), const Color(0xFF15803D), () => _salesTap(context, s), busy: s.invoices.loading, k: 'kpi-sales'),
                 ], 6),
                 const SizedBox(height: 18),
               ],
@@ -140,17 +170,20 @@ class HomeScreen extends StatelessWidget {
 }
 
 class _Kpi extends StatelessWidget {
-  const _Kpi(this.label, this.value, this.color, this.onTap);
+  const _Kpi(this.label, this.value, this.color, this.onTap, {this.busy = false, this.k});
+  final String? k;
+  final bool busy;
   final String label;
-  final int? value;
+  final Object? value;
   final Color color;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
+        key: k == null ? null : Key(k!),
         onTap: value == null ? null : onTap,
         child: CardRing(
-          busy: value == null && onTap != null && AppScope.of(context).engine.loading,
+          busy: busy || (value == null && onTap != null && AppScope.of(context).engine.loading),
           child: Opacity(
           opacity: onTap == null ? .5 : 1,
           child: Container(
@@ -163,7 +196,7 @@ class _Kpi extends StatelessWidget {
               boxShadow: const [BoxShadow(color: Color(0x1F0F1C38), blurRadius: 14, offset: Offset(0, 6))],
             ),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(value == null ? '—' : '$value', maxLines: 1, style: ts(20.8, FontWeight.w800, color, 1.15)),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(value == null ? '—' : '$value', maxLines: 1, style: ts(20.8, FontWeight.w800, color, 1.15))),
               const SizedBox(height: 2),
               FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: ts(12, FontWeight.w700, textSub, 1.2))),
             ]),

@@ -13,6 +13,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../core/quick.dart';
 import '../../core/customers.dart' show parseAmount;
 import '../../core/js.dart';
 import '../../core/purchase_entry.dart';
@@ -610,7 +611,10 @@ class _PurchaseEntryState extends State<PurchaseEntryScreen> {
     }
     if (floatOf(draft['returnAmt']) > entryTotal(draft) + 1e-6) return webAlert(context, 'مبلغ الاسترجاع أكبر من مجموع الفاتورة');
     // an edit is not asked: the price set before stays
-    final review = editing != null ? const <({int pid, Json product, num oldPrice, num newPrice})>[] : priceCandidates(draft, (pid) => s.product('$pid'), s.pricing, s.engine.setupMode);
+    // «مراجعة السعر عند الوارد» can be switched off in «الإدخال السريع»
+    final ask = quickConfig(await s.pref('qk'))['prrev']!;
+    if (!mounted) return;
+    final review = editing != null || !ask ? const <({int pid, Json product, num oldPrice, num newPrice})>[] : priceCandidates(draft, (pid) => s.product('$pid'), s.pricing, s.engine.setupMode);
     var keepOrReplace = <int, String>{};
     if (review.isNotEmpty) {
       final chosen = await _reviewPrices(s, review);

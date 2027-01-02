@@ -14,6 +14,7 @@ import '../../core/labels.dart' show LabelItem;
 import '../../core/merge.dart';
 import '../../core/new_item.dart';
 import '../../core/purchases.dart' show puIsBonusOnly;
+import '../../core/quick.dart';
 import '../../core/stock.dart';
 import '../../core/stock_edit.dart' show formFields, formMeaning;
 import '../app_state.dart';
@@ -26,6 +27,7 @@ import '../web/tools.dart';
 import '../widgets/common.dart';
 import 'labels_screen.dart';
 import 'purchase_entry.dart' show dispNameSpan, pickRow;
+import 'quick_box.dart';
 import 'quick_fill.dart';
 import 'scanner.dart';
 import 'stock_forms.dart' show pickMonth;
@@ -96,6 +98,10 @@ class _ItemFormState extends State<ItemFormScreen> {
     super.initState();
     final p = AppScope.read(context).product('${widget.pid}');
     if (p != null) _load(p);
+    _qk.userForm = _form.isNotEmpty;
+    AppScope.read(context).pref('qk').then((v) {
+      if (mounted) setState(() => _qk.config = quickConfig(v));
+    });
   }
 
   /// Every value of the form as text: what differs from [_was] was changed.
@@ -1032,21 +1038,12 @@ class _ItemFormState extends State<ItemFormScreen> {
         ]),
       );
 
-  /// #qkBox: the quick entry of this phone (a line that opens its settings).
-  Widget _quick() => Box(
-        key: const Key('qk-box'),
-        height: 46,
-        radius: 12,
-        color: const Color(0xFFF8FAFC),
-        border: wLine,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        onTap: () => _soon('الإدخال السريع'),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const WebIc('lu_zap', size: 18, color: wNavy),
-          Text('الإدخال السريع', style: css(13.76, FontWeight.w800, wNavy, 21)),
-          Text('إعدادات هذا الجهاز', style: css(12, FontWeight.w600, wMute, 18)),
-        ]),
-      );
+  /// An item already on the shelf: only its form is read off the name.
+  final _qk = QuickEntry();
+  void _qkFill() {
+    final x = _qk.apply(AppScope.read(context), name: _name.text, meta: _meta.text, brand: _brand.text, active: _active.text, isNew: false);
+    if (x.form != null) setState(() => _form = x.form!);
+  }
 
   Widget _addBox(String text, String key, [VoidCallback? onTap]) => CustomPaint(
         key: Key(key),
@@ -1280,13 +1277,18 @@ class _ItemFormState extends State<ItemFormScreen> {
                   _barcodes(),
                   const SizedBox(height: 8),
                   _section('basic', 'lu_tag', 'الأساسي', sum: [_name.text.trim(), _brand.text.trim()].where((x) => x.isNotEmpty).join(' · '), bad: _name.text.trim().isEmpty, [
-                    _group('الاسم التجاري والتركيز', _field(_name, 'fName', ltr: true)),
-                    _group('الشركة', _field(_brand, 'fBrand', ltr: true)),
+                    _group('الاسم التجاري والتركيز', _field(_name, 'fName', ltr: true, onChanged: (_) => _qkFill())),
+                    _group('الشركة', _field(_brand, 'fBrand', ltr: true, onChanged: (_) => _qkFill())),
                     _two(
-                      _group('حجم العبوة', _field(_meta, 'fMeta', hint: '30 أو 50 ml', ltr: true)),
+                      _group('حجم العبوة', _field(_meta, 'fMeta', hint: '30 أو 50 ml', ltr: true, onChanged: (_) => _qkFill())),
                       _group('الشكل الدوائي', _select('fForm', forms.where((f) => f.$1 == _form).firstOrNull?.$2 ?? forms.first.$2, () async {
                         final v = await _pick('الشكل الدوائي', _form, forms);
-                        if (v != null) setState(() => _form = v);
+                        if (v != null) {
+          setState(() {
+            _qk.userForm = true;
+            _form = v;
+          });
+        }
                       }, ai: _ai('fForm'))),
                     ),
                   ]),
@@ -1302,7 +1304,7 @@ class _ItemFormState extends State<ItemFormScreen> {
                   _section('cls', 'lu_folders', 'التصنيف', sum: [_dept, _cat].where((x) => x.isNotEmpty).join(' › '), bad: _dept.isEmpty, _classBody(s)),
                   _section('more', 'lu_microscope', 'الاسم العلمي والكلمات المفتاحية والاستخدام', dot: false, chev: false, sum: [_active.text.trim(), _keywords.text.trim()].where((x) => x.isNotEmpty).join(' · '), _moreBody()),
                   _scanBox(),
-                  _quick(),
+                  QuickBox(entry: _qk),
                   ..._links(),
                   const SizedBox(height: 12),
                 ]),

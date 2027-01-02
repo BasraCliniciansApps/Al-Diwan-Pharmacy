@@ -83,7 +83,23 @@ snappart=$(sed -n "${snap},$((snapdel - 1))p" "$writer")
 follow=$(grep -n 'Future<bool> commitFollowup(' "$writer" | cut -d: -f1)
 [ -n "$follow" ] || fail "commitFollowup is missing"
 [ "$snapdel" -lt "$follow" ] && [ "$follow" -lt "$missed" ] || fail "the follow-ups sit between commitSnapDelete and commitMissed"
-followpart=$(sed -n "${follow},$((missed - 1))p" "$writer")
+doctor=$(grep -n 'Future<void> commitDoctorPage(' "$writer" | cut -d: -f1)
+[ -n "$doctor" ] || fail "commitDoctorPage is missing"
+[ "$follow" -lt "$doctor" ] && [ "$doctor" -lt "$missed" ] || fail "the doctors' pages sit between commitFollowup and commitMissed"
+followpart=$(sed -n "${follow},$((doctor - 1))p" "$writer")
+doctorpart=$(sed -n "${doctor},$((missed - 1))p" "$writer")
+# the doctors' pages: one shared transaction, four checked writes, these paths only
+[ "$(grep -o 'runTransaction' <<<"$doctorpart" | wc -l)" = 1 ] || fail "one transaction for the doctors' pages"
+for check in 'checkDoctorPage(by, tok, doc);' 'checkDoctorDelete(by, tok);' 'checkDoctorDelete(by, tok, key);' 'checkDoctorRequest(by, id);'; do
+  grep -qF "$check" <<<"$doctorpart" || fail "a doctors' page write is unchecked: $check"
+done
+[ "$(grep -c "_db\.doc(" <<<"$doctorpart")" = 4 ] || fail "four documents in the doctors' pages"
+for doc in "doc('doctor_pages/\$tok')" "doc('doctor_pages/\$tok/misses/\$key')" "doc('pharmacy_search_misses/\$id')"; do
+  grep -qF "$doc" <<<"$doctorpart" || fail "the doctors' pages name $doc"
+done
+for word in 'arrayUnion' '.update(' 'batch' '.increment(' '.commit(' '.collection(' 'SetOptions'; do
+  if grep -nF -- "$word" <<<"$doctorpart"; then fail "forbidden in the doctors' pages: $word"; fi
+done
 wanted=$(grep -n 'Future<bool> commitWanted(' "$writer" | cut -d: -f1)
 [ -n "$wanted" ] || fail "commitWanted is missing"
 [ "$snapdel" -lt "$wanted" ] && [ "$wanted" -lt "$follow" ] || fail "the request changes sit between commitSnapDelete and commitFollowup"
@@ -316,7 +332,11 @@ if grep -rn "\.commitPayment(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/w
 if grep -rn "\.commitEdit(" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "edit sent outside the outbox"; fi
 # documents are never deleted, but for a count list (above), a cancelled purchase list deleted for
 # good from «الفواتير» (puDeletePermanently), whose path checkListChange holds
-dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' | grep -vF 't.delete(gone);' | grep -vF 't.delete(old);' | grep -vF "t.delete(_db.doc('pharmacy_followups/" | grep -vF "t.delete(_db.doc('pharmacy_missed/" | grep -vE "^[0-9]+: +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" || true)
+# the three deletions of the doctors' pages (their paths are held above)
+[ "$(grep -c '_doctor((t) => t\.delete(' "$writer")" = 3 ] || fail "three deletions in the doctors' pages"
+[ "$(grep -c '_doctor((t) => t\.delete(' <<<"$doctorpart")" = 3 ] || fail "a doctors' deletion outside its section"
+if grep -rnE "\.(commitDoctorPage|deleteDoctorPage|deleteDoctorMiss|deleteDoctorRequest)\(" lib | grep -v "^lib/data/doc_store.dart\|^lib/data/write_queue.dart"; then fail "a doctors' page write sent elsewhere"; fi
+dels=$(grep -nF -- '.delete(' "$writer" | grep -v 'FieldValue\.delete()' | grep -vF '_doctor((t) => t.delete(' | grep -vF 't.delete(gone);' | grep -vF 't.delete(old);' | grep -vF "t.delete(_db.doc('pharmacy_followups/" | grep -vF "t.delete(_db.doc('pharmacy_missed/" | grep -vE "^[0-9]+: +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" || true)
 [ "$(grep -cE "^ +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" "$writer")" = 3 ] || fail "the item's three deletions, in commitItemDelete only"
 for n in $(grep -nE "^ +(if \(withCost\) )?t\.delete\((pub|stock|cost)\);$" "$writer" | cut -d: -f1); do
   [ "$n" -gt "$itemdel" ] && [ "$n" -lt "$shared" ] || fail "an item deletion outside commitItemDelete (line $n)"
@@ -334,7 +354,7 @@ others=$(grep -rln "FirestoreWriter\b\|firestore_writer\.dart" lib | grep -vxE "
 [ "$(grep -c 'FirestoreWriter()' lib/boot.dart)" = 1 ] || fail "boot.dart must build the writer once"
 # only the outbox commits
 if grep -rn "\.commit(\(OutboxOp\|writes\|w)\)" lib | grep -v "^lib/data/outbox.dart\|^lib/data/write_queue.dart"; then fail "commit outside the outbox"; fi
-if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/follow_store.dart:.*writer\.commitFollowup(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/wanted_store.dart:.*writer\.commitWanted(" | grep -v "^lib/data/expense_write.dart:.*writer\.commitExpense(" | grep -v "^lib/data/count_store.dart:.*writer\.commitCount\(List\|Delete\)(" | grep -v "^lib/data/count_store.dart:.*writer\.commitSnap\(Delete\)\?(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/item_delete.dart:.*writer\.commitItemDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi
+if grep -rn "writer\.commit" lib | grep -v "^lib/data/outbox.dart" | grep -v "^lib/data/doc_store.dart:.*writer\.commitDoctorPage(" | grep -v "^lib/data/supplier_pay.dart:.*writer\.commitSupplierPay(" | grep -v "^lib/data/list_pay.dart:.*writer\.commitListPay(" | grep -v "^lib/data/follow_store.dart:.*writer\.commitFollowup(" | grep -v "^lib/data/missed.dart:.*writer\.commitMissed(" | grep -v "^lib/data/wanted_store.dart:.*writer\.commitWanted(" | grep -v "^lib/data/expense_write.dart:.*writer\.commitExpense(" | grep -v "^lib/data/count_store.dart:.*writer\.commitCount\(List\|Delete\)(" | grep -v "^lib/data/count_store.dart:.*writer\.commitSnap\(Delete\)\?(" | grep -v "^lib/data/invoice_delete.dart:.*writer\.commitInvoiceDelete(" | grep -v "^lib/data/item_delete.dart:.*writer\.commitItemDelete(" | grep -v "^lib/data/shared_edits.dart:.*writer\.commit\(Shared\|NoRound\)("; then fail "writer used outside the outbox"; fi
 
 # Firebase Auth: sign in, sign out, the state stream and the signed-in user.
 if grep -rn "FirebaseAuth\b\|\b_auth\." lib | grep -v "^lib/data/firebase_source.dart"; then fail "Firebase Auth used outside firebase_source.dart"; fi
